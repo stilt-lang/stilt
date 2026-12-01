@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::server::{Incoming, Server};
-use crate::text::range;
+use crate::text::{Lines, range};
 use crate::{Job, Outcome, Output};
 
 /// The commands of the lenses, which `workspace/executeCommand` runs.
@@ -67,6 +67,7 @@ impl<W: Write> Server<'_, W> {
     /// The lenses of a file: each job's, or its stop while it runs, and the results beside them.
     pub(crate) fn lenses(&mut self, params: &Value) -> Value {
         let (file, _, text) = self.document(params);
+        let text = Lines::new(text);
         let running = self.jobs.running.as_ref().map(|(job, _)| *job);
         let mut found = Vec::new();
         for lens in self.backend.lenses(&file, &text) {

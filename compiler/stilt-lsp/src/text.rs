@@ -6,13 +6,42 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+/// A text with the byte each of its lines starts at, so that the position of a byte is found
+/// by a search among the lines and a walk along its own, and an answer of many places in a long
+/// file reads the file once rather than once a place.
+pub(crate) struct Lines {
+    text: String,
+    starts: Vec<usize>,
+}
+
+impl Lines {
+    pub(crate) fn new(text: String) -> Self {
+        let starts = std::iter::once(0)
+            .chain(text.match_indices('\n').map(|(n, _)| n + 1))
+            .collect();
+        Lines { text, starts }
+    }
+
+    /// The byte that line `line`, counted from 0, starts at, if the text has the line.
+    pub(crate) fn start_of(&self, line: usize) -> Option<usize> {
+        self.starts.get(line).copied()
+    }
+}
+
+impl std::ops::Deref for Lines {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
 /// The position of the byte `offset` of `text`: of the character it is in, when it is inside
 /// one, and of the end of the text, past it.
-pub(crate) fn position(text: &str, offset: usize) -> Value {
-    let before = &text[..text.floor_char_boundary(offset)];
-    let line = before.matches('\n').count();
-    let start = before.rfind('\n').map_or(0, |n| n + 1);
-    let character: usize = before[start..].chars().map(char::len_utf16).sum();
+pub(crate) fn position(text: &Lines, offset: usize) -> Value {
+    let at = text.floor_char_boundary(offset);
+    let line = text.starts.partition_point(|&start| start <= at) - 1;
+    let character = utf16_len(&text[text.starts[line]..at]);
     json!({ "line": line, "character": character })
 }
 
@@ -22,7 +51,7 @@ pub(crate) fn utf16_len(text: &str) -> usize {
 }
 
 /// The range from `start` to `end`, bytes of `text`.
-pub(crate) fn range(text: &str, start: u32, end: u32) -> Value {
+pub(crate) fn range(text: &Lines, start: u32, end: u32) -> Value {
     json!({ "start": position(text, start as usize), "end": position(text, end as usize) })
 }
 
@@ -91,14 +120,15 @@ mod tests {
 
     use serde_json::json;
 
-    use super::{offset, path, position, uri};
+    use super::{Lines, offset, path, position, uri};
 
     #[test]
     fn a_character_beyond_the_basic_plane_counts_two_units() {
         let text = "a\n\u{1F600}é = 1\n";
-        assert_eq!(position(text, 2), json!({"line": 1, "character": 0}));
-        assert_eq!(position(text, 6), json!({"line": 1, "character": 2}));
-        assert_eq!(position(text, 8), json!({"line": 1, "character": 3}));
+        let lines = Lines::new(text.to_owned());
+        assert_eq!(position(&lines, 2), json!({"line": 1, "character": 0}));
+        assert_eq!(position(&lines, 6), json!({"line": 1, "character": 2}));
+        assert_eq!(position(&lines, 8), json!({"line": 1, "character": 3}));
         assert_eq!(offset(text, &json!({"line": 1, "character": 3})), 8);
         assert_eq!(offset(text, &json!({"line": 1, "character": 99})), 12);
         assert_eq!(
@@ -109,11 +139,42 @@ mod tests {
 
     #[test]
     fn a_byte_inside_a_character_stands_for_the_character() {
-        let text = "a\n\u{20AC}\u{1F600}";
-        assert_eq!(position(text, 3), json!({"line": 1, "character": 0}));
-        assert_eq!(position(text, 4), json!({"line": 1, "character": 0}));
-        assert_eq!(position(text, 7), json!({"line": 1, "character": 1}));
-        assert_eq!(position(text, 99), json!({"line": 1, "character": 3}));
+        let text = Lines::new("a\n\u{20AC}\u{1F600}".to_owned());
+        assert_eq!(position(&text, 3), json!({"line": 1, "character": 0}));
+        assert_eq!(position(&text, 4), json!({"line": 1, "character": 0}));
+        assert_eq!(position(&text, 7), json!({"line": 1, "character": 1}));
+        assert_eq!(position(&text, 99), json!({"line": 1, "character": 3}));
+    }
+
+    #[test]
+    fn each_byte_has_the_line_and_the_units_before_it_on_its_line() {
+        let text = "\n\r\na\u{e9}\n\n\u{1F600}b\r\nc";
+        let lines = Lines::new(text.to_owned());
+        for at in 0..=text.len() + 2 {
+            let before = &text[..text.floor_char_boundary(at)];
+            let line = before.matches('\n').count();
+            let start = before.rfind('\n').map_or(0, |n| n + 1);
+            let character = super::utf16_len(&before[start..]);
+            let expected = json!({ "line": line, "character": character });
+            assert_eq!(position(&lines, at), expected, "byte {at}");
+        }
+    }
+
+    /// The places of an answer about a long file, as many as its lines, are found in a time
+    /// that grows with the file, not with the file times the places: 100,000 places of a file of
+    /// 50,000 lines take milliseconds, and reading the text before each place would take tens
+    /// of seconds.
+    #[test]
+    fn the_places_of_a_long_file_take_a_search_each() {
+        let text = "let x = f(a, \u{e9}) + 1\n".repeat(50_000);
+        let started = std::time::Instant::now();
+        let lines = Lines::new(text);
+        let places = 100_000;
+        for n in 0..places {
+            let _ = position(&lines, n * lines.len() / places);
+        }
+        let took = started.elapsed();
+        assert!(took.as_secs_f64() < 2.0, "{places} places took {took:?}");
     }
 
     #[test]

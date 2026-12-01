@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::text::{position, range, utf16_len};
+use crate::text::{Lines, position, range, utf16_len};
 use crate::{
     Completion, Diagnostic, Edit, Fix, Fold, FoldSort, Hint, HintPart, HintSort, Signature, Sort,
     Symbol, codes, tokens,
@@ -19,7 +19,7 @@ const UNNECESSARY: [&str; 3] = ["W0001", "W0301", "W0500"];
 /// information, 3 (declarations.typed-holes). A stale doc (W0002) is marked deprecated, since it
 /// may describe a signature that changed (docs.stale), and a warning about code that does nothing
 /// unnecessary.
-pub(crate) fn diagnostic(text: &str, uri: &str, d: &Diagnostic) -> Value {
+pub(crate) fn diagnostic(text: &Lines, uri: &str, d: &Diagnostic) -> Value {
     let severity = match d.code.as_str() {
         _ if d.error => 1,
         "W0300" => 3,
@@ -58,7 +58,7 @@ pub(crate) const FIX_ALL: &str = "source.fixAll.stilt";
 
 /// The code action of a fix of `d`, a quick fix that edits the file of `uri`. A diagnostic's
 /// only fix is its preferred one, which an editor applies on its own when asked to fix.
-pub(crate) fn action(text: &str, uri: &str, d: &Diagnostic, fix: &Fix) -> Value {
+pub(crate) fn action(text: &Lines, uri: &str, d: &Diagnostic, fix: &Fix) -> Value {
     json!({
         "title": fix.title,
         "kind": "quickfix",
@@ -70,7 +70,7 @@ pub(crate) fn action(text: &str, uri: &str, d: &Diagnostic, fix: &Fix) -> Value 
 
 /// The action that applies, at once, the only fix of each diagnostic of a file that has one,
 /// leaving out a fix whose edits overlap those of a fix before it. None when there is none.
-pub(crate) fn fix_all(text: &str, uri: &str, diagnostics: &[Diagnostic]) -> Option<Value> {
+pub(crate) fn fix_all(text: &Lines, uri: &str, diagnostics: &[Diagnostic]) -> Option<Value> {
     // The byte past an edit's span, which for an empty edit holds the byte it is written at,
     // counted wide enough for the last byte there can be.
     let past = |e: &Edit| u64::from(e.end).max(u64::from(e.start) + 1);
@@ -99,7 +99,7 @@ pub(crate) fn fix_all(text: &str, uri: &str, diagnostics: &[Diagnostic]) -> Opti
 }
 
 /// Edits as the protocol writes them.
-fn edits(text: &str, edits: &[Edit]) -> Vec<Value> {
+fn edits(text: &Lines, edits: &[Edit]) -> Vec<Value> {
     edits
         .iter()
         .map(|e| json!({ "range": range(text, e.start, e.end), "newText": e.text }))
@@ -242,7 +242,7 @@ fn symbol_kind(sort: Sort) -> u32 {
 }
 
 /// The document symbols of a file, nested.
-pub(crate) fn symbols(text: &str, symbols: &[Symbol]) -> Vec<Value> {
+pub(crate) fn symbols(text: &Lines, symbols: &[Symbol]) -> Vec<Value> {
     symbols
         .iter()
         .map(|s| {
@@ -262,7 +262,7 @@ pub(crate) fn symbols(text: &str, symbols: &[Symbol]) -> Vec<Value> {
 }
 
 /// A symbol of the program, with where its name is.
-pub(crate) fn workspace_symbol(uri: &str, text: &str, s: &Symbol) -> Value {
+pub(crate) fn workspace_symbol(uri: &str, text: &Lines, s: &Symbol) -> Value {
     let location = json!({ "uri": uri, "range": range(text, s.name_start, s.name_end) });
     let mut shown = json!({ "name": s.name, "kind": symbol_kind(s.sort), "location": location });
     if let Some(detail) = &s.detail {
@@ -276,7 +276,7 @@ pub(crate) fn workspace_symbol(uri: &str, text: &str, s: &Symbol) -> Value {
 /// with its meaning and its causes as a tooltip and the line of its first cause as the place a
 /// click goes to; or what a line does that causes facts, with no kind, after a space at the
 /// line's end.
-pub(crate) fn hint(text: &str, uri: &str, h: &Hint) -> Value {
+pub(crate) fn hint(text: &Lines, uri: &str, h: &Hint) -> Value {
     let at = position(text, h.at as usize);
     match h.sort {
         HintSort::Type => json!({ "position": at, "label": h.label, "kind": 1 }),
@@ -293,7 +293,7 @@ pub(crate) fn hint(text: &str, uri: &str, h: &Hint) -> Value {
 
 /// A part of a hint's label: its text, and for a fact, its meaning and each cause, by line,
 /// in Markdown, with the place of its first cause.
-fn hint_part(text: &str, uri: &str, part: &HintPart) -> Value {
+fn hint_part(text: &Lines, uri: &str, part: &HintPart) -> Value {
     let mut shown = json!({ "value": part.text });
     let Some(meaning) = &part.meaning else {
         return shown;
@@ -315,11 +315,8 @@ fn hint_part(text: &str, uri: &str, part: &HintPart) -> Value {
 }
 
 /// The bytes of line `line` of `text`, counted from 1, without the blanks around its code.
-fn line_span(text: &str, line: u32) -> Option<(u32, u32)> {
-    let mut start = 0;
-    for _ in 1..line {
-        start += text[start..].find('\n')? + 1;
-    }
+fn line_span(text: &Lines, line: u32) -> Option<(u32, u32)> {
+    let start = text.start_of((line as usize).saturating_sub(1))?;
     let end = text[start..].find('\n').map_or(text.len(), |n| start + n);
     let code = &text[start..end];
     let lead = code.len() - code.trim_start().len();
@@ -329,11 +326,11 @@ fn line_span(text: &str, line: u32) -> Option<(u32, u32)> {
 
 /// A folding range by lines, of a span over more than one line. A span that ends with a
 /// closing bracket on a line of its own keeps that line unfolded.
-pub(crate) fn fold(text: &str, f: &Fold) -> Option<Value> {
+pub(crate) fn fold(text: &Lines, f: &Fold) -> Option<Value> {
     let line = |n: u32| position(text, n as usize)["line"].as_u64().unwrap_or(0);
     let start = line(f.start);
     let mut end = line(f.end);
-    let before = text.get(..f.end as usize).unwrap_or(text);
+    let before = text.get(..f.end as usize).unwrap_or(&text[..]);
     if f.sort == FoldSort::Code && before.ends_with(['}', ')', ']']) {
         end = end.saturating_sub(1);
     }
@@ -350,8 +347,8 @@ pub(crate) fn fold(text: &str, f: &Fold) -> Option<Value> {
 }
 
 /// The edit that replaces all of `text` with `new`, none when they are the same.
-pub(crate) fn whole_edit(text: &str, new: &str) -> Value {
-    if text == new {
+pub(crate) fn whole_edit(text: &Lines, new: &str) -> Value {
+    if **text == *new {
         return json!([]);
     }
     let end = crate::server::byte(text.len());
@@ -405,7 +402,12 @@ mod tests {
     use serde_json::json;
 
     use super::{diagnostic, fix_all, signature};
+    use crate::text::Lines;
     use crate::{Diagnostic, Edit, Fix, Signature};
+
+    fn lines(text: &str) -> Lines {
+        Lines::new(text.to_owned())
+    }
 
     fn warning(code: &str) -> Diagnostic {
         Diagnostic {
@@ -423,22 +425,22 @@ mod tests {
     fn a_stale_doc_is_deprecated_and_a_hole_is_information() {
         // docs.stale: a stale doc may describe a signature that changed; declarations.typed-holes:
         // a hole is code not written yet.
-        let stale = diagnostic("/// a\n", "file:///a.lt", &warning("W0002"));
+        let stale = diagnostic(&lines("/// a\n"), "file:///a.lt", &warning("W0002"));
         assert_eq!(stale["severity"], json!(2));
         assert_eq!(stale["tags"], json!([2]));
-        let hole = diagnostic("?\n", "file:///a.lt", &warning("W0300"));
+        let hole = diagnostic(&lines("?\n"), "file:///a.lt", &warning("W0300"));
         assert_eq!(hole["severity"], json!(3));
         assert_eq!(hole["tags"], json!(null));
     }
 
     #[test]
     fn a_code_links_to_its_page() {
-        let shown = diagnostic("x\n", "file:///a.lt", &warning("W0300"));
+        let shown = diagnostic(&lines("x\n"), "file:///a.lt", &warning("W0300"));
         let href = shown["codeDescription"]["href"]
             .as_str()
             .unwrap_or_default();
         assert!(href.ends_with("/docs/errors/W0300.md"), "{href}");
-        let unknown = diagnostic("x\n", "file:///a.lt", &warning("W9999"));
+        let unknown = diagnostic(&lines("x\n"), "file:///a.lt", &warning("W9999"));
         assert_eq!(unknown["codeDescription"], json!(null));
     }
 
@@ -469,7 +471,11 @@ mod tests {
             }],
             ..warning(code)
         };
-        let all = fix_all("x\n", "file:///a.lt", &[at_end("W0001"), at_end("W0002")]);
+        let all = fix_all(
+            &lines("x\n"),
+            "file:///a.lt",
+            &[at_end("W0001"), at_end("W0002")],
+        );
         let all = all.expect("the first fix is taken");
         assert_eq!(all["diagnostics"].as_array().map(Vec::len), Some(1));
     }

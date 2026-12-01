@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use crate::server::{Server, byte, root};
-use crate::text::{offset, range};
+use crate::text::{Lines, offset, range};
 use crate::{Place, convert, tokens};
 
 /// The protocol's code of a request for a method the server doesn't have.
@@ -77,6 +77,7 @@ impl<W: Write> Server<'_, W> {
     /// formatting and whereabouts.
     fn reading(&mut self, method: &str, params: &Value) -> Result<Value, Failure> {
         let (file, uri, text) = self.document(params);
+        let text = Lines::new(text);
         match method {
             "textDocument/documentSymbol" => {
                 let symbols = self.backend.symbols(&file, &text);
@@ -122,13 +123,13 @@ impl<W: Write> Server<'_, W> {
 
     /// The protocol's locations of places, each file's text read once.
     fn locations(&self, places: &[Place]) -> Vec<Value> {
-        let mut texts: HashMap<PathBuf, (String, String)> = HashMap::new();
+        let mut texts: HashMap<PathBuf, (String, Lines)> = HashMap::new();
         places
             .iter()
             .map(|p| {
                 let (uri, text) = texts
                     .entry(p.path.clone())
-                    .or_insert_with(|| self.text_of(&p.path));
+                    .or_insert_with(|| self.lines_of(&p.path));
                 json!({ "uri": uri, "range": range(text, p.start, p.end) })
             })
             .collect()
@@ -168,7 +169,7 @@ impl<W: Write> Server<'_, W> {
     fn highlights(&mut self, params: &Value) -> Result<Value, Failure> {
         let (file, at) = self.at(params);
         let found = self.backend.highlights(&file, at).map_err(failed)?;
-        let (_, text) = self.text_of(&file);
+        let (_, text) = self.lines_of(&file);
         let shown = found.iter().map(|h| {
             let kind = if h.write { 3 } else { 2 };
             json!({ "range": range(&text, h.start, h.end), "kind": kind })
@@ -180,7 +181,7 @@ impl<W: Write> Server<'_, W> {
         let (file, at) = self.at(params);
         match self.backend.prepare_rename(&file, at).map_err(failed)? {
             Ok(p) => {
-                let (_, text) = self.text_of(&p.path);
+                let (_, text) = self.lines_of(&p.path);
                 let placeholder = text
                     .get(p.start as usize..p.end as usize)
                     .unwrap_or_default();
@@ -199,7 +200,7 @@ impl<W: Write> Server<'_, W> {
         };
         let mut changes = serde_json::Map::new();
         for (path, edits) in files {
-            let (uri, text) = self.text_of(&path);
+            let (uri, text) = self.lines_of(&path);
             let edits: Vec<Value> = edits
                 .iter()
                 .map(|e| json!({ "range": range(&text, e.start, e.end), "newText": e.text }))
@@ -212,11 +213,11 @@ impl<W: Write> Server<'_, W> {
     fn workspace_symbols(&mut self, params: &Value) -> Result<Value, Failure> {
         let query = params["query"].as_str().unwrap_or_default();
         let found = self.backend.workspace_symbols(query).map_err(failed)?;
-        let mut texts: HashMap<PathBuf, (String, String)> = HashMap::new();
+        let mut texts: HashMap<PathBuf, (String, Lines)> = HashMap::new();
         let shown = found.iter().map(|s| {
             let (uri, text) = texts
                 .entry(s.path.clone())
-                .or_insert_with(|| self.text_of(&s.path));
+                .or_insert_with(|| self.lines_of(&s.path));
             convert::workspace_symbol(uri, text, s)
         });
         Ok(Value::Array(shown.collect()))
@@ -224,7 +225,7 @@ impl<W: Write> Server<'_, W> {
 
     /// The selection ranges at each position of the request, each the smallest span around it
     /// with its parents.
-    fn selections(&mut self, params: &Value, text: &str) -> Value {
+    fn selections(&mut self, params: &Value, text: &Lines) -> Value {
         let positions = params["positions"].as_array().cloned().unwrap_or_default();
         let ranges = positions.iter().map(|position| {
             let at = byte(offset(text, position));
@@ -251,6 +252,7 @@ impl<W: Write> Server<'_, W> {
     /// kinds asked for, if any, hold it.
     fn actions(&self, params: &Value) -> Value {
         let (file, uri, text) = self.document(params);
+        let text = Lines::new(text);
         let start = offset(&text, &params["range"]["start"]);
         let end = offset(&text, &params["range"]["end"]);
         let only: Vec<&str> = (params["context"]["only"].as_array().into_iter().flatten())

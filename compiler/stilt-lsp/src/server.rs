@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Sender};
 use serde_json::{Value, json};
 
 use crate::jobs::{Finished, Jobs};
-use crate::text::{offset, path, uri};
+use crate::text::{Lines, offset, path, uri};
 use crate::{Backend, Diagnostic, convert, transport};
 
 /// What handling a message leaves to do.
@@ -218,6 +218,12 @@ impl<W: Write> Server<'_, W> {
         }
     }
 
+    /// The URI and the text of a file, as [`Server::text_of`] gives them, with its lines.
+    pub(crate) fn lines_of(&self, file: &Path) -> (String, Lines) {
+        let (uri, text) = self.text_of(file);
+        (uri, Lines::new(text))
+    }
+
     /// Publishes the diagnostics of every file that has any, and none for each open buffer
     /// and each file that had some and has none now.
     fn publish(&mut self) -> io::Result<()> {
@@ -228,7 +234,7 @@ impl<W: Write> Server<'_, W> {
         let mut now = HashSet::new();
         let mut published = HashMap::new();
         for f in files {
-            let (uri, text) = self.text_of(&f.path);
+            let (uri, text) = self.lines_of(&f.path);
             let list: Vec<Value> = (f.diagnostics.iter())
                 .map(|d| convert::diagnostic(&text, &uri, d))
                 .collect();
