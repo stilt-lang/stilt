@@ -2,23 +2,29 @@
 //! before type arguments, `?` after a type, `??` and `?.`, and `!` after an optional value
 //! (reference/messages.md).
 
+use std::cell::OnceCell;
+
 use rowan::TextRange;
 use stilt_diag::{Code, Edit, codes};
 
 use crate::SyntaxKind::*;
 use crate::foreign::{Cx, Foreign};
 
+mod angles;
+
 /// `a::b`, a path of Rust's, C++'s or PHP's. Each `::` of the part becomes what Stilt writes:
 /// `.` in a path, nothing between a type and its variant, which Stilt names alone, and nothing
 /// before type arguments, which an annotation gives instead.
 pub(crate) fn paths(cx: &Cx<'_>) -> Foreign {
+    // Found when a `::` before a `<` first asks, since most chains of `::` have none.
+    let closing = OnceCell::new();
     let mut edits = Vec::new();
     let mut skip_to = 0;
     for i in doubled_colons(cx) {
         if i < skip_to {
             continue;
         }
-        match form(cx, i) {
+        match form(cx, &closing, i) {
             Form::TypeArguments(end) => {
                 edits.push(Edit::delete(cx.through(i, end)));
                 skip_to = end + 1;
@@ -27,7 +33,7 @@ pub(crate) fn paths(cx: &Cx<'_>) -> Foreign {
             Form::Path => edits.push(Edit::replace(cx.through(i, i + 1), ".")),
         }
     }
-    let (message, help, title) = match form(cx, cx.at) {
+    let (message, help, title) = match form(cx, &closing, cx.at) {
         Form::TypeArguments(_) => (
             "Stilt gives no type arguments in an expression: an annotation gives them",
             "Type arguments are inferred, or given by an annotation, as \
@@ -58,9 +64,11 @@ enum Form {
     Path,
 }
 
-fn form(cx: &Cx<'_>, i: usize) -> Form {
+/// The form of the `::` at `i`, given the `>` that closes each `<`
+/// ([`angles::closing_angles`]), once found.
+fn form(cx: &Cx<'_>, closing: &OnceCell<angles::Closings>, i: usize) -> Form {
     if cx.kind(i + 2) == L_ANGLE
-        && let Some(end) = closing_angle(cx, i + 2)
+        && let Some(end) = closing.get_or_init(|| angles::closing_angles(cx)).of(i + 2)
     {
         return Form::TypeArguments(end);
     }
@@ -77,24 +85,6 @@ fn doubled_colons(cx: &Cx<'_>) -> Vec<usize> {
         .filter(|&i| cx.kind(i) == COLON && cx.kind(i + 1) == COLON && cx.touching(i))
         .filter(|&i| i == 0 || !(cx.kind(i - 1) == COLON && cx.touching(i - 1)))
         .collect()
-}
-
-/// The `>` that closes the `<` at token `open`, counting a `>>` as two.
-fn closing_angle(cx: &Cx<'_>, open: usize) -> Option<usize> {
-    let mut depth = 0usize;
-    for i in open..cx.token_count() {
-        match cx.kind(i) {
-            L_ANGLE => depth += 1,
-            R_ANGLE => depth -= 1,
-            SHR if depth >= 2 => depth -= 2,
-            L_CURLY | R_CURLY | SEP | EOF => return None,
-            _ => {}
-        }
-        if depth == 0 {
-            return Some(i);
-        }
-    }
-    None
 }
 
 /// `T?`, Swift's and Kotlin's optional type, `a ?? b`, a fallback for a missing value, and

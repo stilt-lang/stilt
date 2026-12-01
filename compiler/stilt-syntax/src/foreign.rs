@@ -36,6 +36,12 @@ impl Foreign {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many times explanations have looked at a token, which tests bound.
+    pub(crate) static LOOKS: Cell<usize> = const { Cell::new(0) };
+}
+
 /// The tokens of a part around its syntax error.
 pub(crate) struct Cx<'t> {
     pub(crate) text: &'t str,
@@ -80,6 +86,8 @@ impl<'t> Cx<'t> {
     /// in a slice, since scans of every token look at each.
     #[inline]
     fn token(&self, i: usize) -> Option<&'t Sig> {
+        #[cfg(test)]
+        LOOKS.with(|n| n.set(n.get() + 1));
         match self.within.get(i) {
             Some(token) => Some(token),
             None => self.token_past(i),
