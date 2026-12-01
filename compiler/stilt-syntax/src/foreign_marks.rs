@@ -201,17 +201,18 @@ pub(crate) fn lexical(text: &str, code: Code, at: usize) -> Option<Foreign> {
             "Stilt writes a string in double quotes, and inserts a value as `{name}`",
             "Every string inserts the value of each `{…}` in it, as `\"hello {name}\"`.",
         );
-        let Some(close) = line[1..].find('`') else {
+        // The closing backtick's byte in `line`, and the string's text between the two.
+        let Some(close) = line[1..].find('`').map(|i| i + 1) else {
             return Some(found);
         };
         let mut edits = vec![
             Edit::replace(span(0, 1), "\""),
-            Edit::replace(span(close + 1, 1), "\""),
+            Edit::replace(span(close, 1), "\""),
         ];
         edits.extend(
-            line[..close]
+            line[1..close]
                 .match_indices("${")
-                .map(|(i, _)| Edit::replace(span(i, 2), "{")),
+                .map(|(i, _)| Edit::replace(span(1 + i, 2), "{")),
         );
         return Some(found.fix("write it in double quotes", edits));
     }

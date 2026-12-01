@@ -316,6 +316,24 @@ fn commented_out_code() {
     }
 }
 
+/// A string in backticks is fixed to one in double quotes whatever characters it holds: the
+/// fix's spans are bytes, and a character of two bytes before the closing backtick is whole
+/// (fuzzing found the text of the first case).
+#[test]
+fn a_backtick_string_of_any_characters_is_fixed() {
+    for (text, fixed) in [
+        (" `e\u{7CE}`b`", " \"e\u{7CE}\"b`"),
+        ("fn m() { f(`\u{E9} ${x}`) }", "fn m() { f(\"\u{E9} {x}\") }"),
+        ("fn m() { f(`a ${`) }", "fn m() { f(\"a {\") }"),
+    ] {
+        let parse = parse(text);
+        let error = parse.error().expect("the text has a lexical error");
+        assert_eq!(error.code.as_str(), "E0002", "{text}");
+        let fix = error.fixes.first().expect("the error has a fix");
+        assert_eq!(stilt_diag::apply(text, fix), fixed, "{text}");
+    }
+}
+
 #[test]
 fn recovery_keeps_all_the_text() {
     for text in [
