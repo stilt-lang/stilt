@@ -228,6 +228,7 @@ mod tests {
         let cache = Cache::open(&scratch.0.join("cache"), &binary(&scratch, "v1")).unwrap();
         for status in [
             Status::TimedOut(Duration::from_secs(10)),
+            Status::Waited(Duration::from_secs(10), Duration::ZERO),
             Status::Signaled(9),
         ] {
             let output = Output {

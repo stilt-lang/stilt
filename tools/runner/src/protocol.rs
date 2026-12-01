@@ -318,6 +318,8 @@ fn finished(command: &str, output: &Output) -> Result<i32, String> {
         Status::Exited(code) => Ok(code),
         Status::Signaled(signal) => Err(format!("`{command}` was killed by signal {signal}")),
         Status::TimedOut(_) => Err(format!("`{command}` exceeded the time limit")),
+        // Its time in all, not on the processor: a command that waits, or a machine that stalls.
+        Status::Waited(..) => Err(format!("`{command}` exceeded the time limit in all")),
     }
 }
 

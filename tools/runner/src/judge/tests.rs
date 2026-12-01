@@ -288,7 +288,7 @@ fn runs_agree_when_both_pass_the_time_limit() {
     assert_eq!(
         same_run(&killed(""), &output(0, "", "")),
         [
-            "the program killed after 10 s on the processor or 120 s in all here, and exited with status 0 under the other implementation"
+            "the program killed after 10 s on the processor here, and exited with status 0 under the other implementation"
         ]
     );
 }
@@ -302,7 +302,7 @@ fn a_program_that_doesnt_exit_fails_with_one_reason() {
     };
     assert_eq!(
         run(&RunSpec::default(), &killed),
-        ["the program was killed after 10 s on the processor or 120 s in all"]
+        ["the program was killed after 10 s on the processor"]
     );
 }
 

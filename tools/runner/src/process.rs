@@ -23,9 +23,12 @@ const WAIT_FACTOR: u32 = 12;
 pub(crate) enum Status {
     Exited(i32),
     Signaled(i32),
-    /// Killed once it ran on the processor for as long as this limit allows, or waited for
-    /// [`WAIT_FACTOR`] times as long.
+    /// Killed once it ran on the processor for as long as this limit allows.
     TimedOut(Duration),
+    /// Killed once it took [`WAIT_FACTOR`] times its limit on the processor in all, having spent
+    /// the second duration on the processor: a command that waits forever, or one that a loaded
+    /// machine barely ran.
+    Waited(Duration, Duration),
 }
 
 impl fmt::Display for Status {
@@ -33,11 +36,15 @@ impl fmt::Display for Status {
         match self {
             Status::Exited(code) => write!(f, "exited with status {code}"),
             Status::Signaled(signal) => write!(f, "killed by signal {signal}"),
-            Status::TimedOut(limit) => write!(
+            Status::TimedOut(limit) => {
+                write!(f, "killed after {} s on the processor", limit.as_secs())
+            }
+            Status::Waited(limit, spent) => write!(
                 f,
-                "killed after {} s on the processor or {} s in all",
-                limit.as_secs(),
-                (*limit * WAIT_FACTOR).as_secs()
+                "killed after {} s in all, having run {:.1} s of its {} s on the processor",
+                (*limit * WAIT_FACTOR).as_secs(),
+                spent.as_secs_f64(),
+                limit.as_secs()
             ),
         }
     }
@@ -115,7 +122,7 @@ pub(crate) fn run(command: &Command<'_>) -> io::Result<Output> {
     // A process that the command started can hold its streams and outlive it, so what it wrote
     // is kept only if its streams close soon after, and the runner never waits on it for long.
     let linger = match status {
-        Status::TimedOut(_) => LINGER,
+        Status::TimedOut(_) | Status::Waited(..) => LINGER,
         Status::Exited(_) | Status::Signaled(_) => DRAIN,
     };
     collect(&streams, &mut read, Instant::now() + linger);
@@ -166,10 +173,15 @@ fn watch(
         if let Some(status) = child.try_wait()? {
             return Ok(status_of(status));
         }
-        if Instant::now() >= deadline || spent(child.id()) >= limit {
+        let used = spent(child.id());
+        if used >= limit || Instant::now() >= deadline {
             child.kill()?;
             child.wait()?;
-            return Ok(Status::TimedOut(limit));
+            return Ok(if used >= limit {
+                Status::TimedOut(limit)
+            } else {
+                Status::Waited(limit, used)
+            });
         }
         match streams.recv_timeout(pause) {
             Ok((i, bytes)) => read[i] = bytes,
@@ -252,7 +264,11 @@ mod tests {
     fn kills_a_command_at_its_limit() {
         let limit = Duration::from_millis(200);
         let output = sh_within("echo started; exec sleep 5", b"", limit);
-        assert_eq!(output.status, Status::TimedOut(limit));
+        assert!(
+            matches!(output.status, Status::Waited(l, _) if l == limit),
+            "{:?}",
+            output.status
+        );
         assert_eq!(output.stdout, b"started\n");
     }
 
@@ -261,8 +277,25 @@ mod tests {
         let limit = Duration::from_millis(200);
         let start = Instant::now();
         let output = sh_within("sleep 10 & exec sleep 10", b"", limit);
-        assert_eq!(output.status, Status::TimedOut(limit));
+        assert!(
+            matches!(output.status, Status::Waited(l, _) if l == limit),
+            "{:?}",
+            output.status
+        );
         assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn says_which_limit_killed_a_command() {
+        let limit = Duration::from_secs(30);
+        assert_eq!(
+            Status::TimedOut(limit).to_string(),
+            "killed after 30 s on the processor"
+        );
+        assert_eq!(
+            Status::Waited(limit, Duration::from_millis(1400)).to_string(),
+            "killed after 360 s in all, having run 1.4 s of its 30 s on the processor"
+        );
     }
 
     #[test]
@@ -293,6 +326,10 @@ mod tests {
     fn kills_a_command_that_closed_its_streams_at_its_limit() {
         let limit = Duration::from_millis(200);
         let output = sh_within("exec sleep 5 > /dev/null 2>&1", b"", limit);
-        assert_eq!(output.status, Status::TimedOut(limit));
+        assert!(
+            matches!(output.status, Status::Waited(l, _) if l == limit),
+            "{:?}",
+            output.status
+        );
     }
 }

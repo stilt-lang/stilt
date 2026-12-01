@@ -142,7 +142,10 @@ pub(crate) fn unexpected_abort(spec: &RunSpec, output: &Output, other: &Output) 
 fn both_timed_out(output: &Output, other: &Output) -> bool {
     matches!(
         (output.status, other.status),
-        (Status::TimedOut(_), Status::TimedOut(_))
+        (
+            Status::TimedOut(_) | Status::Waited(..),
+            Status::TimedOut(_) | Status::Waited(..)
+        )
     )
 }
 
