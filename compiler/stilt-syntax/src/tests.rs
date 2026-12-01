@@ -323,7 +323,10 @@ fn commented_out_code() {
 fn a_backtick_string_of_any_characters_is_fixed() {
     for (text, fixed) in [
         (" `e\u{7CE}`b`", " \"e\u{7CE}\"b`"),
-        ("fn m() { f(`\u{E9} ${x}`) }", "fn m() { f(\"\u{E9} {x}\") }"),
+        (
+            "fn m() { f(`\u{E9} ${x}`) }",
+            "fn m() { f(\"\u{E9} {x}\") }",
+        ),
         ("fn m() { f(`a ${`) }", "fn m() { f(\"a {\") }"),
     ] {
         let parse = parse(text);
