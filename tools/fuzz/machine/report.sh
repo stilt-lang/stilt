@@ -18,13 +18,16 @@ errors() {
 declare -A opened
 for f in "$FINDINGS"/*/; do
     [ -f "$f/finding" ] || continue
+    artifact=
     . "$f/finding"
     if [ "$kind" = differential ]; then
         where=$(errors "$f/report")
     else
         where=$(grep -m1 -oE "panicked at [^ ]+|deadly signal|timeout|out-of-memory" "$f/report" || true)
     fi
-    where=${where:-failure}
+    # A run with no panic, signal, timeout or out-of-memory in its log found what its artifact
+    # names, such as a slow input.
+    where=${where:-${artifact:-failure}}
     signature="$kind: $where"
     body=$(mktemp)
     {
@@ -34,6 +37,10 @@ for f in "$FINDINGS"/*/; do
             echo "Reproduce: \`stilt-gen csmith --seed $seed --count $count --bundle 10 --out programs\`, then \`just differential\`'s runner on \`programs\`."
         else
             echo "Reproduce: save the input below as \`input\`, then \`cargo +nightly fuzz run --fuzz-dir tools/fuzz -O -s none $kind input\`."
+            if [ "$artifact" = "slow input" ]; then
+                echo
+                echo "The run went on after this input, which took longer than libFuzzer's limit for a slow unit, 10 s, on the machine: $(grep -m1 -oE 'Slowest unit: [0-9]+ s' "$f/report" || echo 'see the report')."
+            fi
             echo; echo '```'; base64 -w 76 < "$f/input" | head -200; echo '```'
         fi
         echo; echo '<details><summary>Report</summary>'; echo; echo '```'; tail -40 "$f/report"; echo '```'; echo '</details>'

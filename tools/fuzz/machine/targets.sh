@@ -18,9 +18,20 @@ while true; do
             [ -f "$a" ] || continue
             f=$FINDINGS/$t-$(basename "$a")
             mkdir -p "$f"
+            # libFuzzer names an artifact for what it found: a crash, a leak, a timeout, running
+            # out of memory, or a slow unit, an input slower than -report_slow_units (10 s) that
+            # the run goes on after, so the log's tail doesn't show it.
+            case $(basename "$a") in
+                slow-unit-*) artifact="slow input" ;;
+                timeout-*) artifact=timeout ;;
+                oom-*) artifact=out-of-memory ;;
+                leak-*) artifact=leak ;;
+                crash-*) artifact=crash ;;
+                *) artifact=failure ;;
+            esac
             mv "$a" "$f/input"
-            tail -60 "$FUZZ/work/$t.log" > "$f/report"
-            printf 'kind=%s\ncommit=%s\n' "$t" "$(cat "$STATE/built")" > "$f/finding"
+            { grep -E '^Slowest unit: ' "$FUZZ/work/$t.log" | tail -1; tail -60 "$FUZZ/work/$t.log"; } > "$f/report"
+            printf 'kind=%s\ncommit=%s\nartifact=%q\n' "$t" "$(cat "$STATE/built")" "$artifact" > "$f/finding"
         done
         # libFuzzer's last line, such as "Done 467620 runs in 3601 second(s)".
         execs=$(grep -oE '^Done [0-9]+ runs' "$FUZZ/work/$t.log" | grep -oE '[0-9]+' | tail -1)
