@@ -74,10 +74,17 @@ const CODES: [&str; 8] = [
     "E0001", "W0001", "W0002", "W0300", "W0301", "W0500", "W9999", "",
 ];
 
+/// The most items that the backend's lists hold in all, in one session. Any list may be as
+/// long as the longest, but a session that asks for the longest at every message spends its
+/// time writing megabytes of answers and reading them back, which reaches no more of the server.
+const ITEMS: usize = 1024;
+
 pub struct Fake<'a> {
     bytes: Bytes<'a>,
     /// The text the editor holds of each file, as the server gives it.
     buffers: HashMap<PathBuf, String>,
+    /// How many items the backend's lists may still hold in the session, of [`ITEMS`].
+    items: usize,
 }
 
 impl<'a> Fake<'a> {
@@ -85,6 +92,7 @@ impl<'a> Fake<'a> {
         Fake {
             bytes: Bytes::cycling(data),
             buffers: HashMap::new(),
+            items: ITEMS,
         }
     }
 
@@ -139,7 +147,8 @@ impl<'a> Fake<'a> {
         (self.offset(text), self.offset(text))
     }
 
-    /// The length of a list: none, a few or many when `long`, and otherwise at most three.
+    /// The length of a list: none, a few or many when `long`, and otherwise at most three, but
+    /// never more than the session's lists may still hold.
     fn list<T>(&mut self, long: bool, mut f: impl FnMut(&mut Self) -> T) -> Vec<T> {
         let n = match self.bytes.below(if long { 8 } else { 4 }) {
             5 => 32,
@@ -147,6 +156,8 @@ impl<'a> Fake<'a> {
             7 => 256,
             n => n,
         };
+        let n = n.min(self.items);
+        self.items -= n;
         (0..n).map(|_| f(self)).collect()
     }
 
