@@ -165,7 +165,7 @@ fn membership(cx: &Cx<'_>) -> Option<Foreign> {
     let negated = cx.word(start) == "not" || cx.kind(start) == BANG;
     let left = if negated { start + 1 } else { start };
     let mut depth = 0usize;
-    let end = (at + 1..cx.tokens.len()).find(|&i| match cx.kind(i) {
+    let end = (at + 1..cx.token_count()).find(|&i| match cx.kind(i) {
         L_PAREN | L_BRACK => {
             depth += 1;
             false
@@ -312,7 +312,7 @@ fn tuple_return(cx: &Cx<'_>) -> Option<Foreign> {
         return None;
     }
     let mut depth = 0usize;
-    let end = (at..cx.tokens.len()).find(|&i| match cx.kind(i) {
+    let end = (at..cx.token_count()).find(|&i| match cx.kind(i) {
         L_PAREN | L_BRACK | L_CURLY => {
             depth += 1;
             false
@@ -377,7 +377,7 @@ fn range_loop(cx: &Cx<'_>, start: usize) -> Option<Foreign> {
         "Stilt loops with each index as `for (i, x) in xs.enumerate(0)`",
         "A `for` takes one pattern, here a tuple of the index and the element.",
     );
-    let open = (start..cx.tokens.len()).find(|&i| matches!(cx.kind(i), L_CURLY | SEP | EOF))?;
+    let open = (start..cx.token_count()).find(|&i| matches!(cx.kind(i), L_CURLY | SEP | EOF))?;
     let range = (start..open).find(|&i| cx.word(i) == "range");
     let (Some(range), L_CURLY) = (range, cx.kind(open)) else {
         return Some(found);

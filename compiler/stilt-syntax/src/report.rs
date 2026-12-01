@@ -36,26 +36,40 @@ pub(crate) fn grammar_error(
     tokens: &[Sig],
     error: ParseError,
 ) -> Diagnostic {
+    grammar_error_within(text, lexed, tokens, error, usize::MAX).0
+}
+
+/// [`grammar_error`], and the furthest of `tokens` from `bound` on that the diagnostic depends
+/// on, if it depends on any.
+pub(crate) fn grammar_error_within(
+    text: &str,
+    lexed: &Lexed,
+    tokens: &[Sig],
+    error: ParseError,
+    bound: usize,
+) -> (Diagnostic, Option<usize>) {
     let index = if error.token > 0 && tokens[error.token - 1].kind == DOC {
         error.token - 1
     } else {
         error.token
     };
     let token = tokens[index];
-    let cx = Cx {
-        text,
-        tokens,
-        at: index,
-    };
-    if let Some(found) = foreign::explain(&cx) {
+    let cx = Cx::new(text, tokens, index, bound);
+    let d = diagnostic(&cx, lexed, token, error);
+    let past = (error.token >= bound).then_some(error.token);
+    (d, cx.past().max(past))
+}
+
+fn diagnostic(cx: &Cx<'_>, lexed: &Lexed, token: Sig, error: ParseError) -> Diagnostic {
+    if let Some(found) = foreign::explain(cx) {
         let d = Diagnostic::new(codes::E0100, token.range, found.message).with_help(found.help);
         return match found.fix {
             Some(fix) => d.with_fix(fix),
             None => d,
         };
     }
-    let found = found(text, lexed, token);
-    if let Some(fix) = fixes::braced_assignment(tokens, index) {
+    let found = found(cx.text, lexed, token);
+    if let Some(fix) = fixes::braced_assignment(cx) {
         let message = format!(
             "unexpected {found}: the body of an arm is an expression, and an assignment is a \
              statement"

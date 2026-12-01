@@ -73,7 +73,7 @@ fn form(cx: &Cx<'_>, i: usize) -> Form {
 
 /// The first `:` of each `::` of the part.
 fn doubled_colons(cx: &Cx<'_>) -> Vec<usize> {
-    (0..cx.tokens.len().saturating_sub(1))
+    (0..cx.token_count().saturating_sub(1))
         .filter(|&i| cx.kind(i) == COLON && cx.kind(i + 1) == COLON && cx.touching(i))
         .filter(|&i| i == 0 || !(cx.kind(i - 1) == COLON && cx.touching(i - 1)))
         .collect()
@@ -82,7 +82,7 @@ fn doubled_colons(cx: &Cx<'_>) -> Vec<usize> {
 /// The `>` that closes the `<` at token `open`, counting a `>>` as two.
 fn closing_angle(cx: &Cx<'_>, open: usize) -> Option<usize> {
     let mut depth = 0usize;
-    for i in open..cx.tokens.len() {
+    for i in open..cx.token_count() {
         match cx.kind(i) {
             L_ANGLE => depth += 1,
             R_ANGLE => depth -= 1,

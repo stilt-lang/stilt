@@ -6,6 +6,8 @@
 //! cursor, as an LR parser would, so the parser finds the same first error as the reference
 //! interpreter's, and then recovers to go on building the tree.
 
+use std::cell::Cell;
+
 use crate::SyntaxKind::{self, *};
 use crate::stream::Sig;
 
@@ -59,8 +61,13 @@ pub(crate) enum Expected {
 }
 
 pub(crate) struct Parser<'t> {
-    /// The tokens the parser may read: all of them, or those before a limit.
+    /// The tokens the parser may read, all of them or those before a limit, and before the
+    /// watch: those it reads as cheaply as a slice's.
     tokens: &'t [Sig],
+    /// Where the tokens the parser may read end: at the end of them all, or at a limit.
+    end: usize,
+    /// The index from which the parser notes that it looks at tokens.
+    watch: usize,
     all: &'t [Sig],
     pos: usize,
     /// Whether the token under the cursor is the second `>` of a `>>`, whose first one the
@@ -68,6 +75,12 @@ pub(crate) struct Parser<'t> {
     half: bool,
     events: Vec<Event>,
     errors: Vec<ParseError>,
+    /// Whether the parser has looked at a token from the watch on, past any limit.
+    past: Cell<bool>,
+    /// Whether it had when it found each error, or the error is from the watch on.
+    past_at: Vec<bool>,
+    /// How many times errors were undone, by a rewind or as dropped.
+    undone: usize,
     /// The quotes open where the cursor is, inside which `$` begins a splice (macros.splices).
     quotes: u32,
     /// What else the grammar takes at the token under the cursor, after a list's element: a
@@ -79,11 +92,16 @@ impl<'t> Parser<'t> {
     pub(crate) fn new(tokens: &'t [Sig]) -> Self {
         Self {
             tokens,
+            end: tokens.len(),
+            watch: usize::MAX,
             all: tokens,
             pos: 0,
             half: false,
             events: Vec::new(),
             errors: Vec::new(),
+            past: Cell::new(false),
+            past_at: Vec::new(),
+            undone: 0,
             quotes: 0,
             hint: None,
         }
@@ -112,7 +130,20 @@ impl<'t> Parser<'t> {
         if n == 0 && self.half {
             return R_ANGLE;
         }
-        self.tokens.get(self.pos + n).map_or(EOF, |t| t.kind)
+        match self.tokens.get(self.pos + n) {
+            Some(token) => token.kind,
+            None => self.token_past(self.pos + n).map_or(EOF, |t| t.kind),
+        }
+    }
+
+    /// Token `i`, which is past the tokens before the limit and the watch: the token, if it is
+    /// before the limit, noting that the parser looks at it if it is from the watch on.
+    #[cold]
+    fn token_past(&self, i: usize) -> Option<&'t Sig> {
+        if i >= self.watch {
+            self.past.set(true);
+        }
+        (i < self.end).then(|| &self.all[i])
     }
 
     pub(crate) fn current(&self) -> SyntaxKind {
@@ -134,7 +165,10 @@ impl<'t> Parser<'t> {
         if n == 0 && self.half {
             return None;
         }
-        self.tokens.get(self.pos + n).and_then(|t| t.contextual)
+        match self.tokens.get(self.pos + n) {
+            Some(token) => token.contextual,
+            None => self.token_past(self.pos + n).and_then(|t| t.contextual),
+        }
     }
 
     /// Reads the token under the cursor, which must be `kind`.
@@ -233,18 +267,20 @@ impl<'t> Parser<'t> {
 
     /// Records a syntax error at the token under the cursor.
     pub(crate) fn error(&mut self) {
-        self.errors.push(ParseError {
-            token: self.pos,
-            expected: None,
-        });
+        self.push_error(None);
     }
 
     /// Records a syntax error at the token under the cursor, where the grammar expected `what`.
     pub(crate) fn error_expecting(&mut self, what: Expected) {
+        self.push_error(Some(what));
+    }
+
+    fn push_error(&mut self, expected: Option<Expected>) {
         self.errors.push(ParseError {
             token: self.pos,
-            expected: Some(what),
+            expected,
         });
+        self.past_at.push(self.past.get() || self.pos >= self.watch);
     }
 
     /// Reads tokens into an error node up to one of `stop` outside brackets, a closing bracket
@@ -281,7 +317,14 @@ impl<'t> Parser<'t> {
     /// Makes the token at `end`, and every one after it, read as the end of the input, or with
     /// `None`, lifts the limit.
     pub(crate) fn limit(&mut self, end: Option<usize>) {
-        self.tokens = end.map_or(self.all, |end| &self.all[..end]);
+        self.end = end.unwrap_or(self.all.len());
+        self.tokens = &self.all[..self.end.min(self.watch)];
+    }
+
+    /// Notes from now on whether the parser looks at the token `watch` or one after it.
+    pub(crate) fn watch(&mut self, watch: usize) {
+        self.watch = watch;
+        self.tokens = &self.all[..self.end.min(watch)];
     }
 
     /// What the parser has done so far, to go back to with [`Parser::rewind`].
@@ -304,6 +347,21 @@ impl<'t> Parser<'t> {
         self.errors.get(at.errors).copied()
     }
 
+    /// Whether the parser had looked at a token from the watch on when it found the first syntax
+    /// error since a checkpoint, or has by now, if there is none or an error was undone since
+    /// `undone` errors were: that error may stand only because of a token it looked at later.
+    pub(crate) fn past_for_first_error(&self, at: Checkpoint, undone: usize) -> bool {
+        match self.past_at.get(at.errors) {
+            Some(&past) if self.undone == undone => past,
+            _ => self.past.get(),
+        }
+    }
+
+    /// How many times errors were undone, by a rewind or as dropped.
+    pub(crate) fn undone(&self) -> usize {
+        self.undone
+    }
+
     /// How many syntax errors the parser found since a checkpoint.
     pub(crate) fn errors_since(&self, at: Checkpoint) -> usize {
         self.errors.len() - at.errors
@@ -312,7 +370,7 @@ impl<'t> Parser<'t> {
     /// Undoes everything the parser did since a checkpoint, its errors included.
     pub(crate) fn rewind(&mut self, at: Checkpoint) {
         self.events.truncate(at.events);
-        self.errors.truncate(at.errors);
+        self.drop_errors(at);
         self.pos = at.pos;
         self.half = false;
         self.hint = None;
@@ -321,7 +379,11 @@ impl<'t> Parser<'t> {
 
     /// Forgets the syntax errors found since a checkpoint.
     pub(crate) fn drop_errors(&mut self, at: Checkpoint) {
+        if self.errors.len() > at.errors {
+            self.undone += 1;
+        }
         self.errors.truncate(at.errors);
+        self.past_at.truncate(at.errors);
     }
 
     /// Opens again the node that the parser completed last, to add nodes to its end.

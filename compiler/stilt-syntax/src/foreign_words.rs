@@ -237,7 +237,7 @@ pub(crate) fn declarations(cx: &Cx<'_>) -> Option<Foreign> {
 
 /// `struct Point { x: i64 }`, which Stilt writes `type Point = { x: i64 }`.
 fn record(cx: &Cx<'_>) -> Option<Foreign> {
-    let open = (cx.at..cx.tokens.len()).find(|&i| matches!(cx.kind(i), L_CURLY | SEP | EOF))?;
+    let open = (cx.at..cx.token_count()).find(|&i| matches!(cx.kind(i), L_CURLY | SEP | EOF))?;
     let found = Foreign::new(
         "Stilt declares a record type as `type Point = { x: i64, y: i64 }`",
         "A record type is `type`, its name, `=` and its fields in braces.",
@@ -259,7 +259,7 @@ fn variants(cx: &Cx<'_>) -> Option<Foreign> {
         "Stilt declares a variant type as `type Color = | Red | Green`",
         "A variant type is `type`, its name, `=` and its variants, each after `|`.",
     );
-    let Some(open) = (cx.at..cx.tokens.len())
+    let Some(open) = (cx.at..cx.token_count())
         .find(|&i| matches!(cx.kind(i), L_CURLY | SEP | EOF))
         .filter(|&i| cx.kind(i) == L_CURLY)
     else {

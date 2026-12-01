@@ -50,7 +50,7 @@ fn kinds(cx: &Cx<'_>) -> Option<Foreign> {
 
 /// Whether the braces after the declaration at `at` hold a field, a name and `:` on their own.
 fn holds_fields(cx: &Cx<'_>, at: usize) -> bool {
-    let Some(open) = (at..cx.tokens.len()).find(|&i| cx.kind(i) == L_CURLY) else {
+    let Some(open) = (at..cx.token_count()).find(|&i| cx.kind(i) == L_CURLY) else {
         return false;
     };
     cx.inside(open, COLON)
@@ -99,7 +99,7 @@ fn mutating(cx: &Cx<'_>) -> Option<Foreign> {
         "Stilt marks a method that changes its receiver with `inout self`",
         "A method's receiver is a value, `self`; one that changes it takes `inout self`.",
     );
-    let open = (at..cx.tokens.len()).find(|&i| matches!(cx.kind(i), L_PAREN | L_CURLY | SEP))?;
+    let open = (at..cx.token_count()).find(|&i| matches!(cx.kind(i), L_PAREN | L_CURLY | SEP))?;
     if cx.kind(open) != L_PAREN || cx.kind(open + 1) != SELF_KW {
         return Some(found);
     }
@@ -129,7 +129,7 @@ fn statements(cx: &Cx<'_>) -> Option<Foreign> {
                 "A `match` runs the first arm whose pattern fits, with no fallthrough, and `_` \
                  matches anything.",
             );
-            let open = (at..cx.tokens.len()).find(|&i| cx.kind(i) == L_CURLY);
+            let open = (at..cx.token_count()).find(|&i| cx.kind(i) == L_CURLY);
             let arms = open.is_some_and(|o| {
                 !cx.inside(o, FAT_ARROW).is_empty()
                     && (o..cx.closing(o).unwrap_or(o)).all(|i| cx.word(i) != "case")
@@ -234,10 +234,10 @@ fn renamed(
     safe: impl Fn(usize) -> bool,
 ) -> Foreign {
     let (kind, old) = (cx.kind(cx.at), cx.word(cx.at));
-    let uses: Vec<usize> = (0..cx.tokens.len())
+    let uses: Vec<usize> = (0..cx.token_count())
         .filter(|&i| cx.kind(i) == kind && cx.word(i) == old)
         .collect();
-    let taken = (0..cx.tokens.len()).any(|i| cx.word(i) == name);
+    let taken = (0..cx.token_count()).any(|i| cx.word(i) == name);
     if taken || !uses.iter().all(|&i| safe(i)) {
         return found;
     }

@@ -55,11 +55,14 @@ pub(crate) fn parts(tokens: &[Sig], end: usize) -> Vec<(usize, usize)> {
 }
 
 /// Parses a part alone, as a file, up to the parser's limit, and gives the error at which it
-/// breaks, if it does.
-pub(crate) fn part_error(p: &mut Parser<'_>) -> Option<ParseError> {
+/// breaks, if it does, and whether that depends on a token from the parser's watch on: whether
+/// the parser had looked at one when it found the error, or when it read the whole part, if it
+/// doesn't break.
+pub(crate) fn part_error(p: &mut Parser<'_>) -> (Option<ParseError>, bool) {
     let at = p.checkpoint();
+    let undone = p.undone();
     contents(p);
-    p.first_error_since(at)
+    (p.first_error_since(at), p.past_for_first_error(at, undone))
 }
 
 /// A file with a syntax error, whose stretches [`crate::sections`] read: each of its parts

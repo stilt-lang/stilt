@@ -4,10 +4,10 @@ use rowan::{TextRange, TextSize};
 use stilt_diag::{Edit, Fix};
 
 use crate::SyntaxKind::{
-    COMMA, EOF, FAT_ARROW, L_BRACK, L_CURLY, L_PAREN, R_BRACK, R_CURLY, R_PAREN, SEP,
+    COMMA, FAT_ARROW, L_BRACK, L_CURLY, L_PAREN, R_BRACK, R_CURLY, R_PAREN, SEP,
 };
+use crate::foreign::Cx;
 use crate::grammar::is_assign_op;
-use crate::stream::Sig;
 
 fn span(start: usize, end: usize) -> TextRange {
     let at = |n: usize| TextSize::from(u32::try_from(n).expect("a source file is under 4 GiB"));
@@ -51,10 +51,10 @@ pub(crate) fn deletion(title: &str, start: usize, end: usize) -> Fix {
 
 /// The token of the `=>` whose arm's body holds the token at `at`, if the tokens between are
 /// outside every bracket and on the same line.
-fn arm_arrow(tokens: &[Sig], at: usize) -> Option<usize> {
+fn arm_arrow(cx: &Cx<'_>, at: usize) -> Option<usize> {
     let mut depth = 0usize;
     for i in (0..at).rev() {
-        match tokens[i].kind {
+        match cx.kind(i) {
             R_PAREN | R_BRACK | R_CURLY => depth += 1,
             L_PAREN | L_BRACK | L_CURLY | SEP | COMMA if depth == 0 => return None,
             L_PAREN | L_BRACK | L_CURLY => depth -= 1,
@@ -65,34 +65,20 @@ fn arm_arrow(tokens: &[Sig], at: usize) -> Option<usize> {
     None
 }
 
-/// The index of the token that ends the statement that holds the token at `at`: a separator or
-/// a comma outside every bracket, or the bracket that closes the one it is in.
-fn statement_end(tokens: &[Sig], at: usize) -> usize {
-    let mut depth = 0usize;
-    for (i, t) in tokens.iter().enumerate().skip(at) {
-        match t.kind {
-            L_PAREN | L_BRACK | L_CURLY => depth += 1,
-            R_PAREN | R_BRACK | R_CURLY | SEP | COMMA | EOF if depth == 0 => return i,
-            R_PAREN | R_BRACK | R_CURLY => depth -= 1,
-            _ => {}
-        }
-    }
-    tokens.len()
-}
-
-/// The fix for an assignment operator at `at` where the body of an arm ends: the assignment, a
-/// statement, written as a block (patterns.match).
-pub(crate) fn braced_assignment(tokens: &[Sig], at: usize) -> Option<Fix> {
-    if !is_assign_op(tokens.get(at)?.kind) {
+/// The fix for an assignment operator where the body of an arm ends, at the error of `cx`: the
+/// assignment, a statement, written as a block (patterns.match).
+pub(crate) fn braced_assignment(cx: &Cx<'_>) -> Option<Fix> {
+    let at = cx.at;
+    if !is_assign_op(cx.kind(at)) {
         return None;
     }
-    let arrow = arm_arrow(tokens, at)?;
-    let last = statement_end(tokens, at).checked_sub(1)?;
+    let arrow = arm_arrow(cx, at)?;
+    let last = cx.statement_end(at).checked_sub(1)?;
     Some(Fix::new(
         "write the arm's body as a block",
         vec![
-            Edit::insert(tokens[arrow + 1].range.start(), "{ "),
-            Edit::insert(tokens[last].range.end(), " }"),
+            Edit::insert(cx.range(arrow + 1).start(), "{ "),
+            Edit::insert(cx.range(last).end(), " }"),
         ],
     ))
 }
