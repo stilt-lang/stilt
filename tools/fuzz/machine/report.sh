@@ -27,6 +27,8 @@ for f in "$FINDINGS"/*/; do
     fi
     # A run with no panic, signal, timeout or out-of-memory in its log found what its artifact
     # names, such as a slow input.
+    # A finding filed before the worker recorded its artifact says it by its directory's name.
+    [[ -z $artifact && $(basename "$f") == "$kind-slow-unit-"* ]] && artifact="slow input"
     where=${where:-${artifact:-failure}}
     signature="$kind: $where"
     body=$(mktemp)
@@ -52,7 +54,10 @@ for f in "$FINDINGS"/*/; do
         opened[$signature]=$(jq -Rs --arg t "$signature" '{title: $t, body: ., labels: ["fuzz"]}' < "$body" | api issues -X POST --data @- | jq -r .number)
     fi
     rm -f "$body"
-    mkdir -p "$FUZZ/reported"; mv "$f" "$FUZZ/reported/"
+    # A finding keeps its name when a later run finds it again, as the same input is, so each
+    # report of it is kept under the time it was reported: moving it onto an existing directory
+    # failed, which stopped the script there each hour, before the status issue.
+    mkdir -p "$FUZZ/reported"; mv "$f" "$FUZZ/reported/$(basename "$f")-$(date -u +%Y%m%dT%H%M%SZ)"
 done
 # The status issue.
 since=$(date -u -d '-1 hour' +%FT%TZ)
