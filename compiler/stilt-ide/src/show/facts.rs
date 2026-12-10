@@ -93,6 +93,9 @@ pub struct Function {
     pub copy: Vec<Cause>,
     /// The lines where it holds shared values (shared.locks).
     pub locks: Vec<Cause>,
+    /// The lines that give it stored calls, each with the limits of the called value's type
+    /// as its name, joined by spaces, when the type names any (facts.stored-calls).
+    pub stored: Vec<Cause>,
     /// The lines that give it each capability, in the order of facts.capabilities.
     pub capabilities: [Vec<Cause>; 8],
     /// The lines that may share values between threads (par.atomic-sites).
@@ -142,6 +145,7 @@ impl Function {
         [self.div, self.copy] = [div, copy];
         self.locks = locks;
         self.capabilities = capabilities;
+        self.stored = stored(db, program, self.file, self.index);
         self.in_place = in_place(db, program, self.file, self.index);
         self.atomic = atomic(db, program, self.file, self.index);
         self.proved = proved(db, program, self.file, self.index);
@@ -187,6 +191,10 @@ impl Function {
             "div": causes(&self.div, None),
             "copy": causes(&self.copy, None),
             "locks": causes(&self.locks, None),
+            "stored": self.stored.iter().map(|c| {
+                let limits: Vec<&str> = c.name.as_deref().unwrap_or("").split_whitespace().collect();
+                json!({ "line": c.line, "cause": c.says, "limits": limits })
+            }).collect::<Vec<_>>(),
             "atomic": causes(&self.atomic, None),
             "proved": self.proved.iter().map(|(c, kind, rule)| {
                 json!({ "line": c.line, "proved": kind, "cause": c.says, "rule": rule })
@@ -310,6 +318,31 @@ fn effects(db: &Database, program: Program, file: SourceFile, index: u32) -> [Ve
                 .map(|(_, c)| c.clone()),
         )
     })
+}
+
+/// The lines that give a function stored calls, each with the limits of the called value's type
+/// (facts.stored-calls and facts.visibility).
+fn stored(db: &Database, program: Program, file: SourceFile, index: u32) -> Vec<Cause> {
+    let text = text(db, file);
+    let lines = LineIndex::new(&text);
+    let found = stilt_types::facts::stored_causes(db, program, file, index)
+        .into_iter()
+        .map(|c| {
+            let named = c.limits.names();
+            let (name, says) = if named.is_empty() {
+                (None, format!("stored call: {}", c.says))
+            } else {
+                let within = named.join(", ");
+                let says = format!("stored call within `without {{{within}}}`: {}", c.says);
+                (Some(Name::from(named.join(" "))), says)
+            };
+            Cause {
+                line: lines.position(&text, c.at.start()).line,
+                name,
+                says,
+            }
+        });
+    distinct(found)
 }
 
 /// The type parameters a function reflects on, by their names.

@@ -26,11 +26,14 @@ pub(super) fn ty(t: Option<ast::Type>) -> Sexp {
                 .map(|g| list(g.generics().map(|g| generic(&g))));
             tagged(
                 "fn",
-                generics.into_iter().chain([
-                    list(f.params().map(|p| with_mode(p.mode(), ty(p.ty())))),
-                    return_type(f.ret_type()),
-                    row(f.row()),
-                ]),
+                generics
+                    .into_iter()
+                    .chain([
+                        list(f.params().map(|p| with_mode(p.mode(), ty(p.ty())))),
+                        return_type(f.ret_type()),
+                        row(f.row()),
+                    ])
+                    .chain(f.limits().map(|l| super::limits(&l))),
             )
         }
         // A literal value argument is its atom, as the `-1` of `(Array T -1)`

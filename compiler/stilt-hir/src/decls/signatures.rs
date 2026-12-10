@@ -222,6 +222,7 @@ impl Subst {
                 params: self.params(&f.params),
                 ret: Some(self.ty(f.ret.as_ref().unwrap_or(&unit_ty()))),
                 row: self.row(&f.row),
+                limits: f.limits,
             })),
             Ty::Handler(h) => Ty::Handler(Box::new(crate::hir::HandlerTy {
                 effect: self.effect(&h.effect),
@@ -380,6 +381,7 @@ pub(super) fn equal(a: &Ty, b: &Ty) -> bool {
                     g.ret.as_ref().unwrap_or(&unit_ty()),
                 )
                 && equal_row(&f.row, &g.row)
+                && f.limits == g.limits
         }
         _ => false,
     }

@@ -343,6 +343,7 @@ impl<'a> Finder<'a> {
             self.add(e.at, names, Some(&values));
         }
         self.inout_args(args);
+        self.passed(args);
         self.copies(c, args);
     }
 

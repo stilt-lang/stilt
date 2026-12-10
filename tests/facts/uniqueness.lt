@@ -34,7 +34,7 @@ fn after_capture() -> i64 {
   var xs = [1] //~ ALLOC
   let f = || xs.len() //~ ALLOC
   xs.push(2) //~ SHARED xs ALLOC COPY
-  f() + f() //~ OVERFLOW DIV
+  f() + f() //~ OVERFLOW DIV STORED
 }
 
 // A copy stored in a value lasts as the value's binding does.
@@ -230,7 +230,7 @@ fn copied_capture() -> i64 {
     ys.push(2) //~ SHARED ys ALLOC COPY
     ys.len()
   }
-  f() + f() //~ OVERFLOW DIV
+  f() + f() //~ OVERFLOW DIV STORED
 }
 
 type Tree = { items: List<i64>, kids: List<Tree> }

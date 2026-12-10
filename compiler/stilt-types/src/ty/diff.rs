@@ -101,23 +101,42 @@ impl Table {
                 (format!(" -> {l}"), format!(" -> {r}"))
             }
         };
-        let (wl, wr) = (self.show_row(&f.row, names), self.show_row(&g.row, names));
-        let row = |w: &str| {
-            if w.is_empty() {
-                String::new()
-            } else {
-                format!(" / {w}")
-            }
-        };
-        let (wl, wr) = if wl == wr && !wl.is_empty() {
-            (format!(" / {SAME}"), format!(" / {SAME}"))
-        } else {
-            (row(&wl), row(&wr))
-        };
+        let (wl, wr) = suffixes(
+            &self.show_row(&f.row, names),
+            &self.show_row(&g.row, names),
+            " / ",
+        );
+        let (ll, lr) = suffixes(&self.limit_text(f), &self.limit_text(g), " without ");
         (
-            format!("fn({}){rl}{wl}", with_modes(pl)),
-            format!("fn({}){rr}{wr}", with_modes(pr)),
+            format!("fn({}){rl}{wl}{ll}", with_modes(pl)),
+            format!("fn({}){rr}{wr}{lr}", with_modes(pr)),
         )
+    }
+
+    /// A function type's limits in braces, or nothing for one without any
+    /// (declarations.function-type-limits).
+    pub(super) fn limit_text(&self, f: &FnTy) -> String {
+        match self.limits_of(f.limits).names() {
+            named if named.is_empty() => String::new(),
+            named => format!("{{{}}}", named.join(", ")),
+        }
+    }
+}
+
+/// A part that follows a function type's result, as ` / io` or ` without {alloc}`, after `lead`:
+/// `…` when both types have the same one, and nothing for a type that has none.
+fn suffixes(l: &str, r: &str, lead: &str) -> (String, String) {
+    let part = |w: &str| {
+        if w.is_empty() {
+            String::new()
+        } else {
+            format!("{lead}{w}")
+        }
+    };
+    if l == r && !l.is_empty() {
+        (format!("{lead}{SAME}"), format!("{lead}{SAME}"))
+    } else {
+        (part(l), part(r))
     }
 }
 

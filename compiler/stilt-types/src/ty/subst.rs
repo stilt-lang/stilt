@@ -68,6 +68,7 @@ impl Table {
                 ),
                 ret: self.subst(s, &f.ret),
                 row: self.subst_row(s, &f.row),
+                limits: f.limits,
             })),
             Ty::Handler(h) => Ty::Handler(Box::new(super::HandlerTy {
                 effect: h.effect.clone(),

@@ -74,7 +74,10 @@ impl State<'_> {
                     .collect();
                 let ret = self.fresh(at);
                 let row = self.table.fresh_row(false);
-                let expected = Ty::func(params.clone(), ret.clone(), row.clone());
+                // Its limits are those of the type it is unified with, or none
+                // (declarations.function-type-limits).
+                let limits = self.table.fresh_limits();
+                let expected = Ty::limited_func(params.clone(), ret.clone(), row.clone(), limits);
                 self.expect(callee.at, &expected, &f.ty);
                 crate::ty::FnTy {
                     generics: Vec::new(),
@@ -82,6 +85,7 @@ impl State<'_> {
                     params,
                     ret,
                     row,
+                    limits,
                 }
             }
             Ty::Error => return self.give_up(cx, at, args),

@@ -36,3 +36,20 @@ pub fn api_effects(db: &dyn Db, program: Program, file: SourceFile, index: u32) 
         .filter(|&e| effects.has(e, &key))
         .collect()
 }
+
+/// The limits of the types of the stored calls that the item of the body `index` of `file` has, each
+/// set once (facts.stored-calls). A package's API holds each limit for which one of them is open
+/// (versions.limitable-facts).
+#[must_use]
+pub fn api_stored(
+    db: &dyn Db,
+    program: Program,
+    file: SourceFile,
+    index: u32,
+) -> Vec<stilt_hir::hir::Limits> {
+    let module = module_info(db, program, file);
+    let Some(key) = body_owner(db, program, file, index).key(module.name) else {
+        return Vec::new();
+    };
+    unproved_effects(db, program).stored_of(&key)
+}

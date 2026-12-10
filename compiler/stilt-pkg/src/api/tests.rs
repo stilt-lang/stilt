@@ -6,6 +6,7 @@ fn entry(kind: Kind, shape: &str) -> Entry {
         kind,
         shape: shape.to_owned(),
         facts: Vec::new(),
+        stored: Vec::new(),
         default: false,
     }
 }
@@ -86,4 +87,31 @@ fn classifies_each_change_of_rule_10() {
     };
     assert_eq!(verdict(&base, &wraps).0, Change::Major);
     assert_eq!(verdict(&wraps, &base).0, Change::Minor);
+}
+
+/// A function that opens a stored call for a limit breaks the values of function types that name
+/// it, as gaining the fact does, and one that closes it breaks none (versions.limitable-facts).
+#[test]
+fn stored_calls_open_for_a_limit_are_part_of_the_api() {
+    let base = api(&[("json.parse", entry(Kind::Item, "fn(i64) -> i64"))]);
+    let mut opened = base.clone();
+    opened.entries.get_mut("json.parse").unwrap().stored = vec!["alloc".to_owned()];
+    assert_eq!(verdict(&base, &opened).0, Change::Major);
+    assert_eq!(verdict(&opened, &base).0, Change::Minor);
+    let what: Vec<String> = changes(&base, &opened)
+        .iter()
+        .map(super::Step::described)
+        .collect();
+    assert_eq!(what, ["opens a stored call for `alloc` in `json.parse`"]);
+}
+
+/// The limits written on a function type are part of the signatures that hold it
+/// (versions.limitable-facts).
+#[test]
+fn limits_of_function_types_are_part_of_signatures() {
+    let f = |shape| api(&[("json.run", entry(Kind::Item, shape))]);
+    let plain = f("<; 0> (Copy fn(i64) -> i64 / ) -> i64 / ");
+    let limited = f("<; 0> (Copy fn(i64) -> i64 / without {alloc}) -> i64 / ");
+    assert_eq!(verdict(&plain, &limited).0, Change::Major);
+    assert_eq!(verdict(&limited, &plain).0, Change::Major);
 }

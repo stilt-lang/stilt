@@ -392,7 +392,8 @@ pub fn body_diagnostics(
         let limited = limited(db, program, (file, index), key.as_ref());
         // The sites, and the proofs they read (facts.verification), only where a limit, a `when` or
         // a call of `Lazy.new` checks them.
-        let when = implicit::locks::checks(block);
+        // A value of a function type with limits is checked where it is made too.
+        let when = implicit::locks::checks(block) || implicit::makes_limited_values(body);
         let scope =
             (limited.is_some() || when).then(|| scope(db, program, file, index, key.as_ref()));
         let limits = limited.as_ref().zip(scope.as_ref());

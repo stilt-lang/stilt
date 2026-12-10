@@ -58,13 +58,56 @@ fn limit_errors(
     implicit::errors(limited, &sites, sig.line, &|n| writer.need(n, sig.line))
 }
 
+/// The errors that need the implicit effects of the program: the sites of `locks` in a `when`'s
+/// block (shared.locks), and the values of function types with limits that the body makes
+/// (facts.limited-function-values).
+fn held_errors(
+    decls: &dyn Lookup,
+    sig: &SigInfo<'_>,
+    body: &TypedBody,
+    block: &Block,
+    (effects, scope): (&implicit::Effects, &Scope<'_>),
+) -> Vec<Diagnostic> {
+    let sites = implicit::code_sites(decls, scope).unwrap_or_default();
+    let mut errors = implicit::locks::errors(*scope.module, effects, &sites, block);
+    errors.extend(value_errors(sig, body, effects, scope, &sites));
+    errors
+}
+
+/// The errors of the values of function types with limits that a body makes
+/// (facts.limited-function-values).
+fn value_errors(
+    sig: &SigInfo<'_>,
+    body: &TypedBody,
+    effects: &implicit::Effects,
+    scope: &Scope<'_>,
+    sites: &[implicit::Site],
+) -> Vec<Diagnostic> {
+    let crate::tast::Definition::Code(code) = &body.code else {
+        return Vec::new();
+    };
+    let values = implicit::limited_values(code);
+    if values.is_empty() {
+        return Vec::new();
+    }
+    let cx = implicit::ValueCheck {
+        module: *scope.module,
+        caller: scope.key,
+        effects,
+        show: &|t| sig.show(t),
+        line: sig.line,
+    };
+    implicit::value_errors(&cx, &values, sites)
+}
+
 /// Phase 2's errors of a body, the block of a typed body without errors, and phase 3's
 /// warnings if it has none (errors.phases), with `reflected`, its E0350 (meta.types-without-shape).
 /// `sig` is what the body's signature says, and `limited` what limits the body when a
 /// `without` does, with what finding its sites needs,
 /// whose panics, allocations and operations that may not end are then errors. `held` gives
 /// the implicit effects of the program for a body with a `when`, whose block may hold no site
-/// of `locks` (shared.locks).
+/// of `locks` (shared.locks), or with a value of a function type with limits
+/// (facts.limited-function-values).
 pub(crate) fn check(
     decls: &dyn Lookup,
     sig: &SigInfo<'_>,
@@ -112,13 +155,7 @@ pub(crate) fn check(
         errors.extend(limit_errors(decls, sig, body, limited, scope));
     }
     if let Some((effects, scope)) = held {
-        let sites = implicit::code_sites(decls, scope).unwrap_or_default();
-        errors.extend(implicit::locks::errors(
-            *scope.module,
-            effects,
-            &sites,
-            block,
-        ));
+        errors.extend(held_errors(decls, sig, body, block, (effects, scope)));
     }
     if !errors.is_empty() {
         return errors;
