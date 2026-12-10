@@ -11,6 +11,8 @@ pub enum Runtime {
     AllocData,
     /// `(slot)`: the object the slot holds, made unique.
     Unique,
+    /// `(slot)`: the list the slot holds, made unique.
+    UniqueList,
     /// `(object, len, taken, known)`: releases the reference the object's word holds, which it
     /// consumes, and gives the memory of the object for one of `len` words built in its place
     /// when that was the last reference to a data object of `len` words, and 0 otherwise
@@ -120,11 +122,18 @@ pub enum Runtime {
     HashWord,
     /// `(s)`: the hash of a string.
     HashStr,
-    /// `(kind, value, shown, spec, spec)`: a splice formatted by its spec
-    /// (std.width-fill-and-alignment, std.precision, std.integer-kinds, std.scientific-notation and
-    /// std.format-special-values). `kind` is a number's kind, or 255 for a value whose text is
-    /// `shown`.
-    Format,
+    /// `(kind, value, spec, spec)`: an integer splice formatted by its spec
+    /// (std.width-fill-and-alignment and std.integer-kinds), `kind` its kind.
+    FormatInt,
+    /// `(kind, value, spec, spec)`: a float splice formatted by a spec that gives no precision
+    /// (std.scientific-notation and std.format-special-values), `kind` its kind.
+    FormatFloat,
+    /// `(kind, value, spec, spec)`: a float splice formatted by a spec that gives a precision
+    /// (std.precision, std.scientific-notation and std.format-special-values), `kind` its kind.
+    FormatFloatExact,
+    /// `(shown, spec, spec)`: the text `shown` of a splice that is no number, padded by its
+    /// spec (std.width-fill-and-alignment).
+    FormatText,
     /// The structural impls of lists and maps (traits.structural-impls), which take the location,
     /// the dictionaries of the element types, then the values, and call the elements' impls.
     ListEq,
@@ -277,7 +286,10 @@ impl Runtime {
             Runtime::HashMix => "stilt_rt_hash_mix",
             Runtime::HashWord => "stilt_rt_hash_word",
             Runtime::HashStr => "stilt_rt_hash_str",
-            Runtime::Format => "stilt_rt_format",
+            Runtime::FormatInt => "stilt_rt_format_int",
+            Runtime::FormatFloat => "stilt_rt_format_float",
+            Runtime::FormatFloatExact => "stilt_rt_format_float_exact",
+            Runtime::FormatText => "stilt_rt_format_text",
             Runtime::ListEq => "stilt_rt_list_eq",
             Runtime::ListCompare => "stilt_rt_list_compare",
             Runtime::ListHash => "stilt_rt_list_hash",
@@ -326,6 +338,7 @@ impl Runtime {
             Runtime::ListIndex => "stilt_rt_list_index",
             Runtime::ListSlot => "stilt_rt_list_slot",
             Runtime::ListSlotAt => "list_slot_at",
+            Runtime::UniqueList => "stilt_rt_unique_list",
             Runtime::ListElement => "list_element",
             Runtime::ListElementAt => "list_element_at",
             Runtime::ListGet => "stilt_rt_list_get",

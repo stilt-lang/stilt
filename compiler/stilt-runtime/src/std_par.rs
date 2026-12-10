@@ -22,7 +22,7 @@ use fold::stilt_std_par_fold;
 use crate::abi::{Ret, call1, call1_out};
 use crate::list::{self, Loan, box_of, lend, update};
 use crate::map::words_of;
-use crate::object::{Header, drop, free_box, share, share_elements, unique};
+use crate::object::{Header, drop, free_box, share, share_elements, unique_list};
 use crate::shape::Shape;
 use crate::workers::{self, Call};
 
@@ -187,7 +187,7 @@ pub(crate) unsafe extern "C" fn stilt_std_par_each(loc: u64, _t: u64, slot: u64,
     // SAFETY: as the caller guarantees; the list is unique, and each part writes its own
     // elements, which `f` alone reaches meanwhile.
     unsafe {
-        let xs = unique(slot);
+        let xs = unique_list(slot);
         let n = list::len(xs);
         let threads = threads_for(n);
         if threads == 1 {

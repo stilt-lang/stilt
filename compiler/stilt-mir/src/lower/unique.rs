@@ -6,6 +6,7 @@
 //! the call its reference.
 
 use stilt_types::promises::in_place_params;
+use stilt_types::ty::Ty;
 
 use super::Lower;
 use crate::FnRef;
@@ -26,9 +27,14 @@ impl Lower<'_> {
         (0..n).map(|i| params.contains(&i)).collect()
     }
 
-    /// Makes unique the storage of the list in the slot that `slot` points to.
-    pub(crate) fn unique_slot(&mut self, slot: &Operand) {
-        self.b
-            .emit(Stmt::Effect(Runtime::Unique, vec![slot.clone()]));
+    /// Makes unique the storage of the value of type `ty` in the slot that `slot` points to: a
+    /// list's by the runtime's copy of lists alone, which links no copy of other objects.
+    pub(crate) fn unique_slot(&mut self, slot: &Operand, ty: &Ty) {
+        let native = if ty.is_prelude("List") {
+            Runtime::UniqueList
+        } else {
+            Runtime::Unique
+        };
+        self.b.emit(Stmt::Effect(native, vec![slot.clone()]));
     }
 }

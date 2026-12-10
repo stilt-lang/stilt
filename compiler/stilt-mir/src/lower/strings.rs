@@ -117,11 +117,16 @@ impl Lower<'_> {
             (None, _) => self.show(&x.ty, v, loc),
             (Some(spec), Some(k)) => {
                 let value = super::words::word(&v, 0);
-                self.format(spec, Operand::word(k.code()), value, Operand::word(0))
+                let native = match (k.is_float(), spec.precision) {
+                    (false, _) => Runtime::FormatInt,
+                    (true, None) => Runtime::FormatFloat,
+                    (true, Some(_)) => Runtime::FormatFloatExact,
+                };
+                self.format(native, spec, vec![Operand::word(k.code()), value])
             }
             (Some(spec), None) => {
                 let shown = self.show(&x.ty, v, loc);
-                self.format(spec, Operand::word(255), Operand::word(0), shown)
+                self.format(Runtime::FormatText, spec, vec![shown])
             }
         }
     }
@@ -130,16 +135,10 @@ impl Lower<'_> {
         self.trait_call("Show", "show", ty, vec![v], loc)
     }
 
-    fn format(&mut self, spec: Spec, kind: Operand, value: Operand, shown: Operand) -> Operand {
+    /// A splice formatted by `native`, which takes the operands `args` then the spec's words.
+    fn format(&mut self, native: Runtime, spec: Spec, mut args: Vec<Operand>) -> Operand {
         let (first, second) = spec.words();
-        let args = vec![
-            kind,
-            value,
-            shown,
-            Operand::word(first),
-            Operand::word(second),
-        ];
-        self.b
-            .define_op(Repr::Heap, Rvalue::Runtime(Runtime::Format, args))
+        args.extend([Operand::word(first), Operand::word(second)]);
+        self.b.define_op(Repr::Heap, Rvalue::Runtime(native, args))
     }
 }

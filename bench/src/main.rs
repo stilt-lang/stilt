@@ -15,8 +15,8 @@
 //! raising variants' times over the programs', and the slowest microbenchmark's raising variant;
 //! small-runtime, how far an empty program's peak memory exceeds an empty Rust program's; and
 //! inline-values, the boxes that the debug builds make, which hold the words of records, tuples and
-//! variants on the heap. It prints, against no budget, code-size: the geometric mean of the ratios
-//! of the release builds' machine code beyond the empty program's to the baselines' ([`size`]).
+//! variants on the heap. And code-size, the geometric mean of the ratios of the release builds'
+//! machine code beyond the empty program's to the baselines' ([`size`]).
 //!
 //! `stilt-bench compare` times Stilt's release builds against other languages, on the Perceus
 //! paper's programs and the suite's ([`compare`]), against no budget, and `stilt-bench shootout`
@@ -134,7 +134,8 @@ fn bench(args: &Args) -> Result<bool, String> {
     if args.filter.is_some() {
         return Ok(true);
     }
-    report::verdicts(&budgets, &rows, &micro, stilt, rust)
+    let met = report::verdicts(&budgets, &rows, &micro, stilt, rust)?;
+    Ok(size::verdict(&budgets, &rows, empty_code)? && met)
 }
 
 /// The executable of `program`'s variant `variant` in the output directory.

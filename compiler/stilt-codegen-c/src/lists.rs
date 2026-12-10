@@ -241,7 +241,9 @@ impl Lists {
                     state.held.insert(Key::Place(p));
                 }
             }
-            Runtime::ListSlotAt | Runtime::Unique => self.made(state, &args[0]),
+            Runtime::ListSlotAt | Runtime::Unique | Runtime::UniqueList => {
+                self.made(state, &args[0]);
+            }
             Runtime::ListElementAt => {
                 if let Some(p) = self.place_of(&args[0]) {
                     state.held.insert(Key::Place(p));
@@ -300,7 +302,7 @@ impl Lists {
 
     fn effect(&self, state: &mut State, f: Runtime, args: &[Operand]) {
         match f {
-            Runtime::Unique => self.made(state, &args[0]),
+            Runtime::Unique | Runtime::UniqueList => self.made(state, &args[0]),
             Runtime::ListPush => match self.key_of_in(state, &args[0]) {
                 Some(Key::Place(p)) if pushed_inline(args) => self.resized(state, p, false),
                 // The list nothing else references, which no place holds.

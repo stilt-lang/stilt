@@ -150,7 +150,7 @@ impl Emit<'_, '_> {
                 Expr::word(format!("({} + {})", self.word(o)?, 8 * u64::from(*words)))
             }
             Rvalue::FieldSlot { slot, index, .. } => Expr::word(format!(
-                "lt_field(lt_unique({}), {index})",
+                "lt_field(lt_unique_data({}), {index})",
                 self.word(slot)?
             )),
             Rvalue::Runtime(f, args) => return self.runtime_value(l, *f, args),

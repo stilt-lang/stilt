@@ -1,4 +1,4 @@
-//! The code-size part of the report, which no budget limits yet: the bytes of machine code that
+//! The code-size part of the report: the bytes of machine code that
 //! each program's release build holds beyond the empty program's, over the same for its baseline.
 //! Both languages instantiate generic code, so the measure shows what a release build's choice of
 //! instantiations (builds.specialization) costs in code against Rust's, apart from the runtime and
@@ -8,6 +8,7 @@ use std::path::Path;
 
 use object::{Object, ObjectSection, SectionKind};
 
+use crate::budgets::Budgets;
 use crate::report::{Row, geomean};
 
 /// The bytes of machine code in the executable `exe`: the sizes of its sections of code. They leave
@@ -53,8 +54,7 @@ impl Row {
     }
 }
 
-/// Prints each program's own code in its release build and in its baseline, their ratio, and the
-/// geometric mean of the ratios, against no budget.
+/// Prints each program's own code in its release build and in its baseline, and their ratio.
 pub(crate) fn table(rows: &[Row], empty: Empty) {
     let kib = |n: u64| n.div_ceil(1024);
     println!(
@@ -71,9 +71,16 @@ pub(crate) fn table(rows: &[Row], empty: Empty) {
             r.code_ratio(empty)
         );
     }
+}
+
+/// The verdict of code-size: the geometric mean of the ratios, within its budget.
+pub(crate) fn verdict(budgets: &Budgets, rows: &[Row], empty: Empty) -> Result<bool, String> {
+    let mean = geomean(rows.iter().map(|r| r.code_ratio(empty)));
+    let budget = budgets.get("code-size", "geomean")?;
+    let met = mean <= budget;
     println!(
-        "{:8}code-size, which no budget limits yet: the release builds' code beyond the empty program's is {:.2} times the baselines', as a geometric mean",
-        "",
-        geomean(rows.iter().map(|r| r.code_ratio(empty)))
+        "{} code-size: the release builds' code beyond the empty program's is {mean:.2} times the baselines', as a geometric mean, at most {budget}",
+        if met { "MET    " } else { "NOT MET" }
     );
+    Ok(met)
 }
