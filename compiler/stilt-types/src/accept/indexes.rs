@@ -38,12 +38,25 @@ impl Rules<'_, '_> {
     fn verdict(&self, p: &Pending<'_>) -> Option<Verdict> {
         Some(match p.op {
             Op::Index(base, key) if p.check == Some(Check::MissingKey) => {
-                done(Rule::Key, self.key(p, base, key))
+                self.map_key(p, base, key)
             }
             Op::Index(base, key) => self.index(p, base, key),
             Op::Division(d) => done(Rule::Divisor, self.divisor(p, d)),
             Op::SelfCall(_) => return None,
         })
+    }
+
+    /// A map's key: by its default or a key, or what the closest needs (facts.closest-rule).
+    fn map_key(&self, p: &Pending<'_>, m: &Expr, k: &Expr) -> Verdict {
+        let default = match self.defaulted(p, m).map(|v| self.default(p, m, v)) {
+            Some(Ok(())) => return Verdict::Proved(Rule::Default),
+            Some(Err(need)) => Some(need),
+            None => None,
+        };
+        match self.key(p, m, k) {
+            Ok(()) => Verdict::Proved(Rule::Key),
+            Err(need) => Verdict::Lacks(default.unwrap_or(need)),
+        }
     }
 
     /// An index of a list or an array: by a range loop or a guard, or what the closest needs.

@@ -1,4 +1,4 @@
-//! The rules of acceptance (facts.rules-of-acceptance): six shapes of code, each with a name, that
+//! The rules of acceptance (facts.rules-of-acceptance): seven shapes of code, each with a name, that
 //! decide what `without panic` and `without div` accept, so that a reader predicts every verdict
 //! and an error names the rule it misses.
 //!
@@ -12,6 +12,7 @@
 //! Rule numbers in comments refer to the Reference's facts chapter unless they name another record.
 
 mod code;
+mod defaults;
 mod divides;
 mod indexes;
 mod loops;
@@ -36,7 +37,8 @@ use crate::tast::{Definition, TypedBody};
 use crate::verify::Check;
 
 /// A rule of acceptance (facts.range-loops, facts.guards, facts.divisors, facts.keys,
-/// facts.counting-loops and facts.shrinking-recursion), by the name that E0204 and `show` print.
+/// facts.defaults, facts.counting-loops and facts.shrinking-recursion), by the name that E0204
+/// and `show` print.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Rule {
     /// facts.range-loops.
@@ -47,6 +49,8 @@ pub enum Rule {
     Divisor,
     /// facts.keys.
     Key,
+    /// facts.defaults.
+    Default,
     /// facts.counting-loops.
     CountingLoop,
     /// facts.shrinking-recursion.
@@ -62,6 +66,7 @@ impl Rule {
             Rule::Guard => "guard",
             Rule::Divisor => "divisor",
             Rule::Key => "key",
+            Rule::Default => "default",
             Rule::CountingLoop => "counting loop",
             Rule::ShrinkingRecursion => "shrinking recursion",
         }
@@ -112,6 +117,10 @@ pub enum Need {
     KeyWrites(TextRange, TextSize),
     /// A change of the map other than a store, before the access: the map, and where.
     KeyChanges(TextRange, TextSize),
+    /// facts.defaults: an assignment of the map, and where.
+    DefaultAssigns(TextRange, TextSize),
+    /// An `inout` argument of the map but as a receiver of `Map`'s methods, and where.
+    DefaultInout(TextRange, TextSize),
     /// facts.counting-loops.
     Comparison,
     /// A compared name that isn't a `var` of an integer type.

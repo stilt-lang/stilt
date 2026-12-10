@@ -260,6 +260,42 @@ fn keys() {
     assert_eq!(proved(&lines, "counts"), shown);
 }
 
+/// facts.defaults and facts.closest-rule: reads of maps that their default proves, through
+/// `Map`'s own methods, and what the default needs of a map assigned again or passed `inout`. A
+/// closure's body declares none of what it captures, so the key is its closest rule.
+#[test]
+fn defaults() {
+    let lines = [
+        "fn reset(inout m: Map<str, i64>) { m = Map.new() }",
+        "fn tally(words: List<str>, w: str) -> i64 without panic {",
+        "var counts = Map.with_default(0)",
+        "for x in words { counts[x] += 1 }",
+        "let _ = counts.remove(w)",
+        "let seen = Map.with_default(1)",
+        "var other = Map.with_default(0)",
+        "other = Map.new()",
+        "var cleared = Map.with_default(0)",
+        "reset(inout cleared)",
+        "let a = other[w]",
+        "let b = cleared[w]",
+        "let f = || counts[w]",
+        "counts[w] + seen[w] + a + b + f()",
+        "}",
+    ];
+    let expected = [
+        "11: a default needs nothing to assign `other`, which line 8 does",
+        "12: a default needs nothing to pass `cleared` inout, which line 10 does",
+        "13: a key needs a test that gives `counts.contains(w)`, or a store of `w` before it",
+    ];
+    assert_eq!(needs(&lines), expected);
+    let shown = [
+        "4 missing-key by a default",
+        "14 missing-key by a default",
+        "14 missing-key by a default",
+    ];
+    assert_eq!(proved(&lines, "tally"), shown);
+}
+
 /// facts.keys: a key's type has an `Eq` and a `Hash` structural throughout its parts, so a
 /// record with impls of its own isn't one, while the same record without them is.
 #[test]

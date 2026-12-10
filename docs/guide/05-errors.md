@@ -625,7 +625,7 @@ A function has an implicit effect when an operation in its body has it, includin
 These operations add `panic` ([Panics](../../reference/12-effects.md#effects.panicking-operations)):
 
 - An index, as `xs[i]` or `s[a..b]`.
-- A read of `m[k]` on a map, even on a map with a default, which is known only at run time. A store `m[k] = v` adds nothing.
+- A read of `m[k]` on a map, even on a map with a default, which is known only at run time, unless a rule proves it, as the rules below do. A store `m[k] = v` adds nothing.
 - Integer `/` and `%`, unless the divisor is an integer literal other than zero, as in `hp / 2`.
 - `assert`, and a call of `panic`, `unreachable`, `unwrap`, `expect` or any other function that can panic.
 
@@ -734,12 +734,13 @@ Limits are part of the type, and two function types are equal only with the same
 
 ### Proved checks
 
-Some checks can't fail, and `stilt check` proves them by reading each body alone. A proved check adds no `panic`, so code under `without panic` can still index, divide and read a map in four shapes:
+Some checks can't fail, and `stilt check` proves them by reading each body alone. A proved check adds no `panic`, so code under `without panic` can still index, divide and read a map in five shapes:
 
 - A **range loop** proves `xs[i]` in the body of `for i in 0..xs.len()`, if the body doesn't change the length of `xs`.
 - A **guard** proves `xs[i]` under tests that give `i >= 0` and `i < xs.len()`. `!xs.is_empty()` proves `xs[0]`.
 - A **divisor** proves `n / d` if `d` is a literal other than zero, or a test gives `d != 0`, `d > 0` or `d < 0`.
 - A **key** proves `m[k]` under `if m.contains(k)`, or after `m[k] = v`.
+- A **default** proves `m[k]` on a map that the body made with `Map.with_default(d)` and never replaced, so `counts[w] += 1` can't panic.
 
 Nothing between the test and the operation can change the index, the divisor, the key or the length of the list. [The rules of acceptance](../../reference/15-facts.md#facts.rules-of-acceptance) give each shape exactly. Each of these functions checks:
 

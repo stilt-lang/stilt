@@ -1,0 +1,28 @@
+//~ rule: facts.defaults, facts.closest-rule
+
+// Assigned again, the map may have lost its default.
+fn reassigned(k: str, other: Map<str, i64>) -> i64 without panic {
+  var m = Map.with_default(0)
+  m = other
+  m[k] //~ ERROR E0204
+}
+
+fn reset(inout m: Map<str, i64>) { m = Map.new() }
+
+// Passed `inout` to a function of the program, which may replace it.
+fn passed(k: str) -> i64 without panic {
+  var m = Map.with_default(0)
+  reset(inout m)
+  m[k] //~ ERROR E0204
+}
+
+// A parameter's map may have no default.
+fn parameter(m: Map<str, i64>, k: str) -> i64 without panic {
+  m[k] //~ ERROR E0204
+}
+
+// A map without a default.
+fn plain(k: str) -> i64 without panic {
+  var m: Map<str, i64> = Map.new()
+  m[k] //~ ERROR E0204
+}

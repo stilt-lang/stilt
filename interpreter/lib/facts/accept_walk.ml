@@ -7,7 +7,12 @@
 open Tast
 module C = Accept_code
 
-type write_kind = Assign of Ast.binary option | Inout | Insert | Yield
+type write_kind =
+  | Assign of Ast.binary option
+  | Inout
+  | Map_inout
+  | Insert
+  | Yield
 
 type write = {
   body : int;

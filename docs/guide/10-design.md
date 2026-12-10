@@ -318,14 +318,14 @@ error: Unreadable("port.txt")
 module main
 without panic
 
-fn wins(winners: List<str>) -> Map<str, i64> {
-  var counts = Map.with_default(0)
+fn wins(seen: Map<str, i64>, winners: List<str>) -> Map<str, i64> {
+  var counts = seen
   for name in winners { counts[name] += 1 }
   counts
 }
 ```
 
-Reading `m[k]` panics on a map without a default, and whether a map has one is known only at run time, so every map read counts. Line 6 gets E0204, *fact beyond a `without` limit*, and code under the limit writes `counts.insert(name, (counts.get(name) else 0) + 1)`. One clause serves every limit, where options such as `total` and `noalloc` would be two spellings of one check. Overflow is a fact of its own, since counting it as `panic` would force a checked form on every operation under the limit.
+Reading `m[k]` panics on a map without a default, and whether a map has one is known only at run time, so a map read counts unless a rule the reader can see proves it: the key was found, or the body declared the map with `Map.with_default` ([Defaults](../../reference/15-facts.md#facts.defaults)). Here `counts` comes from a parameter, so line 6 gets E0204, *fact beyond a `without` limit*, and code under the limit writes `counts.insert(name, (counts.get(name) else 0) + 1)`. One clause serves every limit, where options such as `total` and `noalloc` would be two spellings of one check. Overflow is a fact of its own, since counting it as `panic` would force a checked form on every operation under the limit.
 
 **Every limit reads a fact the compiler already infers.** Under `without alloc`, a function writes in place to a list whose storage it holds. A caller that keeps using the list pays for its copy at the call ([Updates in place](../../reference/15-facts.md#updates-in-place)). Koka's `fip` makes callers hand over unique values; Stilt's value semantics promise a copy, never an error. `div` marks a function that might not end: a `while` that isn't a counting loop, a call through a stored function, or a recursion that doesn't shrink ([Termination](../../reference/15-facts.md#termination)). So `without panic, div` means total, judged by two shapes a reader can see.
 
