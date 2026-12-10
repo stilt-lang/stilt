@@ -1,15 +1,13 @@
 //~ rule: facts.limited-function-values, facts.stored-calls, facts.calls-through-function-values, facts.div
 //~ run-output: "7 12 5"
 
-type Callback = fn(i64) -> i64 without {alloc, locks, div}
-
-type Engine = { gain: i64, on_sample: Callback }
+type Engine = { gain: i64, on_sample: fn(i64) -> i64 without {alloc, locks, div} }
 
 // The call through the stored value is no site of `div`, since its type names `div`, and
 // every value of the type stays within `alloc` and `locks`.
 fn render(e: Engine, x: i64) -> i64 without alloc, locks, div { e.on_sample(x * e.gain) }
 
-fn offset(n: i64) -> Callback { |x| x + n }
+fn offset(n: i64) -> fn(i64) -> i64 without {alloc, locks, div} { |x| x + n }
 
 fn clamp(x: i64) -> i64 { if x > 5 { 5 } else { x } }
 
@@ -17,7 +15,7 @@ fn clamp(x: i64) -> i64 { if x > 5 { 5 } else { x } }
 fn chain(
   escaping first: fn(i64) -> i64 without {alloc, locks, div},
   escaping second: fn(i64) -> i64 without {alloc, locks, div},
-) -> Callback {
+) -> fn(i64) -> i64 without {alloc, locks, div} {
   |x| second(first(x))
 }
 

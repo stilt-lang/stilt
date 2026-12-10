@@ -715,22 +715,19 @@ A function limited by `without panic` counts as one that can't panic wherever it
 Sometimes the limit belongs to the place where a callback runs, not to anyone's code. An audio engine calls its callback on a thread where an allocation can miss the deadline, whoever wrote the callback. A function type says so with limits in braces:
 
 ```stilt
-type Callback = fn(i64) -> i64 without {alloc, locks, div}
-
-type Engine = { gain: i64, on_sample: Callback }
+type Engine = { gain: i64, on_sample: fn(i64) -> i64 without {alloc, locks, div} }
 
 fn render(e: Engine, x: i64) -> i64 without alloc, locks, div { e.on_sample(x * e.gain) }
 
-fn offset(n: i64) -> Callback { |x| x + n }
+fn offset(n: i64) -> fn(i64) -> i64 without {alloc, locks, div} { |x| x + n }
 ```
 
-A value of `Callback` stays within its limits for all that its call runs, so `render` keeps its promise for every callback stored in an `Engine`, and its call through the field is no longer a possible non-termination. The check happens where the value is made: a closure literal of the type is checked as though it were limited itself, and a function named as one must have none of the facts. A closure that calls a function value whose type names fewer limits is refused too, since nothing shows what that value does ([Limited function values](../../reference/15-facts.md#facts.limited-function-values)):
+A value of the field's type stays within its limits for all that its call runs, so `render` keeps its promise for every callback stored in an `Engine`, and its call through the field is no longer a possible non-termination. The check happens where the value is made: a closure literal of the type is checked as though it were limited itself, and a function named as one must have none of the facts. A closure that calls a function value whose type names fewer limits is refused too, since nothing shows what that value does ([Limited function values](../../reference/15-facts.md#facts.limited-function-values)):
 
-```stilt E0204:4
-type Callback = fn(i64) -> i64 without {alloc}
+```stilt E0204:3
 type Hooks = { plain: fn(i64) -> i64 }
 
-fn wraps(h: Hooks) -> Callback { |x| h.plain(x) }
+fn wraps(h: Hooks) -> fn(i64) -> i64 without {alloc} { |x| h.plain(x) }
 ```
 
 Limits are part of the type, and two function types are equal only with the same limits. A value with more limits than a place needs passes through a closure, `|| f()`, which is checked against the limits it is given. The braces keep a type's limits apart from a function's clause: `fn f() -> fn() without alloc` limits `f`, and `fn f() -> fn() without {alloc}` limits its result.
