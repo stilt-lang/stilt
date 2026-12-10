@@ -712,12 +712,13 @@ A function limited by `without panic` counts as one that can't panic wherever it
 
 ### Proved checks
 
-Some checks can't fail, and `stilt check` proves them by reading each body alone. A proved check adds no `panic`, so code under `without panic` can still index, divide and read a map in four shapes:
+Some checks can't fail, and `stilt check` proves them by reading each body alone. A proved check adds no `panic`, so code under `without panic` can still index, divide and read a map in five shapes:
 
 - A **range loop** proves `xs[i]` in the body of `for i in 0..xs.len()`, if the body doesn't change the length of `xs`.
 - A **guard** proves `xs[i]` under tests that give `i >= 0` and `i < xs.len()`. `!xs.is_empty()` proves `xs[0]`.
 - A **divisor** proves `n / d` if `d` is a literal other than zero, or a test gives `d != 0`, `d > 0` or `d < 0`.
 - A **key** proves `m[k]` under `if m.contains(k)`, or after `m[k] = v`.
+- A **default** proves `m[k]` on a map that the body made with `Map.with_default(d)` and never replaced, so `counts[w] += 1` can't panic.
 
 Nothing between the test and the operation can change the index, the divisor, the key or the length of the list. [The rules of acceptance](../../reference/15-facts.md#facts.rules-of-acceptance) give each shape exactly. Each of these functions checks:
 

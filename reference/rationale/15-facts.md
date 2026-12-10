@@ -90,18 +90,21 @@ A package's API reads `panic` and `div` as they are with nothing proved. A versi
 
 ## The rules of acceptance
 
-The six rules ([facts.rules-of-acceptance](../15-facts.md#facts.rules-of-acceptance)) cover the shapes in which code that can't fail is written:
+The seven rules ([facts.rules-of-acceptance](../15-facts.md#facts.rules-of-acceptance)) cover the shapes in which code that can't fail is written:
 
 - an index in a loop over the list's range ([facts.range-loops](../15-facts.md#facts.range-loops));
 - an index under a test ([facts.guards](../15-facts.md#facts.guards));
 - a division under a test of its divisor ([facts.divisors](../15-facts.md#facts.divisors));
 - a map read after a test or a store of its key ([facts.keys](../15-facts.md#facts.keys));
+- a map read in the body that made the map with a default ([facts.defaults](../15-facts.md#facts.defaults));
 - a loop that counts toward a bound ([facts.counting-loops](../15-facts.md#facts.counting-loops));
 - recursion that shrinks toward one ([facts.shrinking-recursion](../15-facts.md#facts.shrinking-recursion)).
 
 Each reads only the text, the names and their types, so a body's size and the shape of its branches change nothing it accepts. When a rule misses, the error names the closest rule and the first condition the code doesn't meet ([facts.closest-rule](../15-facts.md#facts.closest-rule)). Its fix is a rewrite into the rule's shape, or a read through `get`.
 
 More rules are left out: for a list literal at a literal index, `insert`, `remove`, `slice` and `swap`, a `match` on a divisor, or a binary search's middle. Each would be one more shape to learn, and the analysis proves them for release builds. Some checks stay, as they stay in the equivalent Rust. Among them are an index from a parameter with no test, an index into a row of a list of lists, and an index that multiplies, as `cells[y * n + x]`. A binary search's middle stays too, and the analysis proves it for release builds alone.
+
+The default was added by RFC 0002 for the counting idiom, `counts[w] += 1` on a map made by `Map.with_default(0)`, which no other rule could prove. It reads one body, as the others do: whether a map has a default is a value, known only where the map is made, so a map that a parameter or a field gives is never proved. A separate map type whose `[]` can't panic was rejected, since it would make a default part of a type where it is a value, and double the functions of `Map`.
 
 Keys are proved only for types whose `Eq` and `Hash` are a primitive's or structural. A written `eq` may answer `false`, or change its answer, so a key once stored may not be found again. The bindings of a `when` are no places for these rules. Two names of one `when` may reach one value, so a fact about one says nothing once the other is written. Termination by size-change graphs is rejected because a graph's verdicts are hard to explain in a message. A measure that the programmer writes is an annotation.
 

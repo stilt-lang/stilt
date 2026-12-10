@@ -340,18 +340,19 @@ Tests: [verification/counting_loops.lt](../conformance/verification/counting_loo
 ## The rules of acceptance
 
 <a id="facts.rules-of-acceptance"></a>
-There are six **rules of acceptance**:
+There are seven **rules of acceptance**:
 
 - the **range loop** ([facts.range-loops](#facts.range-loops));
 - the **guard** ([facts.guards](#facts.guards));
 - the **divisor** ([facts.divisors](#facts.divisors));
 - the **key** ([facts.keys](#facts.keys));
+- the **default** ([facts.defaults](#facts.defaults));
 - the **counting loop** ([facts.counting-loops](#facts.counting-loops));
 - **shrinking recursion** ([facts.shrinking-recursion](#facts.shrinking-recursion)).
 
 They read a body's text, the names it binds and their types, and never the analysis's facts. Each is a shape of code with a name, which E0204 and `stilt show` print ([facts.closest-rule](#facts.closest-rule), [facts.shown-proofs](#facts.shown-proofs)). So a body's size, the joins of its branches and the visits of its loops change nothing that they accept. They use the words that [facts.acceptance-places](#facts.acceptance-places), [facts.known-signs](#facts.known-signs) and [facts.guarding-tests](#facts.guarding-tests) define.
 
-Tests: [verification/counting_loops.lt](../conformance/verification/counting_loops.lt), [verification/counting_loops_held_rejected.lt](../conformance/verification/counting_loops_held_rejected.lt), [verification/counting_loops_rejected.lt](../conformance/verification/counting_loops_rejected.lt), [verification/divisors.lt](../conformance/verification/divisors.lt), [verification/divisors_rejected.lt](../conformance/verification/divisors_rejected.lt), [verification/guards.lt](../conformance/verification/guards.lt), [verification/guards_held_rejected.lt](../conformance/verification/guards_held_rejected.lt), [verification/guards_in_conditions.lt](../conformance/verification/guards_in_conditions.lt), [verification/guards_rejected.lt](../conformance/verification/guards_rejected.lt), [verification/keys.lt](../conformance/verification/keys.lt), [verification/keys_rejected.lt](../conformance/verification/keys_rejected.lt), [verification/large.lt](../conformance/verification/large.lt), [verification/order_effects_rejected.lt](../conformance/verification/order_effects_rejected.lt), [verification/order_rejected.lt](../conformance/verification/order_rejected.lt), [verification/range_arrays.lt](../conformance/verification/range_arrays.lt), [verification/range_arrays_rejected.lt](../conformance/verification/range_arrays_rejected.lt), [verification/range_loops.lt](../conformance/verification/range_loops.lt), [verification/range_loops_rejected.lt](../conformance/verification/range_loops_rejected.lt), [verification/recursion.lt](../conformance/verification/recursion.lt), [verification/recursion_rejected.lt](../conformance/verification/recursion_rejected.lt).
+Tests: [verification/counting_loops.lt](../conformance/verification/counting_loops.lt), [verification/counting_loops_held_rejected.lt](../conformance/verification/counting_loops_held_rejected.lt), [verification/counting_loops_rejected.lt](../conformance/verification/counting_loops_rejected.lt), [verification/divisors.lt](../conformance/verification/divisors.lt), [verification/divisors_rejected.lt](../conformance/verification/divisors_rejected.lt), [verification/guards.lt](../conformance/verification/guards.lt), [verification/guards_held_rejected.lt](../conformance/verification/guards_held_rejected.lt), [verification/guards_in_conditions.lt](../conformance/verification/guards_in_conditions.lt), [verification/guards_rejected.lt](../conformance/verification/guards_rejected.lt), [verification/keys.lt](../conformance/verification/keys.lt), [verification/keys_rejected.lt](../conformance/verification/keys_rejected.lt), [verification/large.lt](../conformance/verification/large.lt), [verification/order_effects_rejected.lt](../conformance/verification/order_effects_rejected.lt), [verification/order_rejected.lt](../conformance/verification/order_rejected.lt), [verification/range_arrays.lt](../conformance/verification/range_arrays.lt), [verification/range_arrays_rejected.lt](../conformance/verification/range_arrays_rejected.lt), [verification/range_loops.lt](../conformance/verification/range_loops.lt), [verification/range_loops_rejected.lt](../conformance/verification/range_loops_rejected.lt), [verification/recursion.lt](../conformance/verification/recursion.lt), [verification/recursion_rejected.lt](../conformance/verification/recursion_rejected.lt), [verification/defaults.lt](../conformance/verification/defaults.lt), [verification/defaults_rejected.lt](../conformance/verification/defaults_rejected.lt).
 
 <a id="facts.acceptance-places"></a>
 The rules of acceptance name what code writes in these words:
@@ -455,6 +456,16 @@ An access `m[k]` of a map, other than the store of `m[k] = v`, is proved when al
 
 Tests: [verification/keys.lt](../conformance/verification/keys.lt), [verification/keys_rejected.lt](../conformance/verification/keys_rejected.lt), [verification/order_effects_rejected.lt](../conformance/verification/order_effects_rejected.lt), [verification/order_rejected.lt](../conformance/verification/order_rejected.lt), [verification/range_offsets.lt](../conformance/verification/range_offsets.lt).
 
+<a id="facts.defaults"></a>
+An access `m[k]` of a map, other than the store of `m[k] = v`, is proved when all of these hold:
+
+- `m` is the name of a binding that the body declares, whose declaration gives it a call `Map.with_default(d)`;
+- nothing in the body assigns `m` again, and nothing passes it `inout` but as the receiver of a method of `Map`.
+
+A map's default stays through every method of `Map` ([std.maps](17-std.md#std.maps)), and only an assignment or a function of the program's own can replace the map. So `var counts = Map.with_default(0)` followed by `counts[w] += 1` anywhere in the body is proved, while a map that a parameter, a field or a call gives never is. A closure literal's body writes only its own copies of what it captures ([facts.acceptance-places](#facts.acceptance-places)), so it neither breaks the rule for the body around it nor takes the rule from it: a binding captured from that body isn't one that the closure's body declares.
+
+Tests: [verification/defaults.lt](../conformance/verification/defaults.lt), [verification/defaults_rejected.lt](../conformance/verification/defaults_rejected.lt).
+
 <a id="facts.counting-loops"></a>
 A `while` ends, and adds no `div`, when its condition compares a name `v` and an expression `b` and all of the rules below hold. The comparison is by `<`, `<=`, `>` or `>=`, and it is the whole condition or the first conjunct of an `&&` chain.
 
@@ -483,7 +494,8 @@ When a limit rejects an operation that no rule of acceptance proves, its E0204 s
 - the range loop, for an index that names the variable of a `for` over a range around it;
 - the guard, for every other index;
 - the divisor, for a division;
-- the key, for a map's key;
+- the default, for a map's key, when `m` names a binding that the body declares with a call `Map.with_default(d)`;
+- the key, for any other map's key;
 - the counting loop, for a `while`;
 - shrinking recursion, for a self-call.
 
@@ -493,12 +505,13 @@ What the rule needs is the first of its conditions, in the order of its paragrap
 - **Guard:** `a guard needs the index to be a name or a literal`; `a guard needs a test that gives i >= 0`, then `… i < xs.len()`; `a guard needs nothing between the test and the index to write i, which line 4 does`, or `… to change the length of xs, which line 4 does`.
 - **Divisor:** `a divisor needs to be a name or a literal other than 0`; `a divisor needs a test that gives d != 0`; `a divisor needs nothing between the test and the division to write d, which line 4 does`.
 - **Key:** `a key needs to be a name or a literal that doesn't interpolate`; `a key needs a type whose Eq and Hash are structural`; `a key needs a test that gives counts.contains(item), or a store of item before it`; `a key needs nothing between to change counts but by storing into it, which line 4 does`, or `… to write item, which line 4 does`.
+- **Default:** `a default needs nothing to assign counts, which line 4 does`, or `a default needs nothing to pass counts inout, which line 4 does`.
 - **Counting loop:** `a counting loop needs a comparison by <, <=, > or >=`; `a counting loop needs a var on one side`; `a counting loop needs a bound that the loop doesn't change, which line 5 does`; `a counting loop needs a statement i += s of the loop's own block, with s known positive`; `a counting loop needs no continue before i += 1, which line 4 is`; `a counting loop needs i written nowhere else, which line 6 does`.
 - **Shrinking recursion:** `shrinking recursion needs every self-call to pass p - s or p + s at one parameter`; `shrinking recursion needs a test that gives n > b at the self-call on line 3`.
 
 Where the expression's type allows it, the fix for an index reads the element through `get`, which can't panic. The fix for a key reads it through `get` with a default.
 
-Tests: [verification/counting_loops_rejected.lt](../conformance/verification/counting_loops_rejected.lt), [verification/divisors_rejected.lt](../conformance/verification/divisors_rejected.lt), [verification/guards_rejected.lt](../conformance/verification/guards_rejected.lt), [verification/keys_rejected.lt](../conformance/verification/keys_rejected.lt), [verification/order_rejected.lt](../conformance/verification/order_rejected.lt), [verification/range_arrays_rejected.lt](../conformance/verification/range_arrays_rejected.lt), [verification/range_loops_rejected.lt](../conformance/verification/range_loops_rejected.lt), [verification/recursion_rejected.lt](../conformance/verification/recursion_rejected.lt).
+Tests: [verification/counting_loops_rejected.lt](../conformance/verification/counting_loops_rejected.lt), [verification/divisors_rejected.lt](../conformance/verification/divisors_rejected.lt), [verification/guards_rejected.lt](../conformance/verification/guards_rejected.lt), [verification/keys_rejected.lt](../conformance/verification/keys_rejected.lt), [verification/order_rejected.lt](../conformance/verification/order_rejected.lt), [verification/range_arrays_rejected.lt](../conformance/verification/range_arrays_rejected.lt), [verification/range_loops_rejected.lt](../conformance/verification/range_loops_rejected.lt), [verification/recursion_rejected.lt](../conformance/verification/recursion_rejected.lt), [verification/defaults_rejected.lt](../conformance/verification/defaults_rejected.lt).
 
 Checked by: also the snapshots of E0204 in `tests/diagnostics/`, which `just diagnostics` checks.
 
