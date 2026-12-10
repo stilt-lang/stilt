@@ -30,6 +30,18 @@ pub fn connect(host: str, port: i64) -> Stream / {io, raise<io.IoError>} { Strea
 /// is 0.
 pub fn listen(host: str, port: i64) -> Listener / {io, raise<io.IoError>} { Listener { id: try bind(host, port) } }
 
+/// Connects as `connect` does, calls `f` with the stream, and closes it when `f`
+/// returns or a raise passes through it (std.net-scopes).
+pub fn with_connection<T>(host: str, port: i64, f: fn(inout Stream) -> T) -> T / {io, raise<io.IoError>} = ?
+
+/// Listens as `listen` does, calls `f` with the listener, and closes it when `f`
+/// returns or a raise passes through it (std.net-scopes).
+pub fn with_listener<T>(host: str, port: i64, f: fn(inout Listener) -> T) -> T / {io, raise<io.IoError>} = ?
+
+/// Binds a socket as `socket` does, calls `f` with it, and closes it when `f`
+/// returns or a raise passes through it (std.net-scopes).
+pub fn with_socket<T>(host: str, port: i64, f: fn(inout Socket) -> T) -> T / {io, raise<io.IoError>} = ?
+
 impl Listener {
   /// The port that the listener listens on.
   pub fn port(self) -> i64 / io { local_port(self.id) }

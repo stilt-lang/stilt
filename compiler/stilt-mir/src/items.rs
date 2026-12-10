@@ -170,8 +170,10 @@ pub enum FnRef {
     Constructor(Item),
     /// The code of a closure that a native calls, which takes its arguments, of this number, and
     /// gives its result in one word, a box of their words if they have several, and calls the
-    /// closure it holds with them in the words that hold them where a type parameter stands.
-    Lent(u32),
+    /// closure it holds with them in the words that hold them where a type parameter stands. The
+    /// second number has bit `i` set for each parameter `i` taken `inout`, whose pointer to the
+    /// words of its layout it passes on as it is.
+    Lent(u32, u32),
     /// The value of a constant, computed where it is first used.
     Const(Item),
     /// The value of a constant of an inherent impl, by its type constructor and name.

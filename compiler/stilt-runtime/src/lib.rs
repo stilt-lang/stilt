@@ -135,6 +135,7 @@ pub fn symbols() -> Vec<(&'static str, *const u8)> {
         std_math::symbols(),
         std_net::symbols(),
         std_net::datagrams::symbols(),
+        std_net::scopes::symbols(),
         std_meta::symbols(),
         std_macros::symbols(),
         std_system::symbols(),

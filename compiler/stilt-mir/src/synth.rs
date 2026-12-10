@@ -48,7 +48,7 @@ pub(crate) fn synthesize(cx: &Cx<'_>, f: &FnRef) -> Option<Vec<Function>> {
         FnRef::Value(target) => adapters::value(cx, f, target)?,
         FnRef::Method(t, index) => adapters::method(cx, f, t, *index)?,
         FnRef::Constructor(item) => adapters::constructor(cx, f, item)?,
-        FnRef::Lent(n) => adapters::lent(cx, f, *n)?,
+        FnRef::Lent(n, inout) => adapters::lent(cx, f, *n, *inout)?,
         FnRef::Structural(t, name, shape) => structural::structural(cx, f, t, *name, shape)?,
         FnRef::Forward(t, index, words) => crossing::forward(cx, f, t, *index, words)?,
         FnRef::Rebuild(cross, into) => crossing::rebuild(cx, f, cross, *into),

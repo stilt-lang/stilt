@@ -1,0 +1,40 @@
+//~ rule: std.net-scopes
+//~ stdout:
+//~ | true words 3 wide
+//~ | -1 Other("inside") one
+//~ | Other("unit") two
+
+use std.io
+use std.net
+
+// The callback's value may take several words, and a raise passes through a callback of any
+// result, `()` included; each closes the stream, so the other end reads to its end.
+fn main() / {io, raise<io.IoError>} {
+  var listener = try net.listen("127.0.0.1", 0)
+  let port = listener.port()
+  let pair = try net.with_connection("127.0.0.1", port, |inout s| {
+    try s.write("wide")
+    (s.id > 0, "words", 3)
+  })
+  var zeroth = try listener.accept()
+  print("{pair.0} {pair.1} {pair.2} {zeroth.read_all()}")
+  let a = try net.with_connection("127.0.0.1", port, |inout s| {
+    try s.write("one")
+    if port > 0 { raise io.Other("inside") }
+    (1, "never")
+  })
+    catch e because "the test prints it" => (-1, "{e}")
+  var first = try listener.accept()
+  print("{a.0} {a.1} {first.read_all()}")
+  let b = try {
+    net.with_connection("127.0.0.1", port, |inout s| {
+      try s.write("two")
+      if port > 0 { raise io.Other("unit") }
+    })
+    "returned"
+  }
+    catch e because "the test prints it" => "{e}"
+  var second = try listener.accept()
+  print("{b} {second.read_all()}")
+  listener.close()
+}

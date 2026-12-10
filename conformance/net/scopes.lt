@@ -1,0 +1,62 @@
+//~ rule: std.net-scopes
+//~ stdout:
+//~ | 4 true
+//~ | -1 true
+//~ | 7 true
+//~ | Other("127.0.0.1:70000")
+//~ | true refused
+//~ | true
+
+use std.io
+use std.net
+
+fn main() / {io, raise<io.IoError>} {
+  var listener = try net.listen("127.0.0.1", 0)
+  let port = listener.port()
+  // The callback's value comes back, and the stream is closed after it, so the
+  // other end reads to its end.
+  let n = try net.with_connection("127.0.0.1", port, |inout s| {
+    try s.write("ping")
+    4
+  })
+  var first = try listener.accept()
+  print("{n} {first.read_all() == "ping"}")
+  // A raise that passes through the callback closes the stream first.
+  let r = try net.with_connection("127.0.0.1", port, |inout s| {
+    try s.write("bye")
+    if port > 0 { raise io.Other("inside") }
+    0
+  })
+    catch _ because "the test sees the raise pass through" => -1
+  var second = try listener.accept()
+  print("{r} {second.read_all() == "bye"}")
+  // A callback that closes the stream itself.
+  let k = try net.with_connection("127.0.0.1", port, |inout s| {
+    try s.write("x")
+    s.close()
+    7
+  })
+  var third = try listener.accept()
+  print("{k} {third.read_all() == "x"}")
+  // A failure to open raises, and the callback isn't called.
+  let opened = try {
+    let _ = net.with_connection("127.0.0.1", 70000, |inout s| {
+      print("called")
+      0
+    })
+    "opened"
+  }
+    catch e because "the test compares the error" => "{e}"
+  print(opened)
+  listener.close()
+  // A listener is closed after its scope, so nothing accepts on its port.
+  let p = try net.with_listener("127.0.0.1", 0, |inout l| l.port())
+  let refused = try {
+    let _ = net.connect("127.0.0.1", p)
+    "connected"
+  }
+    catch _ because "the test sees the refusal" => "refused"
+  print("{p > 0} {refused}")
+  let q = try net.with_socket("127.0.0.1", 0, |inout u| u.port())
+  print("{q > 0}")
+}
