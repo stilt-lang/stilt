@@ -139,6 +139,10 @@ pub(crate) enum Command {
         /// DIR/libNAME.a and DIR/NAME.h.
         #[arg(long)]
         lib: bool,
+        /// With `--lib`, write a shared library in place of the static one: DIR/libNAME.dylib
+        /// on macOS, DIR/libNAME.so on Linux.
+        #[arg(long)]
+        shared: bool,
         #[arg(help = PROGRAM)]
         path: PathBuf,
     },

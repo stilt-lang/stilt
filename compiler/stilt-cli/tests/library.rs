@@ -3,59 +3,17 @@
 //! C takes (c.exported-signatures), from two threads at once, and sees what they write as they
 //! return (c.calls-from-c); a panic ends it with status 101 (c.calls-from-c); the header declares
 //! the functions in the order of their modules' paths, with their docs, as C11 and as C++
-//! (c.library-header); two release libraries of one program are the same bytes, and a C program
-//! can't link two libraries (c.static-library). The C programs are compiled by the system's `cc`.
+//! (c.library-header); and two release libraries of one program are the same bytes
+//! (c.static-library). The C programs are compiled by the system's `cc`; `libraries.rs` links
+//! several libraries into one.
 
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::path::Path;
+use std::process::Command;
 
 mod common;
 
-/// Builds the library `dir/out/NAME` of the program at `path`, with `release` or not.
-fn library(path: &Path, dir: &Path, name: &str, release: bool) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_stilt"));
-    command.arg("build").arg("--lib");
-    if release {
-        command.arg("--release");
-    }
-    let built = command
-        .arg("-o")
-        .arg(dir.join("out").join(name))
-        .arg(path)
-        .env("STILT_HOME", dir.join("home"))
-        .env_remove("STILT_CC")
-        .output()
-        .expect("stilt runs");
-    common::stop_engine(path, path);
-    built
-}
-
-/// Compiles and links the C program `source` with the libraries of `dir/out` that `names`
-/// name, into `dir/NAME`.
-fn link(dir: &Path, program: &str, source: &str, names: &[&str]) -> Output {
-    let c = dir.join(format!("{program}.c"));
-    fs::write(&c, source).expect("the C program can be written");
-    let mut command = Command::new("cc");
-    command
-        .arg("-o")
-        .arg(dir.join(program))
-        .arg(&c)
-        .arg("-I")
-        .arg(dir.join("out"));
-    for name in names {
-        command.arg(dir.join("out").join(format!("lib{name}.a")));
-    }
-    // c.static-library: glibc keeps the math library apart from the C library.
-    if cfg!(target_os = "linux") {
-        command.arg("-lm");
-    }
-    command.output().expect("cc runs")
-}
-
-fn run(exe: &Path) -> Output {
-    Command::new(exe).output().expect("the C program runs")
-}
+use common::library::{library, link, run};
 
 const TYPES: &str = "use std.io
 
@@ -328,26 +286,6 @@ fn two_release_libraries_of_a_program_are_the_same_bytes() {
     assert!(a.status.success() && b.status.success(), "{a:?} {b:?}");
     let bytes = |dir: &Path| fs::read(dir.join("out/libshapes.a")).expect("a library");
     assert_eq!(bytes(&first), bytes(&second));
-}
-
-#[test]
-fn a_c_program_that_links_two_stilt_libraries_is_rejected_by_its_linker() {
-    let dir: PathBuf = common::directory("library", "two");
-    for (name, value) in [("one", 1), ("two", 2)] {
-        let program = dir.join(name);
-        fs::create_dir_all(&program).expect("a program directory");
-        let source = format!("pub extern fn {name}() -> i64 {{\n  {value}\n}}\n");
-        fs::write(program.join("main.lt"), source).expect("a program");
-        let built = library(&program, &dir, name, false);
-        assert!(built.status.success(), "{built:?}");
-    }
-    let source = "#include <stdio.h>\n#include \"one.h\"\n#include \"two.h\"\n\nint main(void) {\n  printf(\"%lld\\n\", (long long)(one() + two()));\n  return 0;\n}\n";
-    let linked = link(&dir, "use", source, &["one", "two"]);
-    assert!(!linked.status.success(), "{linked:?}");
-    assert!(
-        common::stderr(&linked).contains("stilt_runtime_once"),
-        "{linked:?}"
-    );
 }
 
 const DEPTH: &str = "use std.cli

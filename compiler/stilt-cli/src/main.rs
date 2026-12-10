@@ -80,8 +80,9 @@ fn run(command: Command) -> ExitCode {
             target,
             release,
             lib,
+            shared,
             path,
-        } => build::command(&path, output, target, (release, lib)),
+        } => build::command(&path, output, target, (release, lib, shared)),
         Command::Repl => repl::command(),
         Command::Run {
             path,

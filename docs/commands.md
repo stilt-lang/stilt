@@ -203,6 +203,9 @@ Options:
       --lib
           Build a static library of the program's exported functions, those written `pub extern fn`, and its header, which a C program calls them by: with `-o DIR/NAME`, DIR/libNAME.a and DIR/NAME.h
 
+      --shared
+          With `--lib`, write a shared library in place of the static one: DIR/libNAME.dylib on macOS, DIR/libNAME.so on Linux
+
   -h, --help
           Print help (see a summary with '-h')
 

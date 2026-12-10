@@ -51,6 +51,8 @@ clap_mangen = "0.2"
 # fetching over the network is tested without reaching it (packages.fetching).
 rcgen = { version = "0.13", default-features = false, features = ["crypto", "pem", "ring"] }
 rustls.workspace = true
+# Writes the small objects whose names the tests of libraries rename (c.library-names).
+object = { workspace = true, features = ["write"] }
 
 [lints]
 workspace = true
