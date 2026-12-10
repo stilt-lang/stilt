@@ -35,7 +35,7 @@ let var_e n = tag "var" [ Str n ]
 
 let fn_result t =
   match norm t with
-  | Types.Fn (_, r, _) -> r
+  | Types.Fn (_, r, _, _) -> r
   | _ -> outside "a call of a value that isn't a function"
 
 let call_e cx f args result = tag "call" [ f; Arr args; ty cx result ]
@@ -374,7 +374,7 @@ let guarded_arm cx p guard body =
    call of the arguments, at the row [r]. *)
 let eta (e : Tast.expr) make =
   match norm e.ty with
-  | Fn (ps, result, r) ->
+  | Fn (ps, result, r, _) ->
       let var i : Hir.var =
         { id = -1 - i; name = temp "eta" e.loc; loc = e.loc }
       in

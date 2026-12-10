@@ -78,7 +78,7 @@ let when_ (cb : callbacks) cx (e : Tast.expr) pairs (b : Tast.block) =
 (* The result type and the row of a task's function, as the calculus writes them. *)
 let task_fn cx (f : Tast.expr) =
   match norm f.ty with
-  | Types.Fn ([], r, rw) -> (ty cx r, row cx rw)
+  | Types.Fn ([], r, rw, _) -> (ty cx r, row cx rw)
   | _ -> outside "a task's function of a type the model lacks"
 
 (* Declares the record of the library that a type of a form of tasks or lazy values is,
@@ -220,7 +220,7 @@ let std_call (cb : callbacks) cx (e : Tast.expr) (i : Hir.item)
   | "std.task", "scope", [ f ] -> (
       (* tasks.scopes: [f] called with a new scope. *)
       match norm f.value.ty with
-      | Types.Fn ([ (_, s) ], _, _) ->
+      | Types.Fn ([ (_, s) ], _, _, _) ->
           declares cx s;
           tag "scope" [ ty cx (arg_of s); v f; ty cx e.ty ]
       | _ -> outside "a scope's function of a type the model lacks")

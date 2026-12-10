@@ -63,7 +63,8 @@ let closure ~(expr : walker) st (e : expr) ps body into =
   st.targets <- [];
   let modes =
     match Types.resolve e.ty with
-    | Fn (fps, _, _) when List.length fps = List.length ps -> List.map fst fps
+    | Fn (fps, _, _, _) when List.length fps = List.length ps ->
+        List.map fst fps
     | _ -> List.map (fun _ : Ast.mode -> Let) ps
   in
   List.iter2

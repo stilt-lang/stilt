@@ -65,9 +65,11 @@ and ty_desc =
   | Ty_spread of var * ty
       (** [..T], among a tuple type's elements or a function type's parameters:
           the one pack that [T] names, and [T] (variadics.type-spreads). *)
-  | Ty_fn of type_param list * (mode * ty) list * ty option * row
+  | Ty_fn of
+      type_param list * (mode * ty) list * ty option * row * Ast.limit list
       (** Its type parameters, which only a polymorphic function type has,
-          parameters, return type and row. *)
+          parameters, return type, row, and limits, each once, in the order
+          written (declarations.function-type-limits). *)
   | Ty_handler of effect_inst * ty option * row
       (** A handler's type: its effect, the [R] of one that takes control, and
           its row. *)

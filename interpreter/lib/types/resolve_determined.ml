@@ -15,7 +15,7 @@ let rec written_in name (t : Ast.ty) =
   | Ty_record (fields, _) ->
       List.exists (fun (f : Ast.field_decl) -> written_in name f.ty) fields
   | Ty_spread t -> written_in name t
-  | Ty_fn (_, ps, ret, _) ->
+  | Ty_fn (_, ps, ret, _, _) ->
       List.exists (fun (_, t) -> written_in name t) ps
       || Option.fold ~none:false ~some:(written_in name) ret
   | Ty_handler (e, ret, _) ->

@@ -32,8 +32,10 @@ let error_message : Token.t -> string = function
    accepts one, among the tokens of a macro (macros.patterns, macros.templates and macros.uses), a
    contextual keyword where the grammar accepts it, and the lexer's token
    everywhere else (lexical.contextual-keywords). A keyword that a template writes is one
-   still, with its mark (macros.hygiene). *)
-let contextual ~macros checkpoint (t : Lexer.token) position =
+   still, with its mark (macros.hygiene). A [without] that [next], the token after it,
+   shows to be followed by a [{] starts a function type's limits, which a function's
+   clause never does (syntax.function-type-limits). *)
+let contextual ~macros ~next checkpoint (t : Lexer.token) position =
   if
     macros
     && Macro_tokens.stands_for_itself t.token
@@ -43,9 +45,16 @@ let contextual ~macros checkpoint (t : Lexer.token) position =
     match t.token with
     | LIDENT text -> (
         match Token.contextual_keyword (Macro_marks.base text) with
+        | Some WITHOUT
+          when next = Some Token.LBRACE
+               && I.acceptable checkpoint WITHOUT_BRACE position ->
+            WITHOUT_BRACE
         | Some keyword when I.acceptable checkpoint keyword position -> keyword
         | _ -> t.token)
     | token -> token
+
+let next_token (rest : Lexer.token list) =
+  match rest with t :: _ -> Some t.token | [] -> None
 
 (* Whether tokens declare a macro or use one, a [lower] name followed by [!]
    and a group, so that the driver asks for [MACRO_TOKEN]s only where it may
@@ -125,7 +134,10 @@ let run ?macros ~file start (tokens : Lexer.token list) =
         | (t : Lexer.token) :: rest ->
             let p = position ~index:!index t in
             incr index;
-            let token = quoted q (contextual ~macros checkpoint t p) in
+            let token =
+              quoted q
+                (contextual ~macros ~next:(next_token rest) checkpoint t p)
+            in
             let t = { t with token } in
             loop (I.offer checkpoint (t.token, p, p)) rest (t :: offered))
     | (Shifting _ | AboutToReduce _), _ ->
@@ -170,7 +182,10 @@ let longest ~file:_ start (tokens : Lexer.token list) =
         | [] -> best
         | (t : Lexer.token) :: rest ->
             let p = position ~index:n t in
-            let token = quoted q (contextual ~macros:true checkpoint t p) in
+            let token =
+              quoted q
+                (contextual ~macros:true ~next:(next_token rest) checkpoint t p)
+            in
             go (resume (I.offer checkpoint (token, p, p))) (n + 1) rest best)
     | _ -> best
   in

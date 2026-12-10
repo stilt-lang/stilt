@@ -119,7 +119,7 @@ let operation ctx ~answer ~hrow info args (f : Hir.handler_op) =
   ( f.op_name.desc,
     node
       (Closure (patterns, [], node (Block b) body_ty f.op_name.loc))
-      (T.Fn (params, body_ty, fits))
+      (T.Fn (params, body_ty, fits, T.no_limits))
       f.op_name.loc )
 
 (* handlers.handler-literals: the literal of a handler of [inst], whose arguments the literal

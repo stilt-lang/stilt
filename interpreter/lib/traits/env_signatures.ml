@@ -26,12 +26,13 @@ let rec of_hir ?self (t : Hir.ty) =
            fields)
   (* variadics.type-spreads *)
   | Ty_spread (v, t) -> T.Spread (T.Param v, of_hir ?self t)
-  | Ty_fn (generics, params, ret, row) -> (
+  | Ty_fn (generics, params, ret, row, limits) -> (
       let fn =
         T.Fn
           ( List.map (fun (mode, t) -> (mode, of_hir ?self t)) params,
             Option.fold ~none:T.unit ~some:(of_hir ?self) ret,
-            of_hir_row ?self row )
+            of_hir_row ?self row,
+            T.limits limits )
       in
       (* polymorphism.function-types *)
       match generics with
@@ -100,19 +101,19 @@ let bounds_of ?self (params : Hir.type_param list) =
    row held an implicit row variable of its own, which the function's own row
    holds too. Its type gains that variable, which the result lists. *)
 let pass_through (p : Hir.param) (mode, t) =
-  let implicit (v : Hir.var) params ret row =
+  let implicit (v : Hir.var) params ret row limits =
     let rp = { T.var = synthetic ~loc:v.loc v.name; implicit = true } in
     let row = { row with T.tail = T.params_tail (T.params row @ [ rp ]) } in
-    (T.Fn (params, ret, row), Some rp)
+    (T.Fn (params, ret, row, limits), Some rp)
   in
   match (p, T.resolve t) with
-  | Param (Let, v, _, false), Fn (params, ret, row) ->
-      let t, rp = implicit v params ret row in
+  | Param (Let, v, _, false), Fn (params, ret, row, limits) ->
+      let t, rp = implicit v params ret row limits in
       ((mode, t), rp)
   (* polymorphism.effects-and-escaping: so does a parameter of a polymorphic function type. *)
-  | Param (Let, v, _, false), Forall ({ body = Fn (params, ret, row); _ } as f)
-    ->
-      let body, rp = implicit v params ret row in
+  | ( Param (Let, v, _, false),
+      Forall ({ body = Fn (params, ret, row, limits); _ } as f) ) ->
+      let body, rp = implicit v params ret row limits in
       ((mode, T.Forall { f with body }), rp)
   (* handlers.handler-types: so does a parameter of handler type, whose effects pass
      through to the caller. *)
@@ -127,7 +128,7 @@ let pass_through (p : Hir.param) (mode, t) =
 (* The row of a function type, or of a polymorphic one's body. *)
 let fn_row t =
   match T.resolve t with
-  | T.Fn (_, _, row) | Forall { body = Fn (_, _, row); _ } -> Some row
+  | T.Fn (_, _, row, _) | Forall { body = Fn (_, _, row, _); _ } -> Some row
   | Handler h -> Some h.hrow
   | _ -> None
 
@@ -200,10 +201,11 @@ let rec equal a b =
       List.map fst xs = List.map fst ys
       && equal_list (List.map snd xs) (List.map snd ys)
   | Spread (p, x), Spread (q, y) -> equal p q && equal x y
-  | Fn (ps, r, row), Fn (qs, s, row') ->
+  | Fn (ps, r, row, l), Fn (qs, s, row', l') ->
       List.length ps = List.length qs
       && List.for_all2 (fun (m, x) (n, y) -> m = n && equal x y) ps qs
       && equal r s && equal_row row row'
+      && T.limits_of l = T.limits_of l'
   | Forall p, Forall q -> (
       match renaming p q with
       | Some sub -> equal p.body (sub q.body)

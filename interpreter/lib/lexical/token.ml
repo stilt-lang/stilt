@@ -22,6 +22,7 @@ let to_string = function
   | MISPLACED_DOC -> "MISPLACED_DOC"
   | MACRO_TOKEN _ -> "MACRO_TOKEN"
   | SPLICE -> "$"
+  | WITHOUT_BRACE -> "without"
   | EOF -> "EOF"
   | token -> (
       let spelled (_, candidate) = candidate = token in

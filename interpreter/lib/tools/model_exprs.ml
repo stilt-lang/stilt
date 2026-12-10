@@ -398,7 +398,7 @@ and yield_ cx (p : Tast.expr) =
             }
           in
           let raise =
-            match norm a.k.ty with Fn (_, _, r) -> snd (flat r) | _ -> None
+            match norm a.k.ty with Fn (_, _, r, _) -> snd (flat r) | _ -> None
           in
           Model_calls.through_maps cb cx e ~raise make args
         else expr cx e

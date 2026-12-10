@@ -21,17 +21,7 @@ let rec to_string t =
         (String.concat ", "
            (List.map (fun (f, t) -> f ^ ": " ^ to_string t) fields))
   | Spread (_, t) -> ".." ^ to_string t
-  | Fn (params, ret, row) ->
-      let param (mode, t) =
-        (match (mode : mode) with Let -> "" | Inout -> "inout ") ^ to_string t
-      in
-      let ret =
-        match resolve ret with Tuple [] -> "" | t -> " -> " ^ to_string t
-      in
-      let row = match row_to_string row with "" -> "" | row -> " / " ^ row in
-      Printf.sprintf "fn(%s)%s%s"
-        (String.concat ", " (List.map param params))
-        ret row
+  | Fn (params, ret, row, limits) -> fn_to_string params ret row limits
   | Forall p ->
       let generic ((v : Hir.var), bounds) =
         match bounds with
@@ -62,6 +52,33 @@ let rec to_string t =
   (* generics.constant-arguments: a value argument is shown as its value. *)
   | Value v -> v
   | Error -> "{error}"
+
+and fn_to_string params ret row limits =
+  let param (mode, t) =
+    (match (mode : mode) with Let -> "" | Inout -> "inout ") ^ to_string t
+  in
+  let limits = limits_of limits in
+  let ret =
+    match resolve ret with
+    | Tuple [] -> ""
+    (* syntax.function-type-limits: limits written after a result that is a
+       function type without any would be the result's. *)
+    | Fn (_, _, _, l) as t when limits <> [] && limits_of l = [] ->
+        " -> (" ^ to_string t ^ ")"
+    | t -> " -> " ^ to_string t
+  in
+  let row = match row_to_string row with "" -> "" | row -> " / " ^ row in
+  Printf.sprintf "fn(%s)%s%s%s"
+    (String.concat ", " (List.map param params))
+    ret row (limits_to_string limits)
+
+(* declarations.function-type-limits *)
+and limits_to_string = function
+  | [] -> ""
+  | ls ->
+      " without {"
+      ^ String.concat ", " (List.map Capability.limit_name ls)
+      ^ "}"
 
 and bound_to_string b =
   match b.args with

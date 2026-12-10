@@ -10,7 +10,7 @@ let rec named (ty : T.ty) =
   | Record fields -> List.concat_map (fun (_, t) -> named t) fields
   | App (h, ts) -> List.concat_map named (h :: ts)
   | Spread (_, t) -> named t
-  | Fn (ps, ret, row) ->
+  | Fn (ps, ret, row, _) ->
       List.concat_map (fun (_, t) -> named t) ps
       @ named ret
       @ Option.fold ~none:[] ~some:named row.raise
@@ -102,7 +102,7 @@ let parts env ty =
                 held env item args)
         | Tuple ts -> ts
         | Record fields -> List.map snd fields
-        | Fn (ps, ret, _) ->
+        | Fn (ps, ret, _, _) ->
             ret
             :: List.filter_map
                  (fun (m, t) -> if m = Ast.Inout then Some t else None)

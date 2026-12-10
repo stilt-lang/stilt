@@ -82,7 +82,10 @@ let closure env m (e : Hir.expr) params body =
   Check_finish.finish st;
   let ty =
     T.Fn
-      (List.map (fun (p : A.pattern) -> (by_value, p.pty)) patterns, T.bool, row)
+      ( List.map (fun (p : A.pattern) -> (by_value, p.pty)) patterns,
+        T.bool,
+        row,
+        T.no_limits )
   in
   let elaborated () =
     let written =

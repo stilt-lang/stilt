@@ -295,6 +295,12 @@ let projection_value st loc =
      function type";
   error_node loc
 
+(* A method named as a value, whose type has the limits of the type it meets
+   (declarations.function-type-limits), which facts.limited-function-values
+   checks. *)
+let callee_value target targs params ret row loc =
+  node (Callee (target, targs)) (T.Fn (params, ret, row, T.fresh_limits ())) loc
+
 let member_value ctx loc owner (name : Hir.name) =
   let st = ctx.st in
   match member ctx loc owner name with
@@ -304,7 +310,7 @@ let member_value ctx loc owner (name : Hir.name) =
   | Some (Reflection (r, ty)) ->
       node
         (Closure ([], [], node (Reflect r) ty loc))
-        (T.Fn ([], ty, T.empty_row))
+        (T.Fn ([], ty, T.empty_row, T.fresh_limits ()))
         loc
   | Some (Callable (_, _, _, _, _, true)) -> projection_value st loc
   | Some (Callable (target, targs, params, ret, row, false)) -> (
@@ -327,5 +333,5 @@ let member_value ctx loc owner (name : Hir.name) =
                 targs;
               st.constants <- Assoc (item, n) :: st.constants;
               node (Member_constant (item, n, targs)) ret loc
-          | _ -> node (Callee (target, targs)) (T.Fn (params, ret, row)) loc)
-      | _ -> node (Callee (target, targs)) (T.Fn (params, ret, row)) loc)
+          | _ -> callee_value target targs params ret row loc)
+      | _ -> callee_value target targs params ret row loc)

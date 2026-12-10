@@ -73,7 +73,7 @@ let rec raised (e : Tast.expr) =
     | Raise x -> [ x.ty ]
     | Call (_, _, _, r) -> row r
     | Call_value (f, _) -> (
-        match norm f.ty with Fn (_, _, r) -> row r | _ -> [])
+        match norm f.ty with Fn (_, _, r, _) -> row r | _ -> [])
     | _ -> []
   in
   match e.desc with

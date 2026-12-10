@@ -42,12 +42,13 @@ let expect st loc ~expected actual = ignore (agrees st loc ~expected actual)
 let fits st loc ~expected actual =
   match (T.resolve actual, T.resolve expected) with
   | a, _ when a = T.never -> true
-  | Fn (ps, r, row), Fn (qs, s, row')
+  | Fn (ps, r, row, l), Fn (qs, s, row', l')
     when List.length ps = List.length qs
          && not (List.exists (fun (_, t) -> Packs.is_spread t) (ps @ qs)) ->
       List.for_all2 (fun (m, x) (n, y) -> m = n && unify y x) ps qs
       && unify r s
       && fit row row' = []
+      && T.unify_limits l l'
       || mismatch st loc ~expected actual
   | _ -> agrees st loc ~expected actual
 
@@ -57,7 +58,8 @@ let subsume st loc ~expected actual = ignore (fits st loc ~expected actual)
    hold the rows of other function values (effects.function-value-unions). *)
 let widen t =
   match T.resolve t with
-  | Fn (params, ret, _) -> T.Fn (params, ret, T.fresh_row ~least:true ())
+  | Fn (params, ret, _, limits) ->
+      T.Fn (params, ret, T.fresh_row ~least:true (), limits)
   | t -> t
 
 (* A type that must be known where it is used, as a receiver's is (traits.method-resolution). A literal's type takes its default there (numbers.literal-defaults). *)
@@ -97,7 +99,7 @@ let instantiated st expected (v : Tast.expr) =
    hold, which would escape through its caller's row. *)
 let raises_rigid rigid body =
   match T.resolve body with
-  | Fn (_, _, row) ->
+  | Fn (_, _, row, _) ->
       Option.bind (T.row_contents row).raise (fun t ->
           List.find_opt (fun (v : Hir.var) -> T.mentions_param [ v ] t) rigid)
   | _ -> None

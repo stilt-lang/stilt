@@ -26,7 +26,7 @@ let rec could_be a b =
   | Param p, Param q -> p.id = q.id
   | Value x, Value y -> x = y
   | App (f, xs), App (g, ys) -> could_be f g && all xs ys
-  | Fn (ps, r, _), Fn (qs, s, _) ->
+  | Fn (ps, r, _, _), Fn (qs, s, _, _) ->
       all (List.map snd ps) (List.map snd qs) && could_be r s
   | _ -> false
 

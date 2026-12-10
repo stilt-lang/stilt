@@ -147,7 +147,7 @@ let unsafe_errors ~file body =
   else []
 
 (* Phase 2's errors of one body, and phase 3's warnings if it has none. *)
-let check_body env effects reflects body block =
+let check_body env effects ~constant reflects body block =
   let file = body.module_.file in
   let exhaustive_errors, unreachable = Exhaustive.check env ~file block in
   let errors =
@@ -161,6 +161,8 @@ let check_body env effects reflects body block =
         ~some:(fun at -> Projections.errors ~file ~at block)
         body.yields
     @ Implicit.limit_errors env effects ~file ~limits:body.limits ~key:body.key
+        block
+    @ Limited_values.errors env effects ~constant ~file ~through:body.through
         block
     @ unsafe_errors ~file body
     @ Implicit.lock_errors env effects ~file block
@@ -207,6 +209,7 @@ let check ~std ~text env (hir : Hir.program) (program : program) =
   in
   let effects = Implicit.infer env program ~limited in
   let reflects = Reflects.infer env program in
+  let constant = Accept.constants program in
   let checked =
     List.map
       (fun body ->
@@ -215,7 +218,8 @@ let check ~std ~text env (hir : Hir.program) (program : program) =
         | Code _ when body.module_.std && not std -> ([], None)
         | Code block -> (
             match
-              (check_body env effects reflects body block, body.module_.std)
+              ( check_body env effects ~constant reflects body block,
+                body.module_.std )
             with
             | ([], _), true -> ([], None)
             | (errors, _), true ->
