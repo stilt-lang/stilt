@@ -22,6 +22,11 @@ This page lists what this release of Stilt doesn't do yet, or does only within a
 - **`std.regex`** has no backreferences, no lookaround and no flags such as case-insensitive matching. Its classes `\d`, `\w` and `\s` match ASCII only. Backreferences and lookaround can't be matched in linear time, which `std.regex` guarantees.
 - **Text.** `std.text` maps case and classifies characters by the tables of Unicode 17.0.0, without the mappings that depend on context or language. No module normalizes text or splits it into grapheme clusters.
 
+## The language
+
+- **Value arguments** are never computed: `Array<T, n>` is a type, and `Array<T, n + 1>` is a syntax error ([generics.value-arguments](../../reference/07-types.md#generics.value-arguments)). A function that grows an array returns a `List`, or takes the larger size as a value parameter of its own.
+- **Libraries.** Each Stilt library holds a runtime of its own, so two libraries in one C program share no heap, no tasks and no values but those C carries ([c.library-names](../../reference/20-builds.md#c.library-names)). Stilt libraries share no stable calling convention but their exported C functions.
+
 ## Tools
 
 - **Packages** come from git repositories and local paths. There is no package registry, so `stilt diff` compares two versions that you name.
