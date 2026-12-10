@@ -5,8 +5,6 @@
 //! structural `Ord` of an integer type are integers compared as such, by the standard
 //! library's stable sort, without a call per comparison.
 
-use std::cmp::Reverse;
-
 /// Runs this short or shorter are sorted by insertion, which costs less than merging them: it
 /// copies nothing out and back, and calls nothing more.
 const RUN: usize = 16;
@@ -70,14 +68,14 @@ fn merge<T: Copy>(items: &mut [T], mid: usize, buf: &mut Vec<T>, after: &impl Fn
 
 /// Sorts `keyed` by its integer keys, signed or not, in descending order if `descending`,
 /// keeping equal keys in their order. A narrow integer is held extended to a word, with its
-/// sign if it has one, so the words compare as their integers do.
+/// sign if it has one, so the words compare as their integers do. Each key is compared as an
+/// unsigned word that orders as the key does in the order asked for: a signed key with its
+/// sign bit flipped, and a key in descending order with every bit flipped. The one sort over
+/// words so serves every integer type and both orders.
 pub(crate) fn sort_integers(keyed: &mut [(u64, usize)], signed: bool, descending: bool) {
-    match (signed, descending) {
-        (true, false) => keyed.sort_by_key(|&(k, _)| k.cast_signed()),
-        (true, true) => keyed.sort_by_key(|&(k, _)| Reverse(k.cast_signed())),
-        (false, false) => keyed.sort_by_key(|&(k, _)| k),
-        (false, true) => keyed.sort_by_key(|&(k, _)| Reverse(k)),
-    }
+    let sign = if signed { 1 << 63 } else { 0 };
+    let mask = if descending { !sign } else { sign };
+    keyed.sort_by_key(|&(k, _)| k ^ mask);
 }
 
 #[cfg(test)]
