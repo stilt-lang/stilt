@@ -12,6 +12,7 @@ mod elf;
 mod macho;
 
 use std::collections::BTreeSet;
+use std::fmt::Write;
 
 use super::archive::Member;
 
@@ -50,9 +51,10 @@ pub(crate) fn prefix(name: &str, objects: &[(String, Vec<u8>)]) -> String {
         hasher.update(&[0]);
         hasher.update(bytes);
     }
-    let digits: String = (hasher.finalize().as_bytes()[..8].iter())
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let digits = (hasher.finalize().as_bytes()[..8].iter()).fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    });
     format!("stilt_{digits}_")
 }
 
@@ -97,6 +99,12 @@ pub(crate) fn privatize(
 /// The symbols of an object, if it is one of a format that builds libraries.
 pub(super) fn table(bytes: &[u8]) -> Option<Table> {
     elf::table(bytes).or_else(|| macho::table(bytes))
+}
+
+/// What an object of a format holds of its symbol table: none, or the one found at `T`.
+pub(super) enum Held<T> {
+    Nothing,
+    At(T),
 }
 
 /// The symbol of the C name `name` in `format`.

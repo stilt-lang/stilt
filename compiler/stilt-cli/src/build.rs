@@ -97,13 +97,14 @@ pub(crate) fn command(
 
 /// Why `--shared` can't build what it is asked to (c.shared-library), if it can't.
 fn shared_refused(target: Target, lib: bool, shared: bool) -> Option<&'static str> {
-    match (shared, lib) {
-        (false, _) => None,
-        (true, false) => Some("`--shared` writes a library, so it needs `--lib PATH`"),
-        (true, true) if !target.cranelift() => {
-            Some("a `wasm32-wasip1` module loads no library, so `--shared` can't build for it")
-        }
-        (true, true) => None,
+    if !shared {
+        None
+    } else if !lib {
+        Some("`--shared` writes a library, so it needs `--lib PATH`")
+    } else if !target.cranelift() {
+        Some(crate::library::NO_LIBRARY)
+    } else {
+        None
     }
 }
 

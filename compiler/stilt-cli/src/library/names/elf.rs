@@ -2,7 +2,9 @@
 //! table it links, of 64-bit little-endian relocatable objects, as x86-64 and aarch64 Linux
 //! write them.
 
-use super::{Format, Symbol, Table, appended, grown, put_u64, string, u16_at, u32_at, u64_at};
+use super::{
+    Format, Held, Symbol, Table, appended, grown, put_u64, string, u16_at, u32_at, u64_at,
+};
 
 const SHT_SYMTAB: u32 = 2;
 const STT_SECTION: u8 = 3;
@@ -26,16 +28,16 @@ fn headers(b: &[u8]) -> Option<(usize, usize, usize)> {
 }
 
 /// The header of the symbol table and that of the string table it links, if it has one.
-fn tables(b: &[u8]) -> Option<Option<(usize, usize)>> {
+fn tables(b: &[u8]) -> Option<Held<(usize, usize)>> {
     let (first, size, count) = headers(b)?;
     for i in 0..count {
         let header = first + i * size;
         if u32_at(b, header + 4)? == SHT_SYMTAB {
             let link = usize::try_from(u32_at(b, header + 40)?).ok()?;
-            return Some(Some((header, first + link * size)));
+            return Some(Held::At((header, first + link * size)));
         }
     }
-    Some(None)
+    Some(Held::Nothing)
 }
 
 /// A section's offset and size, from its header.
@@ -46,7 +48,7 @@ fn extent(b: &[u8], header: usize) -> Option<(usize, usize)> {
 
 /// The symbols of an ELF object. A symbol of a section or a file names no code.
 pub(super) fn table(b: &[u8]) -> Option<Table> {
-    let Some((symtab, strtab)) = tables(b)? else {
+    let Held::At((symtab, strtab)) = tables(b)? else {
         return Some(Table {
             symbols: Vec::new(),
             format: Format::Elf,
@@ -80,7 +82,9 @@ pub(super) fn table(b: &[u8]) -> Option<Table> {
 /// second, its string table moved to its end. Section names that the table also holds keep
 /// their offsets, since the new table starts with the old one.
 pub(super) fn rewrite(b: &[u8], names: &[(usize, Vec<u8>)]) -> Option<Vec<u8>> {
-    let (_, strtab) = tables(b)??;
+    let Held::At((_, strtab)) = tables(b)? else {
+        return None;
+    };
     let (s_at, s_size) = extent(b, strtab)?;
     let (table, offsets) = grown(b.get(s_at..s_at + s_size)?, names);
     let (mut out, at) = appended(b, &table);

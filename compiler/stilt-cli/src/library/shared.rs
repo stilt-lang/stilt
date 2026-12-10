@@ -4,6 +4,7 @@
 //! or `libNAME.so` on Linux, with the toolchain's unwinder, whose C library the loader finds. What the exported functions reach
 //! is all it holds, and their names are all it exports.
 
+use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -46,53 +47,16 @@ fn link(
     let mut command = Command::new(lld);
     let output = match target {
         Target::Aarch64Macos => {
-            let symbols = crate::stub::system_symbols(&[], library)?;
-            let stub = written(
-                &scratch.join("libSystem.tbd"),
-                crate::stub::lib_system(&symbols).as_bytes(),
-            )?;
-            command
-                .args(["-flavor", "darwin", "-arch", "arm64"])
-                .args(["-platform_version", "macos", "11.0.0", "11.0.0"])
-                // No debug map: it would name the scratch archive, which goes after the link,
-                // and the library would differ from build to build (builds.same-bytes).
-                .args(["-dylib", "-dead_strip", "-S", "-install_name"])
-                .arg(format!("@rpath/lib{name}.dylib"));
-            for e in exports {
-                command.args(["-exported_symbol", &format!("_{e}"), "-u", &format!("_{e}")]);
-            }
-            command.arg(&archive).arg(stub);
+            macos(&mut command, (library, &archive), exports, (scratch, name))?;
             dir.join(format!("lib{name}.dylib"))
         }
         Target::X86_64Linux | Target::Aarch64Linux => {
-            let globals: String = exports.iter().map(|e| format!("{e}; ")).collect();
-            let script = format!("{{ global: {globals}local: *; }};\n");
-            let script = written(&scratch.join("exports.map"), script.as_bytes())?;
-            command
-                .args([
-                    "-flavor",
-                    "gnu",
-                    "-m",
-                    crate::link::emulation(target),
-                    "-shared",
-                ])
-                .args(["--gc-sections", "--eh-frame-hdr", "-z", "noexecstack"])
-                .arg(format!("-soname=lib{name}.so"))
-                .arg(format!("--version-script={}", script.display()));
-            for e in exports {
-                command.args(["-u", e]);
-            }
-            // The runtime's unwinder, which a C program needn't load.
             let unwinder = part(&toolchain.join(target.name()), "libunwind.a")?;
-            command.arg(&archive).arg(unwinder);
+            let files = (archive.as_path(), unwinder.as_path());
+            linux(&mut command, (target, files), exports, (scratch, name))?;
             dir.join(format!("lib{name}.so"))
         }
-        Target::Wasm32Wasip1 => {
-            return Err(
-                "a `wasm32-wasip1` module loads no library, so `--shared` can't build for it"
-                    .to_owned(),
-            );
-        }
+        Target::Wasm32Wasip1 => return Err(NO_LIBRARY.to_owned()),
     };
     let linked = command
         .arg("-o")
@@ -107,6 +71,62 @@ fn link(
             String::from_utf8_lossy(&linked.stderr).trim_end()
         ))
     }
+}
+
+/// Why `wasm32-wasip1` builds no shared library.
+pub(crate) const NO_LIBRARY: &str =
+    "a `wasm32-wasip1` module loads no library, so `--shared` can't build for it";
+
+/// The arguments of a macOS link of the archive `library`, written to `archive`, with a stub of
+/// `libSystem` written to `scratch`.
+fn macos(
+    command: &mut Command,
+    (library, archive): (&[u8], &Path),
+    exports: &[String],
+    (scratch, name): (&Path, &str),
+) -> Result<(), String> {
+    let symbols = crate::stub::system_symbols(&[], library)?;
+    let text = crate::stub::lib_system(&symbols);
+    let stub = written(&scratch.join("libSystem.tbd"), text.as_bytes())?;
+    command
+        .args(["-flavor", "darwin", "-arch", "arm64"])
+        .args(["-platform_version", "macos", "11.0.0", "11.0.0"])
+        // No debug map: it would name the scratch archive, which goes after the link, and the
+        // library would differ from build to build (builds.same-bytes).
+        .args(["-dylib", "-dead_strip", "-S", "-install_name"])
+        .arg(format!("@rpath/lib{name}.dylib"));
+    for e in exports {
+        command.args(["-exported_symbol", &format!("_{e}"), "-u", &format!("_{e}")]);
+    }
+    command.arg(archive).arg(stub);
+    Ok(())
+}
+
+/// The arguments of a Linux link of `archive` and the runtime's unwinder, which a C program
+/// needn't load, exporting `exports` alone through a version script written to `scratch`.
+fn linux(
+    command: &mut Command,
+    (target, (archive, unwinder)): (Target, (&Path, &Path)),
+    exports: &[String],
+    (scratch, name): (&Path, &str),
+) -> Result<(), String> {
+    let globals = exports.iter().fold(String::new(), |mut s, e| {
+        let _ = write!(s, "{e}; ");
+        s
+    });
+    let script = format!("{{ global: {globals}local: *; }};\n");
+    let script = written(&scratch.join("exports.map"), script.as_bytes())?;
+    let emulation = crate::link::emulation(target);
+    command
+        .args(["-flavor", "gnu", "-m", emulation, "-shared"])
+        .args(["--gc-sections", "--eh-frame-hdr", "-z", "noexecstack"])
+        .arg(format!("-soname=lib{name}.so"))
+        .arg(format!("--version-script={}", script.display()));
+    for e in exports {
+        command.args(["-u", e]);
+    }
+    command.arg(archive).arg(unwinder);
+    Ok(())
 }
 
 fn written(path: &Path, bytes: &[u8]) -> Result<PathBuf, String> {

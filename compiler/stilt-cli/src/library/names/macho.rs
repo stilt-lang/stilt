@@ -1,7 +1,7 @@
 //! Mach-O's symbols (c.library-names): the table that `LC_SYMTAB` describes, of 64-bit
 //! little-endian objects, as aarch64 macOS writes them.
 
-use super::{Format, Symbol, Table, appended, grown, put_u32, string, u32_at, u64_at};
+use super::{Format, Held, Symbol, Table, appended, grown, put_u32, string, u32_at, u64_at};
 
 const MAGIC: u32 = 0xfeed_facf;
 const LC_SYMTAB: u32 = 0x2;
@@ -21,7 +21,7 @@ struct Symtab {
 }
 
 /// The object's `LC_SYMTAB`, none for one without, and no answer for no Mach-O object.
-fn symtab(b: &[u8]) -> Option<Option<Symtab>> {
+fn symtab(b: &[u8]) -> Option<Held<Symtab>> {
     if u32_at(b, 0)? != MAGIC {
         return None;
     }
@@ -30,7 +30,7 @@ fn symtab(b: &[u8]) -> Option<Option<Symtab>> {
         let size = usize::try_from(u32_at(b, at + 4)?).ok()?;
         if u32_at(b, at)? == LC_SYMTAB {
             let field = |k: usize| u32_at(b, at + k).and_then(|v| usize::try_from(v).ok());
-            return Some(Some(Symtab {
+            return Some(Held::At(Symtab {
                 command: at,
                 symbols: field(8)?,
                 count: field(12)?,
@@ -43,13 +43,13 @@ fn symtab(b: &[u8]) -> Option<Option<Symtab>> {
         }
         at += size;
     }
-    Some(None)
+    Some(Held::Nothing)
 }
 
 /// The symbols of a Mach-O object. A debugging entry is no symbol a linker resolves, and a
 /// common one, undefined with a size, is a definition.
 pub(super) fn table(b: &[u8]) -> Option<Table> {
-    let Some(st) = symtab(b)? else {
+    let Held::At(st) = symtab(b)? else {
         return Some(Table {
             symbols: Vec::new(),
             format: Format::MachO,
@@ -79,7 +79,9 @@ pub(super) fn table(b: &[u8]) -> Option<Table> {
 /// The object with each symbol whose entry is at the first of a pair of `names` named the
 /// second, its string table moved to its end.
 pub(super) fn rewrite(b: &[u8], names: &[(usize, Vec<u8>)]) -> Option<Vec<u8>> {
-    let st = symtab(b)??;
+    let Held::At(st) = symtab(b)? else {
+        return None;
+    };
     let (mut table, offsets) = grown(b.get(st.strings..st.strings + st.size)?, names);
     table.resize(table.len().next_multiple_of(8), 0);
     let (mut out, at) = appended(b, &table);

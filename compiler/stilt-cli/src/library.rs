@@ -14,6 +14,8 @@ mod header;
 mod names;
 mod shared;
 
+pub(crate) use shared::NO_LIBRARY;
+
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 

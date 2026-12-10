@@ -43,7 +43,7 @@ fn object(format: BinaryFormat, defines: &[&str], uses: &[&str]) -> Vec<u8> {
 fn names(bytes: &[u8]) -> Vec<(String, bool)> {
     let file = object::File::parse(bytes).expect("the object reads");
     let mut found: Vec<(String, bool)> = (file.symbols())
-        .filter(|s| s.is_global())
+        .filter(ObjectSymbol::is_global)
         .map(|s| (s.name().expect("a name").to_owned(), s.is_definition()))
         .collect();
     found.sort();
