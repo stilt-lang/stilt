@@ -31,3 +31,8 @@ fn passes(h: Hooks) -> fn(i64) -> i64 without {alloc} {
 fn around(f: fn(i64) -> i64) -> i64 {
   run(|x| f(x)) //~ ERROR E0204
 }
+
+// The parameter of the function around the closure, given on to a non-escaping parameter.
+fn handed(f: fn(i64) -> i64) -> i64 {
+  run(|x| apply(f, x)) //~ ERROR E0204
+}
