@@ -1,5 +1,5 @@
 //~ rule: facts.limited-function-values, facts.stored-calls, facts.calls-through-function-values, facts.div
-//~ run-output: "7 12 5"
+//~ run-output: "7 12 5 40"
 
 type Engine = { gain: i64, on_sample: fn(i64) -> i64 without {alloc, locks, div} }
 
@@ -19,9 +19,12 @@ fn chain(
   |x| second(first(x))
 }
 
+// A closure of a limited type may call its own parameters: their arguments come from its caller.
+fn feed(g: fn(fn(i64) -> i64) -> i64 without {alloc}) -> i64 { g(|x| x * 10) }
+
 fn main() / io {
   let e = Engine { gain: 2, on_sample: offset(3) }
   let f = chain(offset(1), offset(2))
   let g = Engine { gain: 3, on_sample: clamp }
-  print("{render(e, 2)} {f(9)} {render(g, 4)}")
+  print("{render(e, 2)} {f(9)} {render(g, 4)} {feed(|h| h(4))}")
 }

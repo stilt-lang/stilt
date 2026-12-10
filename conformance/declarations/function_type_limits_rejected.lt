@@ -12,3 +12,9 @@ fn stricter(f: fn() without {alloc, panic}) { alloc_free(f) } //~ ERROR E0311
 
 // A closure literal is checked against the limits it is given, so it may wrap one.
 fn wrapped(f: fn() without {alloc, panic}) { alloc_free(|| f()) }
+
+// A variant's constructor has a type with no limits.
+fn wrap(x: i64) -> Option<i64> {
+  let make: fn(i64) -> Option<i64> without {alloc} = Some //~ ERROR E0311
+  make(x)
+}
