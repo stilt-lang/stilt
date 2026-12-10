@@ -5,11 +5,13 @@
 //! directory holds them, and `NAME` is the program's name. The library holds an object of the
 //! exported functions and everything they reach, by the debug back end or, with `--release`, by
 //! the release one, then the members of the target's runtime library, so that a C program links
-//! this library alone. A program built with `--lib` needs no `main`, and its `main`, if it has
-//! one, isn't exported.
+//! this library alone. Every name they define but the exported functions' takes a prefix of the
+//! library's own, so that a C program links several (c.library-names). A program built with
+//! `--lib` needs no `main`, and its `main`, if it has one, isn't exported.
 
 mod archive;
 mod header;
+mod names;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -83,8 +85,9 @@ pub(crate) fn build(
     }
 }
 
-/// Writes the library of `objects`, named in order, and the target's runtime library, and its
-/// header, into `dir`.
+/// Writes the library of `objects`, named in order, and the target's runtime library, every
+/// name they define but the exported functions' renamed with the library's prefix
+/// (c.library-names), and its header, into `dir`.
 fn write(
     objects: &[(String, Vec<u8>)],
     exports: &[stilt_mir::Export],
@@ -102,6 +105,8 @@ fn write(
         })
         .collect();
     members.extend(archive::members(&bytes)?);
+    let exported: Vec<String> = exports.iter().map(|e| e.symbol.clone()).collect();
+    names::privatize(&mut members, &exported, &names::prefix(name, objects))?;
     let library = archive::archive(&members, target == Target::Aarch64Macos);
     let written = |path: PathBuf, bytes: &[u8]| {
         std::fs::write(&path, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))

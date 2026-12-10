@@ -5,6 +5,7 @@
 #![allow(dead_code, reason = "each test uses some of these")]
 
 pub(crate) mod editor;
+pub(crate) mod library;
 pub(crate) mod suite;
 
 use std::fs;

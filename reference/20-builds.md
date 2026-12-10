@@ -178,9 +178,19 @@ A call from C runs the function as a call from Stilt does, on the calling thread
 Checked by: the toolchain's tests of libraries, which call each type from a C program that they build and link, from two threads at once, 10,000 calls deep, and into a panic (`compiler/stilt-cli/tests/library.rs`), since no Stilt program calls from C.
 
 <a id="c.static-library"></a>
-`stilt build --lib PATH`, with or without `--release`, writes a static library and a header. The library holds the program's exported functions and everything they reach, the runtime among it. With `-o DIR/NAME`, they are `DIR/libNAME.a` and `DIR/NAME.h`. Without `-o`, they are written in the current directory, and `NAME` is the program's name. A program built with `--lib` needs no `main`, and its `main`, if it has one, isn't exported. The archive holds its members in a fixed order, each with the time 0, the owner 0 and the mode 644. So [builds.same-bytes](#builds.same-bytes) holds of a release build's library as of its executable. The library defines `stilt_runtime_once`, so the linker of a C program that links two Stilt libraries rejects it. A C program links it with its C library, and on Linux with the math library too, `-lm`, which glibc keeps apart from it.
+`stilt build --lib PATH`, with or without `--release`, writes a static library and a header. The library holds the program's exported functions and everything they reach, the runtime among it. With `-o DIR/NAME`, they are `DIR/libNAME.a` and `DIR/NAME.h`. Without `-o`, they are written in the current directory, and `NAME` is the program's name. A program built with `--lib` needs no `main`, and its `main`, if it has one, isn't exported. The archive holds its members in a fixed order, each with the time 0, the owner 0 and the mode 644. So [builds.same-bytes](#builds.same-bytes) holds of a release build's library as of its executable. A C program links it with its C library, and on Linux with the math library too, `-lm`, which glibc keeps apart from it.
 
-Checked by: the toolchain's tests of libraries, the bytes of two release libraries built in different directories, and two libraries that don't link together (`compiler/stilt-cli/tests/library.rs`).
+Checked by: the toolchain's tests of libraries, and the bytes of two release libraries built in different directories (`compiler/stilt-cli/tests/library.rs`).
+
+<a id="c.library-names"></a>
+The names of a library's exported functions are the only names it defines that a C program can name. Every other name it defines, the runtime's included, starts with a prefix of its own: `stilt_`, 16 hexadecimal digits of a hash of the library's name and of the bytes of its program's code, and `_`, after the platform's leading `_` where it has one. A name the library uses and doesn't define, as the C library's are, keeps its own. So a C program may link any number of Stilt libraries, each with a runtime of its own, made ready at its first call ([c.calls-from-c](#c.calls-from-c)). Two libraries share no heap, no task and no shared value: a value made by one reaches the other only through an exported function's C types. Two libraries that export one name are rejected by the C program's linker, as two C libraries are.
+
+Checked by: the toolchain's tests of libraries, two libraries linked into one C program and each called from two threads, and the names each library defines (`compiler/stilt-cli/tests/library.rs`).
+
+<a id="c.shared-library"></a>
+`stilt build --lib PATH --shared` writes a shared library and a header: `DIR/libNAME.dylib` on macOS and `DIR/libNAME.so` on Linux, with the header of a static library ([c.library-header](#c.library-header)). The names of its exported functions are the only names it exports, and it needs no other Stilt file when it is loaded: the runtime is inside it. `--shared` without `--lib` is an error that names the flag, and so is `--shared` for `wasm32-wasip1`, whose modules load no library. [builds.same-bytes](#builds.same-bytes) holds of a release build's shared library as of its static one.
+
+Checked by: the toolchain's tests of libraries, two shared libraries loaded by one C program, one of them replaced between two runs, and the two refusals (`compiler/stilt-cli/tests/library.rs`).
 
 <a id="c.library-header"></a>
 The header is C11 and C++ alike. It holds these:

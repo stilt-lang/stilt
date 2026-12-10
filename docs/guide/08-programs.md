@@ -590,6 +590,8 @@ $ cc -o steps steps.c out/libcollatz.a        # on Linux, add -lm
 int64_t collatz_steps(uint64_t n);
 ```
 
+A C program may link several Stilt libraries: every name a library defines but its exported functions' carries a prefix of its own, so each keeps a runtime of its own ([Library names](../../reference/20-builds.md#c.library-names)). With `--shared`, the library is `libcollatz.dylib` on macOS and `libcollatz.so` on Linux, and a fix reaches the C program by replacing the file ([Shared libraries](../../reference/20-builds.md#c.shared-library)).
+
 An exported function takes no type, value or row parameter and no `inout` or `escaping` parameter. It performs no effect but `io`, because C couldn't see a `raise` or a handler. Each part of a signature that C can't take is E0352, *exported function C can't call*:
 
 ```stilt E0352:1

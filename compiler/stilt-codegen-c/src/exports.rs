@@ -2,8 +2,8 @@
 //! for each exported function, a C function under its own name, which takes and returns its values
 //! as C passes them, makes the runtime ready, through `stilt_runtime_once`, calls the compiled
 //! function with each value in a word, as compiled code holds it, and makes what the call wrote
-//! reach its file. `stilt_runtime_once` is defined here, so that a C program that links two Stilt
-//! libraries is rejected by its linker.
+//! reach its file. `stilt_runtime_once` is defined here, and `stilt build` renames it with the
+//! library's prefix, as every name the library defines but the exports' (c.library-names).
 
 use std::fmt::Write as _;
 
