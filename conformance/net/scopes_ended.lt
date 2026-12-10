@@ -1,0 +1,28 @@
+//~ tier: advanced
+//~ rule: std.net-scopes, handlers.call-that-handler-ends
+//~ stdout:
+//~ | -1 true
+
+use std.io
+use std.net
+
+effect Stop {
+  fn stop() -> i64
+}
+
+// A handler that ends the call without resuming ends `with_connection` as a raise would, so
+// the stream is closed and the other end reads to its end.
+fn main() / {io, raise<io.IoError>} {
+  var listener = try net.listen("127.0.0.1", 0)
+  let port = listener.port()
+  let ended = handler Stop -> i64 { fn stop() -> i64 { -1 } }
+  let r = with ended {
+    try net.with_connection("127.0.0.1", port, |inout s| {
+      try s.write("bye")
+      Stop.stop()
+    })
+  }
+  var other = try listener.accept()
+  print("{r} {other.read_all() == "bye"}")
+  listener.close()
+}

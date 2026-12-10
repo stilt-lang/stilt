@@ -554,7 +554,7 @@ A datagram that was sent is not sure to arrive: UDP promises nothing more. `rece
 Tests: [net/datagrams.lt](../conformance/net/datagrams.lt).
 
 <a id="std.net-scopes"></a>
-`net.with_connection(host, port, f)` connects as `net.connect(host, port)` does, calls `f` with the stream `inout`, closes the stream, and gives what `f` returned. `net.with_listener(host, port, f)` and `net.with_socket(host, port, f)` do the same with `net.listen` and `net.socket`. The handle is closed when `f` returns, and when a raise passes through `f`, before the raise reaches the caller. A handle that `f` closed itself isn't closed again. A failure to open raises as `connect`, `listen` and `socket` raise ([std.net-listeners](#std.net-listeners), [std.net-datagrams](#std.net-datagrams)), and `f` isn't called. `f` is a non-escaping parameter, so its effects pass through ([effects.non-escaping-parameters](12-effects.md#effects.non-escaping-parameters)). The three functions are native. They are:
+`net.with_connection(host, port, f)` connects as `net.connect(host, port)` does, calls `f` with the stream `inout`, closes the stream, and gives what `f` returned. `net.with_listener(host, port, f)` and `net.with_socket(host, port, f)` do the same with `net.listen` and `net.socket`. The handle is closed when `f` returns, when a raise passes through `f`, before the raise reaches the caller, and when a handler ends the call without resuming ([handlers.call-that-handler-ends](12-effects.md#handlers.call-that-handler-ends)), since that call then ends as on a raise. A handle that `f` closed itself isn't closed again. A failure to open raises as `connect`, `listen` and `socket` raise ([std.net-listeners](#std.net-listeners), [std.net-datagrams](#std.net-datagrams)), and `f` isn't called. `f` is a non-escaping parameter, so its effects pass through ([effects.non-escaping-parameters](12-effects.md#effects.non-escaping-parameters)). The three functions are native. They are:
 
 ```stilt
 pub fn with_connection<T>(host: str, port: i64, f: fn(inout Stream) -> T) -> T / {io, raise<io.IoError>}
@@ -564,7 +564,7 @@ pub fn with_socket<T>(host: str, port: i64, f: fn(inout Socket) -> T) -> T / {io
 
 A handle's number is never given to another handle ([std.net](#std.net)), so a copy of the handle that outlives `f` reaches no other connection: it reads as closed, and its writes raise.
 
-Tests: [net/scopes.lt](../conformance/net/scopes.lt).
+Tests: [net/scopes.lt](../conformance/net/scopes.lt), [net/scopes_ended.lt](../conformance/net/scopes_ended.lt).
 
 <a id="std.http"></a>
 `std.http` speaks HTTP/1.1 as RFC 9112 writes it. It is written in Stilt on `std.net`, through which its functions that reach a connection have the capability `net`. It speaks no TLS, so its client fetches `http://` URLs only. Each connection carries one request, answered and then closed. The module declares these types:

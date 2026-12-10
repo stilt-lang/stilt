@@ -24,7 +24,7 @@ fn main() / {io, raise<io.IoError>} {
   // A raise that passes through the callback closes the stream first.
   let r = try net.with_connection("127.0.0.1", port, |inout s| {
     try s.write("bye")
-    if port > 0 { raise "inside" }
+    if port > 0 { raise io.Other("inside") }
     0
   })
     catch _ because "the test sees the raise pass through" => -1
