@@ -55,3 +55,10 @@ megabytes = 0.25
 # the words of a record, a tuple or a variant of a type that isn't recursive, which the runtime
 # counts.
 boxes = 0
+
+[code-size]
+# The geometric mean, over the suite, of the bytes of machine code in each program's release
+# build beyond the empty program's, divided by the same for its Rust baseline beyond the empty
+# Rust program. Set on 2026-12-10 at 2.09 measured, after formatting, integer sorts and list
+# copies stopped linking natives that a program doesn't use; it was 2.53 before.
+geomean = 2.2
