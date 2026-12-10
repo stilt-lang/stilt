@@ -1,7 +1,7 @@
-(** The rules of acceptance (facts.rules-of-acceptance): six shapes of code, a
-    range loop, a guard, a divisor, a key, a counting loop and shrinking
-    recursion, that decide what [without panic] and [without div] accept, each
-    read from a body's text alone, a closure literal's apart. *)
+(** The rules of acceptance (facts.rules-of-acceptance): seven shapes of code, a
+    range loop, a guard, a divisor, a key, a default, a counting loop and
+    shrinking recursion, that decide what [without panic] and [without div]
+    accept, each read from a body's text alone, a closure literal's apart. *)
 
 type verdict = Accept_rules.verdict =
   | Proved of Accept_rules.rule
@@ -28,7 +28,8 @@ val body :
 
 val access : t -> Tast.expr -> verdict
 (** The verdict of an index [b[k]]: an element of a list or an array, or a read
-    of a map's key (facts.range-loops, facts.guards and facts.keys). *)
+    of a map's key (facts.range-loops, facts.guards, facts.keys and
+    facts.defaults). *)
 
 val division : t -> Tast.expr -> verdict
 (** The verdict of a [/] or a [%], or of a compound assignment's, by its place

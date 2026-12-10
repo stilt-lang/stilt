@@ -1,7 +1,9 @@
-(* Indexes, divisions and keys (facts.range-loops, facts.guards, facts.divisors and facts.keys): the range loop
-   around an index and the guards before it, a divisor that tests show
-   non-zero, and a key that a test or a store shows present; and what the
-   closest rule needs when none proves an operation (facts.closest-rule). *)
+(* Indexes, divisions and keys (facts.range-loops, facts.guards, facts.divisors,
+   facts.keys and facts.defaults): the range loop around an index and the
+   guards before it, a divisor that tests show non-zero, a key that a test or a
+   store shows present, and a map that the body makes with a default and never
+   replaces; and what the closest rule needs when none proves an operation
+   (facts.closest-rule). *)
 
 open Tast
 
@@ -18,6 +20,7 @@ type rule =
   | Guard
   | Divisor
   | Key
+  | Default
   | Counting_loop
   | Shrinking_recursion
 
@@ -298,9 +301,52 @@ let key cx (p : W.pending) (m : expr) (k : expr) =
               | Some line -> Error (X.key_changes cx.env m line)
               | None -> Ok ())))
 
+(* facts.defaults: the binding that [m] names, if the body of [p] declares it
+   with a call [Map.with_default(d)]. A closure's body declares none of what it
+   captures. *)
+let with_default cx (p : W.pending) (m : expr) =
+  match m.desc with
+  | Local v -> (
+      match Hashtbl.find_opt cx.w.decls v.id with
+      | Some
+          ( body,
+            ( Let_init { desc = Call (c, _, _, _); _ }
+            | Var_init { desc = Call (c, _, _, _); _ } ) )
+        when body = p.pbody && C.is_map_method "with_default" c ->
+          Some v
+      | _ -> None)
+  | _ -> None
+
+(* facts.defaults: whether nothing in the body assigns the binding [v] again,
+   or passes it [inout] but to a method of [Map], or what the default needs. *)
+let default cx (p : W.pending) (m : expr) (v : Hir.var) =
+  let whole (x : W.write) =
+    x.body = p.pbody && x.root = v.id && x.fields = [] && not x.indexed
+  in
+  let writes = List.filter whole (Dynarray.to_list cx.w.log) in
+  let first f = W.first writes f in
+  match first (fun x -> match x.kind with Assign _ -> true | _ -> false) with
+  | Some line -> Error (X.default_assigns cx.env m line)
+  | None -> (
+      match first (fun x -> x.kind = Inout || x.kind = Yield) with
+      | Some line -> Error (X.default_passes cx.env m line)
+      | None -> Ok ())
+
+(* The rule for a map's key: the default, for a binding the body declares with
+   one, and otherwise the key, whose closest rule is the default's in the first
+   case (facts.closest-rule). *)
+let map_key cx p m k =
+  match with_default cx p m with
+  | None -> done_ Key (key cx p m k)
+  | Some v -> (
+      match (default cx p m v, key cx p m k) with
+      | Ok (), _ -> Proved Default
+      | Error _, Ok () -> Proved Key
+      | Error need, Error _ -> Unproved need)
+
 let verdict cx (p : W.pending) =
   match p.op with
-  | Index (base, k) when C.is_map base.ty -> Some (done_ Key (key cx p base k))
+  | Index (base, k) when C.is_map base.ty -> Some (map_key cx p base k)
   | Index (base, k) -> Some (index cx p base k)
   | Division d -> Some (done_ Divisor (divisor cx p d))
   | Self_call _ -> None

@@ -35,6 +35,8 @@ val key_type : string
 val key_test : Env.t -> Tast.expr -> Tast.expr -> string
 val key_writes : Env.t -> Tast.expr -> int -> string
 val key_changes : Env.t -> Tast.expr -> int -> string
+val default_assigns : Env.t -> Tast.expr -> int -> string
+val default_passes : Env.t -> Tast.expr -> int -> string
 val loop_comparison : string
 val loop_var : string
 val loop_bound : int option -> string

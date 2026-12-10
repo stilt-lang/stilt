@@ -1,8 +1,9 @@
-(** Indexes, divisions and keys (facts.range-loops, facts.guards, facts.divisors
-    and facts.keys): the range loop around an index and the guards before it, a
-    divisor that tests show non-zero, and a key that a test or a store shows
-    present; and what the closest rule needs when none proves an operation
-    (facts.closest-rule). *)
+(** Indexes, divisions and keys (facts.range-loops, facts.guards,
+    facts.divisors, facts.keys and facts.defaults): the range loop around an
+    index and the guards before it, a divisor that tests show non-zero, a key
+    that a test or a store shows present, and a map that the body makes with a
+    default and never replaces; and what the closest rule needs when none proves
+    an operation (facts.closest-rule). *)
 
 (** The rules' names, which E0204 and [show] print (facts.rules-of-acceptance).
 *)
@@ -11,6 +12,7 @@ type rule =
   | Guard
   | Divisor
   | Key
+  | Default
   | Counting_loop
   | Shrinking_recursion
 

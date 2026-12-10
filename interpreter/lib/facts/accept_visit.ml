@@ -104,10 +104,22 @@ and call st e c args =
   List.iteri
     (fun i (a : arg) ->
       if a.mode = Inout then
-        let insert =
-          i = 0 && Option.fold ~none:false ~some:(C.is_map_method "insert") c
+        let receiver_of name =
+          i = 0 && Option.fold ~none:false ~some:(C.is_map_method name) c
         in
-        W.write st a.value (if insert then W.Insert else W.Inout) None)
+        let map_method =
+          i = 0
+          &&
+          match c with
+          | Some (Member (owner, _)) -> owner = Types.prelude_item "Map"
+          | _ -> false
+        in
+        let kind =
+          if receiver_of "insert" then W.Insert
+          else if map_method then W.Map_inout
+          else W.Inout
+        in
+        W.write st a.value kind None)
     args
 
 (* A closure literal's body, a body of its own. *)

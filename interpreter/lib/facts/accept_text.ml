@@ -163,6 +163,15 @@ let key_changes env m line =
      line %d does"
     (expr env m) line
 
+let default_assigns env m line =
+  Printf.sprintf "a default needs nothing to assign `%s`, which line %d does"
+    (expr env m) line
+
+let default_passes env m line =
+  Printf.sprintf
+    "a default needs nothing to pass `%s` inout, which line %d does"
+    (expr env m) line
+
 let loop_comparison =
   "a counting loop needs a comparison by `<`, `<=`, `>` or `>=`"
 
