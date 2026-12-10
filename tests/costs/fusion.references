@@ -1,0 +1,8 @@
+main.tripled_evens: line 8: 4 operations, 0 copies; fused: lines 7, 8
+main.both_overflow: line 13: 2 operations, 0 copies; line 14: 5 operations, 0 copies
+main.read_twice: line 19: 2 operations, 0 copies; line 20: 2 operations, 0 copies
+main.counted: line 27: 1 operation, 0 copies; fused: lines 26, 27
+main.spinning: line 32: 1 operation, 0 copies; line 38: 2 operations, 0 copies
+main.stops_early: line 43: 5 operations, 0 copies
+main.stops_early_safely: line 48: 1 operation, 0 copies; fused: lines 48, 48
+main.main: line 53: 1 operation, 0 copies; line 54: 1 operation, 0 copies; line 55: 3 operations, 0 copies

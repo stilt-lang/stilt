@@ -12,9 +12,10 @@ interpreter := "_build/install/default/bin/stilt-ref"
 generator := "_build/install/default/bin/stilt-gen"
 runner := "target/bin/stilt-test"
 compiler := "target/bin/stilt"
-# The conformance directories whose code a release build specializes, each run test of which
-# `just run` builds as a release build (builds.specialization, Required tests).
-specialized := "conformance/generics conformance/staging conformance/reflection conformance/json conformance/polymorphism conformance/variadics conformance/parameters"
+# The conformance directories whose code a release build specializes or fuses, each run test of
+# which `just run` builds as a release build (builds.specialization, builds.fusion, Required
+# tests).
+specialized := "conformance/builds conformance/generics conformance/staging conformance/reflection conformance/json conformance/polymorphism conformance/variadics conformance/parameters"
 grammar-tool := "target/bin/stilt-grammar"
 # A Linux executable is static and loads no library (c.build-targets): a program that links one
 # doesn't build there, and a C function no library defines fails the link rather than its first

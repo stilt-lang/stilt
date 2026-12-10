@@ -28,6 +28,7 @@ mod constants;
 mod copies;
 mod defs;
 mod facts;
+mod fuse;
 pub(crate) mod inline;
 mod loops;
 mod onto;
@@ -41,6 +42,7 @@ mod unique;
 mod tests;
 
 pub use crate::opt::defs::definitions;
+pub use crate::opt::fuse::{Fused, fuse};
 
 use crate::FnRef;
 use crate::mir::{BlockId, Function, NumKind, Operand, Prim, Runtime, Rvalue, Stmt, Terminator};

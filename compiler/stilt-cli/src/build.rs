@@ -180,7 +180,7 @@ fn through_c(
     (linking, at): (&crate::link::Linking<'_>, &Path),
     kept: &Mutex<Kept>,
 ) -> Report {
-    let functions = counted(db, program, kept);
+    let functions = counted_from(db, program, ROOTS, (kept, request.release));
     let (functions, hints) = if request.release {
         let hints = match hints(db, program, at) {
             Ok(hints) => hints,
@@ -300,7 +300,7 @@ fn object(
     paths: &[PathBuf],
     (target, kept): (Target, &Mutex<Kept>),
 ) -> Result<Vec<u8>, String> {
-    let functions = counted(db, program, kept);
+    let functions = counted_from(db, program, ROOTS, (kept, false));
     if std::env::var_os("STILT_DUMP_MIR").is_some() {
         for f in &functions {
             eprintln!("{}", stilt_mir::print::print(f));
@@ -318,25 +318,20 @@ fn object(
     .map_err(crate::bug::internal)
 }
 
-/// The functions the program's entry reaches, with their reference counting, counting only
-/// those that changed since the build that `kept` holds.
-fn counted(db: &Database, program: Program, kept: &Mutex<Kept>) -> Vec<Arc<Function>> {
-    counted_from(db, program, &[FnRef::Main], kept)
-}
-
-/// The functions that `roots` reach, with their reference counting, as [`counted`] gives
-/// them.
+/// The functions that `roots` reach, with their reference counting, counting only those that
+/// changed since the build that `kept` holds, and for a release build, with their chains of loops
+/// fused (builds.fusion).
 pub(crate) fn counted_from(
     db: &Database,
     program: Program,
     roots: &[FnRef],
-    kept: &Mutex<Kept>,
+    (kept, release): (&Mutex<Kept>, bool),
 ) -> Vec<Arc<Function>> {
     let functions = stilt_mir::reached_from(db, program, roots, &CheckErrors::default()).functions;
     // An edit that cancels the counting leaves what is kept whole, since what it keeps of each
     // function is replaced at once.
     let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
-    kept.counted.insert_built(db, program, functions)
+    kept.counted.insert_built(db, program, functions, release)
 }
 
 /// The roots of an executable's release build, which its instantiations are reached from
@@ -384,14 +379,17 @@ pub(crate) fn release_roots(db: &Database, program: Program) -> Vec<FnRef> {
         .collect()
 }
 
-/// The counted MIR of the functions that `roots` reach, as a build counts it, without a build
-/// to reuse the counting of.
+/// The counted MIR of the functions that `roots` reach, as a release build counts it, without a
+/// build to reuse the counting of, and the loops it fuses in each function (builds.fusion).
 pub(crate) fn counted_afresh(
     db: &Database,
     program: Program,
     roots: &[FnRef],
-) -> Vec<Arc<Function>> {
-    counted_from(db, program, roots, &Mutex::default())
+) -> (Vec<Arc<Function>>, Vec<(FnRef, stilt_mir::opt::Fused)>) {
+    let kept = Mutex::default();
+    let functions = counted_from(db, program, roots, (&kept, true));
+    let kept: Kept = kept.into_inner().unwrap_or_else(PoisonError::into_inner);
+    (functions, kept.counted.fused().to_vec())
 }
 
 /// The paths of the program's files, as its panics report them.

@@ -49,6 +49,14 @@ impl Scope {
     }
 }
 
+/// The lines of location words, each at the line of the function's name when it isn't in the
+/// declaration, as the code of a function inlined into it is.
+pub(crate) fn lines(words: &[u64], scope: Scope) -> Vec<u32> {
+    (words.iter())
+        .map(|&w| scope.line(w).unwrap_or(scope.named))
+        .collect()
+}
+
 /// The reference-count operations of the functions compiled for a function, its closures'
 /// among them, in the order of their lines.
 pub(crate) fn references<'f>(

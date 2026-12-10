@@ -1,0 +1,22 @@
+//~ rule: builds.fusion
+//~ args: 3074457345618258602
+//~ stdout:
+//~ | start
+//~ panic: overflow
+//~ panic-at: fused_first_step_panics.lt:19:23
+
+// `map` overflows at its third element, while `filter` can't fail, so a release build may run
+// them as one loop: it still panics at the same element, where `map` does. The factor comes from
+// the arguments, so that no compiler computes the products first.
+
+use std.cli
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 1
+  print("start")
+  // 3 * k is just under 2^63 and 4 * k is over it.
+  let xs = [1, 2, 3, 4, 5]
+  let ys = xs.map(|x| x * k)
+  let zs = ys.filter(|y| y % 2 == 0)
+  print("{zs.len()}")
+}

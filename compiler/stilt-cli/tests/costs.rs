@@ -3,7 +3,7 @@
 //! dictionary and each check proved or kept, as the Reference gives them ([its
 //! README](../../../tests/costs/README.md)), and `stilt show --release --json` must report exactly
 //! those, and drop exactly the lines of the program's profile whose bodies changed. The reference
-//! counts it reports are the compiler's own, pinned by reviewed snapshots.
+//! counts it reports, and the loops it fuses, are the compiler's own, pinned by reviewed snapshots.
 
 mod common;
 
@@ -151,7 +151,8 @@ fn dropped(program: &Path, records: &[Value]) -> Vec<String> {
 }
 
 /// The reference counts of the records, as the snapshot holds them: for each function, its
-/// address, then for each line, its operations and its copies.
+/// address, then for each line, its operations and its copies, then the lines of each group of
+/// loops that it fuses (builds.fusion).
 fn references(records: &[Value]) -> String {
     let mut out = String::new();
     for r in records {
@@ -171,7 +172,14 @@ fn references(records: &[Value]) -> String {
         } else {
             counts.join("; ")
         };
-        let _ = writeln!(out, "{address}: {counted}");
+        let mut fused = String::new();
+        for group in r["fused"].as_array().into_iter().flatten() {
+            let lines: Vec<String> = (group["lines"].as_array().into_iter().flatten())
+                .map(Value::to_string)
+                .collect();
+            let _ = write!(fused, "; fused: lines {}", lines.join(", "));
+        }
+        let _ = writeln!(out, "{address}: {counted}{fused}");
     }
     out
 }

@@ -1,0 +1,17 @@
+//~ rule: builds.fusion
+//~ args: 7
+//~ run-output: "true false 3"
+
+// `filter` can't fail, so `any` may stop at the first match in a release build, which runs them
+// as one loop, and `find` too.
+
+use std.cli
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 0
+  let xs = [1, 2, 3, k, 8, 10]
+  let big = xs.filter(|x| x % 2 == 0).any(|y| y > 6)
+  let none = xs.filter(|x| x % 2 == 1).any(|y| y > 100)
+  let first = xs.filter(|x| x > 2).find(|y| y % 2 == 1) else -1
+  print("{big} {none} {first}")
+}
