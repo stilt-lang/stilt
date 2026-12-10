@@ -44,7 +44,7 @@ let rec ty st t =
   | Types.Spread (_, t) ->
       add st "..";
       ty st t
-  | Types.Fn (params, ret, _) ->
+  | Types.Fn (params, ret, _, _) ->
       add st "fn";
       List.iter
         (fun (m, p) ->

@@ -1,0 +1,45 @@
+//~ tier: core
+
+// Stored calls (facts.stored-calls and facts.facts-suite): a call through a function value made
+// elsewhere, each with the limits of the called value's type. A call through a parameter that
+// isn't `escaping` is none, but a stored value given to one counts as a call through it, at the
+// argument. A function has the stored calls of the functions it names, with their limits. A call
+// through a value whose type names `div` is no site of `div` (facts.div).
+
+type Hooks = { plain: fn(i64) -> i64, quiet: fn(i64) -> i64 without {alloc, locks} }
+
+type Total = { step: fn(i64) -> i64 without {div} }
+
+fn plain(h: Hooks, x: i64) -> i64 {
+  h.plain(x) //~ DIV STORED
+}
+
+fn quiet(h: Hooks, x: i64) -> i64 {
+  h.quiet(x) //~ DIV STORED locks alloc
+}
+
+fn total(t: Total, x: i64) -> i64 {
+  t.step(x) //~ STORED div
+}
+
+fn apply(f: fn(i64) -> i64, x: i64) -> i64 {
+  f(x) //~ ONCE f
+}
+
+fn passes(h: Hooks, x: i64) -> i64 {
+  apply(h.plain, x) //~ STORED
+}
+
+fn kept(escaping f: fn(i64) -> i64 without {alloc}, x: i64) -> i64 {
+  f(x) //~ ONCE f DIV STORED alloc
+}
+
+fn local(x: i64) -> i64 {
+  let f = |n| n //~ ONCE f ALLOC
+  f(x) //~ DIV STORED
+}
+
+fn both(h: Hooks, t: Total, x: i64) -> i64 {
+  let a = plain(h, x) + quiet(h, x) //~ OVERFLOW DIV STORED STORED alloc locks
+  a + total(t, x) //~ OVERFLOW STORED div
+}

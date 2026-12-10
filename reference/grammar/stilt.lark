@@ -96,7 +96,8 @@ type_arg: type
     | op_minus? int
     | kw_true
     | kw_false
-fn_type: kw_fn (op_lt list1_fn_generic op_gt)? op_lparen list_param_type op_rparen (op_minus_gt type)? (op_slash row)?
+fn_type: kw_fn (op_lt list1_fn_generic op_gt)? op_lparen list_param_type op_rparen (op_minus_gt type)? (op_slash row)? type_limits?
+type_limits: kw_without op_lbrace sep? list1_type_limit sep? op_rbrace
 fn_generic: type_param
     | op_dot_dot type_param
 param_type: mode? type
@@ -208,6 +209,7 @@ list1_elem_type: elem_type (op_comma elem_type)* op_comma?
 list1_fn_generic: fn_generic (op_comma fn_generic)* op_comma?
 list_param_type: list1_param_type?
 list1_param_type: param_type (op_comma param_type)* op_comma?
+list1_type_limit: type_limit (op_comma type_limit)* op_comma?
 list_row_elem: list1_row_elem?
 list1_row_elem: row_elem (op_comma row_elem)* op_comma?
 list1_pattern: pattern (op_comma pattern)* op_comma?
@@ -343,6 +345,7 @@ one_of_op_dot_dot_or_op_dot_dot_eq: ONE_OF_OP_DOT_DOT_OR_OP_DOT_DOT_EQ nl*
 one_of_op_minus_or_op_bang: nl* ONE_OF_OP_MINUS_OR_OP_BANG nl*
 one_of_op_star_or_op_plus: nl* ONE_OF_OP_STAR_OR_OP_PLUS nl*
 punctuation: nl* PUNCTUATION nl*
+type_limit: TYPE_LIMIT nl*
 lower: LOWER
 upper: UPPER
 int: INT
@@ -364,6 +367,7 @@ ONE_OF_OP_DOT_DOT_OR_OP_DOT_DOT_EQ: /\.\.|\.\.=/
 ONE_OF_OP_MINUS_OR_OP_BANG: /-|!/
 ONE_OF_OP_STAR_OR_OP_PLUS: /\*|\+/
 PUNCTUATION: /\+|-|\*|\/|%|\+%|-%|\*%|==|!=|<|<=|>|>=|&&|\|\||!|&|\||\^|<<|>>|=|\+=|-=|\*=|\/=|%=|\+%=|-%=|\*%=|&=|\|=|\^=|<<=|>>=|->|=>|\.|\.\.|\.\.=|,|:|\?|_/
+TYPE_LIMIT: /panic|overflow|alloc|div|copy|fs|net|clock|env|console|rand|spawn|exec|locks/
 LOWER: /(?:_[0-9_]*)?[a-z][A-Za-z0-9_]*/
 UPPER: /(?:_[0-9_]*)?[A-Z][A-Za-z0-9_]*/
 INT: /0|[1-9](?:[0-9]|_[0-9])*|0x[0-9a-fA-F](?:[0-9a-fA-F]|_[0-9a-fA-F])*|0o[0-7](?:[0-7]|_[0-7])*|0b[01](?:[01]|_[01])*/

@@ -26,6 +26,7 @@ fn summary(name: &str, panics: bool, names: &[&str]) -> Summary {
         diverges_unproved: None,
         locks: None,
         capabilities: Capabilities::default(),
+        stored: Vec::new(),
         names: names.iter().map(|n| function(n)).collect(),
         descends: true,
         descends_unproved: true,

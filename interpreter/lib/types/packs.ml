@@ -12,7 +12,7 @@ let rec mentions_pack pack t =
   | Con (_, ts) | Tuple ts | App (_, ts) -> List.exists (mentions_pack pack) ts
   | Record fields -> List.exists (fun (_, t) -> mentions_pack pack t) fields
   | Spread (p, b) -> mentions_pack pack p || mentions_pack pack b
-  | Fn (ps, ret, _) ->
+  | Fn (ps, ret, _, _) ->
       List.exists (fun (_, t) -> mentions_pack pack t) ps
       || mentions_pack pack ret
   | Handler h ->

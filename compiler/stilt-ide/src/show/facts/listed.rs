@@ -26,8 +26,9 @@ impl Function {
     /// (views.show; projections.show), each parameter it updates in place (facts.visibility), each
     /// type parameter it reflects on (meta.reflects), then `panic`, each check proved where a panic
     /// would have been (facts.shown-proofs), `alloc`, `div`, `copy` and `locks` if it has them,
-    /// then its capabilities, as in `io: fs, clock` (facts.visibility), and last `unsafe` and the
-    /// foreign functions it names (c.unsafe-and-foreign).
+    /// `stored calls` if it makes any (facts.stored-calls), then its capabilities, as in
+    /// `io: fs, clock` (facts.visibility), and last `unsafe` and the foreign functions it names
+    /// (c.unsafe-and-foreign).
     #[must_use]
     pub fn listed(&self) -> Vec<Listed> {
         let mut facts = Vec::new();
@@ -60,7 +61,7 @@ impl Function {
             (
                 "div",
                 ": a loop or a recursion that verification doesn't prove to end, or a call of a \
-                 stored function value.",
+                 stored function value whose type doesn't name `div`.",
                 &self.div,
             ),
             (
@@ -77,6 +78,14 @@ impl Function {
             if !causes.is_empty() {
                 facts.push(fact(word.to_owned(), &said(word, meaning), causes.clone()));
             }
+        }
+        if !self.stored.is_empty() {
+            facts.push(fact(
+                "stored calls".to_owned(),
+                "Makes stored calls: it calls function values made elsewhere, each within the \
+                 limits of its type alone (facts.stored-calls).",
+                self.stored.clone(),
+            ));
         }
         facts.extend(self.reach());
         facts.extend(self.unsafe_code());

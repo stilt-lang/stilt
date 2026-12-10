@@ -97,6 +97,9 @@ let is_self cx c = cx.self <> None && N.callee_key cx.env c = cx.self
 let rec through_value cx (f : expr) =
   let ends = "which may never end" in
   match f.desc with
+  (* A value whose type names the limit [div] ends (facts.limited-function-values). *)
+  | _ when List.mem (Ast.Div : Ast.limit) (Implicit_stored.type_limits f.ty) ->
+      None
   (* polymorphism.effects-and-escaping: a polymorphic value is called as itself. *)
   | Instantiate (f, _) -> through_value cx f
   | Local v when mem_var v cx.through -> None

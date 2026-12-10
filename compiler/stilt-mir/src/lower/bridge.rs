@@ -277,6 +277,7 @@ impl Lower<'_> {
                         raise: c.sig.row.raise.as_ref().map(|t| Box::new(u_of(t))),
                         ..nf.row.clone()
                     },
+                    limits: nf.limits,
                 }));
                 let words = self.cross_convert(vec![value], n, &u, Dir::Out);
                 operands(&self.copy_into_temps(words, n))

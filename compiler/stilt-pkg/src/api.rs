@@ -3,7 +3,8 @@
 //! The API is what another package can use: each module, with its tier; each `pub` item, member,
 //! trait method and visible trait impl, by its address, with its signature written so that it
 //! doesn't depend on the names of generics and parameters, and its limitable facts, those of
-//! its inferred facts that a `without` can name; the effects that the package's own code
+//! its inferred facts that a `without` can name, with the limits for which it has a stored call
+//! open (versions.limitable-facts); the effects that the package's own code
 //! performs; and whether its own code holds an `unsafe` block (c.unsafe-in-api). The compiler
 //! fills it in.
 
@@ -61,6 +62,9 @@ pub struct Entry {
     /// Its limitable facts, as `without` names them, such as `panic`, `div` and `clock`, in the
     /// order that `stilt show` prints them.
     pub facts: Vec<String>,
+    /// The limits for which it has a stored call open, as `without` names them, in the order
+    /// that `stilt show` prints facts (facts.stored-calls; versions.limitable-facts).
+    pub stored: Vec<String>,
     /// For a trait method, whether it has a default body.
     pub default: bool,
 }
@@ -178,18 +182,29 @@ fn own_code(old: &Api, new: &Api) -> Vec<Step> {
         .collect()
 }
 
-/// The steps of the limitable facts that an entry gains or loses: a gained fact breaks the
-/// callers that a limit bars it from, and a lost one breaks none.
+/// The steps of the limitable facts that an entry gains or loses, and of the limits for which
+/// it opens or closes a stored call: a gained fact breaks the callers that a limit bars it from,
+/// and a newly open stored call the values of function types that name the limit
+/// (facts.limited-function-values), while a lost one breaks none.
 fn effects(steps: &mut Vec<Step>, address: &str, before: &Entry, after: &Entry) {
     let gained = (after.facts.iter()).filter(|f| !before.facts.contains(f));
     let lost = (before.facts.iter()).filter(|f| !after.facts.contains(f));
-    let changed = (gained.map(|f| (Change::Major, "gains", f)))
-        .chain(lost.map(|f| (Change::Minor, "loses", f)));
-    for (needs, verb, fact) in changed {
+    let opened = (after.stored.iter()).filter(|f| !before.stored.contains(f));
+    let closed = (before.stored.iter()).filter(|f| !after.stored.contains(f));
+    let changed = (gained.map(|f| (Change::Major, format!("gains `{f}` in"))))
+        .chain(lost.map(|f| (Change::Minor, format!("loses `{f}` in"))))
+        .chain(opened.map(|f| (Change::Major, format!("opens a stored call for `{f}` in"))))
+        .chain(closed.map(|f| {
+            (
+                Change::Minor,
+                format!("closes the stored calls for `{f}` in"),
+            )
+        }));
+    for (needs, what) in changed {
         steps.push(Step {
             needs,
             address: address.to_owned(),
-            what: format!("{verb} `{fact}` in"),
+            what,
         });
     }
 }

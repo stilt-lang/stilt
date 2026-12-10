@@ -55,7 +55,7 @@ let for_loop cb cx (e : Tast.expr) (p : Tast.pattern) (it : Tast.iterable) b =
 
 let closure cb cx (e : Tast.expr) ps body =
   match norm e.ty with
-  | Fn (sig_ps, result, r) ->
+  | Fn (sig_ps, result, r, _) ->
       (* expressions.closures: a parameter written as a pattern binds a fresh name, which
          the body matches against the pattern, irrefutable there
          (patterns.irrefutable-positions). *)

@@ -115,10 +115,13 @@ and ty_desc =
   | Ty_spread of ty
       (** [..T], among a tuple type's elements or a function type's parameters.
       *)
-  | Ty_fn of type_param list * (mode * ty) list * ty option * row
-      (** [fn<T: B>(A, inout B) -> C / row]: type parameters, which only a
-          polymorphic function type has (polymorphism.function-types),
-          parameters, return type and row. A spread parameter is [Ty_spread]. *)
+  | Ty_fn of
+      type_param list * (mode * ty) list * ty option * row * without option
+      (** [fn<T: B>(A, inout B) -> C / row without {alloc}]: type parameters,
+          which only a polymorphic function type has
+          (polymorphism.function-types), parameters, return type, row, and its
+          limits, as written, at their [without] (syntax.function-type-limits).
+          A spread parameter is [Ty_spread]. *)
   | Ty_handler of effect_ref * ty option * row
       (** [handler E -> R / row], a handler's type: its effect, the [R] of one
           that takes control, and its row (handlers.handler-types). *)

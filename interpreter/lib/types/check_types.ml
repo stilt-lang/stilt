@@ -13,7 +13,7 @@ open Check_unify
    row, with the implicit variables of its non-escaping parameters (effects.non-escaping-parameters). *)
 let pairs (s : Env.fn_sig) =
   let rec of_ty acc = function
-    | T.Fn (params, ret, row) ->
+    | T.Fn (params, ret, row, _) ->
         List.fold_left
           (fun acc (_, t) -> of_ty acc t)
           (of_row (of_ty acc ret) row)

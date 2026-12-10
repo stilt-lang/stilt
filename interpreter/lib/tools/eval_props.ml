@@ -28,7 +28,7 @@ let same a b =
 let run t fr (p : Tast.property) (closure : Tast.expr) =
   let params, error =
     match closure.ty with
-    | Fn (params, _, row) -> (List.map snd params, row.raise)
+    | Fn (params, _, row, _) -> (List.map snd params, row.raise)
     | _ -> invalid_arg "Eval_props.run"
   in
   let g, nodes =

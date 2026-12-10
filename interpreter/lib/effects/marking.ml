@@ -7,7 +7,7 @@ let callee_row (e : expr) =
   match e.desc with
   | Call (_, _, _, row) -> Some row
   | Call_value (f, _) -> (
-      match T.resolve f.ty with Fn (_, _, row) -> Some row | _ -> None)
+      match T.resolve f.ty with Fn (_, _, row, _) -> Some row | _ -> None)
   | _ -> None
 
 let raising_call e = Option.fold ~none:false ~some:raises (callee_row e)

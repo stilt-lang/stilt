@@ -26,6 +26,7 @@ fn foreign(item: Item, sig: &FnSig) -> Summary {
         diverges_unproved: native(trusted.div),
         locks: None,
         capabilities,
+        stored: Vec::new(),
         key: Key::Function(item),
         names: Vec::new(),
         descends: true,

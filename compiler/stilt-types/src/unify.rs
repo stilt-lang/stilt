@@ -74,6 +74,7 @@ impl Table {
                     && self.same_modes(&f.params, &g.params)
                     && self.unify(&f.ret, &g.ret)
                     && self.unify_row(&f.row, &g.row)
+                    && self.unify_limits(f.limits, g.limits)
             }
             (Ty::Fn(f), Ty::Fn(g)) => {
                 f.params.len() == g.params.len()
@@ -83,6 +84,7 @@ impl Table {
                         .all(|((m, x), (n, y))| m == n && self.unify(x, y))
                     && self.unify(&f.ret, &g.ret)
                     && self.unify_row(&f.row, &g.row)
+                    && self.unify_limits(f.limits, g.limits)
             }
             (Ty::Handler(h), Ty::Handler(k)) => self.unify_handlers(h, k),
             _ => false,

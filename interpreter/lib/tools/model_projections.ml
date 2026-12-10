@@ -235,7 +235,8 @@ let rec nest cx loc holes xs plain finish result krow =
         Types.Fn
           ( (Ast.Inout, h.ty) :: List.map (fun t -> (Ast.Inout, t)) types,
             result,
-            body_row )
+            body_row,
+            Types.no_limits )
       in
       let pats =
         bind_pat xv h.ty
@@ -340,7 +341,7 @@ let call cx (e : Tast.expr) lets args krow remake =
 
 let fn_row (t : Types.ty) =
   match norm t with
-  | Fn (_, _, r) -> r
+  | Fn (_, _, r, _) -> r
   | _ -> outside "a call of a value the model lacks"
 
 (* An expression with a projection's call where a place is, written in the calculus's

@@ -94,10 +94,23 @@ spread_ty:
   | FN gs = fn_generics LPAREN ps = comma_list(param_ty) RPAREN
     ret = option(preceded(ARROW, ty))
     %prec below_slash
-    { node (Ty_fn (gs, ps, ret, [])) $startpos }
+    { node (Ty_fn (gs, ps, ret, [], None)) $startpos }
   | FN gs = fn_generics LPAREN ps = comma_list(param_ty) RPAREN
     ret = option(preceded(ARROW, ty)) SLASH r = row
-    { node (Ty_fn (gs, ps, ret, r)) $startpos }
+    %prec below_slash
+    { node (Ty_fn (gs, ps, ret, r, None)) $startpos }
+  | FN gs = fn_generics LPAREN ps = comma_list(param_ty) RPAREN
+    ret = option(preceded(ARROW, ty)) l = type_limits
+    { node (Ty_fn (gs, ps, ret, [], Some l)) $startpos }
+  | FN gs = fn_generics LPAREN ps = comma_list(param_ty) RPAREN
+    ret = option(preceded(ARROW, ty)) SLASH r = row l = type_limits
+    { node (Ty_fn (gs, ps, ret, r, Some l)) $startpos }
+
+(* A function type's limits, always in braces, so that a [without] followed by
+   a limit stays a function's clause (syntax.function-type-limits). *)
+type_limits:
+  | WITHOUT_BRACE LBRACE ls = nonempty_comma_list(type_limit) RBRACE
+    { node ls $startpos }
 
 (* A literal given as a value argument, never computed (generics.value-arguments). A
    path among a type's arguments is a type to the grammar, and is read as a
@@ -133,13 +146,13 @@ value_args_open:
     { node (Ty_named (p, args)) $startpos }
   | FN gs = fn_generics LPAREN ps = comma_list(param_ty) RPAREN ARROW
     ret = ty_open
-    { node (Ty_fn (gs, ps, Some ret, [])) $startpos }
+    { node (Ty_fn (gs, ps, Some ret, [], None)) $startpos }
   | FN gs = fn_generics LPAREN ps = comma_list(param_ty) RPAREN
     ret = option(preceded(ARROW, ty)) SLASH RAISE LT t = ty
-    { node (Ty_fn (gs, ps, ret, [ Row_raise (loc $startpos($7), t) ])) $startpos }
+    { node (Ty_fn (gs, ps, ret, [ Row_raise (loc $startpos($7), t) ], None)) $startpos }
   | FN gs = fn_generics LPAREN ps = comma_list(param_ty) RPAREN
     ret = option(preceded(ARROW, ty)) SLASH p = upper_path LT args = nonempty_comma_list(ty)
-    { node (Ty_fn (gs, ps, ret, [ Row_effect (p, args) ])) $startpos }
+    { node (Ty_fn (gs, ps, ret, [ Row_effect (p, args) ], None)) $startpos }
   | HANDLER p = upper_path LT args = nonempty_comma_list(ty)
     { node (Ty_handler (Effect_named (p, args), None, [])) $startpos }
 

@@ -16,11 +16,11 @@ effect Log {
 // A performance may not end, since its handler's body runs, and adds no `panic`, `alloc` or
 // capability, however its handler is written.
 fn asked() -> i64 / Ask {
-  Ask.ask() //~ DIV ALLOC
+  Ask.ask() //~ DIV STORED ALLOC
 }
 
 fn logged() / {io, Log} {
-  Log.log("done") //~ DIV ALLOC
+  Log.log("done") //~ DIV STORED ALLOC
 }
 
 // A body's sites are its writer's: the index can panic here, and `print` gives `console`. A
@@ -30,7 +30,7 @@ fn printed(xs: List<i64>) / io {
   let h = handler Log { fn log(msg: str) / io { print(msg) } } //~ CONSOLE ALLOC
   let ask = handler Ask { fn ask() -> i64 { xs[0] } } //~ PANIC CONSUMES xs ALLOC
   with h, ask { //~ ALLOC
-    Log.log("{Ask.ask()}") //~ DIV ALLOC
+    Log.log("{Ask.ask()}") //~ DIV STORED ALLOC
   }
 }
 
@@ -38,6 +38,6 @@ fn printed(xs: List<i64>) / io {
 // what that function has.
 fn plain() -> i64 {
   with (handler Ask { fn ask() -> i64 { 1 } }) { //~ ALLOC
-    asked() //~ DIV ALLOC
+    asked() //~ DIV STORED ALLOC
   }
 }

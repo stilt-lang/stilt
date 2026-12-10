@@ -187,11 +187,17 @@ impl Resolver<'_> {
             .collect();
         let ret = f.ret_type().map(|r| self.ty_in(ctx, r.ty(), Spot::Result));
         let row = self.row(ctx, f.row());
+        // A limit named twice is E0202, and counts once (declarations.function-type-limits).
+        let limits = f
+            .limits()
+            .map(|c| super::limits::implicit(&self.clause(&c)))
+            .unwrap_or_default();
         FnTy {
             generics,
             params,
             ret,
             row,
+            limits,
         }
     }
 

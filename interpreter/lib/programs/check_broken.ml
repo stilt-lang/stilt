@@ -49,7 +49,7 @@ let rec ty_error (t : Hir.ty) =
   | Ty_record fields ->
       List.exists (fun (f : Hir.field_decl) -> ty_error f.ty) fields
   | Ty_spread (_, t) -> ty_error t
-  | Ty_fn (_, ps, ret, row) ->
+  | Ty_fn (_, ps, ret, row, _) ->
       List.exists (fun (_, t) -> ty_error t) ps
       || Option.fold ~none:false ~some:ty_error ret
       || Option.fold ~none:false ~some:ty_error row.raise
@@ -122,7 +122,7 @@ let rec holds (t : T.ty) =
   | Record fields -> List.exists (fun (_, t) -> holds t) fields
   | App (h, ts) -> List.exists holds (h :: ts)
   | Spread (p, t) -> holds p || holds t
-  | Fn (ps, ret, row) ->
+  | Fn (ps, ret, row, _) ->
       List.exists (fun (_, t) -> holds t) ps || holds ret || row_holds row
   | Handler h ->
       List.exists holds (h.hargs @ Option.to_list h.answer) || row_holds h.hrow

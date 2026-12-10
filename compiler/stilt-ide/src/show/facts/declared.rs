@@ -53,6 +53,7 @@ pub fn declared(db: &Database, program: Program, file: SourceFile) -> Vec<Functi
                 div: Vec::new(),
                 copy: Vec::new(),
                 locks: Vec::new(),
+                stored: Vec::new(),
                 capabilities: Default::default(),
                 atomic: Vec::new(),
                 unsafe_blocks: Vec::new(),

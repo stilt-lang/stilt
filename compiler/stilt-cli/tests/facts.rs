@@ -23,10 +23,21 @@ use serde_json::Value;
 /// (views.show), `IN-PLACE` and the parameter's (facts.facts-suite), `REFLECTS` and the type
 /// parameter's (meta.reflects), `PROVED` and what a proved check rules out, as `PROVED bounds`
 /// (facts.shown-proofs), `CYCLE` and the field's or variant's (cycles.can-form-cycle), `PANIC`,
-/// `OVERFLOW` (effects.overflow-effect), `ALLOC`, `DIV`, `COPY`, `LOCKS` (shared.locks), `ATOMIC`
-/// (par.atomic-sites) or `UNSAFE`, `FOREIGN` and the foreign function's name
+/// `OVERFLOW` (effects.overflow-effect), `ALLOC`, `DIV`, `COPY`, `LOCKS` (shared.locks), `STORED`
+/// and the limits of the called value's type (facts.facts-suite), `ATOMIC` (par.atomic-sites) or
+/// `UNSAFE`, `FOREIGN` and the foreign function's name
 /// (c.unsafe-and-foreign), or a capability's, such as `FS` (facts.visibility).
 type Fact = (String, u32, String);
+
+/// A stored call with the limits of the called value's type, which form a set, as `STORED alloc
+/// locks` (facts.facts-suite).
+fn stored(mut limits: Vec<&str>) -> String {
+    limits.sort_unstable();
+    std::iter::once("STORED")
+        .chain(limits)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 
 /// The tier that a file's header expects, and the facts its lines expect.
 fn expected(path: &Path, file: &str) -> Result<(Option<String>, BTreeSet<Fact>), String> {
@@ -70,6 +81,17 @@ fn expected(path: &Path, file: &str) -> Result<(Option<String>, BTreeSet<Fact>),
                         ));
                     }
                 },
+                // A stored call, followed by the limits of the called value's type, if it names
+                // any, which no entry is (facts.facts-suite).
+                "STORED" => {
+                    let mut limits = Vec::new();
+                    while let Some(l) =
+                        words.next_if(|w| w.starts_with(|c: char| c.is_ascii_lowercase()))
+                    {
+                        limits.push(l);
+                    }
+                    stored(limits)
+                }
                 // A binding's name, which no entry is, follows `ONCE` unless the closure is
                 // unbound (modes.facts-suite).
                 "ONCE" => match words.next_if(|w| w.starts_with(|c: char| !c.is_ascii_uppercase()))
@@ -83,6 +105,22 @@ fn expected(path: &Path, file: &str) -> Result<(Option<String>, BTreeSet<Fact>),
         }
     }
     Ok((tier, facts))
+}
+
+/// Adds a function's stored calls, each with the limits of the called value's type
+/// (facts.stored-calls), and the checks that verification proves (facts.shown-proofs), each at
+/// its line.
+fn calls_and_proofs(f: &Value, file: &str, facts: &mut BTreeSet<Fact>) {
+    let line = |c: &Value| u32::try_from(c["line"].as_u64().unwrap_or(0)).unwrap_or(0);
+    for c in f["stored"].as_array().into_iter().flatten() {
+        let limits = c["limits"].as_array().into_iter().flatten();
+        let shown = stored(limits.filter_map(Value::as_str).collect());
+        facts.insert((file.to_owned(), line(c), shown));
+    }
+    for c in f["proved"].as_array().into_iter().flatten() {
+        let shown = format!("PROVED {}", c["proved"].as_str().unwrap_or_default());
+        facts.insert((file.to_owned(), line(c), shown));
+    }
 }
 
 /// The tier and the facts that `stilt show --json` gives a module of the program.
@@ -125,11 +163,7 @@ fn shown(program: &Path, module: &str) -> Result<(String, BTreeSet<Fact>), Strin
                 facts.insert((file.clone(), line(c), fact.to_owned()));
             }
         }
-        // A check that verification proves, at its line (facts.shown-proofs).
-        for c in f["proved"].as_array().into_iter().flatten() {
-            let shown = format!("PROVED {}", c["proved"].as_str().unwrap_or_default());
-            facts.insert((file.clone(), line(c), shown));
-        }
+        calls_and_proofs(f, &file, &mut facts);
         // A type parameter it reflects on, at its signature (meta.reflects).
         for t in f["reflects"].as_array().into_iter().flatten() {
             let shown = format!("REFLECTS {}", t.as_str().unwrap_or_default());

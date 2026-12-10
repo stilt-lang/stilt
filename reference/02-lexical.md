@@ -108,8 +108,8 @@ A **contextual keyword** is an identifier that the parser reads as a keyword whe
 | `because` | Between the pattern of a `catch` arm and its `=>` ([effects.catch-alls-need-reason](12-effects.md#effects.catch-alls-need-reason)), and after `unsafe` ([c.unsafe-because](20-builds.md#c.unsafe-because)) |
 | `io` | As an element of an effect row ([effects.rows](12-effects.md#effects.rows)) |
 | `escaping` | At the start of a parameter, before its name ([declarations.function-declarations](10-declarations.md#declarations.function-declarations)) |
-| `without` | Where a limit clause can start: in a module header, after its path ([program.module-header](04-programs.md#program.module-header)), and after a function's signature, before its body ([declarations.function-declarations](10-declarations.md#declarations.function-declarations)) |
-| `panic`, `overflow`, `alloc`, `div`, `copy`, `fs`, `net`, `clock`, `env`, `console`, `rand`, `spawn`, `exec`, `locks` | As the limits of a `without` clause ([facts.spelling](15-facts.md#facts.spelling), [facts.without](15-facts.md#facts.without), [shared.locks](14-tasks.md#shared.locks)) |
+| `without` | Where a limit clause can start: in a module header, after its path ([program.module-header](04-programs.md#program.module-header)), and after a function's signature, before its body ([declarations.function-declarations](10-declarations.md#declarations.function-declarations)); and after a function type, before a `{` ([declarations.function-type-limits](10-declarations.md#declarations.function-type-limits)) |
+| `panic`, `overflow`, `alloc`, `div`, `copy`, `fs`, `net`, `clock`, `env`, `console`, `rand`, `spawn`, `exec`, `locks` | As the limits of a `without` clause, and between the braces of a function type's limits ([facts.spelling](15-facts.md#facts.spelling), [facts.without](15-facts.md#facts.without), [shared.locks](14-tasks.md#shared.locks)) |
 | `meta` | At the start of an item, before `use` ([macros.meta-use](16-meta.md#macros.meta-use)) |
 | `pattern`, `field` | Directly after `quote` ([macros.quote](16-meta.md#macros.quote)) |
 

@@ -24,6 +24,8 @@ mod natives;
 mod remedies;
 mod sites;
 mod storage;
+mod stored;
+mod values;
 
 use stilt_hir::decls::Lookup;
 use stilt_hir::hir::{Capabilities, Capability, Item, Limits, LocalId, Name};
@@ -44,6 +46,8 @@ use natives::{is_built_in, native_allocates, native_diverges, native_overflows, 
 use remedies::Remedy;
 pub(crate) use sites::divides;
 use sites::find;
+pub(crate) use stored::{StoredCall, Stores, stored_causes};
+pub(crate) use values::{ValueCheck, limited_values, makes_limited_values, value_errors};
 
 /// An item with a body, whose implicit effects are inferred, or a built-in method that
 /// allocates.
@@ -145,6 +149,9 @@ pub struct Site {
     /// What the rule closest to the operation needs, which the error of its effect names
     /// (facts.closest-rule).
     need: Option<(Effect, crate::accept::Need)>,
+    /// The call through a function value that the operation makes, when it is a stored call or
+    /// one through a non-escaping parameter of the body's function (facts.stored-calls).
+    stored: Option<StoredCall>,
 }
 
 impl Site {
@@ -190,6 +197,7 @@ impl Site {
             remedy: None,
             proved: None,
             need: None,
+            stored: None,
         }
     }
 
@@ -395,6 +403,12 @@ pub(crate) fn summary(decls: &dyn Lookup, scope: &Scope<'_>, key: Key) -> Option
             // shared.locks: only a `when` holds a shared value, and no native runs one.
             locks: None,
             capabilities: capabilities::native(&key),
+            // facts.stored-calls: `Lazy.get` and a spawn call a stored value whose type names no
+            // limit.
+            stored: (native_diverges(&key))
+                .then(|| (Limits::default(), None))
+                .into_iter()
+                .collect(),
             key,
             names: Vec::new(),
             descends: true,
@@ -438,6 +452,7 @@ pub(crate) fn summary(decls: &dyn Lookup, scope: &Scope<'_>, key: Key) -> Option
         diverges,
         locks: first(Effect::Locks),
         capabilities: Capabilities::default(),
+        stored: stored::own(&ss),
         descends,
         descends_unproved: found.descends,
         names: ss.into_iter().flat_map(|s| s.names).collect(),

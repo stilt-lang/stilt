@@ -1,0 +1,5 @@
+type Engine = { on_block: fn(List<f64>) -> f64 without {alloc} }
+
+fn engine(scale: f64) -> Engine {
+  Engine { on_block: |block| [block[0] * scale].len().to_f64() }
+}

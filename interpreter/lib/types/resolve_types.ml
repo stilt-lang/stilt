@@ -42,7 +42,7 @@ let rec mentions ?(rows = true) (v : var) (t : ty) =
   | Ty_record fields ->
       List.exists (fun (f : field_decl) -> mentions v f.ty) fields
   | Ty_spread (_, t) -> mentions v t
-  | Ty_fn (_, ps, ret, row) ->
+  | Ty_fn (_, ps, ret, row, _) ->
       List.exists (fun (_, t) -> mentions v t) ps
       || Option.fold ~none:false ~some:(mentions v) ret
       || (rows && Option.fold ~none:false ~some:(mentions v) row.raise)
@@ -54,7 +54,7 @@ let rec mentions ?(rows = true) (v : var) (t : ty) =
    field or a payload, which [poly] says the type [t] is. *)
 let placed ctx ~poly (t : Ast.ty) =
   match t.desc with
-  | Ty_fn (_ :: _, _, _, _) when not poly ->
+  | Ty_fn (_ :: _, _, _, _, _) when not poly ->
       errorf ctx Code.e0340 t.loc
         "a polymorphic function type is the type of a parameter, a field or a \
          payload, not of this";
@@ -78,7 +78,7 @@ let rec has_error (t : ty) =
   | Ty_record fields ->
       List.exists (fun (f : field_decl) -> has_error f.ty) fields
   | Ty_spread (_, t) -> has_error t
-  | Ty_fn (_, ps, ret, _) ->
+  | Ty_fn (_, ps, ret, _, _) ->
       List.exists (fun (_, t) -> has_error t) ps
       || Option.fold ~none:false ~some:has_error ret
   | Ty_handler (e, ret, _) -> List.exists has_error (e.args @ Option.to_list ret)
@@ -99,7 +99,8 @@ let rec resolve_ty ?(poly = false) ctx (t : Ast.ty) : ty =
         ignore (record_fields ctx fields);
         open_out_of_place ctx t.loc
     | Ty_spread body -> spread ctx t.loc body
-    | Ty_fn (generics, params, ret, row) -> fn_type ctx generics params ret row
+    | Ty_fn (generics, params, ret, row, limits) ->
+        fn_type ctx generics params ret row limits
     | Ty_handler (e, ret, row) ->
         Resolve_rows.handler_type ctx
           ~ty:(fun ctx t -> resolve_ty ctx t)
@@ -235,9 +236,14 @@ and spread ctx loc body =
 
 (* A function type, whose own type parameters are in scope in it alone, and
    each of which its parameters or its result names (polymorphism.function-types). Its
-   parameters may have polymorphic function types (polymorphism.placement). *)
-and fn_type ctx generics params ret row =
+   parameters may have polymorphic function types (polymorphism.placement). A
+   limit that its braces name twice is E0202 at its second naming
+   (declarations.function-type-limits). *)
+and fn_type ctx generics params ret row limits =
   if generics <> [] then advanced ctx;
+  let limits =
+    List.map (fun (l : limit node) -> l.desc) (Resolve_limits.of_fn ctx limits)
+  in
   let inner, generics = poly_generics ctx generics in
   let written = params in
   let params =
@@ -268,7 +274,7 @@ and fn_type ctx generics params ret row =
   (* A type with an unused parameter is the error type, as is any part of a
      signature with an error (errors.error-type). *)
   if List.exists Fun.id (List.map unused generics) || lost then Ty_error
-  else Ty_fn (generics, params, ret, row)
+  else Ty_fn (generics, params, ret, row, limits)
 
 (* polymorphism.function-types: the type parameters of a polymorphic function type, with
    their bounds, which may name one another. They are in scope in the type

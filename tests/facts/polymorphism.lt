@@ -14,7 +14,7 @@ fn both(f: fn<T: Show>(T) -> str, n: i64, s: str) -> str {
 type Style = { wrap: fn<T: Show>(T) -> str }
 
 fn render(s: Style) -> str {
-  s.wrap(1) //~ DIV
+  s.wrap(1) //~ DIV STORED
 }
 
 fn quoted<T: Show>(x: T) -> str { "'{x}'" } //~ ALLOC
@@ -26,12 +26,12 @@ fn table() -> lazy.Lazy<List<i64>> {
 
 // `get` may not end, and adds none of the closure's own effects.
 fn first(t: lazy.Lazy<List<i64>>) -> i64 {
-  t.get().len() //~ DIV ALLOC
+  t.get().len() //~ DIV STORED ALLOC
 }
 
 fn main() / io {
   print(both(quoted, 1, "a")) //~ ALLOC CONSOLE
   print(both(|x| "<{x}>", 2, "b")) //~ ALLOC CONSOLE
-  print(render(Style { wrap: quoted })) //~ ALLOC DIV CONSOLE
-  print("{first(table())}") //~ ALLOC DIV CONSOLE
+  print(render(Style { wrap: quoted })) //~ ALLOC DIV STORED CONSOLE
+  print("{first(table())}") //~ ALLOC DIV STORED CONSOLE
 }

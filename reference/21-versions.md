@@ -20,7 +20,7 @@ A package's **API** is what another package can use. It is what the package's ch
 Checked by: the toolchain's tests of versions (`compiler/stilt-cli/tests/versions.rs` and `api_versions.rs`) and `compiler/stilt-pkg/src/api/tests.rs`, since only repositories have versions.
 
 <a id="versions.limitable-facts"></a>
-The **limitable facts** of a function, a method or a default body are the inferred facts that a `without` can name and that its callers inherit: `panic`, `overflow`, `alloc`, `div`, `copy`, `locks` and each of the eight capabilities ([facts.inferred-facts](15-facts.md#facts.inferred-facts)). `unsafe` and `foreign` are not limitable facts, because no caller inherits them. Whether a package's own code holds an `unsafe` block is part of its API instead ([versions.api](#versions.api)).
+The **limitable facts** of a function, a method or a default body are the inferred facts that a `without` can name and that its callers inherit: `panic`, `overflow`, `alloc`, `div`, `copy`, `locks` and each of the eight capabilities ([facts.inferred-facts](15-facts.md#facts.inferred-facts)). `unsafe` and `foreign` are not limitable facts, because no caller inherits them. Whether a package's own code holds an `unsafe` block is part of its API instead ([versions.api](#versions.api)). So is each limit for which a function has a stored call open ([facts.stored-calls](15-facts.md#facts.stored-calls)), since a function named as a value of a type that names the limit needs none ([facts.limited-function-values](15-facts.md#facts.limited-function-values)). The limits written on a function type are part of the signatures that hold it, as the rest of the type is.
 
 Checked by: the toolchain's tests of versions (`compiler/stilt-cli/tests/versions.rs`).
 
@@ -37,7 +37,7 @@ A function that a `without panic` or a `without div` limits has none of it, as e
 Checked by: the toolchain's tests of versions (`compiler/stilt-cli/tests/versions.rs`), where a version whose function gains an index or a `while` loop that verification proves still needs a new major version, and one that moves a proved guard into a function of its own needs none.
 
 <a id="versions.facts-in-api"></a>
-The limitable facts are the only inferred facts of a function that the API holds. These aren't part of it:
+The limitable facts, and the limits for which a function has a stored call open, are the only inferred facts of a function that the API holds. These aren't part of it:
 
 - the parameters each function consumes ([values.consumed-parameters](05-values.md#values.consumed-parameters));
 - a binding's modes ([modes.bindings-and-axes](13-modes.md#modes.bindings-and-axes));
@@ -74,12 +74,12 @@ From one version of a package to a later one, the change in its API needs:
   - a signature, a type's fields or variants, a trait method's signature or an impl's bounds changed;
   - a method added to a trait, or a trait's method that loses its default body;
   - an operation added to an effect, removed or changed ([handlers.handler-literals](12-effects.md#handlers.handler-literals));
-  - a function, method or default body that gains a limitable fact;
+  - a function, method or default body that gains a limitable fact, or a stored call open for a limit that it had none open for ([facts.stored-calls](15-facts.md#facts.stored-calls));
   - a module whose tier rises;
   - the package's own code performing `io` when it didn't, or holding an `unsafe` block when it held none.
 - **A new minor version** for every other change in the API, as when:
   - a module, an item, an inherent member or an impl is added;
-  - a function loses a limitable fact;
+  - a function loses a limitable fact, or its last stored call open for a limit;
   - a trait's method gains a default body;
   - a module's tier falls;
   - the package's own code stops performing `io` or holding an `unsafe` block.

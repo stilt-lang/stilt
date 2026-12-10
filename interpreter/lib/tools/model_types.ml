@@ -172,7 +172,7 @@ let rec ty cx (t : Types.ty) =
       library cx i t
   | Tuple [] -> Str "unit"
   | Tuple ts -> tag "tuple" [ Arr (List.map (ty cx) ts) ]
-  | Fn (ps, r, rw) -> fn_ty cx ps r rw
+  | Fn (ps, r, rw, _) -> fn_ty cx ps r rw
   (* shared.std-sync: a handle names a cell of the world; tasks.sequential-run: the
      handlers of [async] hold nothing a run reads. *)
   | Con ({ home = "std.sync"; name = "Shared" }, [ t ]) ->
@@ -378,7 +378,8 @@ and has_param t =
   | Param _ -> true
   | Con (_, ts) | Tuple ts -> List.exists has_param ts
   | Record fs -> List.exists (fun (_, t) -> has_param t) fs
-  | Fn (ps, r, _) -> List.exists (fun (_, t) -> has_param t) ps || has_param r
+  | Fn (ps, r, _, _) ->
+      List.exists (fun (_, t) -> has_param t) ps || has_param r
   | _ -> false
 
 (* The type arguments the calculus writes a record type with. *)

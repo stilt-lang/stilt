@@ -260,7 +260,7 @@ let by_keys cx ~descending k t ks xs =
 let sorted_by cx (e : Tast.expr) ~descending (key_ty : Types.ty) xs key =
   let k =
     match norm key_ty with
-    | Fn (_, k, _) -> k
+    | Fn (_, k, _, _) -> k
     | _ -> outside "a sort by a key that isn't a function"
   in
   let t = elem e.ty in

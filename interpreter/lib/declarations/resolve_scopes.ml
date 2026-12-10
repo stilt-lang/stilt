@@ -115,7 +115,7 @@ let rec self_arity (t : Ast.ty) =
   | Ty_record (fields, _) ->
       List.find_map (fun (f : Ast.field_decl) -> self_arity f.ty) fields
   | Ty_spread t -> self_arity t
-  | Ty_fn (_, params, ret, _) ->
+  | Ty_fn (_, params, ret, _, _) ->
       List.find_map self_arity (List.map snd params @ Option.to_list ret)
   | Ty_handler (Effect_named (_, args), ret, _) ->
       List.find_map self_arity (args @ Option.to_list ret)

@@ -2,7 +2,7 @@
 
 use stilt_syntax::TextRange;
 
-use super::{FnTy, Handled, Row, RowVarId, Tail, Ty, VarId, apply};
+use super::{Handled, Row, RowVarId, Tail, Ty, VarId, apply};
 
 /// What an unsolved type variable may become.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +69,9 @@ pub struct Table {
     /// Where the code that the unification under way checks is, which each variable it solves
     /// records.
     site: Option<TextRange>,
+    /// The limits of the function types of closure literals and functions named as values, each
+    /// solved once unification gives it those of another type (declarations.function-type-limits).
+    pub(super) limits: Vec<Option<super::FnLimits>>,
 }
 
 fn index(i: u32) -> usize {
@@ -306,53 +309,6 @@ impl Table {
                 .any(|t| self.mentions_error(t)),
             Ty::Param(_) | Ty::SelfTy | Ty::Var(_) | Ty::Value(_) => false,
         }
-    }
-
-    /// The type with every solved variable replaced, at every depth, and every row replaced by
-    /// what it holds: the form of types after inference, which the later phases read.
-    #[must_use]
-    pub fn freeze(&self, t: &Ty) -> Ty {
-        match self.resolve(t) {
-            Ty::Con(item, args) => {
-                Ty::Con(item.clone(), args.iter().map(|a| self.freeze(a)).collect())
-            }
-            Ty::Tuple(ts) => {
-                Ty::Tuple(self.expand(ts, &mut |t, p| t.freeze(p), &mut |t, x, _| t.freeze(x)))
-            }
-            Ty::Spread(s) => Ty::spread(self.freeze(&s.pack), s.of.clone(), self.freeze(&s.elem)),
-            Ty::App(head, ts) => apply(
-                self.freeze(head),
-                ts.iter().map(|t| self.freeze(t)).collect(),
-            ),
-            Ty::Fn(f) => Ty::Fn(Box::new(FnTy {
-                generics: f.generics.clone(),
-                bound_args: f.bound_args_with(|a| self.freeze(a)),
-                params: self.expand_params(&f.params, &mut |t, p| t.freeze(p), &mut |t, x, _| {
-                    t.freeze(x)
-                }),
-                ret: self.freeze(&f.ret),
-                row: self.freeze_row(&f.row),
-            })),
-            Ty::Handler(h) => Ty::Handler(Box::new(super::HandlerTy {
-                effect: h.effect.clone(),
-                args: h.args.iter().map(|t| self.freeze(t)).collect(),
-                answer: h.answer.as_ref().map(|t| self.freeze(t)),
-                row: self.freeze_row(&h.row),
-            })),
-            t @ (Ty::Param(_) | Ty::SelfTy | Ty::Var(_) | Ty::Value(_) | Ty::Error) => t.clone(),
-        }
-    }
-
-    /// The effects a row holds after inference, with its raise type frozen. Its tail is closed
-    /// or holds row parameters.
-    #[must_use]
-    pub fn freeze_row(&self, r: &Row) -> Row {
-        let mut r = self.row_contents(r);
-        r.raise = r.raise.map(|t| Box::new(self.freeze(&t)));
-        for (_, args) in &mut r.effects {
-            *args = args.iter().map(|t| self.freeze(t)).collect();
-        }
-        r
     }
 
     // Rows

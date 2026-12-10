@@ -450,7 +450,10 @@ impl<'a> State<'a> {
                 return node(kind, inst.ret, at);
             }
         }
-        let ty = Ty::func(inst.params, inst.ret, inst.row);
+        // A method named as a value has the limits of the type it is unified with
+        // (facts.limited-function-values).
+        let limits = self.table.fresh_limits();
+        let ty = Ty::limited_func(inst.params, inst.ret, inst.row, limits);
         self.c_use(&target, &inst.targs, at);
         node(ExprKind::Callee(target, inst.targs), ty, at)
     }

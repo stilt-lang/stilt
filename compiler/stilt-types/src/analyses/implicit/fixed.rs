@@ -36,6 +36,9 @@ pub(crate) struct Summary {
     /// The capabilities of a native function (facts.capability-natives); no code has one of its
     /// own.
     pub(crate) capabilities: Capabilities,
+    /// Its own stored calls, each set of limits once with its first operation, or `None` inside
+    /// for a native function, whose call is the operation (facts.stored-calls).
+    pub(crate) stored: Vec<(Limits, Option<Fact>)>,
     pub(crate) names: Vec<Key>,
     /// Whether every call of itself passes a strict part of one parameter
     /// (facts.descending-self-calls), or every one shrinks (facts.shrinking-recursion).
@@ -73,6 +76,8 @@ pub(crate) struct Effects {
     groups: BTreeMap<Key, usize>,
     /// The items whose calls of themselves descend (facts.descending-self-calls).
     descending: BTreeSet<Key>,
+    /// The stored calls of each item that has any (facts.stored-calls).
+    pub(crate) stored: super::Stores,
 }
 
 impl Effects {
@@ -305,5 +310,6 @@ pub(crate) fn effects(summaries: &[Summary]) -> Effects {
             .map(|s| s.key.clone())
             .collect(),
         groups,
+        stored: super::stored::reach(summaries),
     }
 }
