@@ -172,14 +172,15 @@ impl Lower<'_> {
     /// closure itself when each has one word, and otherwise a closure whose code converts them
     /// for it ([`FnRef::Lent`]).
     ///
-    /// A closure with an `inout` parameter is given as it is: the native passes it a pointer to
-    /// the words of its layout, as `par.each` does an element's (par.writes-in-place).
+    /// The native passes an `inout` parameter a pointer to the words of its layout, as
+    /// `par.each` does an element's (par.writes-in-place), which the closure's code takes as it
+    /// is, so a closure with one that gives `()` is given as it is. One that gives a value, as
+    /// `net.with_connection`'s does (std.net-scopes), is converted for the value alone.
     pub(crate) fn lent_closure(&mut self, closure: Operand, fty: &FnTy) -> Operand {
-        if fty
-            .params
-            .iter()
-            .any(|(mode, _)| *mode == stilt_hir::hir::Mode::Inout)
-        {
+        let inout = (fty.params.iter().enumerate())
+            .filter(|(_, (mode, _))| *mode == stilt_hir::hir::Mode::Inout)
+            .fold(0u32, |mask, (i, _)| mask | 1 << i);
+        if inout != 0 && fty.ret == Ty::unit() {
             return closure;
         }
         let types: Vec<Ty> = fty
@@ -189,8 +190,8 @@ impl Lower<'_> {
             .chain(std::iter::once(fty.ret.clone()))
             .collect();
         let n = u32::try_from(fty.params.len()).expect("under 4G parameters");
-        let code = self.instance(FnRef::Lent(n), &types);
-        if code == FnRef::Lent(n) {
+        let code = self.instance(FnRef::Lent(n, inout), &types);
+        if code == FnRef::Lent(n, inout) {
             return closure;
         }
         let mut env = vec![

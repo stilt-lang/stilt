@@ -53,7 +53,7 @@ pub fn object_code(f: &FnRef) -> bool {
         | FnRef::Value(_)
         | FnRef::Method(..)
         | FnRef::Constructor(_)
-        | FnRef::Lent(_)
+        | FnRef::Lent(..)
         | FnRef::Forward(..)
         | FnRef::Adapt(..)
         | FnRef::Describe(_)

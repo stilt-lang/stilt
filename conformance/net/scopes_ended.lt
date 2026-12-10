@@ -2,12 +2,17 @@
 //~ rule: std.net-scopes, handlers.call-that-handler-ends
 //~ stdout:
 //~ | -1 true
+//~ | -2 ended true
 
 use std.io
 use std.net
 
 effect Stop {
   fn stop() -> i64
+}
+
+effect Halt {
+  fn halt() -> (i64, str)
 }
 
 // A handler that ends the call without resuming ends `with_connection` as a raise would, so
@@ -24,5 +29,15 @@ fn main() / {io, raise<io.IoError>} {
   }
   var other = try listener.accept()
   print("{r} {other.read_all() == "bye"}")
+  // The same with a value of several words.
+  let halted = handler Halt -> (i64, str) { fn halt() -> (i64, str) { (-2, "ended") } }
+  let w = with halted {
+    try net.with_connection("127.0.0.1", port, |inout s| {
+      try s.write("wide")
+      Halt.halt()
+    })
+  }
+  var wide = try listener.accept()
+  print("{w.0} {w.1} {wide.read_all() == "wide"}")
   listener.close()
 }

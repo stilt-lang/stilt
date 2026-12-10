@@ -564,7 +564,7 @@ pub fn with_socket<T>(host: str, port: i64, f: fn(inout Socket) -> T) -> T / {io
 
 A handle's number is never given to another handle ([std.net](#std.net)), so a copy of the handle that outlives `f` reaches no other connection: it reads as closed, and its writes raise.
 
-Tests: [net/scopes.lt](../conformance/net/scopes.lt), [net/scopes_ended.lt](../conformance/net/scopes_ended.lt).
+Tests: [net/scopes.lt](../conformance/net/scopes.lt), [net/scopes_ended.lt](../conformance/net/scopes_ended.lt), [net/scopes_results.lt](../conformance/net/scopes_results.lt).
 
 <a id="std.http"></a>
 `std.http` speaks HTTP/1.1 as RFC 9112 writes it. It is written in Stilt on `std.net`, through which its functions that reach a connection have the capability `net`. It speaks no TLS, so its client fetches `http://` URLs only. Each connection carries one request, answered and then closed. The module declares these types:

@@ -5,6 +5,7 @@
 //! pointer to, as its last argument (`crate::abi`); reads end where they fail.
 
 pub(crate) mod datagrams;
+pub(crate) mod scopes;
 mod sockets;
 
 use sockets::{Failure, Socket};
