@@ -519,7 +519,7 @@ Tests: [process/children.lt](../conformance/process/children.lt).
 - `pub type Socket = { id: i64 }`, a UDP socket bound to an address;
 - `pub type Datagram = { bytes: List<u8>, from: str }`, a datagram that a socket received.
 
-A stream, a listener and a socket are each a handle that the module's natives know by its number. Every function of the module reaches the network through those natives, which perform `io` and have the capability `net` ([facts.capability-natives](15-facts.md#facts.capability-natives)). None of these functions panics. `net.lookup(host)` gives the addresses of `host`, a name or an address, as text, each once. IPv4 addresses are in dotted decimal, and IPv6 addresses as RFC 5952 writes them. They come in the order that the system's resolver gives them. `lookup` raises `NotFound(host)` when it finds none, as for `""`, and `Other(host)` for a host that holds U+0000.
+A stream, a listener and a socket are each a handle that the module's natives know by its number, which no other handle of the run is ever given. Every function of the module reaches the network through those natives, which perform `io` and have the capability `net` ([facts.capability-natives](15-facts.md#facts.capability-natives)). None of these functions panics. `net.lookup(host)` gives the addresses of `host`, a name or an address, as text, each once. IPv4 addresses are in dotted decimal, and IPv6 addresses as RFC 5952 writes them. They come in the order that the system's resolver gives them. `lookup` raises `NotFound(host)` when it finds none, as for `""`, and `Other(host)` for a host that holds U+0000.
 
 Tests: [net/datagrams.lt](../conformance/net/datagrams.lt), [net/lookup.lt](../conformance/net/lookup.lt), [net/streams.lt](../conformance/net/streams.lt).
 
@@ -552,6 +552,19 @@ Tests: [net/streams.lt](../conformance/net/streams.lt).
 A datagram that was sent is not sure to arrive: UDP promises nothing more. `receive()` waits for the next datagram and gives `Some(Datagram { bytes, from })`. `bytes` is the datagram's bytes, of which it keeps at most the first 65,536. `from` is its sender's address, written `ip:port` as a stream's peer is ([std.net-streams](#std.net-streams)). `receive()` gives `None` when the wait fails or a timeout gives it up, and once the socket is closed. `set_timeout(ms)` makes the waits of `receive` and `send_to` that follow give up after `ms` milliseconds. When `ms <= 0`, they wait as long as they take. `close()` closes the socket.
 
 Tests: [net/datagrams.lt](../conformance/net/datagrams.lt).
+
+<a id="std.net-scopes"></a>
+`net.with_connection(host, port, f)` connects as `net.connect(host, port)` does, calls `f` with the stream `inout`, closes the stream, and gives what `f` returned. `net.with_listener(host, port, f)` and `net.with_socket(host, port, f)` do the same with `net.listen` and `net.socket`. The handle is closed when `f` returns, and when a raise passes through `f`, before the raise reaches the caller. A handle that `f` closed itself isn't closed again. A failure to open raises as `connect`, `listen` and `socket` raise ([std.net-listeners](#std.net-listeners), [std.net-datagrams](#std.net-datagrams)), and `f` isn't called. `f` is a non-escaping parameter, so its effects pass through ([effects.non-escaping-parameters](12-effects.md#effects.non-escaping-parameters)). The three functions are native. They are:
+
+```stilt
+pub fn with_connection<T>(host: str, port: i64, f: fn(inout Stream) -> T) -> T / {io, raise<io.IoError>}
+pub fn with_listener<T>(host: str, port: i64, f: fn(inout Listener) -> T) -> T / {io, raise<io.IoError>}
+pub fn with_socket<T>(host: str, port: i64, f: fn(inout Socket) -> T) -> T / {io, raise<io.IoError>}
+```
+
+A handle's number is never given to another handle ([std.net](#std.net)), so a copy of the handle that outlives `f` reaches no other connection: it reads as closed, and its writes raise.
+
+Tests: [net/scopes.lt](../conformance/net/scopes.lt).
 
 <a id="std.http"></a>
 `std.http` speaks HTTP/1.1 as RFC 9112 writes it. It is written in Stilt on `std.net`, through which its functions that reach a connection have the capability `net`. It speaks no TLS, so its client fetches `http://` URLs only. Each connection carries one request, answered and then closed. The module declares these types:
