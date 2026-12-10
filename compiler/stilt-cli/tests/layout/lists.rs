@@ -83,7 +83,8 @@ fn a_list_holds_its_records_inline_and_writes_them_in_place() {
     // debug-speed).
     assert_eq!(
         (
-            slots("stilt_rt_unique("),
+            // By any of the runtime's operations that make a value unique.
+            slots("stilt_rt_unique"),
             slots("list_element_at("),
             slots("list_slot_at("),
             slots("stilt_rt_list_slot(")

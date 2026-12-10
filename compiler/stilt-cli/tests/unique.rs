@@ -56,8 +56,9 @@ fn count<const N: usize>(mir: &str, name: &str, calls: [&str; N]) -> [usize; N] 
     calls.map(|call| lines.iter().filter(|l| l.contains(call)).count())
 }
 
-/// The making unique, then the writes that check nothing, then those that check the list's count.
-const SLOTS: [&str; 3] = ["stilt_rt_unique(", "list_element_at(", "list_slot_at("];
+/// The making unique, by any of the runtime's operations that do, `stilt_rt_unique_list` among
+/// them, then the writes that check nothing, then those that check the list's count.
+const SLOTS: [&str; 3] = ["stilt_rt_unique", "list_element_at(", "list_slot_at("];
 
 #[test]
 fn a_loop_copies_a_shared_list_once_and_writes_the_copy_in_place() {
