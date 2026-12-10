@@ -54,6 +54,32 @@ pub(crate) unsafe extern "C" fn stilt_rt_unique(slot: u64) -> u64 {
     unsafe { object::unique(slot) as u64 }
 }
 
+/// Makes the list a slot holds unique, as [`stilt_rt_unique`] makes any object, and returns
+/// it. The compiler calls it where it knows the slot holds a list, so that a program that
+/// writes no map in place links no copy of maps.
+///
+/// # Safety
+///
+/// `slot` points to a word that owns a live list.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn stilt_rt_unique_list(slot: u64) -> u64 {
+    let slot = slot as usize as *mut u64;
+    // SAFETY: the caller guarantees the slot holds a list it owns.
+    unsafe { object::unique_list(slot) as u64 }
+}
+
+/// Makes the data object a slot holds unique, as [`stilt_rt_unique_list`] makes a list.
+///
+/// # Safety
+///
+/// `slot` points to a word that owns a live data object.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn stilt_rt_unique_data(slot: u64) -> u64 {
+    let slot = slot as usize as *mut u64;
+    // SAFETY: the caller guarantees the slot holds a data object it owns.
+    unsafe { object::unique_data(slot) as u64 }
+}
+
 /// A pointer to the words of the value that a slot holds in one word, of the shape `shape`,
 /// as an `inout` argument passes them: for a value of several words, the fields of its box,
 /// made unique, and otherwise the slot.
@@ -68,7 +94,7 @@ pub(crate) unsafe extern "C" fn stilt_rt_inout_words(slot: u64, shape: u64) -> u
         return slot as u64;
     }
     // SAFETY: the caller guarantees the slot owns the value, here a box of its words.
-    unsafe { object::data_field(object::unique(slot), 0) as u64 }
+    unsafe { object::data_field(object::unique_data(slot), 0) as u64 }
 }
 
 /// A new empty list with room for `cap` elements of the shape `shape`.
@@ -250,7 +276,7 @@ pub(crate) unsafe extern "C" fn stilt_rt_list_put(loc: u64, slot: u64, i: i64, x
     // SAFETY: the caller guarantees the slot holds a list it owns and the value is alive; the
     // old element is released before the new one counts its references.
     unsafe {
-        let list = object::unique(slot);
+        let list = object::unique_list(slot);
         let i = in_bounds(loc, list, i);
         list::release(list, i);
         list::write(list, i, x);
@@ -350,6 +376,8 @@ pub(crate) fn symbols() -> Vec<(&'static str, *const u8)> {
         stilt_rt_drop,
         stilt_rt_alloc_data,
         stilt_rt_unique,
+        stilt_rt_unique_list,
+        stilt_rt_unique_data,
         stilt_rt_concat_onto2,
         stilt_rt_concat_onto3,
         stilt_rt_concat_onto4,

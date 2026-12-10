@@ -9,7 +9,7 @@
 use crate::abi::{COMPARE, GREATER, NONE, Ret, call1, call1_out, method2, some};
 use crate::layout::{SIGNED_ORDER, UNSIGNED_ORDER};
 use crate::map;
-use crate::object::{self, Header, unique};
+use crate::object::{self, Header, unique_list};
 use crate::shape::Shape;
 use crate::sort::{merge_sort, sort_integers};
 use crate::support::out_of_bounds;
@@ -126,7 +126,7 @@ pub(crate) unsafe extern "C" fn stilt_std_prelude_List_pop(
         if len == 0 {
             return NONE;
         }
-        let xs = unique(slot);
+        let xs = unique_list(slot);
         some(list::remove(xs, len - 1, out))
     }
 }
@@ -153,7 +153,7 @@ pub(crate) unsafe extern "C" fn stilt_std_prelude_List_insert(
         let Some(at) = at else {
             out_of_bounds(loc, i, len)
         };
-        list::insert(unique(slot), at, x);
+        list::insert(unique_list(slot), at, x);
     }
     Ret::unit()
 }
@@ -181,7 +181,7 @@ pub(crate) unsafe extern "C" fn stilt_std_prelude_List_remove(
         let Some(at) = at else {
             out_of_bounds(loc, i, len)
         };
-        Ret::ok(list::remove(unique(slot), at, out))
+        Ret::ok(list::remove(unique_list(slot), at, out))
     }
 }
 

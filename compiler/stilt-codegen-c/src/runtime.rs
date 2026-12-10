@@ -78,6 +78,7 @@ impl Emit<'_, '_> {
                 format!("lt_load({} + {})", self.word(pointer)?, 8 * word_of(i)?)
             }
             (Runtime::Unique, [slot]) => format!("lt_unique({})", self.word(slot)?),
+            (Runtime::UniqueList, [slot]) => format!("lt_unique_list({})", self.word(slot)?),
             (Runtime::Reclaim, [object, len, taken, known]) => {
                 let (object, n, taken) = (self.word(object)?, word_of(len)?, self.word(taken)?);
                 match known_variant(word_of(known)?).and_then(|v| v.layout) {
@@ -209,10 +210,15 @@ impl Emit<'_, '_> {
                 let _ = writeln!(self.out, "lt_discard({memory});");
                 Ok(())
             }
-            (Runtime::Unique, [slot]) => {
+            (Runtime::Unique | Runtime::UniqueList, [slot]) => {
                 if !self.cached_unique(slot)? {
+                    let helper = if f == Runtime::UniqueList {
+                        "lt_unique_list"
+                    } else {
+                        "lt_unique"
+                    };
                     let slot = self.word(slot)?;
-                    let _ = writeln!(self.out, "(void)lt_unique({slot});");
+                    let _ = writeln!(self.out, "(void){helper}({slot});");
                 }
                 Ok(())
             }

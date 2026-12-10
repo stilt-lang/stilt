@@ -32,6 +32,8 @@ typedef struct {
 extern void stilt_rt_dup(u64);
 extern void stilt_rt_drop(u64);
 extern u64 stilt_rt_unique(u64);
+extern u64 stilt_rt_unique_list(u64);
+extern u64 stilt_rt_unique_data(u64);
 extern void stilt_rt_panic(u64, u64, u64) __attribute__((noreturn));
 extern u64 stilt_rt_list_index(u64, u64, u64);
 extern u64 stilt_rt_list_get(u64, u64, u64);
@@ -245,6 +247,21 @@ LT_INLINE u64 lt_unique(u64 slot) {
     return stilt_rt_unique(slot);
 }
 
+/* The list a slot holds, made unique, by the runtime's copy of lists alone, so that a program
+ * that writes no other object in place links no copy of maps. */
+LT_INLINE u64 lt_unique_list(u64 slot) {
+    u64 o = *(u64 *)slot;
+    if (LT_LIKELY(lt_is_unique(o))) return o;
+    return stilt_rt_unique_list(slot);
+}
+
+/* The data object a slot holds, made unique, by the runtime's copy of data objects alone. */
+LT_INLINE u64 lt_unique_data(u64 slot) {
+    u64 o = *(u64 *)slot;
+    if (LT_LIKELY(lt_is_unique(o))) return o;
+    return stilt_rt_unique_data(slot);
+}
+
 /* Releases the reference `o` holds, and gives the memory of its object for an object of `n`
  * fields built in its place when that was the last reference to a data object of `n` fields that
  * no thread shares and the runtime didn't make for itself; and 0 otherwise (stilt_runtime's
@@ -356,7 +373,7 @@ LT_INLINE u64 lt_list_slot(u64 loc, u64 slot, u64 i, u64 size) {
 LT_INLINE u64 lt_list_slot_at(u64 slot, u64 i, u64 size) {
     u64 l = *(u64 *)slot;
     if (LT_LIKELY(lt_is_unique(l))) return lt_element(l, i, size, 0);
-    return lt_element(stilt_rt_unique(slot), i, size, 0);
+    return lt_element(stilt_rt_unique_list(slot), i, size, 0);
 }
 
 /* A pointer to `xs[i]` of the list a slot holds, which nothing else references. */
@@ -417,7 +434,7 @@ LT_INLINE lt_ret lt_pop(u64 slot, u64 size, int sign) {
     u64 n = lt_list_len(l);
     lt_ret r = {1, 0};
     if (n == 0) return r;
-    if (LT_UNLIKELY(!lt_is_unique(l))) l = stilt_rt_unique(slot);
+    if (LT_UNLIKELY(!lt_is_unique(l))) l = stilt_rt_unique_list(slot);
     *(u64 *)(l + LT_LIST_LEN) = n - 1;
     r.a = 3;
     r.b = lt_list_at(l, n - 1, size, sign, 0);

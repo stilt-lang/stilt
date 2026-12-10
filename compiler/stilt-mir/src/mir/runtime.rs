@@ -11,6 +11,8 @@ pub enum Runtime {
     AllocData,
     /// `(slot)`: the object the slot holds, made unique.
     Unique,
+    /// `(slot)`: the list the slot holds, made unique.
+    UniqueList,
     /// `(object, len, taken, known)`: releases the reference the object's word holds, which it
     /// consumes, and gives the memory of the object for one of `len` words built in its place
     /// when that was the last reference to a data object of `len` words, and 0 otherwise
@@ -336,6 +338,7 @@ impl Runtime {
             Runtime::ListIndex => "stilt_rt_list_index",
             Runtime::ListSlot => "stilt_rt_list_slot",
             Runtime::ListSlotAt => "list_slot_at",
+            Runtime::UniqueList => "stilt_rt_unique_list",
             Runtime::ListElement => "list_element",
             Runtime::ListElementAt => "list_element_at",
             Runtime::ListGet => "stilt_rt_list_get",

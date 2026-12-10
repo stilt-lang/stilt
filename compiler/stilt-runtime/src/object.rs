@@ -273,18 +273,53 @@ pub(crate) unsafe fn free_box(object: *mut Header) {
 ///
 /// `slot` holds a pointer to a live data object, list or map, which it owns.
 pub(crate) unsafe fn unique(slot: *mut u64) -> *mut Header {
+    // SAFETY: the caller guarantees the slot holds a live object it owns, which its kind says
+    // how to copy.
+    unsafe {
+        unique_by(slot, |object| match (*object).kind {
+            DATA => copy_data(object),
+            LIST => crate::list::copy(object),
+            MAP => map::copy(object),
+            kind => unreachable!("a write to an object of kind {kind}"),
+        })
+    }
+}
+
+/// Makes the list a slot holds unique, as [`unique`] makes any object, for a caller that knows
+/// it holds a list, and so links no copy of maps or data objects.
+///
+/// # Safety
+///
+/// `slot` holds a pointer to a live list, which it owns.
+pub(crate) unsafe fn unique_list(slot: *mut u64) -> *mut Header {
+    // SAFETY: the caller guarantees the slot holds a live list it owns.
+    unsafe { unique_by(slot, |list| crate::list::copy(list)) }
+}
+
+/// Makes the data object a slot holds unique, as [`unique_list`] makes a list.
+///
+/// # Safety
+///
+/// `slot` holds a pointer to a live data object, which it owns.
+pub(crate) unsafe fn unique_data(slot: *mut u64) -> *mut Header {
+    // SAFETY: the caller guarantees the slot holds a live data object it owns.
+    unsafe { unique_by(slot, |object| copy_data(object)) }
+}
+
+/// Makes the object a slot holds unique, through `copy` when it is shared.
+///
+/// # Safety
+///
+/// `slot` holds a pointer to a live object, which it owns, and that `copy` copies.
+#[inline]
+unsafe fn unique_by(slot: *mut u64, copy: impl FnOnce(*mut Header) -> *mut Header) -> *mut Header {
     // SAFETY: the caller guarantees the slot holds a live object it owns.
     unsafe {
         let object = *slot as *mut Header;
         if is_unique(object) || claim(object) {
             return object;
         }
-        let copy = match (*object).kind {
-            DATA => copy_data(object),
-            LIST => crate::list::copy(object),
-            MAP => map::copy(object),
-            kind => unreachable!("a write to an object of kind {kind}"),
-        };
+        let copy = copy(object);
         drop(*slot);
         *slot = copy as u64;
         copy

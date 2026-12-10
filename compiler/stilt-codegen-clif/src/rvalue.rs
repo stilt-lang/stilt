@@ -115,7 +115,7 @@ impl Translator<'_, '_> {
             .collect::<Result<Vec<_>, _>>()?;
         match (f, values.as_slice()) {
             (Runtime::ListLen, &[list]) => Ok(self.list_len(list)),
-            (Runtime::Unique, &[slot]) => self.unique(slot),
+            (Runtime::Unique | Runtime::UniqueList, &[slot]) => self.unique(slot),
             _ => match self.runtime(f.symbol(), &values, f.returns())? {
                 Some(v) => Ok(v),
                 None => Ok(self.fb.ins().iconst(I64, 0)),
@@ -129,7 +129,7 @@ impl Translator<'_, '_> {
             (Runtime::ListPush, _) => return self.list_push(args),
             (Runtime::ListAppend, _) => return self.list_append(args),
             (Runtime::StorePacked, _) => return self.store_packed(args),
-            (Runtime::Unique, [slot]) => {
+            (Runtime::Unique | Runtime::UniqueList, [slot]) => {
                 let slot = self.operand(slot)?;
                 return self.unique(slot).map(|_| ());
             }

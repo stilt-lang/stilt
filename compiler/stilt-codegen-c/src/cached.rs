@@ -108,7 +108,7 @@ impl Emit<'_, '_> {
         let h = self.header(Key::Place(p));
         let _ = write!(
             self.out,
-            "if (LT_UNLIKELY(!lt_is_unique({l}))) {{ {l} = stilt_rt_unique({slot}); ",
+            "if (LT_UNLIKELY(!lt_is_unique({l}))) {{ {l} = stilt_rt_unique_list({slot}); ",
             l = h.list
         );
         self.reread(&h);
@@ -172,7 +172,7 @@ impl Emit<'_, '_> {
             (Runtime::ListSlotAt | Runtime::ListElementAt, [slot, i, elem]) => {
                 (None, slot, Some(i), Some(elem))
             }
-            (Runtime::Unique, [slot]) => (None, slot, None, None),
+            (Runtime::Unique | Runtime::UniqueList, [slot]) => (None, slot, None, None),
             _ => return Ok(None),
         };
         let Some(place) = self.lists.place_of(slot) else {
@@ -194,7 +194,7 @@ impl Emit<'_, '_> {
         }
         let header = if matches!(
             op,
-            Runtime::ListSlot | Runtime::ListSlotAt | Runtime::Unique
+            Runtime::ListSlot | Runtime::ListSlotAt | Runtime::Unique | Runtime::UniqueList
         ) {
             self.made_unique(place, &pointer)
         } else {
