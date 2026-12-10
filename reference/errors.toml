@@ -272,7 +272,7 @@ title = "`without` given twice"
 reference = "program.header-limits"
 tier = "core"
 phase = "items"
-help = "A module's header holds one `without`, which names each limit once, as `without panic, alloc`."
+help = "A module's header holds one `without`, and each `without`, of a header, a function or a function type, names each limit once, as `without panic, alloc`."
 span = "The second `without` of a header, or the limit named again."
 
 [[E0202.examples]]

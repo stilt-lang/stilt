@@ -74,12 +74,12 @@ From one version of a package to a later one, the change in its API needs:
   - a signature, a type's fields or variants, a trait method's signature or an impl's bounds changed;
   - a method added to a trait, or a trait's method that loses its default body;
   - an operation added to an effect, removed or changed ([handlers.handler-literals](12-effects.md#handlers.handler-literals));
-  - a function, method or default body that gains a limitable fact;
+  - a function, method or default body that gains a limitable fact, or a stored call open for a limit that it had none open for ([facts.stored-calls](15-facts.md#facts.stored-calls));
   - a module whose tier rises;
   - the package's own code performing `io` when it didn't, or holding an `unsafe` block when it held none.
 - **A new minor version** for every other change in the API, as when:
   - a module, an item, an inherent member or an impl is added;
-  - a function loses a limitable fact;
+  - a function loses a limitable fact, or its last stored call open for a limit;
   - a trait's method gains a default body;
   - a module's tier falls;
   - the package's own code stops performing `io` or holding an `unsafe` block.
