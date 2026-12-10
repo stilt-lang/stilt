@@ -128,6 +128,21 @@ Checked by: the toolchain's tests of profiles, a release build with a profile an
 
 ## The performance report
 
+<a id="builds.fusion"></a>
+A release build may run two loops of a function, one after the other, as one loop, when the first appends to a new list that only the second reads, each element once and in order, as `for` does. Each element then goes through the second loop's body as soon as the first appends it, and the list is never made. This is **fusion**. A chain of the standard library's operations, such as `xs.map(f).filter(g).fold(0, h)`, whose loops the build inlines into the function, is such loops. Fusion changes the order in which the two loops' code runs, so the build fuses them only where nothing the program does can tell ([builds.same-meaning](#builds.same-meaning)):
+
+- neither loop's code performs an effect, takes a lock, calls a function, or holds an inner loop;
+- at most one of them can panic, an integer's overflow among panics, counting only the checks that verification doesn't prove ([builds.dropped-checks](#builds.dropped-checks));
+- when the second can panic, or can stop before the end of the list, as `any` and `find` do, the first counts from a start to a bound that its body doesn't change, as `for` over a range or a list does, so that it ends;
+- when the second can stop before the end of the list, the first can't panic, and nothing after the loops reads what the first computed;
+- the code between the two loops can't panic, and neither reads what the other writes.
+
+So a fused program panics where its debug build panics, with the same report, and makes fewer lists. Which loops fuse also depends on which functions the build inlines, which is the compiler's own, as where it counts references is ([builds.performance-report](#builds.performance-report)).
+
+Tests: [builds/fused_counted_panics.lt](../conformance/builds/fused_counted_panics.lt), [builds/fused_early_stop.lt](../conformance/builds/fused_early_stop.lt), [builds/fused_first_step_panics.lt](../conformance/builds/fused_first_step_panics.lt), [builds/fused_second_step_panics.lt](../conformance/builds/fused_second_step_panics.lt).
+
+Checked by: the costs suite, whose snapshots pin the loops that each function fuses (`compiler/stilt-cli/tests/costs.rs`), and `just run`, which builds the run tests of `builds/` as release builds.
+
 <a id="builds.performance-report"></a>
 `stilt show --release ADDRESS [PATH]` prints, for each function at the address that the release build compiles:
 
@@ -135,11 +150,12 @@ Checked by: the toolchain's tests of profiles, a release build with a profile an
 - each call left on a dictionary, with its reason ([builds.what-stays-generic](#builds.what-stays-generic));
 - the reference-count operations that its code still performs, and the copies among them ([modes.copies](13-modes.md#modes.copies)), each at its line;
 - the checks that verification proves, which the build drops, and those it keeps, by kind and line ([builds.dropped-checks](#builds.dropped-checks));
+- the loops that it runs as one, by the lines of the loops each is made of ([builds.fusion](#builds.fusion));
 - the lines of the profile that it drops ([builds.profile-use](#builds.profile-use)).
 
 `--json` gives the same as records.
 
-Checked by: the costs suite (`tests/costs/`), whose instantiations, dictionaries, checks and profile lines are derived from this chapter's rules, while where the counting of references falls is the compiler's own, so the suite pins those counts as reviewed snapshots, as diagnostics' renderings are pinned (`compiler/stilt-cli/tests/costs.rs`).
+Checked by: the costs suite (`tests/costs/`), whose instantiations, dictionaries, checks and profile lines are derived from this chapter's rules, while where the counting of references falls and which loops fuse are the compiler's own, so the suite pins those counts and loops as reviewed snapshots, as diagnostics' renderings are pinned (`compiler/stilt-cli/tests/costs.rs`).
 
 ## Exporting functions to C
 

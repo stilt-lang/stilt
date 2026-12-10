@@ -1,0 +1,56 @@
+// The loops that a release build runs as one (builds.fusion), and those it keeps apart. Which
+// loops fuse is the compiler's own, as it depends on what it inlines: `fusion.references` pins
+// them, while each line's checks follow from the rules of verification.
+
+// `map` can overflow and `filter` can't fail, so their order can't be seen.
+fn tripled_evens(xs: List<i64>) -> List<i64> { //~ ONCE
+  let ys = xs.map(|x| x * 3) //~ KEPT overflow
+  ys.filter(|y| y % 2 == 0) //~ PROVED divide-by-zero PROVED overflow
+}
+
+// Both steps can overflow: fused, the second's panic could come before the first's.
+fn both_overflow(xs: List<i64>) -> List<i64> { //~ ONCE
+  let ys = xs.map(|x| x * 3) //~ KEPT overflow
+  ys.map(|y| y + 1) //~ KEPT overflow
+}
+
+// The list is read twice, so it is made.
+fn read_twice(xs: List<i64>) -> i64 { //~ ONCE
+  let ys = xs.filter(|x| x > 0)
+  ys.len() + ys.fold(0, |a, y| a + y) //~ KEPT overflow
+}
+
+// The producer counts up to `n`, so it ends, and the sum that can overflow runs as it goes.
+fn counted(n: i64) -> i64 { //~ ONCE
+  var out = []
+  for i in 0..n { out.push(i) }
+  out.fold(0, |a, x| a + x) //~ KEPT overflow
+}
+
+// For a positive `n`, the producer never ends: fused, the sum's overflow would end the program.
+fn spinning(n: i64) -> i64 { //~ ONCE
+  var out = []
+  var going = true
+  while going {
+    out.push(1)
+    going = n > 0
+  }
+  out.fold(0, |a, x| a + x) //~ KEPT overflow
+}
+
+// `any` stops at the first match, which can come before `map` overflows.
+fn stops_early(xs: List<i64>) -> bool { //~ ONCE
+  xs.map(|x| x * 2).any(|y| y > 10) //~ KEPT overflow
+}
+
+// Neither step can fail, and `filter` ends, so `any` may stop early.
+fn stops_early_safely(xs: List<i64>) -> bool { //~ ONCE
+  xs.filter(|x| x % 2 == 0).any(|y| y > 10) //~ PROVED divide-by-zero PROVED overflow
+}
+
+fn main() / io { //~ ONCE
+  let xs = [1, 2, 3, 4, 5, 6]
+  let a = tripled_evens(xs).len()
+  let b = both_overflow(xs).len()
+  print("{a} {b} {read_twice(xs)} {counted(4)} {spinning(0)} {stops_early(xs)} {stops_early_safely(xs)}")
+}

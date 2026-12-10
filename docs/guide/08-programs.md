@@ -546,6 +546,8 @@ fn largest<T: Ord>(xs: List<T>) -> T
 
 The bounds check stays, because `xs` could be empty.
 
+A release build may also run a chain such as `xs.map(f).filter(g)` as one loop, which makes no list between the steps. It does so only where nothing the program does can tell, so the program panics where its debug build would. The report then has a line such as `fused: 2 loops into one (lines 4 and 5)` ([Fusion](../../reference/20-builds.md#builds.fusion)).
+
 `stilt run --profile` and `stilt test --profile` count how often each body, branch and loop of the program runs, and add the counts to a **profile**, `largest.profile` beside `largest.lt`. A release build reads it to tell clang which branches are likely, and it changes nothing the program does. A profile is text, kept and reviewed with the code, and a line that isn't of its form is E0610, *malformed profile* ([Profiles](../../reference/20-builds.md#profiles)).
 
 ## WebAssembly

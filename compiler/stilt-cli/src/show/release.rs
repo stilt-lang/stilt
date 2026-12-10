@@ -6,7 +6,8 @@
 //! ([`stilt_mir::special::types`]), or that it is compiled once, or with its dictionaries, or that
 //! no root reaches it; each call left on a dictionary, with its reason of builds.what-stays-generic
 //! ([`dicts`]); the reference-count operations and the copies that its code, its closures' among
-//! it, still performs, and its checks proved and dropped and kept ([`costs`]), each by line; and
+//! it, still performs, and its checks proved and dropped and kept ([`costs`]), each by line; the
+//! loops that the build fuses into one, by their lines (builds.fusion); and
 //! the lines of the program's profile at its body that the build drops, since the body changed
 //! since they were counted (builds.profiles). With `--json`, each function is one record.
 //!
@@ -73,6 +74,9 @@ pub(crate) struct Entry {
     pub(crate) compiled: Compiled,
     pub(crate) dictionaries: Vec<(u32, &'static str)>,
     pub(crate) costs: Costs,
+    /// The loops that the build fuses into one, each with the lines of the loops it fuses: as
+    /// many lines as loops, in order.
+    pub(crate) fused: Vec<Vec<u32>>,
     /// The lines of the profile at its body that the build drops.
     pub(crate) dropped: Vec<Line>,
 }
@@ -80,6 +84,7 @@ pub(crate) struct Entry {
 /// The release build's code of the program, and what its report reads of it.
 struct Release {
     special: Specialized,
+    fused: Vec<(FnRef, stilt_mir::opt::Fused)>,
     kept: HashSet<FnRef>,
     reached: std::collections::HashMap<FnRef, Vec<Vec<Ty>>>,
     stale: Vec<Line>,
@@ -105,9 +110,10 @@ pub(crate) fn report(
     };
     let stale = profile::split(lines, &Bodies::of(db, program)).1;
     let roots = &crate::build::release_roots(db, program);
-    let counted = crate::build::counted_afresh(db, program, roots);
+    let (counted, fused) = crate::build::counted_afresh(db, program, roots);
     let (special, groups) = crate::build::release_code(db, program, &counted, roots);
     let release = Release {
+        fused,
         reached: instantiations(db, program, roots, &|f| groups.kept.contains(f)),
         special,
         kept: groups.kept,
@@ -213,6 +219,11 @@ fn entry(db: &Database, program: Program, (of, f): (&FileParts, &Function), r: &
         kept: kept_checks,
         proved,
     };
+    let fused = (r.fused.iter())
+        .filter(|(g, _)| home(g) == &f.code)
+        .flat_map(|(_, loops)| loops)
+        .map(|words| costs::lines(words, scope))
+        .collect();
     Entry {
         at: of.at(decl),
         body: body.map(|b| of.at(b)),
@@ -222,6 +233,7 @@ fn entry(db: &Database, program: Program, (of, f): (&FileParts, &Function), r: &
         compiled,
         dictionaries: dicts::dictionaries(db, program, f, kept),
         costs,
+        fused,
         dropped: (r.stale.iter())
             .filter(|l| address.as_deref() == Some(l.address.as_str()))
             .cloned()

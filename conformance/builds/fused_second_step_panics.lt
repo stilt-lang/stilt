@@ -1,0 +1,20 @@
+//~ rule: builds.fusion
+//~ args: 4611686018427387904
+//~ stdout:
+//~ | start
+//~ panic: overflow
+//~ panic-at: fused_second_step_panics.lt:18:56
+
+// `filter` can't fail and ends, while the sum overflows at its second element, so a release
+// build may run them as one loop: the sum still panics there. The values come from the
+// arguments, so that no compiler computes the sum first.
+
+use std.cli
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 1
+  print("start")
+  let xs = [k, 1, k, 3, k]
+  let total = xs.filter(|x| x % 2 == 0).fold(0, |a, x| a + x)
+  print("{total}")
+}

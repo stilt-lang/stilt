@@ -56,7 +56,8 @@ pub(crate) fn build(
     let roots: Vec<FnRef> = (exports.iter())
         .map(|e| FnRef::Function(e.item.clone()))
         .collect();
-    let functions = crate::build::counted_from(db, program, &roots, kept);
+    let release = request.release && request.environment.is_some();
+    let functions = crate::build::counted_from(db, program, &roots, (kept, release));
     let files = crate::build::files_of(db, program);
     let at = request.cwd.join(&request.path);
     let paths = crate::run::paths(&at);
