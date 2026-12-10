@@ -15,12 +15,16 @@ let rec type_limits ty =
   | Forall p -> type_limits p.body
   | _ -> []
 
+let erroneous ty = match T.resolve ty with Error -> true | _ -> false
+
 (* What a value called, or given to a non-escaping parameter, is: [None] when
    the call counts where the value is written, as a closure literal, a function
    named as a value, a constructor or a parameter of [exempt] is, and otherwise
-   what the value holds. *)
+   what the value holds. A value of the error type is none, since no diagnostic
+   arises from it (errors.error-type). *)
 let rec stored ~exempt (f : expr) =
   match f.desc with
+  | _ when erroneous f.ty -> None
   | Instantiate (f, _) | Generalize (_, f) -> stored ~exempt f
   | Closure _ | Callee _ | Constructor _ -> None
   | Local v when exempt v -> None
