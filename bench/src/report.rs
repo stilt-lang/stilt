@@ -7,7 +7,7 @@ use crate::ms;
 
 /// The times of a program, its raising variant, its release build, the release build of its
 /// wrapping variant, its release build with a profile and its baseline, the release build's and the
-/// baseline's peak memory, and how long the release build took.
+/// baseline's peak memory and code, and how long the release build took.
 #[derive(Debug)]
 pub(crate) struct Row {
     pub(crate) name: String,
@@ -29,6 +29,10 @@ pub(crate) struct Row {
     /// The least peak resident memory of the release build's runs, and of the baseline's, in bytes.
     pub(crate) release_peak: u64,
     pub(crate) rust_peak: u64,
+    /// The bytes of machine code in the release build's executable, and in the baseline's
+    /// (code-size).
+    pub(crate) release_code: u64,
+    pub(crate) rust_code: u64,
     /// How long `stilt build --release` took, with an empty cache.
     pub(crate) build: Duration,
     /// The boxes a run of the debug build makes (inline-values).
