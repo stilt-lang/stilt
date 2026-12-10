@@ -1154,6 +1154,7 @@ version = "2027.1.0"
 dependencies = [
  "clap",
  "nix",
+ "object",
  "stilt-meter",
 ]
 
