@@ -1,0 +1,35 @@
+//~ rule: facts.limited-function-values, facts.stored-calls
+
+type Callback = fn(i64) -> i64 without {alloc}
+
+type Hooks = { plain: fn(i64) -> i64 }
+
+fn grow(x: i64) -> i64 { [x, x].len() }
+
+fn run(f: Callback) -> i64 { f(1) }
+
+fn apply(f: fn(i64) -> i64, x: i64) -> i64 { f(x) }
+
+// A closure literal whose body allocates.
+fn listy() -> Callback {
+  |x| [x, x].len() //~ ERROR E0204
+}
+
+// A function named as a value, which allocates.
+fn named() -> Callback { grow } //~ ERROR E0204
+
+// A call through a stored value whose type names no limit.
+fn wraps(h: Hooks) -> Callback {
+  |x| h.plain(x) //~ ERROR E0204
+}
+
+// A stored value given to a parameter that isn't escaping is called by the callee.
+fn passes(h: Hooks) -> Callback {
+  |x| apply(h.plain, x) //~ ERROR E0204
+}
+
+// A call through a parameter of the function around the closure, which the closure's caller
+// never gave it.
+fn around(f: fn(i64) -> i64) -> i64 {
+  run(|x| f(x)) //~ ERROR E0204
+}

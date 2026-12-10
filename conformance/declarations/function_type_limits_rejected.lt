@@ -1,0 +1,14 @@
+//~ rule: declarations.function-type-limits, types.mismatch
+
+fn twice_named(f: fn() without {alloc, alloc}) { f() } //~ ERROR E0202
+
+fn alloc_free(f: fn() without {alloc}) { f() }
+
+// A function type without limits isn't one with them.
+fn plain(f: fn()) { alloc_free(f) } //~ ERROR E0311
+
+// Nor is one with more limits: limits don't subsume.
+fn stricter(f: fn() without {alloc, panic}) { alloc_free(f) } //~ ERROR E0311
+
+// A closure literal is checked against the limits it is given, so it may wrap one.
+fn wrapped(f: fn() without {alloc, panic}) { alloc_free(|| f()) }

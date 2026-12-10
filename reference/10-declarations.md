@@ -137,6 +137,11 @@ A row after a function type belongs to the innermost function type that has none
 
 Tests: [declarations/function_type_rows.lt](../conformance/declarations/function_type_rows.lt).
 
+<a id="declarations.function-type-limits"></a>
+A function type may name **limits**, written `fn(A) -> B without {alloc, locks}` ([syntax.function-type-limits](03-syntax.md#syntax.function-type-limits)). They are the limits that a function's `without` clause takes ([declarations.limits](#declarations.limits)), except `unsafe`. A limit named twice is E0202, at its second naming. Two function types are equal only when they name the same limits, in any order: `fn() without {alloc, panic}` is `fn() without {panic, alloc}`, and neither is `fn()` or `fn() without {alloc}`, so a value of one where another is expected is E0311 ([types.mismatch](07-types.md#types.mismatch)). Inference never gives a function type limits: a type has those written in it, or those of the type it is unified with. A value of a type with limits stays within them for all that its call runs, which is checked where the value is made ([facts.limited-function-values](15-facts.md#facts.limited-function-values)).
+
+Tests: [declarations/function_type_limits.lt](../conformance/declarations/function_type_limits.lt), [declarations/function_type_limits_rejected.lt](../conformance/declarations/function_type_limits_rejected.lt).
+
 ## Functions
 
 <a id="declarations.function-declarations"></a>

@@ -1,0 +1,6 @@
+//~ rule: syntax.function-type-limits
+
+fn no_unsafe(f: fn() without {unsafe}) { f() } //~ ERROR E0100
+
+// A type's limits are always in braces: here `without` is a name, which can't follow a type.
+fn no_braces(f: fn() without alloc) { f() } //~ ERROR E0100
