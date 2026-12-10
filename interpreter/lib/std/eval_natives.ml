@@ -425,7 +425,7 @@ let native t fr loc (callee : callee) targs args =
   | Function item when Env.is_foreign t.env item ->
       Eval_foreign.native t callee targs args
   | Function { home = "std.process"; name } -> Eval_process.native t name args
-  | Function { home = "std.net"; name } -> Eval_net.native name args
+  | Function { home = "std.net"; name } -> Eval_net.native t fr loc name args
   | Function { home; name } -> native_function t home name args
   | Member (owner, name) -> (
       match (numeric (T.Con (owner, [])), owner.name) with
