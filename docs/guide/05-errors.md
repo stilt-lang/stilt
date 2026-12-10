@@ -625,7 +625,7 @@ A function has an implicit effect when an operation in its body has it, includin
 These operations add `panic` ([Panics](../../reference/12-effects.md#effects.panicking-operations)):
 
 - An index, as `xs[i]` or `s[a..b]`.
-- A read of `m[k]` on a map, even on a map with a default, which is known only at run time. A store `m[k] = v` adds nothing.
+- A read of `m[k]` on a map, even on a map with a default, which is known only at run time, unless a rule proves it, as the rules below do. A store `m[k] = v` adds nothing.
 - Integer `/` and `%`, unless the divisor is an integer literal other than zero, as in `hp / 2`.
 - `assert`, and a call of `panic`, `unreachable`, `unwrap`, `expect` or any other function that can panic.
 
