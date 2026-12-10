@@ -48,6 +48,9 @@ pub(crate) struct Build {
     pub(crate) environment: Option<crate::release::Environment>,
     /// Whether it builds a static library of the exported functions ([`crate::library`]).
     pub(crate) lib: bool,
+    /// Whether that library is a shared one (c.shared-library).
+    #[serde(default)]
+    pub(crate) shared: bool,
 }
 
 /// Builds the program at `path` into the executable `output`, or one named after the program
@@ -56,11 +59,14 @@ pub(crate) fn command(
     path: &Path,
     output: Option<PathBuf>,
     target: Option<Target>,
-    (release, lib): (bool, bool),
+    (release, lib, shared): (bool, bool, bool),
 ) -> ExitCode {
     let Some(target) = target.or_else(Target::host) else {
         return Report::refuse("this machine isn't a target, so `--target` must name one").print();
     };
+    if let Some(refused) = shared_refused(target, lib, shared) {
+        return Report::refuse(refused).print();
+    }
     let Ok(cwd) = std::env::current_dir() else {
         return Report::refuse("cannot find the current directory").print();
     };
@@ -73,6 +79,7 @@ pub(crate) fn command(
         release,
         environment: (release || !target.cranelift()).then(crate::release::Environment::here),
         lib,
+        shared,
     };
     let hinted = release && profiled(path);
     crate::packages::reported(path, false, || {
@@ -86,6 +93,18 @@ pub(crate) fn command(
         engine::ask(path, &engine::Command::Build(request.clone())).unwrap_or_else(here)
     })
     .print()
+}
+
+/// Why `--shared` can't build what it is asked to (c.shared-library), if it can't.
+fn shared_refused(target: Target, lib: bool, shared: bool) -> Option<&'static str> {
+    match (shared, lib) {
+        (false, _) => None,
+        (true, false) => Some("`--shared` writes a library, so it needs `--lib PATH`"),
+        (true, true) if !target.cranelift() => {
+            Some("a `wasm32-wasip1` module loads no library, so `--shared` can't build for it")
+        }
+        (true, true) => None,
+    }
 }
 
 /// Whether the program at `path` has a profile with a line, which its release build reads in

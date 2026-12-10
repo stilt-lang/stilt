@@ -12,6 +12,7 @@
 mod archive;
 mod header;
 mod names;
+mod shared;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -112,7 +113,12 @@ fn write(
         std::fs::write(&path, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))
     };
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot write {}: {e}", dir.display()))?;
-    written(dir.join(format!("lib{name}.a")), &library)?;
+    if request.shared {
+        let named = request.toolchain.as_deref();
+        shared::write(&library, &exported, (target, named), (dir, name))?;
+    } else {
+        written(dir.join(format!("lib{name}.a")), &library)?;
+    }
     written(
         dir.join(format!("{name}.h")),
         header::header(name, exports).as_bytes(),

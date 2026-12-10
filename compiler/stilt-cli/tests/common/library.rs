@@ -7,11 +7,30 @@ use std::process::{Command, Output};
 
 /// Builds the library `dir/out/NAME` of the program at `path`, with `release` or not.
 pub(crate) fn library(path: &Path, dir: &Path, name: &str, release: bool) -> Output {
+    built(
+        path,
+        dir,
+        name,
+        &[if release { "--release" } else { "--lib" }],
+    )
+}
+
+/// Builds the shared library `dir/out/NAME` of the program at `path`, with `release` or not
+/// (c.shared-library).
+pub(crate) fn shared(path: &Path, dir: &Path, name: &str, release: bool) -> Output {
+    let flags: &[&str] = if release {
+        &["--shared", "--release"]
+    } else {
+        &["--shared"]
+    };
+    built(path, dir, name, flags)
+}
+
+/// Builds the library `dir/out/NAME` of the program at `path` with `--lib` and `flags`.
+fn built(path: &Path, dir: &Path, name: &str, flags: &[&str]) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_stilt"));
     command.arg("build").arg("--lib");
-    if release {
-        command.arg("--release");
-    }
+    command.args(flags.iter().filter(|f| **f != "--lib"));
     let built = command
         .arg("-o")
         .arg(dir.join("out").join(name))
