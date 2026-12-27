@@ -1,0 +1,33 @@
+//~ rule: builds.fusion
+//~ args: 1000000000000
+//~ stdout:
+//~ | start
+//~ panic: overflow
+//~ panic-at: unfused_first_step_proves_a_write.lt:20:9
+
+// The first loop ends only where `k` is in bounds, which proves that `zs[k] = 7` is, once it has
+// ended. Here it never is, and the first loop overflows: the write must not run before it.
+
+use std.cli
+
+fn waits(ys: List<i64>, k: i64) -> i64 {
+  var zs = ys
+  let n = zs.len()
+  var out = []
+  var i = 1
+  loop {
+    if i == 1 { out.push(i) }
+    i = i * 2
+    if k >= 0 && k < n { break }
+  }
+  zs[k] = 7
+  var s = 0
+  for y in out { s = s +% y }
+  s +% zs[0]
+}
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 0
+  print("start")
+  print("{waits([1, 2, 4], k)}")
+}
