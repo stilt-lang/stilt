@@ -452,6 +452,7 @@ import Stilt.Natives.Search
 import Stilt.Natives.Theorem
 import Stilt.Names
 import Stilt.Lexical
+import Stilt.Grammar
 
 /-!
 # Stilt
