@@ -28,6 +28,10 @@ static-skips := if os() == "linux" { "--skip foreign/zlib --skip foreign/missing
 # Elsewhere the times are printed (Goals, Timing).
 dedicated := env_var_or_default("STILT_DEDICATED", "")
 suite-budget := if dedicated == "1" { "--budget 60" } else { "" }
+# How the pinned archives are fetched. A server that refuses a request at times, as GitHub's do
+# with a 403, answers it a little later: curl waits 1 s before the first retry, and twice as long
+# before each next, a minute in all. Without --retry-all-errors it doesn't retry a 403.
+fetch := "curl -fsSL --retry 6 --retry-all-errors"
 
 # List the recipes.
 [private]
@@ -432,7 +436,7 @@ _pinned-clang:
     mkdir -p target
     work=$(mktemp -d target/.pinned-clang.XXXXXX)
     trap 'rm -rf "$work"' EXIT
-    curl -fsSL --retry 3 -o "$work/archive" "$url"
+    {{ fetch }} -o "$work/archive" "$url"
     found=$({ sha256sum "$work/archive" 2> /dev/null || shasum -a 256 "$work/archive"; } \
         | cut -d' ' -f1)
     if [ "$found" != "$sha256" ]; then
@@ -470,7 +474,7 @@ _wasm-tool name +members:
     mkdir -p target/wasm-tools
     work=$(mktemp -d target/wasm-tools/.fetch.XXXXXX)
     trap 'rm -rf "$work"' EXIT
-    curl -fsSL --retry 3 -o "$work/archive" "$url"
+    {{ fetch }} -o "$work/archive" "$url"
     found=$({ sha256sum "$work/archive" 2> /dev/null || shasum -a 256 "$work/archive"; } \
         | cut -d' ' -f1)
     if [ "$found" != "$sha256" ]; then
