@@ -32,8 +32,8 @@ pub(super) enum Kind {
 #[derive(Debug)]
 pub(super) struct Stage {
     pub(super) kind: Kind,
-    /// Whether an operation goes without its check, which a proof may have dropped, so that
-    /// running it where the proof doesn't hold reads what isn't there.
+    /// Whether an operation relies on what a test or a proof before it found, as an element read
+    /// without its check does, so that it isn't defined where that doesn't hold.
     pub(super) trusts: bool,
     pub(super) reads: BTreeSet<Local>,
     pub(super) writes: BTreeSet<Local>,
@@ -112,7 +112,7 @@ impl Stage {
         match r {
             Rvalue::Prim(p, args, loc) => {
                 let kind = prim(*p, args, loc);
-                self.trusts |= kind != prim(*p, args, &Operand::word(0));
+                self.trusts |= kind != prim(*p, args, &Operand::word(0)) || unguarded(*p, args);
                 self.at_least(kind);
             }
             Rvalue::Runtime(op, args) => self.runtime(*op, args),
@@ -146,7 +146,14 @@ impl Stage {
             self.pointer(p);
         }
         self.trusts |= match op {
-            Runtime::ListAt | Runtime::ListSlotAt | Runtime::ListElementAt => true,
+            Runtime::ListAt
+            | Runtime::ListSlotAt
+            | Runtime::ListElementAt
+            | Runtime::ListSlice
+            | Runtime::MapKeyAt
+            | Runtime::MapValueAt
+            | Runtime::MapWord
+            | Runtime::MapHeld => true,
             Runtime::ListIndex | Runtime::ListSlot | Runtime::ListElement => proved(&args[0]).0,
             _ => false,
         };
@@ -204,6 +211,13 @@ fn prim(p: Prim, args: &[Operand], loc: &Operand) -> Kind {
         _ => false,
     };
     if fails { Kind::Fails } else { Kind::Pure }
+}
+
+/// Whether `p` is a division that the optimizer has proved to need no check, by a divisor that
+/// isn't a constant: by 0, it isn't defined.
+fn unguarded(p: Prim, args: &[Operand]) -> bool {
+    matches!(p, Prim::DivByPositive(k) | Prim::RemByPositive(k)
+        if !divisor_safe(k, &args[1], false, false))
 }
 
 /// Whether dividing by `d` can't panic.

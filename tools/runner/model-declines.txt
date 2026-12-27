@@ -3,6 +3,8 @@ conformance/builds/fused_early_stop.lt
 conformance/builds/fused_first_step_panics.lt
 conformance/builds/fused_second_step_panics.lt
 conformance/builds/unfused_first_step_proves.lt
+conformance/builds/unfused_first_step_proves_a_divisor.lt
+conformance/builds/unfused_first_step_proves_a_write.lt
 conformance/builds/unfused_multiply_add.lt
 conformance/capabilities/accepted.lt
 conformance/capabilities/grants

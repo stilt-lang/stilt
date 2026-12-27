@@ -14,8 +14,9 @@
 //! nothing observes, runs on fewer elements or more. The second may stop early, as `any` does,
 //! only when the first can't panic, since stopping early would skip the first's panic, and
 //! only when nothing that runs later reads what the first computed, the next turn of a loop
-//! around the two included. The second goes without a check only when the first is sure to end
-//! without a panic, since the proof that dropped the check may rest on that. Each loop's own
+//! around the two included. The second, or the code between the two, goes without a check only
+//! when the first is sure to end without a panic, since the proof that dropped the check may rest
+//! on that. Each loop's own
 //! locals stay its own, the list is made again each time the two run, and the code between the
 //! loops, which now runs before the first, neither panics nor reads what the first computes.
 //!
@@ -140,7 +141,7 @@ fn legal(f: &Function, loops: &[Loop], sites: &Sites, p: &Pair<'_>) -> bool {
     second.writes.extend(p.reads.iter().map(|&(e, _)| e));
     let setup = Stage::of(f, &p.setup, &|b, i| !p.removed.contains(&(b, i)));
     let apart = |a: &BTreeSet<Local>, b: &BTreeSet<Local>| a.is_disjoint(b);
-    in_either_order(f, sites, p, &body, (&first, &second))
+    in_either_order(f, sites, p, &body, (&first, &second), setup.trusts)
         && setup.kind == Kind::Pure
         && apart(&first.writes, &second.reads)
         && apart(&second.writes, &first.reads)
@@ -160,13 +161,14 @@ fn made_each_time(loops: &[Loop], p: &Pair<'_>) -> bool {
 
 /// Whether running the consumer's code, whose blocks but its header and latch are `body`, by
 /// turns with the producer's shows nothing, from what the two can do, `first` the producer's and
-/// `second` the consumer's.
+/// `second` the consumer's, and from whether the setup trusts a proof.
 fn in_either_order(
     f: &Function,
     sites: &Sites,
     p: &Pair<'_>,
     body: &[usize],
     (first, second): (&Stage, &Stage),
+    setup_trusts: bool,
 ) -> bool {
     let (producer, consumer) = (p.producer, p.consumer);
     let exits: Vec<usize> = (body.iter())
@@ -189,12 +191,12 @@ fn in_either_order(
         (Kind::Fails, Kind::Pure) => !early,
     };
     // A consumer that can panic or stop early would end a program whose producer runs forever.
-    // One that goes without a check does so by a proof that may rest on the producer's having
-    // ended without a panic, which holds from the start only if it's sure to.
+    // One that goes without a check, or a setup that does, has a proof that may rest on the
+    // producer's having ended without a panic, which holds from the start only if it's sure to.
     let ends = chain::ends(f, sites, producer);
     orders
         && (ends || (second.kind == Kind::Pure && !early))
-        && (!second.trusts || (ends && first.kind == Kind::Pure))
+        && (!(second.trusts || setup_trusts) || (ends && first.kind == Kind::Pure))
         && (!early || first.writes.iter().all(unseen))
 }
 
