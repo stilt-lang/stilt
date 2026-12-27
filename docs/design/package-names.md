@@ -1,6 +1,6 @@
 # Package names in a registry
 
-Stilt has no package registry. Dependencies come from git repositories and local paths ([packages.dependencies](../../reference/04-programs.md#packages.dependencies)), and that is enough to publish and pin a package. This section says how packages are named if a registry is built, so that nothing done before then has to be undone. The rules that a registry needs would come as an RFC.
+Stilt has no package registry. Dependencies come from git repositories and local paths ([packages.dependencies](../../reference/04-programs.md#packages.dependencies)), and that is enough to publish and pin a package. This page says how packages are named if a registry is built, so that nothing done before then has to be undone. The rules that a registry needs would come as an RFC.
 
 ## The name is `owner/name`
 
