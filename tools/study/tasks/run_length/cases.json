@@ -1,0 +1,9 @@
+[
+  {"public": true, "args": ["aaabcc"], "want": "a3bc2"},
+  {"public": true, "args": [""], "want": ""},
+  {"args": ["abc"], "want": "abc"},
+  {"args": ["zzzzzzzzzzzz"], "want": "z12"},
+  {"args": ["aabaa"], "want": "a2ba2"},
+  {"args": ["  \n\n\n{"], "want": " 2\n3{"},
+  {"args": ["ééx"], "want": "é2x"}
+]

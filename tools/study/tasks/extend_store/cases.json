@@ -1,0 +1,10 @@
+[
+  {"public": true, "args": [["SET a 1", "GET a", "UNSET a", "GET a"]], "want": ["1", "NULL"]},
+  {"public": true, "args": [["SET a 1", "BEGIN", "SET a 2", "GET a", "ROLLBACK", "GET a", "ROLLBACK"]], "want": ["2", "1", "NO TRANSACTION"]},
+  {"args": [["COMMIT"]], "want": ["NO TRANSACTION"]},
+  {"args": [["BEGIN", "SET a 1", "BEGIN", "SET a 2", "COMMIT", "ROLLBACK", "GET a"]], "want": ["NO TRANSACTION", "2"]},
+  {"args": [["SET a 1", "BEGIN", "UNSET a", "BEGIN", "SET a 3", "ROLLBACK", "GET a", "ROLLBACK", "GET a"]], "want": ["NULL", "1"]},
+  {"args": [["SET a x", "SET b x", "COUNT x", "BEGIN", "UNSET b", "COUNT x", "ROLLBACK", "COUNT x"]], "want": ["2", "1", "2"]},
+  {"args": [["BEGIN", "BEGIN", "ROLLBACK", "ROLLBACK", "ROLLBACK"]], "want": ["NO TRANSACTION"]},
+  {"args": [["BEGIN", "SET a 1", "ROLLBACK", "BEGIN", "SET b 2", "COMMIT", "GET a", "GET b"]], "want": ["NULL", "2"]}
+]

@@ -1,0 +1,13 @@
+title = "Query string of a search"
+kind = "reflection"
+difficulty = 2
+function = "query_string"
+params = [["search", "Search"]]
+returns = "str"
+statement = """
+Write a search as the query of a URL: each field as `NAME=VALUE`, in the order of the type, with `&`
+between them. A number is written in decimal, a `bool` as `yes` or `no`, and a text as it is. A
+field that is an empty text or a 0 is left out.
+"""
+[types.Search]
+record = { text = "str", author = "str", language = "str", min_pages = "int", max_pages = "int", year = "int", in_stock = "bool", used = "bool", page = "int", sort = "str" }

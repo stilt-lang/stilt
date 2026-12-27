@@ -1,0 +1,6 @@
+fn mean(xs: List<f64>) -> f64 { if xs.is_empty() { 0.0 } else { f64.sum(xs) / xs.len().to_f64() } }
+
+pub fn mean_deviation(samples: List<f64>) -> f64 {
+  let middle = mean(samples)
+  mean(samples.map(|x| (x - middle).abs()))
+}

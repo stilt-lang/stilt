@@ -1,0 +1,11 @@
+title = "Hash of a text under two moduli"
+kind = "value-parameter"
+difficulty = 2
+function = "double_hash"
+params = [["text", "str"]]
+returns = "(int, int)"
+statement = """
+The hash of a text under a modulus `p` starts at 7. For each byte of the text in UTF-8, it is
+multiplied by 31, the byte is added, and the remainder of the division by `p` is kept. Give the
+hash of the text under 1000003, then under 998244353.
+"""

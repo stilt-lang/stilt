@@ -1,0 +1,23 @@
+title = "Extend a tokenizer"
+kind = "extend"
+difficulty = 3
+function = "tokenize"
+params = [["source", "str"]]
+returns = "list<Token>"
+raises = true
+statement = """
+The function splits a source into numbers, names and symbols of one character. Extend it, and keep
+what it does already:
+
+- `#` starts a comment, which runs to the end of its line and gives no token.
+- `<=`, `>=`, `==` and `!=` are each one symbol.
+- `"` starts a text, which ends at the next `"` and gives a `Text` with what stands between them.
+  In a text, `\\"` stands for `"` and `\\\\` for `\\`, and a `\\` before any other character stands
+  for itself. A `#` in a text is a character like any other. A text that doesn't end raises
+  `unterminated text`.
+"""
+[types.Token.variants]
+Number = { value = "int" }
+Name = { name = "str" }
+Symbol = { symbol = "str" }
+Text = { text = "str" }

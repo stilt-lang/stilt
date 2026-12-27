@@ -1,0 +1,6 @@
+[
+  {"public": true, "args": [{"name": "Ann", "email": "a@x", "city": "Ghent", "age": 30, "height": 170, "tags": ["a"], "admin": false, "manager": null, "logins": 3, "score": 1}, {"name": "Ann", "email": "a@y", "city": "Ghent", "age": 31, "height": 170, "tags": ["a"], "admin": false, "manager": null, "logins": 3, "score": 1}], "want": ["email", "age"]},
+  {"args": [{"name": "", "email": "", "city": "", "age": 0, "height": 0, "tags": [], "admin": false, "manager": null, "logins": 0, "score": 0}, {"name": "", "email": "", "city": "", "age": 0, "height": 0, "tags": [], "admin": false, "manager": null, "logins": 0, "score": 0}], "want": []},
+  {"args": [{"name": "", "email": "", "city": "", "age": 0, "height": 0, "tags": ["a", "b"], "admin": false, "manager": null, "logins": 0, "score": 0}, {"name": "", "email": "", "city": "", "age": 0, "height": 0, "tags": ["b", "a"], "admin": false, "manager": "", "logins": 0, "score": 0}], "want": ["tags", "manager"]},
+  {"args": [{"name": "a", "email": "b", "city": "c", "age": 1, "height": 2, "tags": [], "admin": true, "manager": "m", "logins": 3, "score": 4}, {"name": "A", "email": "B", "city": "C", "age": 2, "height": 3, "tags": [""], "admin": false, "manager": "n", "logins": 4, "score": 5}], "want": ["name", "email", "city", "age", "height", "tags", "admin", "manager", "logins", "score"]}
+]

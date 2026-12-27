@@ -1,0 +1,10 @@
+title = "Mean absolute deviation"
+kind = "data"
+difficulty = 1
+function = "mean_deviation"
+params = [["samples", "list<float>"]]
+returns = "float"
+statement = """
+Give the mean of the distances between each sample and the mean of all the samples. An empty list
+gives 0.
+"""

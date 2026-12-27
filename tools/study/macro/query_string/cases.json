@@ -1,0 +1,6 @@
+[
+  {"public": true, "args": [{"text": "sea", "author": "", "language": "en", "min_pages": 0, "max_pages": 300, "year": 0, "in_stock": true, "used": false, "page": 2, "sort": ""}], "want": "text=sea&language=en&max_pages=300&in_stock=yes&used=no&page=2"},
+  {"args": [{"text": "", "author": "", "language": "", "min_pages": 0, "max_pages": 0, "year": 0, "in_stock": false, "used": false, "page": 0, "sort": ""}], "want": "in_stock=no&used=no"},
+  {"args": [{"text": "a", "author": "b", "language": "c", "min_pages": 1, "max_pages": 2, "year": 3, "in_stock": true, "used": true, "page": 4, "sort": "d"}], "want": "text=a&author=b&language=c&min_pages=1&max_pages=2&year=3&in_stock=yes&used=yes&page=4&sort=d"},
+  {"args": [{"text": "", "author": "", "language": "", "min_pages": -5, "max_pages": 0, "year": 0, "in_stock": false, "used": true, "page": 0, "sort": "x"}], "want": "min_pages=-5&in_stock=no&used=yes&sort=x"}
+]

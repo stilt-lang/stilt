@@ -1,0 +1,147 @@
+// What the agent guide says in its lists, as tests: `stilt test` must pass on this file.
+
+use std.cli
+use std.collections
+use std.fs
+use std.io
+
+type Player = { name: str, score: i64 }
+
+fn halves(n: i64) -> Option<i64> { if n % 2 == 0 { Some(n / 2) } else { None } }
+
+fn sum_of_halves(xs: List<i64>) -> i64 {
+  var sum = 0
+  for x in xs { sum += halves(x) else continue }
+  sum
+}
+
+fn checked(n: i64) -> i64 / raise<str> { if n > 3 { raise "big" } else { n } }
+
+fn both(a: i64, b: i64) -> i64 / raise<str> { try checked(checked(a)) + checked(b) }
+
+fn library(path: str) -> List<str> / {io, raise<io.IoError>} {
+  if cli.arg(0) == None && cli.args().is_empty() { return [] }
+  io.write(io.read_all())
+  try fs.write(path, fs.read(path))
+  if fs.exists(path) { try fs.read_lines(path) } else { io.read_lines() }
+}
+
+test "values" {
+  let xs = [1, 2]
+  var ys = xs
+  ys.push(3)
+  assert (xs.len(), ys.len()) == (2, 3)
+  assert (-7 / 2, (-7).rem_euclid(2)) == (-3, 1)
+  assert (7).to_f64() / 2.0 == 3.5
+  assert (2.0).to_i64() == Some(2)
+  assert Player { name: "a", score: 1 } < Player { name: "b", score: 0 }
+  assert List.generate(3, |i| i * i) == [0, 1, 4]
+}
+
+test "control flow" {
+  assert sum_of_halves([2, 3, 4]) == 3
+  let [first, ..rest] = [1, 2, 3] else return
+  assert (first, rest) == (1, [2, 3])
+  var n = 5
+  match halves(3) {
+    None => { n = 0 }
+    Some(1 | 2) => { n = 1 }
+    Some(_) => { n = 2 }
+  }
+  assert n == 0
+}
+
+test "lines" {
+  let sum = 1 + 2
+  let shown = [sum].map(|x| x + 1).first()
+  assert (sum == 3 && shown == Some(4))
+}
+
+test "strings and closures" {
+  let (n, x) = (7, 1.005)
+  assert "\{{n}}" == "\{7}"
+  assert "{x:.2} {n:>5} {n:0>5}" == "1.00     7 00007"
+  assert ("é".len(), "é".char_count(), "abc".slice(1, 2)) == (2, 1, "b")
+  assert [Player { name: "a", score: 1 }].map(.name) == ["a"]
+  assert [(1, "x")].map(.0) == [1]
+  assert [(1, 2)].map(|(a, b)| a + b) == [3]
+}
+
+test "errors" {
+  assert Result.of(|| try both(1, 2)) == Ok(3)
+  assert Result.of(|| try both(1, 9)) == Err("big")
+}
+
+test "lists" {
+  var xs = [3, 1, 2]
+  xs.insert(0, 9)
+  assert xs.remove(0) == 9
+  assert (xs.pop(), xs.first(), xs.last(), xs.get(5)) == (Some(2), Some(3), Some(1), None)
+  xs.extend([1])
+  assert (xs.contains(1), xs.index_of(1), xs.is_empty()) == (true, Some(1), false)
+  assert (xs.slice(0, 1), xs.take(1), xs.skip(2), xs.concat([0])) == ([3], [3], [1], [3, 1, 1, 0])
+  assert (xs.reversed(), xs.sorted(), xs.distinct()) == ([1, 1, 3], [1, 1, 3], [3, 1])
+  assert (xs.sorted_by(|x| -x), xs.sorted_desc_by(|x| x)) == ([3, 1, 1], [3, 1, 1])
+  assert (xs.filter(|x| x > 1), xs.filter_map(halves), xs.flat_map(|x| [x])) == ([3], [], [3, 1, 1])
+  assert (xs.fold(0, |a, b| a + b), i64.sum(xs), f64.sum([0.5])) == (5, 5, 0.5)
+  assert (xs.any(|x| x == 3), xs.all(|x| x > 0), xs.find(|x| x < 3)) == (true, true, Some(1))
+  assert (xs.count(|x| x == 1), xs.zip(["a"]), xs.enumerate(1)[0]) == (2, [(3, "a")], (1, 3))
+  assert (xs.chunks(2), xs.windows(2)) == ([[3, 1], [1]], [[3, 1], [1, 1]])
+  assert (xs.min(), xs.max(), xs.min_by(|x| -x), xs.max_by(|x| -x)) ==
+    (Some(1), Some(3), Some(3), Some(1))
+  assert xs.group_by(|x| x > 1).get(true) == Some([3])
+  assert xs.count_by(|x| x).get(1) == Some(2)
+  assert xs.partition(|x| x > 1) == ([3], [1, 1])
+  xs.clear()
+  assert xs == List.repeat(0, 0)
+}
+
+test "maps and sets" {
+  var m = Map.with_default(0)
+  m["b"] += 1
+  m["a"] = 2
+  assert (m.keys(), m.values(), m.entries()) == (["b", "a"], [1, 2], [("b", 1), ("a", 2)])
+  assert (m.len(), m.get("z"), m.get_or("z", 9), m.contains("a")) == (2, None, 9, true)
+  assert m.filter(|_, v| v > 1).map_values(|v| v * 2) == Map.from_entries([("a", 4)])
+  assert m.remove("a") == Some(2)
+  var s = Set.from_list([1, 2])
+  s.insert(3)
+  s.remove(1)
+  assert s.union(Set.from_list([4])).to_list() == [2, 3, 4]
+  assert s.intersection(Set.from_list([2])).difference(Set.new()).len() == 1
+}
+
+test "strings" {
+  assert ("a-b".split("-"), "a=b=c".split_once("="), " a  b ".split_whitespace()) ==
+    (["a", "b"], Some(("a", "b=c")), ["a", "b"])
+  assert ("a\nb\n".lines(), " a ".trim(), "ab".chars()) == (["a", "b"], "a", ["a", "b"])
+  assert ("ab".starts_with("a"), "ab".ends_with("a"), "ab".contains("b")) == (true, false, true)
+  assert ("ab".strip_prefix("a"), "ab".strip_suffix("a"), "ab".find("b")) ==
+    (Some("b"), None, Some(1))
+  assert ("aa".replace("a", "b"), "a".repeat(3), "7".pad_start(3, "0"), "a".pad_end(2, ".")) ==
+    ("bb", "aaa", "007", "a.")
+  assert ("Ab".ascii_lower(), "Ab".ascii_upper(), "12".is_ascii_digit(), "a1".is_ascii_alpha()) ==
+    ("ab", "AB", true, false)
+  assert ("12".to_i64(), "x".to_i64(), "1.5".to_f64(), ", ".join(["a", "b"])) ==
+    (Some(12), None, Some(1.5), "a, b")
+}
+
+test "options and numbers" {
+  assert (Some(1).map(|x| x + 1), Some(1).is_some(), Some(1).is_none(), Some(1).unwrap()) ==
+    (Some(2), true, false, 1)
+  let missing: Option<i64> = None
+  assert missing.ok_or("none") == Err("none")
+  assert ((-3).abs(), (1).min(2), (1).max(2), (2).pow(3), (9).clamp(0, 5)) == (3, 1, 2, 8, 5)
+  assert ((4.0).sqrt(), (1.5).floor(), (1.5).ceil(), (1.4).round()) == (2.0, 1.0, 2.0, 1.0)
+}
+
+test "collections" {
+  var queue = collections.Deque.new()
+  queue.push_back(1)
+  queue.push_back(2)
+  assert queue.pop_front() == Some(1)
+  var heap = collections.Heap.new()
+  heap.push(5)
+  heap.push(3)
+  assert heap.pop() == Some(3)
+}

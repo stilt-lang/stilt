@@ -1,0 +1,11 @@
+title = "Fields that differ"
+kind = "reflection"
+difficulty = 2
+function = "changed_fields"
+params = [["before", "Profile"], ["after", "Profile"]]
+returns = "list<str>"
+statement = """
+Give the names of the fields whose values differ between the two records, in the order of the type.
+"""
+[types.Profile]
+record = { name = "str", email = "str", city = "str", age = "int", height = "int", tags = "list<str>", admin = "bool", manager = "option<str>", logins = "int", score = "int" }

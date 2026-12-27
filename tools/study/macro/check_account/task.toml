@@ -1,0 +1,22 @@
+title = "Account checked against its rules"
+kind = "pattern-macro"
+difficulty = 2
+function = "check_account"
+params = [["account", "Account"]]
+returns = "int"
+raises = true
+statement = """
+Check an account against these rules, in this order, and raise the text of the first one that it
+breaks. An account that keeps them all gives its balance.
+
+1. `name is empty`
+2. `name is too long`, above 20 characters
+3. `email has no @`
+4. `age is below 18`
+5. `age is above 120`
+6. `balance is below the limit`, where the limit is 0 or less
+7. `limit is above 0`, which comes before rule 6 when both are broken
+8. `closed account holds money`, for an account that isn't open and whose balance isn't 0
+"""
+[types.Account]
+record = { name = "str", email = "str", age = "int", balance = "int", limit = "int", open = "bool" }

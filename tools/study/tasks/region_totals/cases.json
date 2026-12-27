@@ -1,0 +1,8 @@
+[
+  {"public": true, "args": [[{"region": "north", "units": 2, "price": 10}, {"region": "south", "units": 1, "price": 5}, {"region": "north", "units": 1, "price": 7}], 0], "want": [["north", 27], ["south", 5]]},
+  {"public": true, "args": [[{"region": "north", "units": 2, "price": 10}, {"region": "south", "units": 1, "price": 5}], 6], "want": [["north", 20]]},
+  {"args": [[], 0], "want": []},
+  {"args": [[{"region": "east", "units": 0, "price": 9}], 0], "want": [["east", 0]]},
+  {"args": [[{"region": "east", "units": 3, "price": 4}], 12], "want": [["east", 12]]},
+  {"args": [[{"region": "west", "units": 5, "price": 3}, {"region": "west", "units": -5, "price": 3}, {"region": "", "units": 1, "price": 1}], 1], "want": [["", 1]]}
+]

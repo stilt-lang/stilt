@@ -1,0 +1,15 @@
+title = "Order of a build"
+kind = "algorithm"
+difficulty = 3
+function = "build_order"
+params = [["targets", "list<(str, list<str>)>"]]
+returns = "list<str>"
+raises = true
+statement = """
+Each target is its name and the names of the targets it needs. Give the names in an order where
+each target comes after all that it needs. Whenever several targets could come next, the one whose
+name is first in alphabetical order does.
+
+When a target needs a name that isn't a target, raise the error `unknown target: NAME`, for the
+first such name in the order of the input. When no order exists, raise the error `cycle`.
+"""

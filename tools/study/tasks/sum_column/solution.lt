@@ -1,0 +1,15 @@
+use std.cli
+use std.io
+
+fn main() / io {
+  let name = cli.arg(0) else ""
+  let rows = io.read_lines().map(|line| line.split(","))
+  let header = rows.first() else []
+  match header.index_of(name) {
+    Some(at) => print("{i64.sum(rows.skip(1).filter_map(|row| row[at].to_i64()))}")
+    None => {
+      eprint("no column: {name}")
+      exit(1)
+    }
+  }
+}

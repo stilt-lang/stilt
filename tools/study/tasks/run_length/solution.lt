@@ -1,0 +1,11 @@
+pub fn encode_runs(text: str) -> str {
+  var runs: List<(str, i64)> = []
+  for c in text.chars() {
+    match runs.pop() {
+      Some((last, n)) if last == c => runs.push((c, n + 1))
+      Some(run) => runs.extend([run, (c, 1)])
+      None => runs.push((c, 1))
+    }
+  }
+  "".join(runs.map(|(c, n)| if n == 1 { c } else { "{c}{n}" }))
+}

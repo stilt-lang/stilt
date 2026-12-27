@@ -1,0 +1,20 @@
+title = "To-do list in a file"
+kind = "program"
+difficulty = 3
+statement = """
+Keep a to-do list in the file `todo.txt` of the current folder. Each line of the file is one task,
+`[ ] TEXT` when it is open and `[x] TEXT` when it is done. A missing file is an empty list.
+
+The first argument is a command:
+
+- `add TEXT` adds an open task at the end, and prints nothing.
+- `done N` marks the task on line N as done, counted from 1. It prints nothing, also when the task
+  is done already.
+- `list` prints each task as `N. [ ] TEXT` or `N. [x] TEXT`, then `K open`, with the number of open
+  tasks.
+
+A wrong command prints one line to standard error, prints nothing to standard output, leaves the
+file as it is and exits with status 2. The line is `no task N`, with the argument as it is, when `N`
+isn't the number of a task, and `usage: todo add TEXT | done N | list` in every other case. A
+command with an argument too many or too few is wrong too.
+"""

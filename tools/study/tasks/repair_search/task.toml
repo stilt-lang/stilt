@@ -1,0 +1,11 @@
+title = "Repair a binary search"
+kind = "repair"
+difficulty = 2
+function = "first_at_least"
+params = [["sorted", "list<int>"], ["least", "int"]]
+returns = "option<int>"
+statement = """
+The function should give the index of the first element of a sorted list that is at least `least`,
+or nothing when every element is below it. Its answer is wrong for some lists. Repair it, and keep
+it a binary search: it must read only a few elements of a long list.
+"""

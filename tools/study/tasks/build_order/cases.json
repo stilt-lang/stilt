@@ -1,0 +1,11 @@
+[
+  {"public": true, "args": [[["app", ["lib", "util"]], ["lib", ["util"]], ["util", []]]], "want": ["util", "lib", "app"]},
+  {"public": true, "args": [[["a", ["b"]], ["b", ["a"]]]], "raises": "cycle"},
+  {"args": [[]], "want": []},
+  {"args": [[["c", []], ["b", []], ["a", ["c"]]]], "want": ["b", "c", "a"]},
+  {"args": [[["a", ["x"]], ["b", ["y"]]]], "raises": "unknown target: x"},
+  {"args": [[["a", ["b"]], ["b", ["a", "z"]]]], "raises": "unknown target: z"},
+  {"args": [[["self", ["self"]], ["free", []]]], "raises": "cycle"},
+  {"args": [[["d", ["b", "c"]], ["c", ["a"]], ["b", ["a"]], ["a", []], ["e", []]]], "want": ["a", "b", "c", "d", "e"]},
+  {"args": [[["z", []], ["m", ["z", "z"]], ["a", ["m"]]]], "want": ["z", "m", "a"]}
+]

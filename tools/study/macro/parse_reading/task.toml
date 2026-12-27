@@ -1,0 +1,15 @@
+title = "Record read from a row of cells"
+kind = "reflection"
+difficulty = 3
+function = "parse_reading"
+params = [["cells", "list<str>"]]
+returns = "Reading"
+raises = true
+statement = """
+Read a row of cells into a record, one cell for each field in the order of the type. A number is
+written in decimal, and a `bool` as `true` or `false`. A cell that doesn't fit its field raises
+`bad NAME: CELL`, with the name of the first field that is wrong. A row with a wrong number of cells
+raises `expected 8 cells`, before anything else is checked.
+"""
+[types.Reading]
+record = { station = "str", year = "int", month = "int", day = "int", rain = "int", wind = "int", frost = "bool", checked = "bool" }

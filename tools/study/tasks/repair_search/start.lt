@@ -1,0 +1,10 @@
+pub fn first_at_least(sorted: List<i64>, least: i64) -> Option<i64> {
+  var low = 0
+  var high = sorted.len() - 1
+  while low < high {
+    let middle = (low + high) / 2
+    if sorted[middle] == least { return Some(middle) }
+    if sorted[middle] < least { low = middle + 1 } else { high = middle - 1 }
+  }
+  if low < sorted.len() { Some(low) } else { None }
+}

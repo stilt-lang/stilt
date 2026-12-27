@@ -1,0 +1,28 @@
+pub type Profile = {
+  name: str,
+  email: str,
+  city: str,
+  age: i64,
+  height: i64,
+  tags: List<str>,
+  admin: bool,
+  manager: Option<str>,
+  logins: i64,
+  score: i64,
+}
+
+pub fn changed_fields(before: Profile, after: Profile) -> List<str> {
+  let fields = [
+    ("name", before.name == after.name),
+    ("email", before.email == after.email),
+    ("city", before.city == after.city),
+    ("age", before.age == after.age),
+    ("height", before.height == after.height),
+    ("tags", before.tags == after.tags),
+    ("admin", before.admin == after.admin),
+    ("manager", before.manager == after.manager),
+    ("logins", before.logins == after.logins),
+    ("score", before.score == after.score),
+  ]
+  fields.filter(|(_, same)| !same).map(.0)
+}

@@ -15,5 +15,6 @@ The programs that test and measure an implementation of Stilt.
 | [`docker/`](docker/) | The Dockerfile of an image of a release, which installs it through `install.sh` |
 | [`release/`](release/) | `notes.py`, which collects the release notes from the change files of [`changes/`](../changes/); `homebrew.py` and `nix.py`, which write the Homebrew formula and the Nix expression from `SHA256SUMS`; and `sbom.py`, which writes the release's software bill of materials in SPDX |
 | [`measurements/`](measurements/) | Studies cited by the design documents, each with the script that reproduces it |
+| [`study/`](study/) | The agent study, the error-tax study and the macro study: their tasks in Stilt, Python, Rust and TypeScript, the harness that gives them to a model and runs its code in a sandbox, and the analysis of the results |
 
 The `justfile` at the root gives the commands that run them.

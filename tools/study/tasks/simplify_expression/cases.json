@@ -1,0 +1,11 @@
+[
+  {"public": true, "args": [{"And": {"left": {"Atom": {"name": "p"}}, "right": {"Not": {"inner": {"Constant": {"value": false}}}}}}], "want": {"Atom": {"name": "p"}}},
+  {"public": true, "args": [{"Or": {"left": {"Atom": {"name": "p"}}, "right": {"Atom": {"name": "q"}}}}], "want": {"Or": {"left": {"Atom": {"name": "p"}}, "right": {"Atom": {"name": "q"}}}}},
+  {"args": [{"Not": {"inner": {"Not": {"inner": {"Not": {"inner": {"Atom": {"name": "p"}}}}}}}}], "want": {"Not": {"inner": {"Atom": {"name": "p"}}}}},
+  {"args": [{"Or": {"left": {"Atom": {"name": "p"}}, "right": {"Not": {"inner": {"Not": {"inner": {"Atom": {"name": "p"}}}}}}}}], "want": {"Atom": {"name": "p"}}},
+  {"args": [{"Not": {"inner": {"And": {"left": {"Not": {"inner": {"Atom": {"name": "p"}}}}, "right": {"Constant": {"value": true}}}}}}], "want": {"Atom": {"name": "p"}}},
+  {"args": [{"And": {"left": {"Atom": {"name": "p"}}, "right": {"Or": {"left": {"Constant": {"value": false}}, "right": {"Constant": {"value": false}}}}}}], "want": {"Constant": {"value": false}}},
+  {"args": [{"Or": {"left": {"Constant": {"value": true}}, "right": {"Atom": {"name": "q"}}}}], "want": {"Constant": {"value": true}}},
+  {"args": [{"And": {"left": {"And": {"left": {"Atom": {"name": "q"}}, "right": {"Atom": {"name": "p"}}}}, "right": {"And": {"left": {"Atom": {"name": "p"}}, "right": {"Atom": {"name": "q"}}}}}}], "want": {"And": {"left": {"And": {"left": {"Atom": {"name": "q"}}, "right": {"Atom": {"name": "p"}}}}, "right": {"And": {"left": {"Atom": {"name": "p"}}, "right": {"Atom": {"name": "q"}}}}}}},
+  {"args": [{"Constant": {"value": false}}], "want": {"Constant": {"value": false}}}
+]

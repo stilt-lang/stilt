@@ -1,0 +1,22 @@
+title = "Read a configuration file"
+kind = "errors"
+difficulty = 2
+function = "parse_config"
+params = [["text", "str"]]
+returns = "map<str, str>"
+raises = true
+statement = """
+Read a configuration, line by line, into a map from keys to values. Spaces at both ends of a line,
+of a key, of a value and of a section's name don't count.
+
+- A line that is empty or starts with `#` is skipped.
+- `[NAME]` starts a section: the keys after it are stored as `NAME.KEY`. Keys before any section
+  are stored as they are.
+- `KEY = VALUE` stores a value. The first `=` ends the key, and the value may hold others.
+
+The first line that is wrong raises an error. Lines are counted from 1:
+
+- `line N: expected KEY = VALUE` for a line that is none of these
+- `line N: empty name` for a key or a section without a name
+- `line N: duplicate key KEY`, with the key as it would be stored
+"""

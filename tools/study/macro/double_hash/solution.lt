@@ -1,0 +1,3 @@
+fn hash(text: str, p: i64) -> i64 { text.bytes().fold(7, |h, b| (h * 31 + b.to_i64()) % p) }
+
+pub fn double_hash(text: str) -> (i64, i64) { (hash(text, 1000003), hash(text, 998244353)) }

@@ -1,0 +1,15 @@
+title = "Justified paragraphs"
+kind = "text"
+difficulty = 3
+function = "justify"
+params = [["text", "str"], ["width", "int"]]
+returns = "list<str>"
+statement = """
+Split the text into words at its spaces and line breaks, and lay the words out in lines. Each line
+takes as many words as fit in `width` characters with one space between them. No word is longer
+than `width`.
+
+Every line except the last then grows to exactly `width` characters: the missing spaces are shared
+between its gaps as evenly as possible, and the gaps on the left take one more when they can't be
+even. A line of one word, and the last line, keep single spaces and get no space at the end.
+"""

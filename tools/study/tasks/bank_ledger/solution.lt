@@ -1,0 +1,29 @@
+pub type Operation =
+  | Deposit(account: str, amount: i64)
+  | Withdraw(account: str, amount: i64)
+  | Transfer(source: str, target: str, amount: i64)
+  | Close(account: str)
+
+fn take(inout accounts: Map<str, i64>, account: str, amount: i64) / raise<str> {
+  let left = accounts.get_or(account, 0) - amount
+  if left < 0 { raise "overdraft: {account}" }
+  accounts[account] = left
+}
+
+pub fn balances(operations: List<Operation>) -> Map<str, i64> / raise<str> {
+  var accounts = Map.with_default(0)
+  for operation in operations {
+    match operation {
+      Deposit(account, amount) => { accounts[account] += amount }
+      Withdraw(account, amount) => try take(inout accounts, account, amount)
+      Transfer(source, target, amount) => {
+        try take(inout accounts, source, amount)
+        accounts[target] += amount
+      }
+      Close(account) => {
+        if accounts.remove(account) != Some(0) { raise "can't close: {account}" }
+      }
+    }
+  }
+  accounts
+}

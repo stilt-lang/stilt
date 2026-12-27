@@ -1,0 +1,23 @@
+title = "Simplify a formula"
+kind = "model"
+difficulty = 3
+function = "simplify"
+params = [["formula", "Formula"]]
+returns = "Formula"
+statement = """
+Simplify a logical formula until none of these rules applies to any part of it:
+
+- `Not` of a constant is the other constant, and `Not(Not(x))` is `x`.
+- `And` with a false side is false, and with a true side is its other side.
+- `Or` with a true side is true, and with a false side is its other side.
+- `And` and `Or` of two equal formulas are that formula.
+
+Two formulas are equal when they are written the same after they are simplified. Nothing else
+changes, and the order of the sides stays.
+"""
+[types.Formula.variants]
+Constant = { value = "bool" }
+Atom = { name = "str" }
+Not = { inner = "Formula" }
+And = { left = "Formula", right = "Formula" }
+Or = { left = "Formula", right = "Formula" }

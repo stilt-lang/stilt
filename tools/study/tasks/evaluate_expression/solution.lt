@@ -1,0 +1,16 @@
+pub type Expression =
+  | Number(value: i64)
+  | Variable(name: str)
+  | Negate(inner: Expression)
+  | Add(left: Expression, right: Expression)
+  | Multiply(left: Expression, right: Expression)
+
+pub fn evaluate(expression: Expression, values: Map<str, i64>) -> i64 / raise<str> {
+  match expression {
+    Number(value) => value
+    Variable(name) => values.get(name) else raise "unknown variable: {name}"
+    Negate(inner) => -(try evaluate(inner, values))
+    Add(left, right) => try evaluate(left, values) + evaluate(right, values)
+    Multiply(left, right) => try evaluate(left, values) * evaluate(right, values)
+  }
+}

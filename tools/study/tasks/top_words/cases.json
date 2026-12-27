@@ -1,0 +1,9 @@
+[
+  {"public": true, "args": ["The cat and the hat. The cat!", 2], "want": [["the", 3], ["cat", 2]]},
+  {"public": true, "args": ["b a", 5], "want": [["a", 1], ["b", 1]]},
+  {"args": ["", 3], "want": []},
+  {"args": ["one two two", 0], "want": []},
+  {"args": ["don't stop, DON'T", 3], "want": [["don", 2], ["t", 2], ["stop", 1]]},
+  {"args": ["x1x2x y\ny\ty", 1], "want": [["x", 3]]},
+  {"args": ["42 + 17 = ?", 4], "want": []}
+]

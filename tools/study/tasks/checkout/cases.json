@@ -1,0 +1,13 @@
+[
+  {"public": true, "args": [[{"name": "pen", "count": 3}, {"name": "ink", "count": 1}], [["pen", {"price": 120, "left": 9}], ["ink", {"price": 899, "left": 1}]], null], "want": 1259},
+  {"public": true, "args": [[{"name": "cap", "count": 1}], [["pen", {"price": 120, "left": 9}]], null], "raises": "unknown product: cap"},
+  {"args": [[], [], "NOPE"], "raises": "empty basket"},
+  {"args": [[{"name": "pen", "count": 1}], [["pen", {"price": 125, "left": 1}]], "HALF"], "want": 62},
+  {"args": [[{"name": "pen", "count": 1}], [["pen", {"price": 125, "left": 1}]], "TEN"], "want": 0},
+  {"args": [[{"name": "pen", "count": 9}], [["pen", {"price": 125, "left": 9}]], "TEN"], "want": 125},
+  {"args": [[{"name": "pen", "count": 2}, {"name": "pen", "count": 2}], [["pen", {"price": 1, "left": 3}]], null], "raises": "out of stock: pen"},
+  {"args": [[{"name": "pen", "count": 2}, {"name": "pen", "count": 1}], [["pen", {"price": 7, "left": 3}]], null], "want": 21},
+  {"args": [[{"name": "pen", "count": 0}], [["pen", {"price": 1, "left": 0}]], null], "raises": "bad count: pen"},
+  {"args": [[{"name": "pen", "count": 5}, {"name": "cap", "count": 1}], [["pen", {"price": 1, "left": 4}]], "X"], "raises": "out of stock: pen"},
+  {"args": [[{"name": "pen", "count": 1}], [["pen", {"price": 1, "left": 4}]], "half"], "raises": "unknown coupon: half"}
+]

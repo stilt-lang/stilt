@@ -1,0 +1,16 @@
+title = "Parse a duration"
+kind = "errors"
+difficulty = 2
+function = "parse_duration"
+params = [["text", "str"]]
+returns = "int"
+raises = true
+statement = """
+Read a duration such as `1h30m`, `45s` or `2d`, and give its seconds. It is one or more parts, each
+a whole number in decimal digits and a unit: `d` for days, `h` for hours, `m` for minutes, `s` for
+seconds. Units come from the largest to the smallest, each at most once, with nothing between the
+parts.
+
+Raise `empty duration` for an empty text, and `bad duration: TEXT`, with the text as it is, for any
+other text that isn't a duration.
+"""

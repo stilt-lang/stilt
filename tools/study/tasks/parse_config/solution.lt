@@ -1,0 +1,19 @@
+pub fn parse_config(text: str) -> Map<str, str> / raise<str> {
+  var config = Map.new()
+  var prefix = ""
+  for (n, line) in text.lines().map(|l| l.trim()).enumerate(1) {
+    if line.is_empty() || line.starts_with("#") { continue }
+    if line.starts_with("[") && line.ends_with("]") {
+      let name = line.slice(1, line.len() - 1).trim()
+      if name.is_empty() { raise "line {n}: empty name" }
+      prefix = "{name}."
+      continue
+    }
+    let (name, value) = line.split_once("=") else raise "line {n}: expected KEY = VALUE"
+    if name.trim().is_empty() { raise "line {n}: empty name" }
+    let key = "{prefix}{name.trim()}"
+    if config.contains(key) { raise "line {n}: duplicate key {key}" }
+    config.insert(key, value.trim())
+  }
+  config
+}

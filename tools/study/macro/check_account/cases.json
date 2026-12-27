@@ -1,0 +1,12 @@
+[
+  {"public": true, "args": [{"name": "Ann", "email": "a@x", "age": 30, "balance": 50, "limit": 0, "open": true}], "want": 50},
+  {"public": true, "args": [{"name": "", "email": "ax", "age": 30, "balance": 50, "limit": 0, "open": true}], "raises": "name is empty"},
+  {"args": [{"name": "abcdefghijklmnopqrst", "email": "@", "age": 18, "balance": -5, "limit": -5, "open": true}], "want": -5},
+  {"args": [{"name": "abcdefghijklmnopqrstu", "email": "", "age": 18, "balance": 0, "limit": 0, "open": true}], "raises": "name is too long"},
+  {"args": [{"name": "b", "email": "x", "age": 1, "balance": 0, "limit": 0, "open": true}], "raises": "email has no @"},
+  {"args": [{"name": "b", "email": "@", "age": 17, "balance": 0, "limit": 0, "open": true}], "raises": "age is below 18"},
+  {"args": [{"name": "b", "email": "@", "age": 121, "balance": -9, "limit": 0, "open": true}], "raises": "age is above 120"},
+  {"args": [{"name": "b", "email": "@", "age": 120, "balance": -9, "limit": -8, "open": true}], "raises": "balance is below the limit"},
+  {"args": [{"name": "b", "email": "@", "age": 120, "balance": 1, "limit": 2, "open": false}], "raises": "limit is above 0"},
+  {"args": [{"name": "b", "email": "@", "age": 120, "balance": 1, "limit": 0, "open": false}], "raises": "closed account holds money"}
+]

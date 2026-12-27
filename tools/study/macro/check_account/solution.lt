@@ -1,0 +1,14 @@
+pub type Account = { name: str, email: str, age: i64, balance: i64, limit: i64, open: bool }
+
+pub fn check_account(account: Account) -> i64 / raise<str> {
+  let { name, email, age, balance, limit, open } = account
+  if name.is_empty() { raise "name is empty" }
+  if name.char_count() > 20 { raise "name is too long" }
+  if !email.contains("@") { raise "email has no @" }
+  if age < 18 { raise "age is below 18" }
+  if age > 120 { raise "age is above 120" }
+  if limit > 0 { raise "limit is above 0" }
+  if balance < limit { raise "balance is below the limit" }
+  if !open && balance != 0 { raise "closed account holds money" }
+  balance
+}

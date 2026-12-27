@@ -1,0 +1,34 @@
+use std.cli
+use std.fs
+use std.io
+
+const PATH: str = "todo.txt"
+
+const USAGE: str = "usage: todo add TEXT | done N | list"
+
+fn fail(why: str) -> Never / io {
+  eprint(why)
+  exit(2)
+}
+
+fn save(tasks: List<str>) / {io, raise<io.IoError>} {
+  try fs.write(PATH, "".join(tasks.map(|t| "{t}\n")))
+}
+
+fn main() / {io, raise<io.IoError>} {
+  var tasks = if fs.exists(PATH) { try fs.read_lines(PATH) } else { [] }
+  match cli.args() {
+    ["add", text] => try save(tasks.concat(["[ ] {text}"]))
+    ["done", number] => {
+      let at = number.to_i64() else fail("no task {number}")
+      let task = tasks.get(at - 1) else fail("no task {number}")
+      tasks[at - 1] = "[x]{task.slice(3, task.len())}"
+      try save(tasks)
+    }
+    ["list"] => {
+      for (n, task) in tasks.enumerate(1) { print("{n}. {task}") }
+      print("{tasks.count(|t| t.starts_with("[ ]"))} open")
+    }
+    _ => fail(USAGE)
+  }
+}

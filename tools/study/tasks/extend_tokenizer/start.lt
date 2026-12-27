@@ -1,0 +1,26 @@
+pub type Token = | Number(value: i64) | Name(name: str) | Symbol(symbol: str) | Text(text: str)
+
+pub fn tokenize(source: str) -> List<Token> / raise<str> {
+  let chars = source.chars()
+  var tokens = []
+  var i = 0
+  while i < chars.len() {
+    let c = chars[i]
+    let rest = chars.skip(i)
+    if c.is_ascii_whitespace() {
+      i += 1
+    } else if c.is_ascii_digit() {
+      let digits = rest.take_while(|x| x.is_ascii_digit())
+      tokens.push(Number("".join(digits).to_i64() else raise "number too large"))
+      i += digits.len()
+    } else if c.is_ascii_alpha() {
+      let letters = rest.take_while(|x| x.is_ascii_alphanumeric())
+      tokens.push(Name("".join(letters)))
+      i += letters.len()
+    } else {
+      tokens.push(Symbol(c))
+      i += 1
+    }
+  }
+  tokens
+}

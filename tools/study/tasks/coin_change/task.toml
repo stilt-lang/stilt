@@ -1,0 +1,11 @@
+title = "Fewest coins for an amount"
+kind = "algorithm"
+difficulty = 2
+function = "fewest_coins"
+params = [["coins", "list<int>"], ["amount", "int"]]
+returns = "option<int>"
+statement = """
+Give the fewest coins whose values add up to the amount, or nothing when no set of coins does.
+Each value of the list is positive, and any number of coins of each value may be used. The amount
+is at least 0, and 0 takes no coins.
+"""

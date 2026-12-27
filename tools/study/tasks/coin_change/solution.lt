@@ -1,0 +1,8 @@
+pub fn fewest_coins(coins: List<i64>, amount: i64) -> Option<i64> {
+  var fewest: List<Option<i64>> = [Some(0)]
+  for total in 1..=amount {
+    let before = coins.filter(|c| c <= total).filter_map(|c| fewest[total - c])
+    fewest.push(before.min().map(|n| n + 1))
+  }
+  fewest[amount]
+}

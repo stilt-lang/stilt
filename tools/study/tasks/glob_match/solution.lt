@@ -1,0 +1,14 @@
+/// Keeps, for the part of the pattern read so far, which prefixes of the name match it.
+pub fn matches(pattern: str, name: str) -> bool {
+  let chars = name.chars()
+  var ends = [true].concat(List.repeat(false, chars.len()))
+  for p in pattern.chars() {
+    var next = [p == "*" && ends[0]]
+    for (i, c) in chars.enumerate(0) {
+      let one = ends[i] && (p == "?" || p == c)
+      next.push(if p == "*" { next[i] || ends[i + 1] } else { one })
+    }
+    ends = next
+  }
+  ends[chars.len()]
+}

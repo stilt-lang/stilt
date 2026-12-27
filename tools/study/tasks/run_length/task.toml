@@ -1,0 +1,10 @@
+title = "Run-length encoding"
+kind = "text"
+difficulty = 1
+function = "encode_runs"
+params = [["text", "str"]]
+returns = "str"
+statement = """
+Shorten the text by writing each run of the same character once, followed by the length of the run
+in decimal. A run of one character is written without its length. The text holds no digit.
+"""

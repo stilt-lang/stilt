@@ -1,0 +1,11 @@
+[
+  {"public": true, "stdin": "7 2 -\n1 2 3 * +\n1 +\n", "stdout": "5\n7\nerror: missing operand\n"},
+  {"public": true, "stdin": "-7 2 /\n", "stdout": "-3\n"},
+  {"stdin": "", "stdout": ""},
+  {"stdin": "42\n\n1 2\n", "stdout": "42\nerror: 0 values left\nerror: 2 values left\n"},
+  {"stdin": "1 0 /\n5 x +\n", "stdout": "error: division by zero\nerror: bad token x\n"},
+  {"stdin": "7 -2 /\n-7 -2 /\n6 3 /\n", "stdout": "-3\n3\n2\n"},
+  {"stdin": "+ x\n1 0 / x\n", "stdout": "error: missing operand\nerror: division by zero\n"},
+  {"stdin": "  3   4  * \n+5\n1.5\n", "stdout": "12\nerror: bad token +5\nerror: bad token 1.5\n"},
+  {"stdin": "5 1 2 + 4 * + 3 -\n", "stdout": "14\n"}
+]

@@ -1,0 +1,11 @@
+title = "Match a file pattern"
+kind = "text"
+difficulty = 3
+function = "matches"
+params = [["pattern", "str"], ["name", "str"]]
+returns = "bool"
+statement = """
+Tell whether the whole name matches the pattern. In a pattern, `*` stands for any number of
+characters, none included, `?` stands for exactly one character, and every other character stands
+for itself. Patterns with many `*` must still be answered at once on names of a thousand characters.
+"""

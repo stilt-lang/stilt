@@ -1,0 +1,20 @@
+pub type Account = { name: str, email: str, age: i64, balance: i64, limit: i64, open: bool }
+
+syntax refuse {
+  [$($broken: expr => $why: expr);+] => { $(if $broken { raise $why });+ }
+}
+
+pub fn check_account(account: Account) -> i64 / raise<str> {
+  let { name, email, age, balance, limit, open } = account
+  refuse![
+    name.is_empty() => "name is empty";
+    name.char_count() > 20 => "name is too long";
+    !email.contains("@") => "email has no @";
+    age < 18 => "age is below 18";
+    age > 120 => "age is above 120";
+    limit > 0 => "limit is above 0";
+    balance < limit => "balance is below the limit";
+    !open && balance != 0 => "closed account holds money"
+  ]
+  balance
+}
