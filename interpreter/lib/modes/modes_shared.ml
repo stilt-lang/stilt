@@ -53,11 +53,20 @@ let within (d : copy) (c : copy) =
    that copies passed around a cycle of bindings end; the copy found first may
    then hold any part below its path (modes.shared-writes). *)
 let transitive paths (found : copy list) =
-  let same (d : copy) (e : copy) =
-    e.binding = d.binding && e.made = d.made && e.came = d.came
-    && e.holder = d.holder && e.stored = d.stored && prefix e.path d.path
+  let of_binding = Hashtbl.create 64 and known = Hashtbl.create 64 in
+  List.iter
+    (fun (d : copy) -> Hashtbl.add of_binding d.binding d)
+    (List.rev found);
+  let key (c : copy) =
+    (c.binding, c.made.tick, c.came, held_ids c.holder, c.stored)
   in
-  let wide = ref [] in
+  let all = Queue.create () and pending = Queue.create () in
+  let add c =
+    let wide = ref c.wide in
+    Queue.add (c, wide) all;
+    Queue.add c pending;
+    Hashtbl.add known (key c) (c, wide)
+  in
   let carried (c : copy) (d : copy) =
     d.made.tick <> c.came
     && Modes_paths.reaches paths c.came d.made.tick
@@ -76,32 +85,29 @@ let transitive paths (found : copy list) =
         })
       (within d c)
   in
-  let fresh all (d : copy) =
-    match List.find_opt (same d) all with
-    | Some e ->
-        if e.path <> d.path || e.at <> d.at then wide := e :: !wide;
+  (* Whether [d] isn't one of the copies found before it, of which the first
+     becomes wide when [d] has another part or place. *)
+  let fresh (d : copy) =
+    let same ((e : copy), _) = e.holder = d.holder && prefix e.path d.path in
+    match List.find_opt same (List.rev (Hashtbl.find_all known (key d))) with
+    | Some (e, wide) ->
+        if e.path <> d.path || e.at <> d.at then wide := true;
         false
     | None -> true
   in
-  let rec grow all = function
-    | [] -> all
-    | c :: rest ->
-        let derived =
-          List.concat_map
-            (fun h ->
-              List.filter_map
-                (fun d ->
-                  if d.binding = h && carried c d then derive c d else None)
-                found)
-            (held_ids c.holder)
-          |> List.filter (fresh all)
-        in
-        grow (all @ derived) (rest @ derived)
-  in
-  let all = grow found found in
-  List.map
-    (fun c -> if List.memq c !wide then { c with wide = true } else c)
-    all
+  List.iter add found;
+  while not (Queue.is_empty pending) do
+    let c = Queue.pop pending in
+    List.concat_map
+      (fun h ->
+        List.filter_map
+          (fun d -> if carried c d then derive c d else None)
+          (Hashtbl.find_all of_binding h))
+      (held_ids c.holder)
+    |> List.filter fresh |> List.iter add
+  done;
+  List.of_seq
+    (Seq.map (fun (c, wide) -> { c with wide = !wide }) (Queue.to_seq all))
 
 (* The ticks a copy lasts in, along a path from where it came into its holder
    (modes.copies): none past its expression, the rest of the function when
