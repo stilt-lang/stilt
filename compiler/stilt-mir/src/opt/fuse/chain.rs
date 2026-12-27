@@ -197,7 +197,9 @@ fn counting(f: &Function, l: &Loop) -> Option<Counting> {
 }
 
 /// The list that the producer appends to, which moves into `read`, the list the consumer reads,
-/// and the locals it moves through on the way, `read` first.
+/// and the locals it moves through on the way, `read` first. Its two reads are the pointer that
+/// the append takes and that move: any other, as `out[0]` after the loops or a second append,
+/// would read a list that the fused loop doesn't make.
 fn appended_to(f: &Function, sites: &Sites, read: Local) -> Option<(Local, Vec<Local>)> {
     let mut moved = vec![read];
     loop {
@@ -207,8 +209,9 @@ fn appended_to(f: &Function, sites: &Sites, read: Local) -> Option<(Local, Vec<L
         };
         let pointed =
             |at: &Site| matches!(stmt_at(f, *at), Some(Stmt::Assign(_, Rvalue::SlotOf(_))));
-        if sites.reads[from.0 as usize].iter().any(pointed) {
-            return Some((*from, moved));
+        let reads = &sites.reads[from.0 as usize];
+        if reads.iter().any(pointed) {
+            return (reads.len() == 2).then_some((*from, moved));
         }
         sites.only_read(*from)?;
         moved.push(*from);
