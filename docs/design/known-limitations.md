@@ -30,7 +30,7 @@ This page lists what this release of Stilt doesn't do yet, or does only within a
 
 ## Tools
 
-- **Packages** come from git repositories and local paths. There is no package registry, so `stilt diff` compares two versions that you name.
+- **Packages** come from git repositories and local paths. There is no package registry, so `stilt diff` compares two versions that you name. [Package names in a registry](package-names.md) says how one would name them.
 - **Editors.** The VS Code extension runs the language server. Any editor with a language-server client can run `stilt lsp`, and the tree-sitter grammar in [`editors/tree-sitter/`](../../editors/tree-sitter/) highlights Stilt in editors that use tree-sitter.
 - **The playground** runs `check`, `show` and the reference interpreter in your browser. A program's files live in memory and disappear when it ends. It can't start a process, open a socket or call C, and it has less stack than a native run.
 - **Compile-time code** runs within a budget of steps and 512 MB of values ([Compile-time sandbox](compile-time-sandbox.md)). One native operation on a huge value counts as one step, so the budget alone doesn't bound its time.
