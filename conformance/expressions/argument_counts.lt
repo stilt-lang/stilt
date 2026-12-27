@@ -13,3 +13,12 @@ fn too_many() -> i64 {
 fn none_at_all() -> i64 {
   add() //~ ERROR E0315
 }
+
+// Each call is reported by itself, one inside the other.
+fn shown() / io {
+  print("{add(1)}") //~ ERROR E0315
+  print( //~ ERROR E0315
+    "the sum is",
+    add(2), //~ ERROR E0315
+  )
+}

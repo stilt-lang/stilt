@@ -29,14 +29,15 @@ fn call_node(callee: Callee, inst: Instance, args: Vec<tast::Arg>, at: TextRange
 
 impl State<'_> {
     /// A call of the prelude's `print` or `eprint` with several arguments, as Python's and
-    /// JavaScript's print takes them: E0315 says that one string holds the values.
-    fn printing_several(&mut self, item: &Item, first: usize, args: &[Arg]) {
+    /// JavaScript's print takes them: E0315 says that one string holds the values. `at` is the
+    /// call's range, which tells its error from those of the calls in its arguments.
+    fn printing_several(&mut self, at: TextRange, item: &Item, first: usize, args: &[Arg]) {
         if !(is_prelude(item, "print") || is_prelude(item, "eprint")) {
             return;
         }
         let fix = self.one_string(args);
         for d in &mut self.errors[first..] {
-            if d.code == codes::E0315 {
+            if d.code == codes::E0315 && d.range == at {
                 let name = &item.name;
                 let message = format!(
                     "`{name}` takes one string, which holds the values, as `{name}(\"a is {{a}}\")`"
@@ -437,7 +438,7 @@ impl State<'_> {
                 let inst = self.instantiate(callee.at, &Sig::of(s, None), None, callee.at);
                 let first = self.errors.len();
                 let call_args = self.arguments(cx, at, &inst.params, &inst.passing, args);
-                self.printing_several(item, first, args);
+                self.printing_several(at, item, first, args);
                 self.perform_call(cx, inst.row.clone(), at);
                 let target = Callee::Function(item.clone());
                 self.c_use(&target, &inst.targs, at);
