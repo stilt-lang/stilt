@@ -1,3 +1,7 @@
+conformance/builds/fused_counted_panics.lt
+conformance/builds/fused_early_stop.lt
+conformance/builds/fused_first_step_panics.lt
+conformance/builds/fused_second_step_panics.lt
 conformance/builds/unfused_multiply_add.lt
 conformance/capabilities/accepted.lt
 conformance/capabilities/grants
@@ -32,6 +36,9 @@ conformance/json/writing_infinity.lt
 conformance/json/writing_nan.lt
 conformance/net/datagrams.lt
 conformance/net/lookup.lt
+conformance/net/scopes.lt
+conformance/net/scopes_ended.lt
+conformance/net/scopes_results.lt
 conformance/net/streams.lt
 conformance/numerics/division_signs.lt
 conformance/numerics/literal_typing.lt
