@@ -33,7 +33,7 @@ pub use elements::{Element, Elements, MEMORY_WORDS, Table};
 pub use prims::{NumKind, Prim};
 pub use runtime::{Effects, Runtime, Shared, Views};
 pub use terminators::{Arg, Callee, Terminator};
-pub use words::{Heapness, Repr, offsets};
+pub use words::{Heapness, Repr, later_word, offsets, value_in_memory};
 
 /// A local of a function, by its place in [`Function::locals`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

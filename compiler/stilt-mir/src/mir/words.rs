@@ -2,9 +2,11 @@
 //! parameter, whose witness tells at run time, or the words of an array held in memory
 //! (generics.large-arrays), which take as many words as its elements do.
 
+use std::ops::Range;
+
 use serde::{Deserialize, Serialize};
 
-use super::{Element, Elements, Local, Table};
+use super::{Element, Elements, Function, Local, Table};
 
 /// What a local holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -94,6 +96,28 @@ pub fn offsets(reprs: impl IntoIterator<Item = Repr>) -> (Vec<usize>, usize) {
         })
         .collect();
     (offsets, at)
+}
+
+/// The locals that hold the words of the value in memory of which the local `l` holds a part.
+#[must_use]
+pub fn value_in_memory(f: &Function, l: Local) -> Range<usize> {
+    let l = l.0 as usize;
+    let grouped = |i: usize| f.locals.get(i).is_some_and(|d| d.slot && d.grouped);
+    let start = (0..=l).rev().find(|&i| !grouped(i)).unwrap_or(l);
+    let more = (l + 1..f.locals.len()).take_while(|&i| grouped(i)).count();
+    start..l + 1 + more
+}
+
+/// The local that holds the word `words` words past that of the local `l`, in the memory of
+/// their value. The words of an array held in memory are one local's, so none names one of them.
+#[must_use]
+pub fn later_word(f: &Function, l: Local, words: usize) -> Option<Local> {
+    let value = value_in_memory(f, l);
+    let (at, _) = offsets(value.clone().map(|i| f.locals[i].repr));
+    let to = at[l.0 as usize - value.start] + words;
+    (value.zip(at))
+        .find(|&(i, a)| a == to && !matches!(f.locals[i].repr, Repr::Array(_)))
+        .and_then(|(i, _)| u32::try_from(i).ok().map(Local))
 }
 
 /// Whether a field of a data object being built holds a heap word.

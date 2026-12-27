@@ -1,0 +1,86 @@
+//~ rule: builds.same-meaning, values.independent-copies
+//~ args: 0
+//~ run-output: "([0, 9, 8], [0, 10, 20, 30]) 43 [[0, 40, 2], [0, 10, 20, 30]] ([7, 7, 7], [8, 8, 8]) [0, 1, 2]"
+
+// An array holds two lists, and the program computes which of them it writes. What it read of
+// either before the write says nothing of the list that the array holds after it.
+
+use std.array
+use std.cli
+
+fn at_an_index(xs: List<i64>, ys: List<i64>, i: i64) -> (List<i64>, List<i64>) {
+  var a: array.Array<List<i64>, 2> = [xs, ys]
+  if 1 < a[0].len() { a[i][1] = 9 }
+  if 1 < a[1].len() { a[i][2] = 8 }
+  (a[0], a[1])
+}
+
+// The element written, 40, and the length, 3.
+fn through_inout(inout a: array.Array<List<i64>, 2>, i: i64) -> i64 {
+  if a[0].len() > 1 { a[i][1] = 40 }
+  a[0][1] +% a[0].len()
+}
+
+// An array of 17 words comes before the lists.
+type Wide = {
+  numbers: array.Array<i64, 17>,
+  a: List<i64>,
+  b: List<i64>,
+  c: List<i64>,
+  d: List<i64>,
+  e: List<i64>,
+  f: List<i64>,
+  g: List<i64>,
+  h: List<i64>,
+  i: List<i64>,
+  j: List<i64>,
+  k: List<i64>,
+  l: List<i64>,
+  m: List<i64>,
+  n: List<i64>,
+  o: List<i64>,
+  p: List<i64>,
+  q: List<i64>,
+  r: List<i64>,
+}
+
+fn after_an_array(xs: List<i64>) -> (List<i64>, List<i64>) {
+  let numbers: array.Array<i64, 17> = array.fill(0)
+  var w = Wide {
+    numbers,
+    a: xs,
+    b: xs,
+    c: xs,
+    d: xs,
+    e: xs,
+    f: xs,
+    g: xs,
+    h: xs,
+    i: xs,
+    j: xs,
+    k: xs,
+    l: xs,
+    m: xs,
+    n: xs,
+    o: xs,
+    p: xs,
+    q: xs,
+    r: xs,
+  }
+  var i = 0
+  while i < 3 {
+    w.a[i] = 7
+    w.q[i] = 8
+    i = i + 1
+  }
+  (w.a, w.q)
+}
+
+fn main() / io {
+  let i = (cli.arg(0) else "").to_i64() else 1
+  let xs = List.generate(3, |i| i)
+  let ys = List.generate(4, |i| i * 10)
+  var a: array.Array<List<i64>, 2> = [xs, ys]
+  let sum = through_inout(inout a, i)
+  print("{at_an_index(xs, ys, i)} {sum} {a} {after_an_array(xs)} {xs}")
+}
