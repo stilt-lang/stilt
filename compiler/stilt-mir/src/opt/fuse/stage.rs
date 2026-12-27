@@ -32,6 +32,9 @@ pub(super) enum Kind {
 #[derive(Debug)]
 pub(super) struct Stage {
     pub(super) kind: Kind,
+    /// Whether an operation goes without its check, which a proof may have dropped, so that
+    /// running it where the proof doesn't hold reads what isn't there.
+    pub(super) trusts: bool,
     pub(super) reads: BTreeSet<Local>,
     pub(super) writes: BTreeSet<Local>,
     pub(super) leaves: bool,
@@ -45,6 +48,7 @@ impl Stage {
     pub(super) fn of(f: &Function, blocks: &[usize], keep: &dyn Fn(usize, usize) -> bool) -> Self {
         let mut stage = Stage {
             kind: Kind::Pure,
+            trusts: false,
             reads: BTreeSet::new(),
             writes: BTreeSet::new(),
             leaves: false,
@@ -106,7 +110,11 @@ impl Stage {
     fn rvalue(&mut self, r: &Rvalue) {
         r.operands().into_iter().for_each(|o| self.read(o));
         match r {
-            Rvalue::Prim(p, args, loc) => self.at_least(prim(*p, args, loc)),
+            Rvalue::Prim(p, args, loc) => {
+                let kind = prim(*p, args, loc);
+                self.trusts |= kind != prim(*p, args, &Operand::word(0));
+                self.at_least(kind);
+            }
             Rvalue::Runtime(op, args) => self.runtime(*op, args),
             Rvalue::Load(p) | Rvalue::Offset(p, _) | Rvalue::FieldSlot { slot: p, .. } => {
                 self.pointer(p);
@@ -137,6 +145,11 @@ impl Stage {
         if let Some(p) = slot {
             self.pointer(p);
         }
+        self.trusts |= match op {
+            Runtime::ListAt | Runtime::ListSlotAt | Runtime::ListElementAt => true,
+            Runtime::ListIndex | Runtime::ListSlot | Runtime::ListElement => proved(&args[0]).0,
+            _ => false,
+        };
         self.at_least(runtime(op, args));
     }
 

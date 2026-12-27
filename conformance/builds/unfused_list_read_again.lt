@@ -1,0 +1,55 @@
+//~ rule: builds.fusion
+//~ run-output: "6 5 6 [0, 3, 5] 6 8"
+
+// Two loops run as one only when the second alone reads the list that the first appends to, once
+// for each element. Each function here has another read of it, so the list is made.
+
+fn element_after(xs: List<i64>) -> i64 {
+  var out = []
+  for x in xs { out.push(x ^ 1) }
+  var s = 0
+  for y in out { s ^= y }
+  s ^ out[0]
+}
+
+fn length_after(xs: List<i64>) -> i64 {
+  var out = []
+  for x in xs { out.push(x ^ 1) }
+  var s = 0
+  for y in out { s ^= y }
+  s ^ out.len()
+}
+
+fn returned(xs: List<i64>) -> (i64, List<i64>) {
+  var out = []
+  for x in xs { out.push(x ^ 1) }
+  var s = 0
+  for y in out { s ^= y }
+  (s, out)
+}
+
+fn element_inside(xs: List<i64>) -> i64 {
+  var out = []
+  for x in xs { out.push(x ^ 1) }
+  var s = 0
+  for y in out { s ^= y ^ out[0] }
+  s
+}
+
+// The list has two elements for each of `xs`.
+fn appended_twice(xs: List<i64>) -> i64 {
+  var out = []
+  for x in xs {
+    out.push(x ^ 1)
+    out.push(x ^ 8)
+  }
+  var s = 0
+  for y in out { s ^= y }
+  s ^ 1
+}
+
+fn main() / io {
+  let xs = [1, 2, 4]
+  let (s, out) = returned(xs)
+  print("{element_after(xs)} {length_after(xs)} {s} {out} {element_inside(xs)} {appended_twice(xs)}")
+}

@@ -129,17 +129,18 @@ Checked by: the toolchain's tests of profiles, a release build with a profile an
 ## The performance report
 
 <a id="builds.fusion"></a>
-A release build may run two loops of a function, one after the other, as one loop, when the first appends to a new list that only the second reads, each element once and in order, as `for` does. Each element then goes through the second loop's body as soon as the first appends it, and the list is never made. This is **fusion**. A chain of the standard library's operations, such as `xs.map(f).filter(g).fold(0, h)`, whose loops the build inlines into the function, is such loops. Fusion changes the order in which the two loops' code runs, so the build fuses them only where nothing the program does can tell ([builds.same-meaning](#builds.same-meaning)):
+A release build may run two loops of a function, one after the other, as one loop, when the first appends to a list that is made new each time the two run and that only the second reads, each element once and in order, as `for` does. Each element then goes through the second loop's body as soon as the first appends it, and the list is never made. This is **fusion**. A chain of the standard library's operations, such as `xs.map(f).filter(g).fold(0, h)`, whose loops the build inlines into the function, is such loops. Fusion changes the order in which the two loops' code runs, so the build fuses them only where nothing the program does can tell ([builds.same-meaning](#builds.same-meaning)):
 
 - neither loop's code performs an effect, takes a lock, calls a function, or holds an inner loop;
 - at most one of them can panic, an integer's overflow among panics, counting only the checks that verification doesn't prove ([builds.dropped-checks](#builds.dropped-checks));
 - when the second can panic, or can stop before the end of the list, as `any` and `find` do, the first counts from a start to a bound that its body doesn't change, as `for` over a range or a list does, so that it ends;
-- when the second can stop before the end of the list, the first can't panic, and nothing after the loops reads what the first computed;
+- when the second reads an element, divides or shifts with no check, since a proof dropped it, the first can't panic, and it ends as above: the proof may rest on the first having ended, and as one loop, the second's code runs before that;
+- when the second can stop before the end of the list, the first can't panic, and nothing that runs later reads what the first computed, the next turn of a loop around the two included;
 - the code between the two loops can't panic, and neither reads what the other writes.
 
 So a fused program panics where its debug build panics, with the same report, and makes fewer lists. Which loops fuse also depends on which functions the build inlines, which is the compiler's own, as where it counts references is ([builds.performance-report](#builds.performance-report)).
 
-Tests: [builds/fused_counted_panics.lt](../conformance/builds/fused_counted_panics.lt), [builds/fused_early_stop.lt](../conformance/builds/fused_early_stop.lt), [builds/fused_first_step_panics.lt](../conformance/builds/fused_first_step_panics.lt), [builds/fused_second_step_panics.lt](../conformance/builds/fused_second_step_panics.lt).
+Tests: [builds/fused_counted_panics.lt](../conformance/builds/fused_counted_panics.lt), [builds/fused_early_stop.lt](../conformance/builds/fused_early_stop.lt), [builds/fused_first_step_panics.lt](../conformance/builds/fused_first_step_panics.lt), [builds/fused_second_step_panics.lt](../conformance/builds/fused_second_step_panics.lt), [builds/unfused_early_stop_in_a_loop.lt](../conformance/builds/unfused_early_stop_in_a_loop.lt), [builds/unfused_first_step_proves.lt](../conformance/builds/unfused_first_step_proves.lt), [builds/unfused_list_kept_between_turns.lt](../conformance/builds/unfused_list_kept_between_turns.lt), [builds/unfused_list_read_again.lt](../conformance/builds/unfused_list_read_again.lt).
 
 Checked by: the costs suite, whose snapshots pin the loops that each function fuses (`compiler/stilt-cli/tests/costs.rs`), and `just run`, which builds the run tests of `builds/` as release builds.
 

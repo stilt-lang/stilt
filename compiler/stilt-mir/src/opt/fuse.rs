@@ -13,9 +13,11 @@
 //! elements in the same order, and panics on the same one, while the other's work, which
 //! nothing observes, runs on fewer elements or more. The second may stop early, as `any` does,
 //! only when the first can't panic, since stopping early would skip the first's panic, and
-//! only when nothing after the loops reads what the first computed. Each loop's own locals stay
-//! its own, and the code between the loops, which now runs before the first, neither panics nor
-//! reads what the first computes.
+//! only when nothing that runs later reads what the first computed, the next turn of a loop
+//! around the two included. The second goes without a check only when the first is sure to end
+//! without a panic, since the proof that dropped the check may rest on that. Each loop's own
+//! locals stay its own, the list is made again each time the two run, and the code between the
+//! loops, which now runs before the first, neither panics nor reads what the first computes.
 //!
 //! The code is the same code, so each panic is reported where it was (program.panic-report),
 //! and allocation, which fusion makes less of, is no part of what a program does
@@ -28,13 +30,11 @@ mod stage;
 
 use std::collections::BTreeSet;
 
-use crate::mir::{Function, Local, Runtime, Stmt};
-use crate::opt::fuse::chain::Pair;
+use crate::mir::{Function, Local, Operand, Runtime, Stmt};
+use crate::opt::fuse::chain::{Made, Pair};
 use crate::opt::fuse::sites::Sites;
 use crate::opt::fuse::stage::{Kind, Stage};
 use crate::opt::loops::{Dominators, Loop, natural_loops};
-
-const RELAXED: bool = true;
 
 /// The most loops that fusion removes from one function, which bounds its work.
 const MOST: usize = 64;
@@ -112,7 +112,6 @@ fn location(f: &Function, header: usize) -> u64 {
 /// Whether fusing the pair changes nothing that the program does.
 fn legal(f: &Function, loops: &[Loop], sites: &Sites, p: &Pair<'_>) -> bool {
     let (producer, consumer) = (p.producer, p.consumer);
-    let inside = |l: &Loop, b: usize| l.blocks.binary_search(&b).is_ok();
     let nested = |l: &Loop| {
         loops
             .iter()
@@ -122,41 +121,26 @@ fn legal(f: &Function, loops: &[Loop], sites: &Sites, p: &Pair<'_>) -> bool {
     if nested(producer)
         || nested(consumer)
         || shared
+        || !made_each_time(loops, p)
         || p.reads.iter().any(|&(_, w)| w >= p.words.len() as u64)
     {
         return false;
     }
-    let first = Stage::of(f, &producer.blocks, &|b, i| {
+    let mut first = Stage::of(f, &producer.blocks, &|b, i| {
         (b, i) != p.append && (b, i) != p.slot
     });
+    first.reads.extend(p.words.iter().filter_map(|w| match w {
+        Operand::Local(l) => Some(*l),
+        Operand::Const(_) => None,
+    }));
     let body: Vec<usize> = (consumer.blocks.iter().copied())
         .filter(|&b| b != consumer.header && b != consumer.latches[0])
         .collect();
     let mut second = Stage::of(f, &body, &|b, i| b != p.body || i >= p.skip);
     second.writes.extend(p.reads.iter().map(|&(e, _)| e));
     let setup = Stage::of(f, &p.setup, &|b, i| !p.removed.contains(&(b, i)));
-    let early = second.leaves
-        || (body.iter())
-            .flat_map(|&b| f.blocks[b].term.successors())
-            .any(|s| !inside(consumer, s.0 as usize));
-    let kept = |l: &Local| {
-        sites.reads[l.0 as usize]
-            .iter()
-            .all(|&(b, _)| inside(producer, b))
-    };
-    let orders = match (first.kind, second.kind) {
-        (Kind::Unknown, _) | (_, Kind::Unknown) | (Kind::Fails, Kind::Fails) => false,
-        (Kind::Fails, _) | (_, Kind::Fails) if !RELAXED => false,
-        (Kind::Pure, _) => !first.leaves || second.kind == Kind::Pure,
-        (Kind::Fails, Kind::Pure) => !early,
-    };
-    let early_unseen = !early || first.writes.iter().all(kept);
-    // A consumer that can panic or stop early would end a program whose producer runs forever.
-    let ends = (second.kind == Kind::Pure && !early) || chain::ends(f, sites, producer);
     let apart = |a: &BTreeSet<Local>, b: &BTreeSet<Local>| a.is_disjoint(b);
-    orders
-        && ends
-        && early_unseen
+    in_either_order(f, sites, p, &body, (&first, &second))
         && setup.kind == Kind::Pure
         && apart(&first.writes, &second.reads)
         && apart(&second.writes, &first.reads)
@@ -164,6 +148,59 @@ fn legal(f: &Function, loops: &[Loop], sites: &Sites, p: &Pair<'_>) -> bool {
         && apart(&setup.reads, &first.writes)
         && apart(&setup.writes, &first.reads)
         && apart(&setup.writes, &first.writes)
+}
+
+/// Whether the pair's list is new each time its loops run. A loop around them that doesn't make
+/// the list too appends, at each turn, to what the turn before left in it.
+fn made_each_time(loops: &[Loop], p: &Pair<'_>) -> bool {
+    let (Made::Call(made) | Made::Stmt(made, _)) = p.fresh.0;
+    let around = |l: &&Loop| l.header != p.producer.header && inside(l, p.producer.header);
+    (loops.iter().filter(around)).all(|l| inside(l, made) && inside(l, p.fresh.1.0))
+}
+
+/// Whether running the consumer's code, whose blocks but its header and latch are `body`, by
+/// turns with the producer's shows nothing, from what the two can do, `first` the producer's and
+/// `second` the consumer's.
+fn in_either_order(
+    f: &Function,
+    sites: &Sites,
+    p: &Pair<'_>,
+    body: &[usize],
+    (first, second): (&Stage, &Stage),
+) -> bool {
+    let (producer, consumer) = (p.producer, p.consumer);
+    let exits: Vec<usize> = (body.iter())
+        .flat_map(|&b| f.blocks[b].term.successors())
+        .map(|s| s.0 as usize)
+        .filter(|&s| !inside(consumer, s))
+        .collect();
+    let early = second.leaves || !exits.is_empty();
+    // Where the consumer leaves early, the producer has run in part, so nothing may read what it
+    // computed: neither the code after the loops nor the next turn of a loop around them.
+    let unseen = |l: &Local| {
+        sites.reads[l.0 as usize]
+            .iter()
+            .all(|&(b, _)| inside(producer, b))
+            && !exits.iter().any(|&e| sites.live_at(f, *l, e))
+    };
+    let orders = match (first.kind, second.kind) {
+        (Kind::Unknown, _) | (_, Kind::Unknown) | (Kind::Fails, Kind::Fails) => false,
+        (Kind::Pure, _) => !first.leaves || second.kind == Kind::Pure,
+        (Kind::Fails, Kind::Pure) => !early,
+    };
+    // A consumer that can panic or stop early would end a program whose producer runs forever.
+    // One that goes without a check does so by a proof that may rest on the producer's having
+    // ended without a panic, which holds from the start only if it's sure to.
+    let ends = chain::ends(f, sites, producer);
+    orders
+        && (ends || (second.kind == Kind::Pure && !early))
+        && (!second.trusts || (ends && first.kind == Kind::Pure))
+        && (!early || first.writes.iter().all(unseen))
+}
+
+/// Whether the loop `l` holds the block `b`.
+fn inside(l: &Loop, b: usize) -> bool {
+    l.blocks.binary_search(&b).is_ok()
 }
 
 /// The number each block that the entry reaches has once the others are removed, as

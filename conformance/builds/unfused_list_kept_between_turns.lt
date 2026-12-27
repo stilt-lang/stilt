@@ -1,0 +1,17 @@
+//~ rule: builds.fusion
+//~ run-output: "121212121212"
+
+// `out` isn't a new list at each turn of the outer loop: the second loop reads what every turn so
+// far appended, so the turns read 1 2, then 1 2 1 2, then 1 2 1 2 1 2.
+
+fn grown(xs: List<i64>) -> i64 {
+  var out = []
+  var s = 0
+  for _ in 0..3 {
+    for x in xs { out.push(x) }
+    for y in out { s = s *% 10 +% y }
+  }
+  s
+}
+
+fn main() / io { print("{grown([1, 2])}") }

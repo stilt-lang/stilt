@@ -1,0 +1,27 @@
+//~ rule: builds.fusion
+//~ run-output: "11723"
+
+// The second loop stops at the first element, and the next turn of the outer loop reads `c`, which
+// the first computed, so the first must run to its end. `c` is 1, 3, 6 and 11 in the first turn,
+// 12, 14, 17 and 22 in the second, and 23 first in the third: the first odd values are 1, 17 and 23.
+
+fn carried(xs: List<i64>) -> i64 {
+  var c = 0
+  var found = 0
+  for _ in 0..3 {
+    var out = []
+    for x in xs {
+      c = c +% x
+      if c % 2 == 1 { out.push(c) }
+    }
+    for y in out {
+      if y > 0 {
+        found = found *% 100 +% y
+        break
+      }
+    }
+  }
+  found
+}
+
+fn main() / io { print("{carried([1, 2, 3, 5])}") }

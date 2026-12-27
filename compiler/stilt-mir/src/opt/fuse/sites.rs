@@ -78,6 +78,31 @@ impl Sites {
             _ => None,
         }
     }
+
+    /// Whether what `l` holds where the block `from` starts can be read from there on, before
+    /// anything else is stored in it, on some path. A terminator's store isn't counted, since it
+    /// may store on one of its edges alone.
+    pub(super) fn live_at(&self, f: &Function, l: Local, from: usize) -> bool {
+        let first = |sites: &[Site], b: usize| {
+            let places = sites.iter().filter(|s| s.0 == b).map(|s| s.1);
+            places.min_by_key(|i| i.unwrap_or(usize::MAX))
+        };
+        let (reads, defs) = (&self.reads[l.0 as usize], &self.defs[l.0 as usize]);
+        let mut seen = vec![false; f.blocks.len()];
+        let mut stack = vec![from];
+        while let Some(b) = stack.pop() {
+            if std::mem::replace(&mut seen[b], true) {
+                continue;
+            }
+            let stored = first(defs, b).flatten();
+            match first(reads, b) {
+                Some(read) if stored.is_none_or(|d| read.is_some_and(|r| r <= d)) => return true,
+                _ if stored.is_some() => {}
+                _ => stack.extend(f.blocks[b].term.successors().iter().map(|s| s.0 as usize)),
+            }
+        }
+        false
+    }
 }
 
 /// The statement at a site of a statement.
