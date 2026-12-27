@@ -26,6 +26,11 @@ type program = {
   capped : bool;
       (** Whether the strings and lists that its operations make are cut, so
           that no value grows without bound. *)
+  marks : (unit -> int) option;
+      (** What gives the marks of its functions' bodies ({!unlike}), each once,
+          or nothing in a scale project, whose seeds are pinned. Code made from
+          a stream of its own has marks of its own too, so that it changes none
+          of the rest. *)
 }
 
 val fresh : program -> string -> string
@@ -38,6 +43,12 @@ val cap_str : program -> Code.code -> Code.code
 val cap_list : program -> Code.code -> Code.code
 (** A list that an operation made, cut to [longest_list] elements if the program
     is capped. *)
+
+val unlike : program -> Code.line list -> Code.line list
+(** The lines of a function's body, made unlike those of any other function of
+    the program or of the programs of its bundle, so that W0302 reports none
+    (docs.duplicate-bodies): the next of the program's marks is bound at the top
+    of each body long enough to be compared (docs.body-size). *)
 
 val mentions : string -> string -> bool
 (** [mentions word text] is whether [text] holds [word]. *)

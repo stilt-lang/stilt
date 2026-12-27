@@ -16,6 +16,21 @@ let head text = if String.contains text '{' then "(" ^ text ^ ")" else text
 let call_text name args = name ^ "(" ^ String.concat ", " args ^ ")"
 let method_on recv name args = atom (operand recv ^ "." ^ call_text name args)
 
+(* At least as many tokens as the lexer reads in [text] (lexical.tokens): each
+   word, and each other character that isn't space, a string's among them. *)
+let tokens text =
+  let words, others, _ =
+    String.fold_left
+      (fun (words, others, inside) c ->
+        match c with
+        | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' ->
+            ((if inside then words else words + 1), others, true)
+        | ' ' | '\n' -> (words, others, false)
+        | _ -> (words, others + 1, false))
+      (0, 0, false) text
+  in
+  words + others
+
 (* A line of code, with its depth of nesting. *)
 type line = int * string
 

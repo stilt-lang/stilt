@@ -90,7 +90,7 @@ let function_ p ~budget ~pub =
   in
   let f = { fname; params; ret; raises; cost = max 1 b.spent } in
   p.fns <- p.fns @ [ f ];
-  (f, block_lines (signature p f names ~pub) (body @ result) "}")
+  (f, block_lines (signature p f names ~pub) (unlike p (body @ result)) "}")
 
 (* The arguments that [main] passes [f], with the lines that declare a
    variable for each [inout] one, and the scope after them. *)
@@ -319,6 +319,7 @@ let program_items ?pub ?(arrays = false) ?(reflect = false) ?macros
       fault_variants;
       panics = panicking seed;
       capped;
+      marks = Some (Pick.marks ~first:1_000 seed);
     }
   in
   let types =

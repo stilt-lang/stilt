@@ -30,6 +30,12 @@ val mark : t -> int -> int
     that of any seed less than a thousand away, such as another program's of the
     same bundle. *)
 
+val marks : first:int -> int -> unit -> int
+(** [marks ~first seed] gives, at each call, a number that it gives once, and
+    that neither {!mark} nor the marks of any seed less than a thousand away
+    give, if [first] is at least 1,000. Two series of one seed share no number
+    if their [first] are further apart than either is long. *)
+
 val bits64 : t -> int64
 (** 64 random bits. *)
 

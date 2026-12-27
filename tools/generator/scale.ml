@@ -137,6 +137,7 @@ let project ~seed ~lines =
           fault_variants;
       panics = false;
       capped = false;
+      marks = None;
     }
   in
   let file path items = (path, String.concat "\n" (List.map render items)) in

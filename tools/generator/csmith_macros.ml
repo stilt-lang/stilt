@@ -241,9 +241,7 @@ let shown v = line (Printf.sprintf "print(\"%s: {%s}\")" v v)
 
 (* A function of a few parameters that binds what a use of [d] gives, then,
    but for a record, runs a few statements that may read it, and returns it,
-   and the lines of [main] that call it and print what it returns. The
-   statements make its body unlike any other's, which W0302 would report
-   (docs.duplicate-bodies). *)
+   and the lines of [main] that call it and print what it returns. *)
 let in_function b sc m d =
   let r = b.p.r in
   let params =
@@ -270,12 +268,13 @@ let in_function b sc m d =
   in
   let result = fresh b.p "mc" in
   let args = List.map (fun q -> value b sc m q.ty) params in
-  ( [ block_lines opening (lines @ after @ line v) "}" ],
+  ( [ block_lines opening (unlike b.p (lines @ after @ line v)) "}" ],
     line (Printf.sprintf "let %s: %s = %s" result written (call_text name args))
     @ shown result )
 
 let uses m p sc seed =
-  let p = { p with r = Pick.make (Hashtbl.hash (seed, "macro uses")) } in
+  let r = Pick.make (Hashtbl.hash (seed, "macro uses")) in
+  let p = { p with r; marks = Some (Pick.marks ~first:3_000 seed) } in
   let b = { p; budget = 4_000; spent = 0 } in
   let sc = { sc with weight = 1 } in
   let one d =

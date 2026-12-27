@@ -160,6 +160,7 @@ let make seed =
       fault_variants;
       panics = false;
       capped = true;
+      marks = Some (Pick.marks ~first:2_000 seed);
     }
   in
   let k = Pick.mark mp.r seed in
