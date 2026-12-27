@@ -6,7 +6,7 @@
 //! its own (modes.durations and modes.overlapping-inout). A pointer into an object, to a field or
 //! an element, so never reaches a place, and a write through it leaves every place as it was.
 
-use crate::mir::{Function, Local, ParamMode, Runtime, Rvalue, Stmt, Terminator};
+use crate::mir::{Function, ParamMode, Runtime, Rvalue, Stmt, Terminator, later_word};
 use crate::opt::facts::Place;
 
 /// Where a pointer points.
@@ -63,7 +63,8 @@ fn derived(f: &Function, ptrs: &[Ptr], r: &Rvalue) -> Ptr {
         Rvalue::Use(o) => of(o),
         Rvalue::Offset(o, words) => match of(o) {
             Ptr::Place(Place::Param(p, at)) => Ptr::Place(Place::Param(p, at + words)),
-            Ptr::Place(Place::Slot(l)) => later_slot(f, l, *words),
+            Ptr::Place(Place::Slot(l)) => later_word(f, l, *words as usize)
+                .map_or(Ptr::Unknown, |to| Ptr::Place(Place::Slot(to))),
             other => other,
         },
         Rvalue::FieldSlot { .. }
@@ -72,17 +73,5 @@ fn derived(f: &Function, ptrs: &[Ptr], r: &Rvalue) -> Ptr {
             _,
         ) => Ptr::Interior,
         _ => Ptr::Unknown,
-    }
-}
-
-/// The slot `words` words past the slot of `l`, which is the slot of a later local when the
-/// locals between are the words of one value, grouped in memory.
-fn later_slot(f: &Function, l: Local, words: u32) -> Ptr {
-    let at = l.0 + words;
-    let grouped = (l.0 + 1..=at).all(|i| f.locals.get(i as usize).is_some_and(|d| d.grouped));
-    if grouped {
-        Ptr::Place(Place::Slot(Local(at)))
-    } else {
-        Ptr::Unknown
     }
 }

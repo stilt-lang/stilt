@@ -3,8 +3,8 @@
 
 use stilt_mir::FnRef;
 use stilt_mir::mir::{
-    Arg, Block, BlockId, Callee, Function, Local, LocalDecl, Operand, Param, ParamMode, Repr,
-    Runtime, Rvalue, Stmt, Terminator,
+    Arg, Block, BlockId, Callee, Function, Local, LocalDecl, NumKind, Operand, Param, ParamMode,
+    Prim, Repr, Runtime, Rvalue, Stmt, Terminator,
 };
 
 use super::{Key, Lists};
@@ -170,4 +170,109 @@ fn a_store_through_the_inout_pointer_gives_the_header_up() {
     });
     let lists = Lists::new(&f);
     assert!(!lists.ins[1].contains(&Key::Place(1)), "{:?}", lists.ins);
+}
+
+/// `var t = (list, list); loop { t.1[0] = 7; .. }`: `_1` the list, `_2` and `_3` the words of the
+/// tuple in memory, `_4` a pointer to its first word, `_5` one to its second, made by `second`, and
+/// `_6` an element's slot.
+fn tuple_loop(second: Rvalue) -> Function {
+    let local = |i: u32| Operand::Local(Local(i));
+    let element = Rvalue::Runtime(
+        Runtime::ListElementAt,
+        vec![local(5), Operand::word(0), ELEM],
+    );
+    let mut f = writing_loop(Terminator::Goto(BlockId(1)));
+    f.locals = vec![
+        decl(Repr::Scalar, false),
+        decl(Repr::Heap, false),
+        decl(Repr::Heap, true),
+        LocalDecl {
+            grouped: true,
+            ..decl(Repr::Heap, true)
+        },
+        decl(Repr::Scalar, false),
+        decl(Repr::Scalar, false),
+        decl(Repr::Scalar, false),
+    ];
+    f.blocks[0].stmts = vec![
+        Stmt::Assign(Local(2), Rvalue::Use(local(1))),
+        Stmt::Assign(Local(3), Rvalue::Use(local(1))),
+        Stmt::Assign(Local(4), Rvalue::SlotOf(Local(2))),
+        Stmt::Assign(Local(5), second),
+        Stmt::Effect(Runtime::Unique, vec![local(4)]),
+        Stmt::Effect(Runtime::Unique, vec![local(5)]),
+    ];
+    f.blocks[1].stmts = vec![
+        Stmt::Assign(Local(6), element),
+        Stmt::Store {
+            slot: local(6),
+            value: Operand::word(7),
+            repr: Repr::Scalar,
+        },
+    ];
+    f
+}
+
+fn first_word() -> Operand {
+    Operand::Local(Local(4))
+}
+
+#[test]
+fn a_pointer_to_a_later_word_is_that_word_s_place() {
+    let lists = Lists::new(&tuple_loop(Rvalue::Offset(first_word(), 1)));
+    assert_eq!(lists.place_of(&first_word()), Some(2));
+    assert_eq!(lists.place_of(&Operand::Local(Local(5))), Some(3));
+    let kept = [Key::Place(2), Key::Place(3)];
+    assert!(
+        kept.iter().all(|k| lists.ins[1].contains(k)),
+        "{:?}",
+        lists.ins
+    );
+}
+
+#[test]
+fn a_store_to_a_later_word_gives_up_its_header_alone() {
+    let mut f = tuple_loop(Rvalue::Offset(first_word(), 1));
+    f.blocks[1].stmts.push(Stmt::Store {
+        slot: Operand::Local(Local(5)),
+        value: Operand::Local(Local(1)),
+        repr: Repr::Heap,
+    });
+    let lists = Lists::new(&f);
+    assert!(!lists.ins[1].contains(&Key::Place(3)), "{:?}", lists.ins);
+    assert!(lists.ins[1].contains(&Key::Place(2)), "{:?}", lists.ins);
+}
+
+#[test]
+fn a_store_at_a_computed_word_gives_up_the_value_s_headers() {
+    let computed = Rvalue::Prim(
+        Prim::AddWrap(NumKind::I64),
+        vec![first_word(), Operand::Local(Local(0))],
+        Operand::word(0),
+    );
+    let mut f = tuple_loop(computed);
+    f.blocks[1].stmts.push(Stmt::Store {
+        slot: Operand::Local(Local(5)),
+        value: Operand::Local(Local(1)),
+        repr: Repr::Heap,
+    });
+    let lists = Lists::new(&f);
+    assert_eq!(lists.place_of(&Operand::Local(Local(5))), None);
+    for word in [2, 3] {
+        assert!(!lists.ins[1].contains(&Key::Place(word)), "{:?}", lists.ins);
+    }
+}
+
+#[test]
+fn a_store_through_an_unknown_pointer_gives_up_every_header() {
+    let mut f = tuple_loop(Rvalue::Load(Operand::Local(Local(0))));
+    f.blocks[1].stmts.push(Stmt::Store {
+        slot: Operand::Local(Local(5)),
+        value: Operand::Local(Local(1)),
+        repr: Repr::Heap,
+    });
+    let lists = Lists::new(&f);
+    for word in [2, 3] {
+        assert!(!lists.ins[1].contains(&Key::Place(word)), "{:?}", lists.ins);
+    }
 }

@@ -20,7 +20,7 @@ Checked by: `just run`, which builds the conformance suite's run tests as releas
 <a id="builds.same-meaning"></a>
 A release build of a program prints what its debug build and the reference interpreter print, reads what they read, and ends as they do. It ends with the same status. After a panic, it ends with its debug build's report, which has the reference interpreter's kind and place ([program.panic-report](04-programs.md#program.panic-report), [effects.panic-kinds](12-effects.md#effects.panic-kinds)). Only these may differ: its speed, its memory, and the depth of calls at which its stack overflows, which is at least what [program.recursion-depth](04-programs.md#program.recursion-depth) requires. A call in tail position may become a jump. So a recursion that overflows the stack in one build may run on in the other. Running out of memory, too, may happen in one build and not in the other ([program.exit-statuses](04-programs.md#program.exit-statuses)).
 
-Tests: [builds/unfused_multiply_add.lt](../conformance/builds/unfused_multiply_add.lt).
+Tests: [builds/list_in_a_value_written.lt](../conformance/builds/list_in_a_value_written.lt), [builds/list_in_an_array_written.lt](../conformance/builds/list_in_an_array_written.lt), [builds/unfused_multiply_add.lt](../conformance/builds/unfused_multiply_add.lt).
 
 Checked by: also `just run`, which runs every run test of the conformance suite as a release build, and `just differential`, which compares generated programs under the reference interpreter, debug builds and release builds.
 

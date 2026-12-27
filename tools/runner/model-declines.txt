@@ -2,6 +2,7 @@ conformance/builds/fused_counted_panics.lt
 conformance/builds/fused_early_stop.lt
 conformance/builds/fused_first_step_panics.lt
 conformance/builds/fused_second_step_panics.lt
+conformance/builds/list_in_an_array_written.lt
 conformance/builds/unfused_first_step_proves.lt
 conformance/builds/unfused_first_step_proves_a_divisor.lt
 conformance/builds/unfused_first_step_proves_a_write.lt

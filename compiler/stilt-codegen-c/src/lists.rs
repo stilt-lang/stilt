@@ -12,22 +12,25 @@
 //! read an element, take an element's slot or make the place's list unique, which the code
 //! below does with the locals and then sets them.
 //!
-//! A place is a local that lives in memory, or the caller's slot that an `inout` parameter
-//! points to, which nothing but the parameter reaches while the call runs.
+//! A place is a local that lives in memory, a word of a record's or a tuple's among them, or
+//! the caller's slot that an `inout` parameter points to, which nothing but the parameter
+//! reaches while the call runs. A write through a pointer gives up each place that it may point
+//! to: the one, those of one value, as `a[i]` does in an array, or all of them.
 //!
 //! Which locals are right where each block starts is a forward analysis over the function's
 //! blocks, the meet of their predecessors', with the same [`State::step`] that the emitter
 //! follows, so the two agree on every path.
 
 use std::collections::{BTreeSet, HashMap};
+use std::ops::Range;
 
 mod scan;
 
-use scan::{named_lists, origins};
+use scan::{Origin, named_lists, origins};
 
 use stilt_mir::mir::{
-    Arg, Callee, Const, Function, Operand, ParamMode, Runtime, Rvalue, Stmt, Terminator,
-    UNIQUE_LIST,
+    Arg, Callee, Const, Function, Local, Operand, ParamMode, Runtime, Rvalue, Stmt, Terminator,
+    UNIQUE_LIST, value_in_memory,
 };
 use stilt_mir::{FnRef, shape};
 
@@ -51,9 +54,11 @@ pub(crate) struct State {
 /// being emitted, and every key whose locals the code uses.
 #[derive(Debug, Default)]
 pub(crate) struct Lists {
-    /// The place each local that only ever points to one points to.
-    origin: Vec<Option<usize>>,
+    /// Where each local points, if it is a pointer.
+    origin: Vec<Origin>,
     slot: Vec<bool>,
+    /// The locals of each value held in memory, by its first.
+    groups: HashMap<usize, Range<usize>>,
     /// The places and parameters that hold lists, which list operations name: each assignment
     /// of a place gives it a list, and a parameter holds one from the start.
     named: Vec<bool>,
@@ -71,6 +76,15 @@ impl Lists {
     pub(crate) fn new(f: &Function) -> Self {
         let origin = origins(f);
         let slot: Vec<bool> = f.locals.iter().map(|d| d.slot).collect();
+        let groups = (origin.iter())
+            .filter_map(|o| match o {
+                Origin::Within(first) => {
+                    let l = Local(u32::try_from(*first).ok()?);
+                    Some((*first, value_in_memory(f, l)))
+                }
+                _ => None,
+            })
+            .collect();
         let named = named_lists(f, &origin, &slot);
         let params: Vec<usize> = (f.params.iter())
             .filter(|p| p.mode != ParamMode::Ref)
@@ -85,6 +99,7 @@ impl Lists {
         let mut lists = Self {
             origin,
             slot,
+            groups,
             named,
             params,
             lent,
@@ -110,7 +125,32 @@ impl Lists {
 
     /// The place a pointer always points to.
     pub(crate) fn place_of(&self, pointer: &Operand) -> Option<usize> {
-        pointer.local().and_then(|l| self.origin[l.0 as usize])
+        match self.origin_of(pointer) {
+            Origin::Place(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    fn origin_of(&self, pointer: &Operand) -> Origin {
+        (pointer.local()).map_or(Origin::Unknown, |l| self.origin[l.0 as usize])
+    }
+
+    /// Forgets the list of each place that a pointer may point to, which a statement gives
+    /// another list.
+    fn forget_at(&self, state: &mut State, pointer: &Operand) {
+        match self.origin_of(pointer) {
+            Origin::Place(p) => forget_local(state, p, true),
+            Origin::Within(first) => {
+                for l in self.groups.get(&first).cloned().unwrap_or_default() {
+                    forget_local(state, l, true);
+                }
+            }
+            Origin::Apart => {}
+            Origin::Unknown => {
+                state.held.retain(|k| matches!(k, Key::Value(_)));
+                state.copies.clear();
+            }
+        }
     }
 
     /// The key of the list an operand holds: the place it was read from, while nothing changed
@@ -203,11 +243,7 @@ impl Lists {
                     state.held.insert(Key::Place(d));
                 }
             }
-            Stmt::Store { slot, .. } => {
-                if let Some(p) = self.place_of(slot) {
-                    forget_local(state, p, true);
-                }
-            }
+            Stmt::Store { slot, .. } => self.forget_at(state, slot),
             Stmt::Effect(f, args) => self.effect(state, *f, args),
             Stmt::Drop(l) => forget_local(state, l.0 as usize, self.slot[l.0 as usize]),
             Stmt::ReleaseConstants => forget_all(state, &self.lent),
@@ -217,10 +253,8 @@ impl Lists {
 
     fn rvalue(&self, state: &mut State, r: &Rvalue) {
         let Rvalue::Runtime(f, args) = r else {
-            if let Rvalue::FieldSlot { slot, .. } = r
-                && let Some(p) = self.place_of(slot)
-            {
-                forget_local(state, p, true);
+            if let Rvalue::FieldSlot { slot, .. } = r {
+                self.forget_at(state, slot);
             }
             return;
         };
@@ -281,9 +315,12 @@ impl Lists {
     /// The locals hold the header of the list a place holds, made unique by the statement,
     /// which may have put a copy of it there, which the locals that read the place don't hold.
     fn made(&self, state: &mut State, pointer: &Operand) {
-        if let Some(p) = self.place_of(pointer) {
-            state.copies.retain(|_, q| *q != p);
-            state.held.insert(Key::Place(p));
+        match self.place_of(pointer) {
+            Some(p) => {
+                state.copies.retain(|_, q| *q != p);
+                state.held.insert(Key::Place(p));
+            }
+            None => self.forget_at(state, pointer),
         }
     }
 
