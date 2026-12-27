@@ -1500,6 +1500,15 @@ snapshots-accept:
 diagnostics-tokens: build
     uv run tests/diagnostics/tokens.py {{ compiler }}
 
+# Check the studies' tooling: its unit tests, each task and mistake in each language, and the
+# tokens of the agent guide (goal guide-fits-context). It calls no model.
+[group('performance')]
+study-check: build
+    npm ci --ignore-scripts --prefix tools/study/typescript
+    uv run tools/study/study.py test
+    uv run tools/study/study.py check
+    uv run tools/study/study.py guide
+
 # Check the token-cost programs and recount their tokens.
 [group('performance')]
 token-cost:
