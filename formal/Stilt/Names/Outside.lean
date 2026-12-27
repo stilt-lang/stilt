@@ -1,0 +1,105 @@
+import Stilt.Names.Releases
+
+/-!
+# What isn't in an API
+
+Private items and members are no part of a package's API, so a version that adds, changes
+or removes one needs only a new patch version (versions.outside-api). This file proves it of
+`Package.api`, for a private item added to a module and a private function added to a type,
+and that what verification proves changes nothing either. `Stilt.Names.Breaks` shows that
+such a version can break a caller all the same.
+
+Bodies, constants' values, doc comments, tests and a package's edition are in no part of the
+model, and versions.outside-api and versions.edition keep them out of the API as well.
+-/
+
+namespace Stilt.Names
+
+variable {S : Type}
+
+/-- What a module gives the API at a name, when a private item is added to the module. An
+item that has the name already stays the one named. -/
+theorem private_added {is : List (Item (Decl S))} {i : Item (Decl S)} (hp : i.isPub = false)
+    (s : Space) (x : String) :
+    (named (is ++ [i]) s x).bind Package.entryOf = (named is s x).bind Package.entryOf := by
+  unfold named
+  rw [List.find?_append]
+  cases is.find? _ with
+  | some j => rfl
+  | none =>
+      simp only [Option.none_or, Option.bind_none, List.find?_singleton]
+      split
+      · simp [Package.entryOf, hp]
+      · rfl
+
+/-- A package with a private item added to one of its modules. -/
+def Package.withPrivate (Q : Package S) (n : ModName) (i : Item (Decl S)) : Package S :=
+  { Q with modules := Q.modules.addItem n i }
+
+/-- It has the API that it had, so a new patch version is enough (versions.outside-api,
+versions.change-needed). -/
+theorem private_item_outside [DecidableEq S] {Q : Package S} (hQ : Q.Ok) {n : ModName}
+    {i : Item (Decl S)} (hn : ∃ m ∈ Q.modules, m.name = n) (hp : i.isPub = false) :
+    Q.api.change (Q.withPrivate n i).api = .patch := by
+  refine Api.same_patch (fun a => ?_) rfl rfl fun _ _ => hQ.once
+  have hitems : (Q.withPrivate n i).modules.items = withItem Q.modules.items n i :=
+    addItem_items Q.modules n i hn
+  have same : ∀ m s x, (named ((Q.withPrivate n i).modules.items m) s x).bind
+      Package.entryOf = (named (Q.modules.items m) s x).bind Package.entryOf := by
+    intro m s x
+    rw [hitems]
+    unfold withItem
+    split
+    · exact private_added hp s x
+    · rfl
+  cases a with
+  | module m =>
+      have : (Q.withPrivate n i).modules.map (·.name) = Q.modules.map (·.name) := by
+        simp only [Package.withPrivate, Modules.addItem, List.map_map]
+        refine List.map_congr_left fun k _ => ?_
+        simp only [Function.comp_apply]
+        split <;> rfl
+      simp only [Package.api, Package.entry, this]
+      rfl
+  | item m s x => exact same m s x
+  | member m t x =>
+      have sees : (Q.withPrivate n i).seesType (m, t) = Q.seesType (m, t) := by
+        have h := same m .type t
+        unfold Package.seesType
+        revert h
+        cases named ((Q.withPrivate n i).modules.items (m, t).1) .type (m, t).2 <;>
+          cases named (Q.modules.items (m, t).1) .type (m, t).2 <;>
+          simp [Package.entryOf] <;> grind
+      simp only [Package.api, Package.entry, sees]
+      rfl
+  | impl t ty => rfl
+
+/-- A package with a private function added to a type's inherent impl. -/
+def Package.withPrivateMember (Q : Package S) (k : Member S) : Package S :=
+  { Q with members := Q.members ++ [k] }
+
+/-- It has the API that it had (versions.outside-api). -/
+theorem private_member_outside [DecidableEq S] {Q : Package S} (hQ : Q.Ok) {k : Member S}
+    (hp : k.item.isPub = false) : Q.api.change (Q.withPrivateMember k).api = .patch := by
+  refine Api.same_patch (fun a => ?_) rfl rfl fun _ _ => hQ.once
+  cases a with
+  | member m t x =>
+      have : (named ((Q.withPrivateMember k).membersOf (m, t)) .value x).bind
+          Package.entryOf = (named (Q.membersOf (m, t)) .value x).bind Package.entryOf := by
+        unfold Package.membersOf Package.withPrivateMember
+        rw [List.filter_append, List.map_append]
+        by_cases h : k.module = m ∧ k.type = t
+        · simpa [h] using private_added hp .value x
+        · simp [h]
+      simp only [Package.api, Package.entry]
+      rw [this]
+      rfl
+  | _ => rfl
+
+/-- What verification proves changes no version's number: only the facts that a function has
+when nothing is proved, and the limits that a stored call is open for
+(versions.facts-without-proofs, versions.facts-in-api). -/
+theorem proofs_outside (f g : Facts) (p q : List Fact) :
+    ({ f with proved := p } : Facts).change { g with proved := q } = f.change g := rfl
+
+end Stilt.Names

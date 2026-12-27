@@ -1,0 +1,333 @@
+import Stilt.Names.Api
+import Stilt.Names.Stable
+
+/-!
+# Packages and the code that uses them
+
+A package holds more than its API: private items and members, and proofs that its limits
+rely on. A caller is what another package's code read of it when it checked: the item that
+each path names and what it needs of the item, the callee of each method call, and what its
+manifest grants. `Caller.Checks` says when that code checks against a version of the
+package, by the rules for paths (`walk`) and for method calls (traits.method-resolution),
+which look at private items too. The API is defined from the package (`Package.api`), so
+that what the API leaves out can still break a caller, as `Stilt.Names.Breaks` shows.
+
+A caller relies on exactly the signatures that it read. So a caller here is the least
+tolerant one: code that would check against a changed signature all the same is outside the
+model, and versions.change-needed doesn't count on it.
+-/
+
+namespace Stilt.Names
+
+/-- A function or a constant of an inherent impl of the type `type` of `module`. -/
+structure Member (S : Type) where
+  module : ModName
+  type : String
+  item : Item (Decl S)
+  deriving DecidableEq, Repr
+
+/-- An impl of a trait for a type, each by its module and its name. -/
+structure Impl (S : Type) where
+  trait : ModName × String
+  type : ModName × String
+  entry : ImplEntry S
+  deriving DecidableEq, Repr
+
+/-- A version of a package, its modules named as its dependents name them. -/
+structure Package (S : Type) where
+  modules : Modules (Decl S)
+  tier : ModName → Tier := fun _ => .core
+  members : List (Member S) := []
+  impls : List (Impl S) := []
+  io : Bool := false
+  unsafeCode : Bool := false
+
+namespace Package
+
+variable {S : Type}
+
+/-- The items of the inherent impls of a type, private ones included. -/
+def membersOf (Q : Package S) (ty : ModName × String) : List (Item (Decl S)) :=
+  (Q.members.filter fun k => k.module = ty.1 ∧ k.type = ty.2).map (·.item)
+
+/-- Whether a type is one that other packages see. -/
+def seesType (Q : Package S) (ty : ModName × String) : Bool :=
+  (named (Q.modules.items ty.1) .type ty.2).any (·.isPub)
+
+/-- What an item gives the API: its kind and what other packages can use of it, when it is
+`pub` (versions.outside-api). -/
+def entryOf (i : Item (Decl S)) : Option (Entry S) :=
+  if i.isPub then some (.item i.kind i.decl) else none
+
+/-- The entry of the API at an address (versions.api). -/
+def entry (Q : Package S) : Addr → Option (Entry S)
+  | .module m => if m ∈ Q.modules.map (·.name) then some (.module (Q.tier m)) else none
+  | .item m s x => (named (Q.modules.items m) s x).bind entryOf
+  | .member m t x =>
+      if Q.seesType (m, t) then (named (Q.membersOf (m, t)) .value x).bind entryOf else none
+  | .impl t ty => (Q.impls.find? fun k => k.trait = t ∧ k.type = ty).map (.impl ·.entry)
+
+/-- The addresses of a package's items, members and impls. -/
+def addrs (Q : Package S) : List Addr :=
+  Q.modules.map (.module ·.name) ++
+    Q.modules.flatMap (fun m => m.items.map fun i => .item m.name i.space i.name) ++
+    Q.members.map (fun k => .member k.module k.type k.item.name) ++
+    Q.impls.map fun k => .impl k.trait k.type
+
+theorem mem_items {P : Modules (Decl S)} {n : ModName} {i : Item (Decl S)}
+    (h : i ∈ P.items n) : ∃ m ∈ P, m.name = n ∧ i ∈ m.items := by
+  unfold Modules.items at h
+  split at h
+  · next m hm => exact ⟨m, List.mem_of_find?_eq_some hm, by simpa using List.find?_some hm, h⟩
+  · simp at h
+
+theorem entry_mem (Q : Package S) (a : Addr) (e : Entry S) (h : Q.entry a = some e) :
+    a ∈ Q.addrs := by
+  unfold addrs
+  simp only [List.mem_append]
+  cases a with
+  | module m =>
+      left; left; left
+      simp only [entry] at h
+      split at h
+      · next hm =>
+          obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hm
+          exact List.mem_map.mpr ⟨k, hk, rfl⟩
+      · simp at h
+  | item m s x =>
+      left; left; right
+      obtain ⟨i, hi, _⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨him, rfl, rfl⟩ := named_mem hi
+      obtain ⟨k, hk, rfl, hik⟩ := mem_items him
+      exact List.mem_flatMap.mpr ⟨k, hk, List.mem_map.mpr ⟨i, hik, rfl⟩⟩
+  | member m t x =>
+      left; right
+      simp only [entry] at h
+      split at h
+      · obtain ⟨i, hi, _⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨him, rfl, _⟩ := named_mem hi
+        obtain ⟨k, hk, rfl⟩ := List.mem_map.mp him
+        obtain ⟨hk, hmt⟩ := List.mem_filter.mp hk
+        simp only [decide_eq_true_eq] at hmt
+        exact List.mem_map.mpr ⟨k, hk, by rw [hmt.1, hmt.2]⟩
+      · simp at h
+  | impl t ty =>
+      right
+      obtain ⟨k, hk, _⟩ := Option.map_eq_some_iff.mp h
+      have := List.find?_some hk
+      simp only [decide_eq_true_eq] at this
+      exact List.mem_map.mpr ⟨k, List.mem_of_find?_eq_some hk, by rw [this.1, this.2]⟩
+
+/-- A package's API: its `pub` items, their members and its impls, each with what another
+package can use of it, the tiers of its modules, and what its own code does
+(versions.api). -/
+def api (Q : Package S) : Api S where
+  addrs := Q.addrs
+  entry := Q.entry
+  io := Q.io
+  unsafeCode := Q.unsafeCode
+  complete := Q.entry_mem
+
+/-- The checks of the package itself that callers rely on: a type implements a trait once
+(E0304, traits.coherence), a trait and an impl have a method once, and the members of a
+type are functions and constants. -/
+structure Ok (Q : Package S) : Prop where
+  coherent : Q.impls.Pairwise fun k l => ¬(k.trait = l.trait ∧ k.type = l.type)
+  methods : ∀ n, ∀ i ∈ Q.modules.items n, ∀ ms, i.decl = .trait ms →
+    ms.Pairwise fun a b => ¬(a.name = b.name)
+  noTraits : ∀ ty, ∀ i ∈ Q.membersOf ty, ∀ ms, i.decl ≠ .trait ms
+  implMethods : ∀ k ∈ Q.impls, k.entry.methods.Pairwise fun a b => ¬(a.1 = b.1)
+
+/-- The one impl of a trait for a type is the one the API gives. -/
+theorem Ok.impl_entry {Q : Package S} (h : Q.Ok) {k : Impl S} (hk : k ∈ Q.impls) :
+    Q.entry (.impl k.trait k.type) = some (.impl k.entry) := by
+  simp only [entry]
+  cases hf : Q.impls.find? (fun l => decide (l.trait = k.trait ∧ l.type = k.type)) with
+  | none => exact absurd (List.find?_eq_none.mp hf k hk) (by simp)
+  | some l =>
+      have hl := List.find?_some hf
+      simp only [decide_eq_true_eq] at hl
+      have := eq_of_pairwise (R := fun a b : Impl S => a.trait = b.trait ∧ a.type = b.type)
+        (fun _ _ e => ⟨e.1.symm, e.2.symm⟩) h.coherent (List.mem_of_find?_eq_some hf) hk hl
+      simp [this]
+
+end Package
+
+/-! ## What a caller needs -/
+
+/-- Facts within limits. A limited fact that the function has must be proved away
+(facts.what-proofs-change), and a function used as a value of a type that names the limits
+must have no stored call open for one of them (facts.limited-function-values). -/
+def Facts.within (f : Facts) (limits : List Fact) (asValue : Bool) : Prop :=
+  (∀ x ∈ limits, x ∈ f.has → x ∈ f.proved) ∧ (asValue = true → ∀ x ∈ limits, x ∉ f.stored)
+
+/-- What code that names an item needs of it. -/
+inductive Need (S : Type) where
+  /-- A function with this signature, called under these limits (facts.without), or used as
+  a value of a type that names them. -/
+  | fn (sig : S) (limits : List Fact) (asValue : Bool)
+  /-- An item that reads the same: a type built or matched, a constant read, an effect
+  performed or handled, a macro used. -/
+  | shape (s : S)
+  /-- An impl of the trait that writes these methods, whose other methods, the default
+  bodies, the caller uses under these limits. -/
+  | impl (written : List (String × S)) (limits : List Fact) (asValue : Bool)
+  /-- A call of the trait's method through a bound. -/
+  | method (name : String) (sig : S)
+  deriving DecidableEq, Repr
+
+/-- Whether an item gives what the code that names it needs. -/
+def Decl.meets {S : Type} : Decl S → Need S → Prop
+  | .fn s f, .fn t w v => s = t ∧ f.within w v
+  | .shape s, .shape t => s = t
+  | .trait ms, .impl written w v =>
+      (∀ m ∈ ms, m.default = none → ∃ g ∈ written, g.1 = m.name) ∧
+        (∀ g ∈ written, ∃ m ∈ ms, m.name = g.1 ∧ m.sig = g.2) ∧
+        ∀ m ∈ ms, (∀ g ∈ written, g.1 ≠ m.name) → ∀ f, m.default = some f → f.within w v
+  | .trait ms, .method x t => ∃ m ∈ ms, m.name = x ∧ m.sig = t
+  | _, _ => False
+
+/-- A path in a caller, from the namespace that a `use` of its module names, with the item
+that it named when the caller checked, what followed the item, and what it needs of it. -/
+structure PathUse (S : Type) where
+  start : ModName
+  path : List String
+  space : Space
+  home : ModName
+  name : String
+  kind : Kind
+  rest : List String
+  need : Need S
+  deriving Repr
+
+/-- The name of a module that is in no package, from which a caller looks at the package's
+items: it sees the `pub` ones alone. -/
+def outside : ModName := []
+
+/-- A path checks when it names a `pub` item, the one that the caller read, which gives
+what the caller needs. -/
+def PathUse.Checks {S : Type} (u : PathUse S) (Q : Package S) : Prop :=
+  ∃ i, walk Q.modules.items Q.modules.isNamespace outside u.space u.start u.path =
+      .item u.home i u.rest ∧
+    i.isPub = true ∧ i.name = u.name ∧ i.kind = u.kind ∧ i.decl.meets u.need
+
+/-- A function or a constant of a type, written `Type.x`, and what it needs of it. -/
+structure MemberUse (S : Type) where
+  type : ModName × String
+  name : String
+  need : Need S
+  deriving Repr
+
+/-- `Type.x` checks when the type, which the caller sees, has a `pub` member `x` that gives
+what the caller needs. -/
+def MemberUse.Checks {S : Type} (u : MemberUse S) (Q : Package S) : Prop :=
+  Q.seesType u.type = true ∧ ∃ i, named (Q.membersOf u.type) .value u.name = some i ∧
+    i.isPub = true ∧ i.decl.meets u.need
+
+/-- A type that meets a bound `T: Trait` through an impl of the package, as this signature
+says, and the methods of the impl that the code runs, each under its limits. -/
+structure ImplUse (S : Type) where
+  trait : ModName × String
+  type : ModName × String
+  head : S
+  runs : List (String × List Fact × Bool)
+  deriving Repr
+
+/-- The bound is met when the impl is there, for the same types, with those methods. -/
+def ImplUse.Checks {S : Type} (u : ImplUse S) (Q : Package S) : Prop :=
+  ∃ k ∈ Q.impls, k.trait = u.trait ∧ k.type = u.type ∧ k.entry.head = u.head ∧
+    ∀ r ∈ u.runs, ∃ f, (r.1, f) ∈ k.entry.methods ∧ f.within r.2.1 r.2.2
+
+/-! ## Method calls -/
+
+/-- What a method call runs. -/
+inductive Callee where
+  /-- A function of an inherent impl of the receiver's type. -/
+  | inherent
+  /-- The method of the impl of a trait. -/
+  | impl (trait : ModName × String)
+  /-- The value of a field of the receiver. -/
+  | field
+  deriving DecidableEq, Repr
+
+/-- An impl that the caller writes itself, of a trait for a type of the package, with a
+method that it gives. -/
+structure OwnImpl where
+  trait : ModName × String
+  type : ModName × String
+  method : String
+  deriving DecidableEq, Repr
+
+/-- Whether the trait `t`, in scope, gives the type `ty` a method `m`, by an impl of the
+package or of the caller (traits.traits-in-scope). -/
+def Package.gives {S : Type} (Q : Package S) (own : List OwnImpl)
+    (scope : List (ModName × String)) (ty : ModName × String) (m : String)
+    (t : ModName × String) : Prop :=
+  t ∈ scope ∧ ((∃ k ∈ Q.impls, k.trait = t ∧ k.type = ty ∧ m ∈ k.entry.methods.map (·.1)) ∨
+    ⟨t, ty, m⟩ ∈ own)
+
+/-- What the call `x.m(…)` runs, for a receiver of the type `ty` with the fields `fields`:
+an inherent function `m` first, then the method of the one trait in scope that gives one,
+then a field `m` (traits.method-resolution). Two traits that give one are E0319
+(traits.ambiguous-methods), and a private inherent function is E0213. -/
+inductive Calls {S : Type} (Q : Package S) (own : List OwnImpl)
+    (scope : List (ModName × String)) (ty : ModName × String) (m : String)
+    (fields : List String) : Callee → Prop
+  | inherent {i} : named (Q.membersOf ty) .value m = some i → i.isPub = true →
+      Q.seesType ty = true → Calls Q own scope ty m fields .inherent
+  | impl {t} : named (Q.membersOf ty) .value m = none → Q.gives own scope ty m t →
+      (∀ t', Q.gives own scope ty m t' → t' = t) → Calls Q own scope ty m fields (.impl t)
+  | field : named (Q.membersOf ty) .value m = none → (∀ t, ¬Q.gives own scope ty m t) →
+      m ∈ fields → Calls Q own scope ty m fields .field
+
+/-- A method call in a caller: the receiver's type, whose fields it knows, the traits in
+scope, what the call ran when the caller checked, its signature and its limits. -/
+structure MethodUse (S : Type) where
+  type : ModName × String
+  method : String
+  fields : List String
+  scope : List (ModName × String)
+  callee : Callee
+  sig : S
+  limits : List Fact
+  deriving Repr
+
+/-- A method call checks when it runs what the caller read, within its limits. -/
+def MethodUse.Checks {S : Type} (u : MethodUse S) (own : List OwnImpl) (Q : Package S) :
+    Prop :=
+  Calls Q own u.scope u.type u.method u.fields u.callee ∧
+    match u.callee with
+    | .inherent => ∀ i, named (Q.membersOf u.type) .value u.method = some i →
+        i.decl.meets (.fn u.sig u.limits false)
+    | .impl t => ∀ k ∈ Q.impls, k.trait = t → k.type = u.type →
+        ∀ f, (u.method, f) ∈ k.entry.methods → f.within u.limits false
+    | .field => True
+
+/-- The code of another package that uses this one, by what it read when it checked, with
+the grants of its manifest's entry (packages.grants) and the last tier that its
+implementation supports (program.unsupported-tiers). -/
+structure Caller (S : Type) where
+  paths : List (PathUse S) := []
+  members : List (MemberUse S) := []
+  bounds : List (ImplUse S) := []
+  calls : List (MethodUse S) := []
+  own : List OwnImpl := []
+  imports : List ModName := []
+  supports : Tier := .systems
+  grantsIo : Bool := true
+  grantsUnsafe : Bool := true
+
+/-- The caller checks against a version of the package. An impl of its own is E0308 when
+the type has an inherent function of its method's name, `pub` or not
+(traits.name-clashes). -/
+structure Caller.Checks {S : Type} (c : Caller S) (Q : Package S) : Prop where
+  paths : ∀ u ∈ c.paths, u.Checks Q
+  members : ∀ u ∈ c.members, u.Checks Q
+  bounds : ∀ u ∈ c.bounds, u.Checks Q
+  calls : ∀ u ∈ c.calls, u.Checks c.own Q
+  own : ∀ o ∈ c.own, named (Q.membersOf o.type) .value o.method = none
+  imports : ∀ m ∈ c.imports, m ∈ Q.modules.map (·.name) ∧ Q.tier m ≤ c.supports
+  io : Q.io = true → c.grantsIo = true
+  unsafeCode : Q.unsafeCode = true → c.grantsUnsafe = true
+
+end Stilt.Names

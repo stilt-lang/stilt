@@ -450,6 +450,7 @@ import Stilt.Natives.Clamp
 import Stilt.Natives.Maps
 import Stilt.Natives.Search
 import Stilt.Natives.Theorem
+import Stilt.Names
 
 /-!
 # Stilt
