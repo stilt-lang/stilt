@@ -1,0 +1,47 @@
+# Starts the latest nightly run on macOS again when GitHub never gave its job a runner, some hours
+# later each time, since macOS runners are short for hours at a stretch. It tells such a run by its
+# jobs, none of which names a runner: a job that had one keeps its name, whether the job failed,
+# timed out or lost its runner, and such a run is left as it is.
+
+name: Nightly on macOS, again
+
+on:
+  schedule:
+    - cron: '47 */4 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-macos-again
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  again:
+    name: start a run that had no runner again
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Look at the latest run, and start it again if it had no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run=$(gh run list --workflow nightly-macos.yml --event schedule --limit 1 \
+            --json databaseId,conclusion \
+            --jq '.[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .databaseId')
+          if [ -z "$run" ]; then
+            echo "The latest run isn't over, or passed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          runners=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" \
+            --jq '[.jobs[] | select((.runner_name // "") != "")] | length')
+          if [ "$runners" -gt 0 ]; then
+            echo "Run $run had a runner and failed: see its log." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh run rerun "$run"
+          echo "::notice::GitHub had no macOS runner for run $run, which starts again."

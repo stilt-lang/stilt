@@ -1,7 +1,8 @@
 # What `just nightly` runs, divided between runners: a million generated programs under the debug
 # back end and the reference interpreter, a tenth of them under the release back end too, every
 # run test of the conformance suite as a release build, commands answered by engines, the whole
-# matrix of hosts and targets, the sanitizers and the debuggers.
+# matrix of hosts and targets, the sanitizers and the debuggers. The release builds and the
+# engines on macOS run in nightly-macos.yml.
 
 name: Nightly
 
@@ -59,39 +60,13 @@ jobs:
           path: target/differential-logs
           if-no-files-found: ignore
 
+  # The same job runs on macOS in a workflow of its own (nightly-macos.yml), since GitHub often has
+  # no macOS runner to give it: a failure of this workflow is one of something that ran.
   release-builds:
-    name: every run test as a release build (${{ matrix.os }})
-    if: ${{ !github.event.repository.private }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 240
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, ubuntu-24.04]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-        with:
-          cache-key: nightly-release
-      - run: just build
-      - name: Build and run every run test
-        env:
-          STILT_BUILT: '1'
-        # A static executable, as Linux's are, can't load the C libraries of two of the tests.
-        run: |
-          target/bin/stilt-test --impl tools/runner/release.sh --kinds run \
-            $(just --evaluate static-skips) --logs target/run-logs
-      - name: Commands answered by engines against the compiler alone
-        env:
-          STILT_BUILT: '1'
-        run: just engine
-      - name: Keep the logs of a failure
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-build-logs-${{ matrix.os }}
-          path: target/run-logs
-          if-no-files-found: ignore
+    name: release builds
+    uses: ./.github/workflows/release-builds.yml
+    with:
+      os: ubuntu-24.04
 
   cross:
     name: the matrix of hosts and targets
