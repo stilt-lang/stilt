@@ -65,10 +65,10 @@ pub(crate) unsafe extern "C" fn stilt_std_task_scope(
     let err = err as usize as *mut u64;
     let (t, e) = (Shape(t), Shape(e));
     if let Some(group) = tasks::group()
-        && tasks::reserve()
+        && let Some(thread) = tasks::reserve()
     {
         // SAFETY: as the caller guarantees.
-        return unsafe { threaded::scope(loc, (t, e), f, (out, err), group) };
+        return unsafe { threaded::scope(loc, (t, e), f, (out, err), (thread, group)) };
     }
     let scope = scope_object(0);
     let err = error_room(e, err);
@@ -110,9 +110,15 @@ pub(crate) unsafe extern "C" fn stilt_std_task_Scope_spawn(
     }
     // SAFETY: as the caller guarantees.
     let state = unsafe { *data_field(scope as *mut Header, 0) };
-    if direct && state != 0 && tasks::group().is_some() && tasks::reserve() {
+    if direct
+        && state != 0
+        && tasks::group().is_some()
+        && let Some(thread) = tasks::reserve()
+    {
         // SAFETY: as the caller guarantees: a scope's state outlives its function's calls.
-        return unsafe { threaded::spawn(loc, (e, u), &*(state as *const threaded::Scope), f) };
+        let scope = unsafe { &*(state as *const threaded::Scope) };
+        // SAFETY: as above.
+        return unsafe { threaded::spawn(loc, (e, u), scope, f, thread) };
     }
     // SAFETY: as the caller guarantees.
     let r = unsafe { crate::std_task::call(loc, f, u, error_room(e, err)) };

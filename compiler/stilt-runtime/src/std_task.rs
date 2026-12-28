@@ -172,27 +172,32 @@ pub(crate) unsafe extern "C" fn stilt_std_task_spawn(
     }
     // SAFETY: as the caller guarantees.
     unsafe {
-        match tasks::group() {
-            Some(group) if tasks::reserve() => start(loc, shape, f, group),
-            _ => {
-                let r = call(loc, f, shape, std::ptr::null_mut());
-                if r.raised != 0 {
-                    r
-                } else {
-                    ended(r.value, shape)
-                }
-            }
+        if let Some(group) = tasks::group()
+            && let Some(thread) = tasks::reserve()
+        {
+            return start(loc, shape, f, (thread, group));
+        }
+        let r = call(loc, f, shape, std::ptr::null_mut());
+        if r.raised != 0 {
+            r
+        } else {
+            ended(r.value, shape)
         }
     }
 }
 
-/// Starts `f` on a thread, as a task of `group`, with a deep copy of what it captures.
+/// Starts `f` on `thread`, as a task of `group`, with a deep copy of what it captures.
 ///
 /// # Safety
 ///
 /// `f` is a live closure of no parameters, which gives a value of the shape `shape`, and only the
 /// current thread reaches it, but for what threads share.
-unsafe fn start(loc: u64, shape: Shape, f: u64, group: Arc<Group>) -> Ret {
+unsafe fn start(
+    loc: u64,
+    shape: Shape,
+    f: u64,
+    (thread, group): (tasks::Thread, Arc<Group>),
+) -> Ret {
     // SAFETY: as the caller guarantees: the copy reaches nothing the current thread reaches,
     // but what threads share.
     let copied = unsafe { deep_copy(f) };
@@ -255,7 +260,7 @@ unsafe fn start(loc: u64, shape: Shape, f: u64, group: Arc<Group>) -> Ret {
         crate::pool::flush();
         mine.end();
     });
-    tasks::launch(place, abandoned, body);
+    tasks::launch(thread, place, abandoned, body);
     Ret::ok(task)
 }
 

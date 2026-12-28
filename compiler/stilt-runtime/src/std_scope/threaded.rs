@@ -23,7 +23,7 @@ use crate::map::drop_words;
 use crate::object::{deep_copy, drop};
 use crate::shape::Shape;
 use crate::std_task::{State, call, finish, handle};
-use crate::tasks::{self, Group, Here, Waited};
+use crate::tasks::{self, Group, Here, Thread, Waited};
 
 /// How the scope's function ended: with its value's words, its error's, or stopped.
 #[derive(Debug)]
@@ -93,18 +93,18 @@ impl Scope {
     }
 }
 
-/// `task.scope(f)` on threads, its value of the shape `t` going to `out` and its error of the
-/// shape `e` to `err` when they have several words.
+/// `task.scope(f)` on threads, its function on `thread`, its value of the shape `t` going to `out`
+/// and its error of the shape `e` to `err` when they have several words.
 ///
 /// # Safety
 ///
-/// As for `task.scope`, and a job may start on a thread (`crate::tasks::reserve`).
+/// As for `task.scope`.
 pub(super) unsafe fn scope(
     loc: u64,
     (t, e): (Shape, Shape),
     f: u64,
     (out, err): (*mut u64, *mut u64),
-    group: Arc<Group>,
+    (thread, group): (Thread, Arc<Group>),
 ) -> Ret {
     // SAFETY: as the caller guarantees: the copy reaches nothing the current thread reaches,
     // but what threads share, so a function that a cut leaves running past the scope's end
@@ -162,7 +162,7 @@ pub(super) unsafe fn scope(
         crate::pool::flush();
         ours.place.end();
     });
-    tasks::launch(place, abandoned, body);
+    tasks::launch(thread, place, abandoned, body);
     let inner = scope.inner();
     let mut inner = crate::watch::block(|| scope.changed.wait_while(inner, |i| i.live > 0))
         .unwrap_or_else(PoisonError::into_inner);
@@ -258,13 +258,19 @@ unsafe fn result(
     }
 }
 
-/// `s.spawn(f)` in a scope on threads, whose raise leaves the scope at once: starts `f` on a
-/// thread, with a deep copy of what it captures, as a task of the scope.
+/// `s.spawn(f)` in a scope on threads, whose raise leaves the scope at once: starts `f` on
+/// `thread`, with a deep copy of what it captures, as a task of the scope.
 ///
 /// # Safety
 ///
-/// As for `s.spawn`, and a job may start on a thread (`crate::tasks::reserve`).
-pub(super) unsafe fn spawn(loc: u64, (e, u): (Shape, Shape), scope: &Scope, f: u64) -> Ret {
+/// As for `s.spawn`.
+pub(super) unsafe fn spawn(
+    loc: u64,
+    (e, u): (Shape, Shape),
+    scope: &Scope,
+    f: u64,
+    thread: Thread,
+) -> Ret {
     // SAFETY: as the caller guarantees: the copy reaches nothing the current thread reaches,
     // but what threads share.
     let copied = unsafe { deep_copy(f) };
@@ -325,7 +331,7 @@ pub(super) unsafe fn spawn(loc: u64, (e, u): (Shape, Shape), scope: &Scope, f: u
         at.end();
         scope.leave();
     });
-    tasks::launch(place, abandoned, body);
+    tasks::launch(thread, place, abandoned, body);
     Ret::ok(task)
 }
 
