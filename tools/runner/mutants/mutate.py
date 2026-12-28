@@ -4,8 +4,9 @@ from collections.abc import Callable, Iterator
 
 import expressions as on
 import forms
+import leaving
 from declarations import declared, signature
-from tree import Json, Site, put, sites, tag, within
+from tree import Json, Site, body, put, sites, tag, within
 
 # The faults of each form that ask nothing of what is around it.
 FAULTS: dict[str, Callable[[Json], on.Faults]] = {
@@ -56,6 +57,7 @@ def faults(site: Site, scope: on.Scope) -> on.Faults:
         yield from on.marked(e, site)
     elif form in FAULTS:
         yield from FAULTS[form](e)
+    yield from leaving.faults(site, scope)
     yield from forms.wrapped(e)
 
 
@@ -86,7 +88,9 @@ def places(decls: dict[str, Json]) -> Iterator[tuple[str, str, Callable[[], dict
         for kind, new in signature(f):
             yield kind, f[0], edited(k, new)
         scope = on.Scope(named, bound(f))
-        for site in sites(Site([6], f[6])):
+        for kind, new in leaving.result(f, scope):
+            yield kind, f[0], edited(k, new)
+        for site in sites(body([6], f[6], f[5])):
             where = f"{f[0]} {'.'.join(map(str, site.path))}"
             for kind, new in faults(site, scope):
                 yield kind, where, edited(k, put(f, site.path, new))

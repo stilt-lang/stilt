@@ -20,9 +20,11 @@ Mutant = tuple[str, str, str]
 class Found:
     """What became of the mutants of some programs."""
 
-    # The programs that gave mutants, and those that the model doesn't derive accepted itself.
+    # The programs that gave mutants, those that the model doesn't derive accepted itself, and those
+    # whose export takes too long.
     judged: list[str] = field(default_factory=list)
     underived: int = 0
+    slow: list[str] = field(default_factory=list)
     kinds: Counter[str] = field(default_factory=Counter)
     survivors: list[Mutant] = field(default_factory=list)
     unread: list[tuple[Mutant, str]] = field(default_factory=list)
@@ -52,12 +54,8 @@ class Judge:
 
 def exported(reference: str, program: str) -> dict | None:
     """The program as the calculus writes it, if it has no error and the calculus can write it."""
-    try:
-        run = subprocess.run(
-            [reference, "model", program], cwd=ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60
-        )
-    except subprocess.TimeoutExpired:
-        return None
+    command = [reference, "model", program]
+    run = subprocess.run(command, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
     if run.returncode != 0:
         return None
     model = json.loads(run.stdout)
@@ -68,7 +66,11 @@ def judge_all(reference: str, judge_path: str, tests: list[str]) -> Found:
     """The mutants of some programs, judged."""
     found, judge = Found(), Judge(judge_path)
     for test in tests:
-        model = exported(reference, test)
+        try:
+            model = exported(reference, test)
+        except subprocess.TimeoutExpired:
+            found.slow.append(test)
+            continue
         if model is None:
             continue
         if judge.verdict(model)[0] != "derived":

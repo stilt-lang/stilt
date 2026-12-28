@@ -14,7 +14,6 @@ PARTS: dict[str, list[tuple[int, str]]] = {
     "view": [(1, "many")],
     "field": [(1, "one")],
     "index": [(1, "one"), (2, "one")],
-    "closure": [(4, "one")],
     "call": [(1, "one"), (2, "args")],
     "letIn": [(3, "one"), (4, "one")],
     "varIn": [(3, "one"), (4, "one")],
@@ -71,6 +70,10 @@ class Site:
     # marks those of its operand, not of its arms (effects.marking).
     loop: bool = False
     tried: bool = False
+    # The type of the error that a raise here may have, from the nearest `catch` around it or from the
+    # row, and what a `resume` here takes and gives, in the body of an operation that takes control.
+    takes: Json = None
+    resumes: Json = None
     # The operation that it is an operand of.
     operation: Json = None
 
@@ -78,6 +81,11 @@ class Site:
 def tag(x: Json) -> str:
     """The name of a form, a pattern or a type."""
     return x if isinstance(x, str) else x[0]
+
+
+def body(path: Path, e: Json, row: Json) -> Site:
+    """The body of a function or a closure, by its row."""
+    return Site(path, e, takes=row[1], resumes=row[4] if len(row) > 4 else None)
 
 
 def parts(site: Site) -> Iterator[Site]:
@@ -91,12 +99,17 @@ def parts(site: Site) -> Iterator[Site]:
         kinds = [(len(e) - 1, "fields")]
     elif form == "variant" and len(e) > 3:
         kinds = [(len(e) - 1, "many")]
+    if form == "closure":
+        yield replace(body([*site.path, 4], e[4], e[3]), tried=site.tried)
+        return
     for i, how in kinds:
-        body = form in ("for", "while", "loop") and i == kinds[-1][0]
+        turns = form in ("for", "while", "loop") and i == kinds[-1][0]
+        caught = form == "tryCatch" and i == 1
         inner = replace(
             site,
-            loop=(body or site.loop) and form != "closure",
-            tried=site.tried or form == "try" or (form == "tryCatch" and i == 1),
+            loop=turns or site.loop,
+            tried=site.tried or form == "try" or caught,
+            takes=e[2] if caught else site.takes,
             operation=e[1] if form == "op" else None,
         )
         for path, x in standing(e[i], how):

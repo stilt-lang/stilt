@@ -65,6 +65,8 @@ def report(parts: list[Found], left_out: set[str]) -> bool:
         print("ERROR refused, or no longer a mutant, so explained.txt can drop it:", "\t".join(mutant))
     for mutant, why in unread:
         print("ERROR not a program that the model reads:", "\t".join(mutant), why)
+    for test in sorted(test for part in parts for test in part.slow):
+        print("The export took over 60 s, so no mutant is made of", test)
     print(
         f"{kinds.total()} mutants of {len(kinds)} kinds, of {len(judged)} programs: "
         f"{kinds.total() - len(survivors) - len(unread)} refused, {len(survivors)} derived, "
