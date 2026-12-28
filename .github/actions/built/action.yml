@@ -19,6 +19,13 @@ runs:
       run: |
         find "$RUNNER_TEMP/built" -name '*.tar.zst' -print0 \
           | xargs -0 -r -n 1 tar --zstd -xf
-        [ -x target/bin/stilt ] || { echo "::error::no build in ${{ inputs.artifacts }}"; exit 1; }
+        # Another processor's build must not pass for this one's.
+        for program in target/bin/stilt _build/install/default/bin/stilt-ref; do
+          file -L "$program"
+          case "$(uname -m) $(file -bL "$program")" in
+            "x86_64 "*x86-64* | "aarch64 "*aarch64*) ;;
+            *) echo "::error::$program isn't this machine's"; exit 1 ;;
+          esac
+        done
         rm -rf "$RUNNER_TEMP/built"
         echo "STILT_BUILT=1" >> "$GITHUB_ENV"
