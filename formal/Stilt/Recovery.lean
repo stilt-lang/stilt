@@ -15,6 +15,9 @@ import Stilt.Recovery.Canonical
 import Stilt.Recovery.Session
 import Stilt.Recovery.Suite
 import Stilt.Recovery.Quoted
+import Stilt.Recovery.Property
+import Stilt.Recovery.DiagnosticPlaces
+import Stilt.Recovery.BrokenItems
 
 /-!
 # Programs with errors, and the tools
@@ -33,13 +36,16 @@ passes.
   (`Stilt.Recovery.Reached`).
 * **Properties.** A case is made from its number alone, with values of the parameters' types
   (`Stilt.Recovery.Generated`). Shrinking ends, on values that fail as the case did
-  (`Stilt.Recovery.Shrink`, `Stilt.Recovery.Chains`).
-* **Edits.** An address names one part or the edit is refused, an edit that applies was made for the
-  text that the part has, up to a collision of its hash, and edits of different parts commute
-  (`Stilt.Recovery.Resolve`, `Stilt.Recovery.Edits`).
-* **The REPL.** Every binding that a session holds has its type, after any inputs and any edits of the
-  program (`Stilt.Recovery.Session`). A value that holds functions keeps it because an edit that
-  changes a signature drops it, and an edit of one signature shows that it must
+  (`Stilt.Recovery.Shrink`, `Stilt.Recovery.Chains`). A property that checks gives a verdict on each
+  case, and changes nothing outside itself (`Stilt.Recovery.Property`).
+* **Edits.** An address names one part or the edit is refused, an edit that applies was made for
+  the text that the part has, up to a collision of its hash, and edits of different parts commute
+  (`Stilt.Recovery.Resolve`, `Stilt.Recovery.Edits`). A diagnostic is given the smallest part that
+  holds it (`Stilt.Recovery.DiagnosticPlaces`), and a declaration that doesn't parse is replaced as
+  a whole (`Stilt.Recovery.BrokenItems`).
+* **The REPL.** Every binding that a session holds has its type, after any inputs and any edits of
+  the program (`Stilt.Recovery.Session`). A value that holds functions keeps it because an edit
+  that changes a signature drops it, and an edit of one signature shows that it must
   (`Stilt.Recovery.Kept`).
 * **Conformance.** A test passes when its entries are the diagnostics reported, each as many times
   (`Stilt.Recovery.Suite`).

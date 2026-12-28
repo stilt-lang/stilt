@@ -32,6 +32,7 @@ import Stilt.Names
 import Stilt.Lexical
 import Stilt.Grammar
 import Stilt.Recovery
+import Stilt.Programs
 import Stilt.Library
 import Stilt.Builds
 import Stilt.Modes.Keeps

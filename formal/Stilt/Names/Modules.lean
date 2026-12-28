@@ -155,8 +155,8 @@ packages' names, by which no dependency is named `std` (packages.package-table).
 Missing from program.module-names: how the files of a program are found, and what E0200 does
 to the file and to the paths that name it.
 
-Missing from packages.package-table: the keys `edition` and `link`, E0600, and when a
-package needs a name. -/
+Missing from packages.package-table: E0603, for a dependency whose package gives itself no name.
+-/
 theorem view_injective {deps : List String} (hdeps : ∀ d ∈ deps, packageNameOk d = true)
     {o o' : Origin} {m m' : ModName} (h : Nameable deps o m) (h' : Nameable deps o' m')
     (he : nameIn o m = nameIn o' m') : o = o' ∧ m = m' := by

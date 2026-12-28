@@ -26,14 +26,13 @@ structure File where
   deriving DecidableEq, Repr
 
 /-- The tests of a program, in the order in which they run (program.test-order).
-
-Missing from program.test-order: doc examples and properties. -/
+`Stilt.Programs.Results` has the doc examples and the properties with them. -/
 def order (files : List File) : List (String × End) :=
   (files.mergeSort fun a b => decide (a.path ≤ b.path)).flatMap (·.tests)
 
-/-- What `stilt test` reports: each test's name and whether it passed, or nothing when one
-ended them all, with status 134 (program.test-results). -/
-def report : List (String × End) → Option (List (String × Bool))
+/-- What `stilt test` reports: what each test is known by and whether it passed, or nothing when
+one ended them all, with status 134 (program.test-results). -/
+def report {α : Type} : List (α × End) → Option (List (α × Bool))
   | [] => some []
   | (_, .fatal) :: _ => none
   | (x, e) :: rest => (report rest).map ((x, e = .finished) :: ·)
@@ -52,7 +51,7 @@ own body alone decides (program.test-results). That the others still run is how 
 defined: what is proved is that no result depends on another test's.
 
 Missing from program.test-results: the message of a fatal end. -/
-theorem report_all {ts : List (String × End)} (h : ∀ t ∈ ts, t.2 ≠ .fatal) :
+theorem report_all {α : Type} {ts : List (α × End)} (h : ∀ t ∈ ts, t.2 ≠ .fatal) :
     report ts = some (ts.map fun t => (t.1, decide (t.2 = .finished))) := by
   induction ts with
   | nil => rfl
@@ -64,7 +63,7 @@ theorem report_all {ts : List (String × End)} (h : ∀ t ∈ ts, t.2 ≠ .fatal
 
 /-- A fatal end leaves no result, not even those of the tests before it
 (program.test-results). -/
-theorem report_fatal {ts : List (String × End)} {x : String} (h : (x, .fatal) ∈ ts) :
+theorem report_fatal {α : Type} {ts : List (α × End)} {x : α} (h : (x, .fatal) ∈ ts) :
     report ts = none := by
   induction ts with
   | nil => cases h
