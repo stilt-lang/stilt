@@ -338,10 +338,14 @@ impl Lower<'_> {
             }
             Mode::Inout => {
                 let repr = self.ref_repr(ty);
+                // A pointer to one word is shown as one to the part that the word is.
+                let word = self
+                    .one_word(ty)
+                    .then(|| self.words_named(name.as_ref(), ty, true).pop())
+                    .flatten();
+                let (name, shown) = word.map_or((name, None), |w| (w.name, w.shown));
                 let pointer = self.b.param(repr, ParamMode::Ref, name);
-                if self.one_word(ty) {
-                    self.b.decl_mut(pointer).shown = Some(crate::repr::shown(ty, true));
-                }
+                self.b.decl_mut(pointer).shown = shown;
                 Var::Ref(pointer)
             }
         }
