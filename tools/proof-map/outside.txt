@@ -1,0 +1,44 @@
+# The paragraphs of the Reference that no theorem about programs could state, by reason.
+#
+# A paragraph is here only when all of what it says is of one of these kinds. One that holds a
+# rule on programs, on their text or on what a function of the library gives isn't, even when no
+# part of the model is near it: it is missing from the model, and the map counts it so. A
+# paragraph that a declaration cites can't be here, and fails `just proof-map`: drop it from this
+# list, or the citation.
+
+what a command does, reads or prints:
+  conformance.diagnostic-lines conformance.commands conformance.diagnostic-objects
+  conformance.test-objects conformance.extra-fields conformance.run-output conformance.load-errors
+  conformance.paths syntax.no-options program.report-paths program.stderr-with-status-2
+  packages.fetch-report packages.no-build-time-code docs.stilt-doc docs.module-pages docs.markdown
+  docs.json docs.std modes.diagnostic-shape views.show projections.show par.atomic-sites
+  cycles.check-at-exit facts.visibility facts.closest-rule facts.shown-proofs errors.primary-spans
+  tests.property-verdict edits.showing-parts edits.command-line edits.edit-results edits.json-form
+  edits.fixes-as-edits repl.sessions repl.inputs repl.prompt-and-end repl.no-one-shot-evaluation
+  builds.release-builds builds.what-it-refuses builds.finding-clang builds.another-compiler
+  builds.profiles builds.profile-form builds.performance-report c.static-library c.shared-library
+  c.exported-fact c.build-targets wasm.target
+
+what the system, the network or another program does:
+  packages.fetching std.io-errors std.fs std.directories std.cli std.clock std.process-starting
+  std.process-runs std.children std.net std.net-listeners std.net-streams std.net-datagrams
+  builds.fetching-toolchain c.calls-from-c c.finding-libraries c.loading-libraries c.calls
+  c.finding-functions wasm.what-std-reads
+
+a limit on size, time or memory:
+  program.recursion-depth generics.large-arrays wasm.handlers-that-resume wasm.limits
+
+a rule for releases, tests or documents:
+  conformance.implementations conformance.annotations conformance.rule-citations
+  conformance.location conformance.directory-tests conformance.environment syntax.one-syntax
+  syntax.formatter-tests editions.only-editions-break docs.warnings-in-conformance
+  facts.facts-suite std.method-names std.examples builds.no-specialization-hints
+  wasm.conformance-runs versions.unicode-kept versions.machine-output versions.formatting-kept
+
+how an implementation is made, or a promise about one:
+  conformance.determinism syntax.grammar syntax.published-grammars declarations.native-items
+  facts.interfaces engines.private engines.toolchains builds.line-tables builds.release-toolchain
+  builds.same-bytes builds.profile-use c.both-implementations
+
+nothing that other paragraphs don't say:
+  declarations.methods declarations.tests std.modules

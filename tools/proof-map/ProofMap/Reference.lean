@@ -7,6 +7,9 @@ A paragraph of the Reference is an `<a id="…"></a>` line of a chapter, followe
 text. A citation is a word of a doc comment written as a paragraph ID is, `modes.law`,
 whose part before the first dot is the prefix of some paragraph's ID: a citation of a
 paragraph that no chapter has is a mistake the map reports.
+
+A citation covers its paragraph in part when the doc comment ends with a block that starts
+with `Missing from`, the paragraph's ID and a colon, and says in words what is missing.
 -/
 
 namespace ProofMap
@@ -72,5 +75,30 @@ def citations (ids prefixes : Std.HashSet String) (doc : String) :
     if ids.contains w then (if good.contains w then good else good.push w, bad)
     else if prefixes.contains (prefixOf w) && (w.splitOn ".").length == 2 then (good, bad.push w)
     else (good, bad)
+
+/-- A part of a paragraph that a citation leaves out: the paragraph and the part, in words. -/
+structure Gap where
+  id : String
+  text : String
+
+/-- What starts a block that names a gap. -/
+def gapMark : String := "Missing from "
+
+/-- The blocks of a text, each on one line. -/
+def blocks (text : String) : Array String :=
+  let words (b : String) := (b.split Char.isWhitespace).toList.map (·.toString)
+  ((text.splitOn "\n\n").map fun b => " ".intercalate ((words b).filter (· != ""))).toArray
+
+/-- The gap that a block names, if it names one. -/
+def gap? (block : String) : Option Gap :=
+  if !block.startsWith gapMark then none
+  else match (block.drop gapMark.length).toString.splitOn ": " with
+    | id :: text@(_ :: _) => some { id, text := ": ".intercalate text }
+    | _ => none
+
+/-- A doc comment as its gaps and the rest, whose citations are the doc's. -/
+def splitGaps (doc : String) : Array Gap × String :=
+  let (gaps, rest) := (blocks doc).partition fun b => (gap? b).isSome
+  (gaps.filterMap gap?, "\n\n".intercalate rest.toList)
 
 end ProofMap

@@ -1,62 +1,61 @@
+import ProofMap.Outside
 import ProofMap.Output
 
 /-!
 # Assembling the map
 
-A paragraph of the Reference is **in the theorem** when a declaration that `soundness`
-reaches cites it, **modeled** when only other declarations do, **described** when only a
-module's doc does, and **not modeled** otherwise. A problem fails the map: a citation of
-no paragraph, or a declaration resting on `sorry` or an axiom of the model's own.
+Each chapter with the statuses of its paragraphs, each module, and the problems that fail the
+map: a citation of no paragraph, a gap that no citation has, a wrong entry of the list of
+paragraphs outside a proof, or a declaration resting on `sorry` or an axiom of the model's own.
 -/
 
 open Lean
 
 namespace ProofMap
 
-/-- The status of a paragraph, from what cites it. -/
-def status (byTheorem byModel byModule : Bool) : String :=
-  if byTheorem then "theorem" else if byModel then "model"
-  else if byModule then "described" else "none"
-
 /-- The title of a chapter: its first line without the `#`. -/
 def title (text : String) : String :=
   ((text.splitOn "\n").headD "").dropWhile (fun c => c == '#' || c == ' ') |>.toString
 
-/-- Every chapter with its paragraphs, each with its status and the declarations citing it. -/
+/-- Every chapter with its paragraphs, each with its status, the declarations citing it, what
+their citations leave out, and why no theorem could state it, when none could. -/
 def chaptersJson (dir : System.FilePath) (paras : Array Paragraph)
-    (by_ : Std.HashMap String (Array Nat)) (inTheorem : Std.HashSet Nat)
-    (moduleCited : Std.HashSet String) : IO Json := do
+    (by_ : Std.HashMap String (Array Nat)) (c : Cited) (gaps : Gaps) (outside : Outside) :
+    IO Json := do
   let files := (paras.map (·.chapter)).toList.eraseDups
   let mut out := #[]
   for f in files do
     let text ← IO.FS.readFile (dir / f)
     let ps := (paras.filter (·.chapter == f)).map fun p =>
-      let ds := by_[p.id]?.getD #[]
-      Json.mkObj [("id", toJson p.id), ("text", toJson p.text), ("by", toJson ds),
-        ("status", toJson (status (ds.any inTheorem.contains) (!ds.isEmpty)
-          (moduleCited.contains p.id)))]
+      Json.mkObj <| [("id", toJson p.id), ("text", toJson p.text),
+        ("by", toJson (by_[p.id]?.getD #[])), ("status", toJson (outside.status c p.id))]
+        ++ (gaps.of[p.id]?.map fun g => [("missing", toJson g)]).getD []
+        ++ (outside.of[p.id]?.map fun why => [("why", toJson why)]).getD []
     out := out.push (Json.mkObj [("file", toJson f), ("title", toJson (title text)),
       ("paragraphs", Json.arr ps)])
   return Json.arr out
 
-/-- The modules of the model, each with its doc, its declarations and how many of them
-`soundness` reaches. -/
-def modulesJson (env : Environment) (decls : Array Decl) (inTheorem : Std.HashSet Nat) :
-    Json := Id.run do
+/-- The modules of the model, each with its doc, its declarations, how many of them
+`soundness` rests on, and how many only an unused check does. -/
+def modulesJson (env : Environment) (decls : Array Decl) (r : Behind) : Json := Id.run do
   let mods := (decls.map (·.module)).toList.eraseDups
   let mut out := #[]
   for m in mods do
     let mine := (List.range decls.size).filter (decls[·]!.module == m)
+    let needed := (mine.filter r.needed.contains).length
     let doc := (getModuleDoc? env m).bind (·[0]?) |>.map (·.doc)
     out := out.push <| Json.mkObj <| [("n", toJson (shown m)), ("f", toJson (fileOf m)),
-      ("decls", toJson mine.length), ("r", toJson (mine.filter inTheorem.contains).length)]
+      ("decls", toJson mine.length), ("r", toJson needed),
+      ("w", toJson ((mine.filter r.all.contains).length - needed))]
       ++ (doc.map fun d => [("d", toJson d)]).getD []
   return Json.arr out
 
 /-- The problems of the map. -/
-def problems (decls : Array Decl) (bad : Array (Name × String)) : Array String :=
+def problems (decls : Array Decl) (bad : Array (Name × String)) (gaps : Gaps)
+    (outside : Outside) : Array String :=
   bad.map (fun (n, w) => s!"{shown n} cites `{w}`, which is no paragraph of the Reference")
-  ++ (decls.filter (!·.axioms.isEmpty)).map fun d =>
-    s!"{shown d.name} rests on {d.axioms.toList.map toString}"
+  ++ ((decls.filter (!·.axioms.isEmpty)).map fun d =>
+    s!"{shown d.name} rests on {d.axioms.toList.map toString}")
+  ++ gaps.problems ++ outside.problems
 
 end ProofMap

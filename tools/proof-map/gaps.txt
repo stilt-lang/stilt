@@ -1,0 +1,113 @@
+# What the citations of the model leave out, where no doc comment says it yet.
+#
+# Each block says what part of a paragraph the model lacks, as `Missing from ID: the part.`
+# The place for it is the doc comment that cites the paragraph, in the same words: move a
+# block there when you change the file, since one in both places fails `just proof-map`, and
+# drop it when the model gains the part. These come from formal/README.md, Where the model
+# departs from the Reference, and from a reading of 60 paragraphs drawn at random.
+
+# Chapters 4 to 8.
+
+Missing from program.prelude-functions: `exit`.
+
+Missing from values.consumed-parameters: taking a value apart to build another in its place.
+
+Missing from numbers.ieee-754: `%` on floats. Rounding is that of Lean's own floats, which the proofs take on trust.
+
+Missing from generics.array-traits: `Hash`.
+
+Missing from polymorphism.lazy-values: that the value is computed once. Each `get` computes it here.
+
+Missing from polymorphism.lazy-waits-for-nothing: the panic of a `when` that runs while the function runs.
+
+Missing from records.field-order: `Hash`.
+
+Missing from records.update: an update of a value of a type parameter with a record bound.
+
+Missing from types.no-type-arguments: how `<` reads, which is syntax.
+
+Missing from types.option-field-known: E0312, where the field's type isn't known at the read.
+
+Missing from expressions.for-iterables: every iterable but a list. The export writes the others as one.
+
+# Chapters 9 to 11.
+
+Missing from patterns.irrefutable-positions: E0321, at a `let` or a `var`.
+
+Missing from patterns.else-after-pattern: E0321, at the pattern before a parenthesized `else`.
+
+Missing from declarations.function-types: a function type with type parameters of its own, which is modeled apart.
+
+Missing from declarations.namespaces: in the theorem, the value namespace and E0209, which are modeled apart.
+
+Missing from declarations.parameters: how a parameter is written, which is syntax.
+
+Missing from declarations.recursive-types: E0309, for a record that holds itself through fields and tuples alone.
+
+Missing from declarations.running-holes: a test that reaches a hole, and release builds.
+
+Missing from declarations.type-arguments: E0300, at a type that a signature or a field writes.
+
+Missing from declarations.typed-holes: E0312, at a hole whose type can't be inferred, and W0300.
+
+Missing from traits.functions-without-self: default bodies, which the export writes into each impl.
+
+Missing from traits.impl-members: a trait's defaults, which the export writes into each impl.
+
+Missing from traits.impl-signatures: parameters of function type that aren't `escaping` in a trait's methods.
+
+Missing from traits.structural-impls: the impl of a type that holds one with an impl of its own.
+
+Missing from traits.trait-constants: E0327, for constants in a cycle.
+
+Missing from traits.trait-parameters: a trait's functions that have type parameters of their own.
+
+# Chapters 12 to 15.
+
+Missing from effects.result: `r.get()`, `Result.of` and W0500.
+
+Missing from handlers.effects-in-rows: E0211, in a type that a body writes.
+
+Missing from handlers.resuming: a statement `resume(v);` where the handler's value isn't `()`.
+
+Missing from handlers.with-pairing: a call whose callee is a field, an index or a name that a pattern binds.
+
+Missing from modes.shared-holders: a method such as `xs.push(v)`, which is read as no modification.
+
+Missing from par.what-runs-in-parallel: that no program can tell how many threads ran. Calls run one after another here, and no promise rests on E0431.
+
+Missing from shared.locks: the limit `without locks`, and what `stilt show` prints.
+
+Missing from tasks.implicit-effects-and-capabilities: the allocation of a task, and that `spawn` is reached without `io`.
+
+Missing from tasks.same-output-under-every-handler: that threads print in the order of the sequential run, which the model assumes. Tasks run one after another here.
+
+Missing from tasks.scopes: that a task of the scope raises the scope's own error type.
+
+Missing from tasks.sequential-run: a `main` whose row holds `async`.
+
+Missing from tasks.std-task: the two handlers, and that a `Task` implements no trait. `t1 == t2` type-checks here.
+
+Missing from tasks.task-functions: E0502, at a closure literal that raises or performs.
+
+Missing from facts.capability-natives: which functions of the library have each capability. One operation stands for all the natives of each of `fs`, `net`, `clock`, `env`, `rand` and `exec`.
+
+Missing from facts.inferred-facts: `foreign`, the sites of atomic counts, the checks that verification proves, and the facts of modules.
+
+Missing from facts.paths-that-leave: calls of type `Never`, calls under a `try` and performances inside a `with`, whose paths carry no fact here.
+
+Missing from facts.without: the limits `locks` and `unsafe`.
+
+# Chapter 17.
+
+Missing from std.clamp-and-sum: `sum`, and that `hi` wins on floats when `lo > hi`.
+
+Missing from std.floats: the constants `NAN`, `INFINITY`, `PI` and `E`.
+
+Missing from std.list-sorting: `sorted_with`, and that the order of compound keys is total.
+
+Missing from std.no-panics-by-default: the functions written in Stilt, and the message of a panic.
+
+Missing from std.set-impls: `Hash`, so that no set is a map's key here.
+
+Missing from std.width-fill-and-alignment: the default fill and alignment, which the export chooses.

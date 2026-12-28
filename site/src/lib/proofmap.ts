@@ -25,8 +25,10 @@ export interface Decl {
   b: number[];
   /** The paragraphs of the Reference its doc cites. */
   c: string[];
-  /** Whether `soundness` reaches it. */
+  /** Whether the proof of `soundness` rests on it. */
   r: boolean;
+  /** Whether only a check that the proof doesn't use rests on it. */
+  w?: boolean;
   d?: string;
   /** Its statement as Lean prints it, for the theorems `soundness` reaches. */
   t?: string;
@@ -38,17 +40,36 @@ export interface Field {
   n: string;
   t: string;
   c: string[];
+  /** Whether the proof of `soundness` uses it: a check that it doesn't use promises nothing. */
+  u: boolean;
   from: number[];
   d?: string;
 }
 
-export type Status = "theorem" | "model" | "described" | "none";
+/** How much the model says of a paragraph, the most first (tools/proof-map/README.md). */
+export const statuses = ["stated", "used", "checked", "apart", "described", "none", "outside"] as const;
+export type Status = (typeof statuses)[number];
+
+/** The name of each status, as the page writes it. */
+export const labels: Record<Status, string> = {
+  stated: "Stated by a theorem",
+  used: "Used by the theorem",
+  checked: "Checked, no promise",
+  apart: "Modeled apart",
+  described: "Described",
+  none: "Not modeled",
+  outside: "Not for a proof",
+};
 
 export interface Paragraph {
   id: string;
   text: string;
   by: number[];
   status: Status;
+  /** What the declarations that cite it leave out, in words, where that is known. */
+  missing?: string[];
+  /** Why no theorem about programs could state it (tools/proof-map/outside.txt). */
+  why?: string;
 }
 
 export interface Chapter {
@@ -61,7 +82,9 @@ export interface Module {
   n: string;
   f: string;
   decls: number;
+  /** How many of them the proof of `soundness` rests on, and how many only an unused check. */
   r: number;
+  w: number;
   d?: string;
 }
 
@@ -104,21 +127,33 @@ export function meaningChapters(map: ProofMap): { meaning: Chapter[]; outside: C
 
 /** The counts of a chapter's paragraphs by status. */
 export function counts(paragraphs: Paragraph[]): Record<Status, number> {
-  const out: Record<Status, number> = { theorem: 0, model: 0, described: 0, none: 0 };
+  const out = Object.fromEntries(statuses.map((s) => [s, 0])) as Record<Status, number>;
   for (const p of paragraphs) out[p.status]++;
   return out;
 }
 
-/** The modules that `soundness` doesn't reach, by what they hold: counterexamples, which show
- * that a check is needed; examples, which run programs; and results proved apart. */
+/** The paragraphs that a declaration of the model cites, in whole or in part. */
+export const modeled = (paragraphs: Paragraph[]): Paragraph[] =>
+  paragraphs.filter((p) => p.by.length > 0);
+
+/** The paragraphs that a theorem about programs could state. */
+export const statable = (paragraphs: Paragraph[]): Paragraph[] =>
+  paragraphs.filter((p) => p.status !== "outside");
+
+/** The modules that the proof of `soundness` doesn't rest on, by what they hold: checks that it
+ * doesn't use; counterexamples, which show that a check is needed; examples, which run programs;
+ * and the calculi and results modeled apart. */
 export function beside(map: ProofMap): { title: string; about: string; modules: Module[] }[] {
-  const apart = map.modules.filter((m) => m.r === 0);
+  const outside = map.modules.filter((m) => m.r === 0);
+  const unused = outside.filter((m) => m.w > 0);
+  const apart = outside.filter((m) => m.w === 0);
   const under = (prefix: string) => apart.filter((m) => m.n === prefix || m.n.startsWith(`${prefix}.`));
   const counter = under("Counterexamples");
   const examples = [...under("Examples"), ...apart.filter((m) => m.n.endsWith(".Examples"))];
   const rest = apart.filter((m) => !counter.includes(m) && !examples.includes(m));
   return [
-    { title: "Results proved apart", about: "Theorems of their own: what `without panic` and `without div` promise, and the calculi that state a part of the language on its own.", modules: rest },
+    { title: "Checks with no promise", about: "What `Program.Accepted` asks and the proof never uses. Without these checks, the theorem and its proof would be the same.", modules: unused },
+    { title: "Modeled apart", about: "Calculi and theorems of their own, each about a part of the language or of its tools. `soundness` rests on none of them.", modules: rest },
     { title: "Counterexamples", about: "Programs that a check rejects, run without the check, showing that each check is needed.", modules: counter },
     { title: "Examples", about: "Programs the model runs and checks by evaluation.", modules: examples },
   ];

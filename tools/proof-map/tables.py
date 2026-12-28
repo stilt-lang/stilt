@@ -5,8 +5,8 @@
 and replaces the text between `<!-- modules -->` and `<!-- /modules -->`, and between
 `<!-- theorems -->` and `<!-- /theorems -->`, with a table of each module, its doc's first
 sentence and the paragraphs its declarations cite, and tables of the checks of
-`Program.Accepted` and of the promises of `Program.Promises`, each promise with the lemmas
-`soundness` gives it from. `--check` fails, writing nothing, when the README isn't
+`Program.Accepted`, each with whether the proof of `soundness` uses it, and of the promises of
+`Program.Promises`, each with the lemmas `soundness` gives it from. `--check` fails, writing nothing, when the README isn't
 what the map gives, so the tables can't drift from the model's doc comments.
 """
 
@@ -59,8 +59,8 @@ def theorems(m: dict) -> list[str]:
     """The checks of `Program.Accepted`, then the promises of `Program.Promises`, each with the
     lemmas that the proof of `soundness` gives it from."""
     decls = m["decls"]
-    rows = ["| Check of `Program.Accepted` | What it asks |", "| --- | --- |"]
-    rows += [f"| `{a['n']}` | {one_line(a['d'])} |" for a in m["accepted"]]
+    rows = ["| Check of `Program.Accepted` | What it asks | Used by the proof |", "| --- | --- | --- |"]
+    rows += [f"| `{a['n']}` | {one_line(a['d'])} | {'yes' if a['u'] else 'no'} |" for a in m["accepted"]]
     rows += ["", "| Promise of `Program.Promises` | What every run keeps | From |", "| --- | --- | --- |"]
     for p in m["promises"]:
         lemmas = ", ".join(f"`{decls[i]['n']}`" for i in p["from"] if decls[i]["k"] == "theorem") or "its own proof"
