@@ -107,6 +107,7 @@ impl<'a> Machine<'a> {
                 *v = x;
                 Ok(())
             }
+            Down::Raise(_) => unreachable!("only a performance raises its operation's error"),
             Down::Abandon(x) => {
                 if let Some(x) = x {
                     *v = x;

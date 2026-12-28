@@ -32,7 +32,7 @@ fn raising_call(e: &Expr) -> bool {
 
 /// Whether the expression is a call that must be marked. A call that raises only the error
 /// type needs no `try` (effects.error-type-raises).
-fn needs_try(e: &Expr) -> bool {
+pub(super) fn needs_try(e: &Expr) -> bool {
     matches!(callee_row(e).and_then(|row| row.raise.as_deref()), Some(t) if *t != Ty::Error)
 }
 

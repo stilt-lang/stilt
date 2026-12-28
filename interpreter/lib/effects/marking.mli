@@ -28,6 +28,9 @@ val warnings : file:string -> Tast.block -> Diagnostic.t list
 val raises : Types.row -> bool
 (** Whether a row holds a [raise] label, after inference. *)
 
+val callee_row : Tast.expr -> Types.row option
+(** The row that the callee of a call performs, if the expression is a call. *)
+
 val raising_call : Tast.expr -> bool
 (** Whether the expression is a call whose callee's row raises. *)
 

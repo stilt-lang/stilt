@@ -112,11 +112,12 @@ pub(crate) enum Up<'a> {
     Done(R<'a>, Vec<Value<'a>>),
 }
 
-/// What a performance or a `yield` is told: to go on with a value, or to leave, with the value
-/// its place holds then.
+/// What a performance or a `yield` is told: to go on with a value, to raise the error of a
+/// performance's operation, or to leave, with the value its place holds then.
 #[derive(Debug)]
 pub(crate) enum Down<'a> {
     Resume(Value<'a>),
+    Raise(Value<'a>),
     Abandon(Option<Value<'a>>),
 }
 

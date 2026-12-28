@@ -1,0 +1,124 @@
+//~ tier: advanced
+//~ rule: handlers.resume-at-most-once
+
+// What runs after a `resume` that a `raise`, a `return` or a spread hides, and what doesn't.
+
+effect Ask {
+  fn ask(n: i64) -> i64
+}
+
+fn small(n: i64) -> i64 / raise<str> {
+  if n > 9 { raise "{n} is large" } else { n }
+}
+
+fn half(n: i64) -> Option<i64> {
+  if n % 2 == 0 { Some(n / 2) } else { None }
+}
+
+// The `else` leaves the body, and the path past it has resumed.
+fn after_a_let_else() {
+  let h = handler Ask -> i64 {
+    fn ask(n: i64) -> i64 {
+      let Some(r) = half(resume(n)) else { return 0 }
+      resume(r) //~ ERROR E0514
+    }
+  }
+}
+
+fn in_the_else_of_a_let_else() {
+  let h = handler Ask -> i64 {
+    fn ask(n: i64) -> i64 {
+      let Some(r) = half(resume(n)) else {
+        return resume(0) //~ ERROR E0514
+      }
+      r
+    }
+  }
+}
+
+// The `else` that resumes leaves the body, so the path past it hasn't resumed.
+fn once_around_a_let_else() {
+  let h = handler Ask -> i64 {
+    fn ask(n: i64) -> i64 {
+      let Some(m) = half(n) else { return resume(0) }
+      resume(m)
+    }
+  }
+}
+
+// A raise after a `resume` goes on in an arm of the `catch`.
+fn in_an_arm_after_a_raise() {
+  let by_a_raise = handler Ask -> i64 {
+    fn ask(n: i64) -> i64 {
+      try {
+        let r = resume(n)
+        raise "the rest gave {r}"
+      } catch {
+        why => resume(why.len()) //~ ERROR E0514
+      }
+    }
+  }
+  let by_a_call = handler Ask -> i64 {
+    fn ask(n: i64) -> i64 {
+      try {
+        return try small(resume(n))
+      } catch {
+        why => resume(why.len()) //~ ERROR E0514
+      }
+    }
+  }
+}
+
+fn after_a_caught_raise() {
+  let h = handler Ask -> i64 {
+    fn ask(n: i64) -> i64 {
+      let r = try {
+        let first = resume(n)
+        raise "the rest gave {first}"
+      } catch {
+        why => why.len()
+      }
+      resume(r) //~ ERROR E0514
+    }
+  }
+}
+
+// An arm runs only after a raise, and this operand raises only before it resumes.
+fn once_around_a_catch() {
+  let h = handler Ask -> i64 {
+    fn ask(n: i64) -> i64 {
+      try {
+        let m = try small(n)
+        resume(m)
+      } catch {
+        why => resume(why.len())
+      }
+    }
+  }
+}
+
+fn after_a_loop() {
+  let h = handler Ask -> i64 {
+    fn ask(n: i64) -> i64 {
+      while n > 9 {
+        let _ = resume(n) //~ ERROR E0514
+      }
+      resume(0) //~ ERROR E0514
+    }
+  }
+}
+
+// A spread evaluates its expression once for each element.
+fn in_a_spread<..Ts>(xs: (..Ts)) {
+  let h = handler Ask -> i64 {
+    fn ask(n: i64) -> i64 {
+      let rs = [
+        ..{
+          let _ = xs
+          resume(n) //~ ERROR E0514
+        },
+      ]
+      rs.len()
+    }
+  }
+}

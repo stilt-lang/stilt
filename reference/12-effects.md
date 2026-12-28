@@ -342,21 +342,21 @@ Tests: [handlers/context.lt](../conformance/handlers/context.lt), [handlers/erro
 <a id="handlers.resume-at-most-once"></a>
 A body resumes at most once on each path. A `resume` is E0514, *operation that may resume twice*, in each of these places:
 
-- in a loop;
+- in a loop, or in a spread, which evaluates its expression once for each element ([variadics.spread-expressions](07-types.md#variadics.spread-expressions));
 - in a closure literal;
-- after another `resume` in sequence;
-- in a branch that runs after another that resumed.
+- after another `resume` in sequence, as anywhere after `let Some(x) = half(resume(1)) else { return 0 }`;
+- in a branch that runs after another that resumed, such as an arm of a `catch` whose operand resumed and then raised.
 
 No closure holds a `resume`, so a performance, the body that takes it and its `resume` run in one task ([tasks.continuations-stay-in-task](14-tasks.md#tasks.continuations-stay-in-task)).
 
-Tests: [handlers/errors.lt](../conformance/handlers/errors.lt).
+Tests: [handlers/errors.lt](../conformance/handlers/errors.lt), [handlers/resume_twice.lt](../conformance/handlers/resume_twice.lt).
 
 <a id="handlers.raise-after-resume"></a>
 A raise that leaves a body that takes control is its performance's ([handlers.with](#handlers.with)). A body that hasn't resumed raises there, inside the `with`'s block, where a `catch` around the performance takes the error and the block goes on. Once the body has resumed, the performance is over, and the `with` never raises the body's error. So a raise that leaves the body then has nothing to take it. It ends the program, with `fatal: an operation raised after it resumed` on stderr and status 134, as running out of memory does ([program.exit-statuses](04-programs.md#program.exit-statuses)). The error's value is evaluated first, and dropped. This is no panic, so it counts against no limit ([effects.without-panic](#effects.without-panic)).
 
 A raise that a `catch` in the body takes doesn't leave the body, which goes on, before a `resume` or after it.
 
-Tests: [handlers/raise_after_resume.lt](../conformance/handlers/raise_after_resume.lt), [handlers/raise_late.lt](../conformance/handlers/raise_late.lt), [handlers/raise_late_as_a_list.lt](../conformance/handlers/raise_late_as_a_list.lt), [handlers/raise_late_as_an_integer.lt](../conformance/handlers/raise_late_as_an_integer.lt), [handlers/raise_late_in_generic_code.lt](../conformance/handlers/raise_late_in_generic_code.lt), [handlers/raise_late_of_the_same_type.lt](../conformance/handlers/raise_late_of_the_same_type.lt), [handlers/raise_unless_resumed.lt](../conformance/handlers/raise_unless_resumed.lt), [procedural/late_raise/main.lt](../conformance/procedural/late_raise/main.lt).
+Tests: [handlers/raise_after_resume.lt](../conformance/handlers/raise_after_resume.lt), [handlers/raise_before_resume.lt](../conformance/handlers/raise_before_resume.lt), [handlers/raise_late.lt](../conformance/handlers/raise_late.lt), [handlers/raise_late_as_a_list.lt](../conformance/handlers/raise_late_as_a_list.lt), [handlers/raise_late_as_an_integer.lt](../conformance/handlers/raise_late_as_an_integer.lt), [handlers/raise_late_in_generic_code.lt](../conformance/handlers/raise_late_in_generic_code.lt), [handlers/raise_late_of_the_same_type.lt](../conformance/handlers/raise_late_of_the_same_type.lt), [handlers/raise_unless_resumed.lt](../conformance/handlers/raise_unless_resumed.lt), [procedural/late_raise/main.lt](../conformance/procedural/late_raise/main.lt), [procedural/raising_handler/main.lt](../conformance/procedural/raising_handler/main.lt).
 
 <a id="handlers.resume-outside-operation"></a>
 `resume` anywhere but in the body of an operation of a handler written with `-> R` is E0513, *`resume` outside a handler's operation*. This holds in a handler nested in that body too.

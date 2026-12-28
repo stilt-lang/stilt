@@ -1,0 +1,47 @@
+use std.meta
+
+effect Risky {
+  fn risky(n: i64) -> i64 / raise<str>
+}
+
+// The second performance raises, and the block goes on from its `catch`.
+fn block_goes_on() -> str {
+  let h = handler Risky -> str {
+    fn risky(n: i64) -> i64 / raise<str> {
+      if n > 9 { raise "{n} is large" }
+      let rest = resume(n)
+      "{n}, then {rest}"
+    }
+  }
+  with h {
+    let a = try Risky.risky(1) catch { why => -why.len() }
+    let b = try Risky.risky(10) catch { why => -why.len() }
+    let c = try Risky.risky(2) catch { why => -why.len() }
+    "{a} {b} {c}"
+  }
+}
+
+// Nothing in the block takes the error, so it leaves the `with`.
+fn block_ends() -> str {
+  let h = handler Risky -> str {
+    fn risky(n: i64) -> i64 / raise<str> {
+      if n % 2 == 1 { raise "{n} is odd" }
+      resume(n)
+    }
+  }
+  try {
+    with h { "{try Risky.risky(3)}" }
+  } catch {
+    why => why
+  }
+}
+
+pub macro caught() -> meta.Expr {
+  let s = block_goes_on()
+  quote { $s }
+}
+
+pub macro uncaught() -> meta.Expr {
+  let s = block_ends()
+  quote { $s }
+}

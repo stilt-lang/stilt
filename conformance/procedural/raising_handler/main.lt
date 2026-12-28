@@ -1,0 +1,14 @@
+//~ tier: meta
+//~ rule: macros.procedural-bodies, handlers.raise-after-resume
+//~ stdout:
+//~ | 1, then 2, then 1 -11 2
+//~ | 3 is odd
+
+// A macro's body runs handlers as a program's run does: an operation's error is raised at its
+// performance, inside the `with`, where a `catch` takes it or the block ends with it.
+meta use tools
+
+fn main() / io {
+  print(tools.caught!())
+  print(tools.uncaught!())
+}

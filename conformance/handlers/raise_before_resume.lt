@@ -1,0 +1,107 @@
+//~ tier: advanced
+//~ rule: handlers.raise-after-resume
+//~ stdout:
+//~ | log: caught: two
+//~ | 101
+//~ | log: caught: two
+//~ | 1003
+//~ | log: caught: 12 is large
+//~ | 44
+//~ | log: caught: 5 is odd
+//~ | 4
+//~ | log: caught: 20 is large
+//~ | 1
+//~ | log: caught: counted past 2
+//~ | 2
+//~ | log: caught: 6 is above 3
+//~ | 3
+
+// A body that takes control raises its operation's error before it resumes, or on a path that
+// doesn't resume. The performance raises it, and the block goes on from the `catch` there.
+
+effect Log {
+  fn log(msg: str)
+}
+
+effect Risky {
+  fn risky(n: i64) -> i64 / {Log, raise<str>}
+}
+
+fn small(n: i64) -> i64 / raise<str> {
+  if n > 9 { raise "{n} is large" } else { n }
+}
+
+fn half(n: i64) -> Option<i64> {
+  if n % 2 == 0 { Some(n / 2) } else { None }
+}
+
+fn joined(a: i64, b: i64) -> i64 { a * 10 + b }
+
+fn both(a: i64, b: i64) -> i64 / {Risky, Log} {
+  let x = try Risky.risky(a) catch {
+    why => {
+      Log.log("caught: {why}")
+      0
+    }
+  }
+  let y = try Risky.risky(b) catch {
+    why => {
+      Log.log("caught: {why}")
+      0
+    }
+  }
+  x + y
+}
+
+fn main() / io {
+  let logger = handler Log { fn log(msg: str) { print("log: {msg}") } }
+  // An arm that raises doesn't resume, though others do.
+  let on_other_paths = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / {Log, raise<str>} {
+      match n {
+        1 => resume(1) + 100
+        2 => raise "two"
+        _ => resume(n) + 1000
+      }
+    }
+  }
+  print("{with logger, on_other_paths { both(1, 2) }}")
+  print("{with logger, on_other_paths { both(2, 3) }}")
+  // Arguments run from left to right, so `small` runs before `resume`.
+  let in_an_argument = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / {Log, raise<str>} { joined(try small(n), resume(n)) }
+  }
+  print("{with logger, in_an_argument { both(4, 12) }}")
+  // So do the `else` of a let-else, and the value given to `resume`.
+  let in_the_value = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / {Log, raise<str>} {
+      let Some(m) = half(n) else { raise "{n} is odd" }
+      resume(try small(m))
+    }
+  }
+  print("{with logger, in_the_value { both(5, 8) }}")
+  print("{with logger, in_the_value { both(40, 2) }}")
+  let in_a_loop = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / {Log, raise<str>} {
+      for i in 0..n {
+        if i == 2 { raise "counted past 2" }
+      }
+      resume(n)
+    }
+  }
+  print("{with logger, in_a_loop { both(2, 3) }}")
+  // A body that has resumed installs a handler, whose body raises at a performance of its own.
+  let nested = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / {Log, raise<str>} {
+      let r = resume(n)
+      let strict = handler Risky -> i64 {
+        fn risky(m: i64) -> i64 / {Log, raise<str>} {
+          if m > 3 { raise "{m} is above 3" }
+          resume(m)
+        }
+      }
+      with strict { both(r, 3) }
+    }
+  }
+  print("{with logger, nested { both(1, 2) }}")
+}
