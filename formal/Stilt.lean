@@ -25,7 +25,6 @@ import Stilt.Macros.Hygiene
 import Stilt.Shared.Deadlock
 import Stilt.Shared.Fold
 import Stilt.Tasks.Order.Examples
-import Stilt.Tasks.Starts
 import Stilt.Interactions.Ended
 import Stilt.Interactions.Resumed
 import Stilt.Interactions.Held
