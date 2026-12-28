@@ -12,7 +12,6 @@ mod elf;
 mod macho;
 
 use std::collections::BTreeSet;
-use std::fmt::Write;
 
 use super::archive::Member;
 
@@ -51,11 +50,12 @@ pub(crate) fn prefix(name: &str, objects: &[(String, Vec<u8>)]) -> String {
         hasher.update(&[0]);
         hasher.update(bytes);
     }
-    let digits = (hasher.finalize().as_bytes()[..8].iter()).fold(String::new(), |mut s, b| {
-        let _ = write!(s, "{b:02x}");
-        s
-    });
-    format!("stilt_{digits}_")
+    format!("stilt_{}_", digits(&hasher.finalize()))
+}
+
+/// The first 16 hexadecimal digits of a hash.
+pub(super) fn digits(hash: &blake3::Hash) -> String {
+    hash.to_hex()[..16].to_owned()
 }
 
 /// Renames every name that `members` define but the exported functions `exports`, with

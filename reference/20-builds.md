@@ -212,7 +212,7 @@ Checked by: the toolchain's tests of libraries, two shared libraries loaded by o
 <a id="c.library-header"></a>
 The header is C11 and C++ alike. It holds these:
 
-- a guard `NAME_H`, with `NAME` in capitals and every byte but letters and digits written `_`. A `_` comes before it when it starts with a digit, as no C name does;
+- a guard `NAME_H`, with `NAME` in capitals, every byte but letters and digits written `_`, and a `_` before a first digit, as no C name starts with one. A name that holds anything but small letters, digits and `_` could share that guard with another, as `my-lib` would with `my_lib`. So could a name whose guard starts with `_` with a header of the C library, as `_stdint` would with `<stdint.h>`. The guard of such a name is `NAME_`, 16 hexadecimal digits of a hash of the name, and `_H`, so that one C file can include all of them;
 - `<stdbool.h>` and `<stdint.h>`;
 - the declarations, inside `extern "C"` when `__cplusplus` is defined.
 

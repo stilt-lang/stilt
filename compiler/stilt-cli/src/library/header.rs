@@ -8,8 +8,11 @@ use std::fmt::Write as _;
 
 use stilt_mir::Export;
 
-/// The header of the library `name` that exports `exports`.
-pub(crate) fn header(name: &str, exports: &[Export]) -> String {
+use super::names::digits;
+
+/// The guard of the library `name`'s header, which is no other name's, so that a C file can
+/// include the headers of `my-lib` and of `my_lib`, and no header's of the C library.
+fn guard(name: &str) -> String {
     let mut guard: String = name
         .bytes()
         .map(|b| {
@@ -24,8 +27,19 @@ pub(crate) fn header(name: &str, exports: &[Export]) -> String {
     if guard.starts_with(|c: char| c.is_ascii_digit()) {
         guard.insert(0, '_');
     }
+    // A name that isn't its guard in small letters shares the guard's letters with another name,
+    // and C keeps the guards that start with a `_` for itself, as `_STDINT_H`.
+    if guard.to_ascii_lowercase() != name || guard.starts_with('_') {
+        let _ = write!(guard, "_{}", digits(&blake3::hash(name.as_bytes())));
+    }
+    guard + "_H"
+}
+
+/// The header of the library `name` that exports `exports`.
+pub(crate) fn header(name: &str, exports: &[Export]) -> String {
+    let guard = guard(name);
     let mut out = format!(
-        "#ifndef {guard}_H\n#define {guard}_H\n\n#include <stdbool.h>\n#include <stdint.h>\n\n\
+        "#ifndef {guard}\n#define {guard}\n\n#include <stdbool.h>\n#include <stdint.h>\n\n\
          #ifdef __cplusplus\nextern \"C\" {{\n#endif\n\n"
     );
     for export in exports {
@@ -69,12 +83,31 @@ fn declaration(export: &Export) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::header;
+    use super::{guard, header};
 
     #[test]
-    fn a_guard_is_the_name_in_capitals_and_never_starts_with_a_digit() {
-        // c.library-header: other bytes are written `_`, and a `_` comes before a digit.
-        assert!(header("my-lib", &[]).starts_with("#ifndef MY_LIB_H\n#define MY_LIB_H\n"));
-        assert!(header("9lib", &[]).starts_with("#ifndef _9LIB_H\n"));
+    fn a_guard_is_the_name_in_capitals() {
+        // c.library-header.
+        assert_eq!(guard("my_lib2"), "MY_LIB2_H");
+        assert!(header("my_lib2", &[]).starts_with("#ifndef MY_LIB2_H\n#define MY_LIB2_H\n"));
+    }
+
+    #[test]
+    fn names_with_other_bytes_have_guards_of_their_own() {
+        // c.library-header: other bytes are written `_`, a `_` comes before a digit, and a hash of
+        // the name follows what another name could give too.
+        for (name, start) in [
+            ("my-lib", "MY_LIB_"),
+            ("My_lib", "MY_LIB_"),
+            ("9lib", "_9LIB_"),
+            ("_stdint", "_STDINT_"),
+        ] {
+            let guard = guard(name);
+            let hash = guard
+                .strip_prefix(start)
+                .and_then(|rest| rest.strip_suffix("_H"))
+                .unwrap_or_else(|| panic!("{guard} for {name}"));
+            assert_eq!(hash, &blake3::hash(name.as_bytes()).to_hex()[..16]);
+        }
     }
 }
