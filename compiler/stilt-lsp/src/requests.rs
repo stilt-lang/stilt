@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::server::{Server, byte, root};
 use crate::text::{Lines, offset, range};
-use crate::{Place, convert, tokens};
+use crate::{Place, convert, fix_all, tokens};
 
 /// The protocol's code of a request for a method the server doesn't have.
 const METHOD_NOT_FOUND: i64 = -32601;
@@ -273,8 +273,8 @@ impl<W: Write> Server<'_, W> {
                 }
             }
         }
-        if wanted(convert::FIX_ALL)
-            && let Some(all) = convert::fix_all(&text, &uri, published)
+        if wanted(fix_all::FIX_ALL)
+            && let Some(all) = fix_all::fix_all(&text, &uri, published)
         {
             found.push(all);
         }
