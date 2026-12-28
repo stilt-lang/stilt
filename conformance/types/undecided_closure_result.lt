@@ -7,8 +7,7 @@ fn undecided() {
   let spin = |x: i64| loop { //~ ERROR E0312
     if x > 5 { panic("large") }
   }
-  let both = |x| panic("no") //~ ERROR E0312
-  //~^ ERROR E0312
+  let both = |x| panic("no") //~ ERROR E0312 ERROR E0312
 }
 
 fn decided() -> str {
