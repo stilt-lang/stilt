@@ -25,11 +25,15 @@ impl fmt::Display for Position {
     }
 }
 
-/// The starts of a text's lines, which turn byte offsets into positions.
+/// The starts of a text's lines and its characters outside ASCII, which turn byte offsets into
+/// positions by a search among each, however long the line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineIndex {
     /// The offset of each line's first byte.
     starts: Vec<TextSize>,
+    /// The offset that each character outside ASCII ends at, and how many more bytes than
+    /// characters the text up to there takes.
+    wide: Vec<(TextSize, u32)>,
 }
 
 impl LineIndex {
@@ -40,7 +44,14 @@ impl LineIndex {
             .chain(text.match_indices('\n').map(|(i, _)| i + 1))
             .map(|offset| TextSize::from(to_u32(offset)))
             .collect();
-        Self { starts }
+        let mut more = 0;
+        let wide = (text.char_indices().filter(|(_, c)| !c.is_ascii()))
+            .map(|(at, c)| {
+                more += to_u32(c.len_utf8() - 1);
+                (TextSize::from(to_u32(at + c.len_utf8())), more)
+            })
+            .collect();
+        Self { starts, wide }
     }
 
     /// The position of the byte at `offset` in `text`, the text the index was made from. Its
@@ -48,11 +59,17 @@ impl LineIndex {
     #[must_use]
     pub fn position(&self, text: &str, offset: TextSize) -> Position {
         let line = self.line_of(offset);
-        let before = &text[usize::from(self.starts[line])..usize::from(offset)];
+        debug_assert!(text.is_char_boundary(usize::from(offset)));
         Position {
             line: to_u32(line + 1),
-            col: to_u32(before.chars().count() + 1),
+            col: self.characters(offset) - self.characters(self.starts[line]) + 1,
         }
+    }
+
+    /// How many characters the text takes up to the one that starts at `offset`.
+    fn characters(&self, offset: TextSize) -> u32 {
+        let before = self.wide.partition_point(|&(end, _)| end <= offset);
+        u32::from(offset) - before.checked_sub(1).map_or(0, |last| self.wide[last].1)
     }
 
     /// The text of line `line`, counted from 1, without its newline.
@@ -131,6 +148,33 @@ mod tests {
         assert_eq!(at(3), Position { line: 2, col: 1 });
         assert_eq!(at(5), Position { line: 2, col: 2 });
         assert_eq!(at(7), Position { line: 3, col: 1 });
+    }
+
+    #[test]
+    fn a_column_is_the_count_of_the_characters_before_it() {
+        let text = "\u{1f600}a\u{e9}\u{20ac}b\n\nc\u{301}\u{1f600}\r\n\u{e9}";
+        let index = LineIndex::new(text);
+        let ends = text.char_indices().map(|(at, _)| at).chain([text.len()]);
+        for at in ends {
+            let line = text[..at].rfind('\n').map_or(0, |n| n + 1);
+            let position = index.position(text, TextSize::from(to_u32(at)));
+            assert_eq!(position.line, to_u32(text[..at].matches('\n').count() + 1));
+            assert_eq!(position.col, to_u32(text[line..at].chars().count() + 1));
+        }
+    }
+
+    /// Each of the diagnostics of a long line has its position, which counting the characters
+    /// before it would find in a time that grows with the line.
+    #[test]
+    fn the_positions_of_a_long_line_are_found_by_a_search() {
+        let text = "a\u{e9} ".repeat(200_000);
+        let index = LineIndex::new(&text);
+        let started = std::time::Instant::now();
+        for n in 0..200_000 {
+            let position = index.position(&text, TextSize::from(4 * n));
+            assert_eq!(position.col, 3 * n + 1);
+        }
+        assert!(started.elapsed().as_secs_f64() < 5.0);
     }
 
     #[test]

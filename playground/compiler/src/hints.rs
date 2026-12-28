@@ -6,6 +6,8 @@
 //! writes none (types.inferred-per-body; facts.visibility; modes.show). The page writes each at
 //! the end of its line.
 
+use std::collections::HashMap;
+
 use serde_json::{Value, json};
 use stilt_db::{Database, Program};
 use stilt_diag::LineIndex;
@@ -27,8 +29,9 @@ pub(crate) fn functions(db: &Database, program: Program) -> Vec<Value> {
         let text = text(db, file);
         let lines = LineIndex::new(&text);
         let line = |at: TextSize| lines.position(&text, at).line;
+        let declarations = declarations(&root);
         for mut f in declared(db, program, file) {
-            let Some((range, body)) = declaration(&root, f.name_at) else {
+            let Some(&(range, body)) = declarations.get(&f.name_at) else {
                 continue;
             };
             f.infer(db, program);
@@ -68,15 +71,15 @@ fn facts(f: &Function) -> Value {
         .collect()
 }
 
-/// The text of the declaration of the function whose name starts at `name_at`, and where its
-/// body starts, if it has one.
-fn declaration(root: &SyntaxNode, name_at: usize) -> Option<(TextRange, Option<TextSize>)> {
-    let name_at = TextSize::from(u32::try_from(name_at).ok()?);
-    let decl = root.descendants().find(|n| {
-        n.kind() == FN
-            && n.children()
-                .any(|c| c.kind() == NAME && c.text_range().start() == name_at)
-    })?;
-    let body = decl.children().find(|c| c.kind() == BLOCK);
-    Some((decl.text_range(), body.map(|b| b.text_range().start())))
+/// Each function declared in a file, by where its name starts: the text of its declaration, and
+/// where its body starts, if it has one.
+fn declarations(root: &SyntaxNode) -> HashMap<usize, (TextRange, Option<TextSize>)> {
+    (root.descendants().filter(|n| n.kind() == FN))
+        .filter_map(|decl| {
+            let child = |kind| decl.children().find(|c| c.kind() == kind);
+            let name = child(NAME)?.text_range().start();
+            let body = child(BLOCK).map(|b| b.text_range().start());
+            Some((usize::from(name), (decl.text_range(), body)))
+        })
+        .collect()
 }
