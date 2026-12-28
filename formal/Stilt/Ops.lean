@@ -27,7 +27,8 @@ def Ty.viewable : Ty → Bool
 
 /-- `WorldOp.Sig op τs τ`: the operation on the world takes operands of the types `τs` and
 gives a value of type `τ` (std.io): a write takes a string and gives `()`, a read of a line
-gives the calculus's list of none or one line, and a read of the rest a string.
+gives the calculus's list of none or one line, and a read of the rest a string. A capability's
+native takes its request and gives the answer, both strings.
 `Shared.new` takes a value of the cell's type and gives a handle (shared.std-sync); the
 type has no row variable, since a cell's type is read with no instantiation of rows
 (`Stilt.World`). -/
@@ -35,6 +36,7 @@ inductive WorldOp.Sig : WorldOp → List Ty → Ty → Prop
   | write {err newline : Bool} : WorldOp.Sig (.write err newline) [.str] .unit
   | readLine : WorldOp.Sig .readLine [] (.list .str)
   | readAll : WorldOp.Sig .readAll [] .str
+  | native {c : Cap} : WorldOp.Sig (.native c) [.str] .str
   | sharedNew {u : Ty} : u.Closed → WorldOp.Sig (.sharedNew u) [u] (.shared u)
 
 /-- `Op.Sig op τs τ`: the operation takes operands of the types `τs` and gives

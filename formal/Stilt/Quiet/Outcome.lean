@@ -17,18 +17,22 @@ they run keeps it: a step after another runs from a state that type soundness ty
 
 namespace Stilt
 
+/-- What `World.io` gives. -/
+abbrev World.Io := String × String × String × List (Cap × String) × List String
+
 /-- The parts of a world that `io` reads and writes: its output, its standard error and the
-input not read yet (std.io). -/
-def World.io (w : World) : String × String × String := (w.out, w.err, w.input)
+input not read yet (std.io), and what has been asked of the outside through a capability's natives
+with the answers to come (facts.io-and-capabilities). -/
+def World.io (w : World) : World.Io := (w.out, w.err, w.input, w.asked, w.answers)
 
 section
 
 variable {D : Decls} {α β : Type}
 
-/-- Every state `o` carries has the output, standard error and input `c`; a performance's
+/-- Every state `o` carries has the output, standard error, input and requests `c`; a performance's
 rest, resumed in a typed world with a value of each type its operation may give at `X`, keeps
 that world's. -/
-def Outcome.KeepsIo (D : Decls) (X : Exits) (c : String × String × String) :
+def Outcome.KeepsIo (D : Decls) (X : Exits) (c : World.Io) :
     Outcome Copy.State α → Prop
   | .done _ s => s.2.io = c
   | .raised _ s => s.2.io = c

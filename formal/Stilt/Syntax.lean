@@ -1,3 +1,4 @@
+import Stilt.Syntax.Caps
 import Stilt.Syntax.Types
 import Stilt.Syntax.FormKind
 
@@ -41,12 +42,17 @@ def Param.sig (p : Param) : Mode × Ty := (p.mode, p.type)
 /-- The operations on the world. `print(s)`, `eprint(s)`, `io.write(s)` and `io.ewrite(s)`
 append `s` to the output, or to standard error when `err`, with a newline when `newline`;
 `io.read_line()` and `io.poll_line()` take the next line of the input, as a list of none or
-one line; `io.read_all()` takes the rest of it (std.io). `Shared.new(v)` at `Shared<type>`
+one line; `io.read_all()` takes the rest of it (std.io). `native c` stands for the natives of the
+capability `c` that the calculus doesn't have, as those of `std.fs`, `std.net`, `std.clock`,
+`std.cli`, `std.random` and `std.process` (facts.capability-natives): it asks the outside a text,
+its request, and gives the outside's answer, a text, and what the request does there is left out.
+`Shared.new(v)` at `Shared<type>`
 puts `v` in a new cell of the store and gives its handle (shared.std-sync). -/
 inductive WorldOp where
   | write (err newline : Bool)
   | readLine
   | readAll
+  | native (cap : Cap)
   | sharedNew (type : Ty)
   deriving DecidableEq
 

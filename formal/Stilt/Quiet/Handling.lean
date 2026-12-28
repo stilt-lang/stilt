@@ -25,7 +25,7 @@ theorem Op.run_io {o : Op} (ho : o.io = false) {vs : List Value} {w w' : World} 
       simp only [Op.run, WorldOp.run] at h
       split at h <;> simp_all [World.io, World.push]
       obtain ⟨-, rfl⟩ := h
-      exact ⟨rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     | _ => exact absurd ho (by simp [Op.io, WorldOp.io])
   all_goals exact congrArg World.io (Op.run_world (fun _ h => Op.noConfusion h) h).1
 

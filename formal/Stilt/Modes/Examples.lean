@@ -441,9 +441,15 @@ theorem grown_words : (M.bodyFacts [param "xs", param "x" .i64] grownBody).map F
 example : (M.bodyFacts [] (.call (lam (.int 1)) [] .i64)).map Fact.words = [["once"]] := by decide
 
 /-- `type Box = { cell: Shared<i64> }` and `type Tree = { kids: List<Tree> }`: a record whose
-field is a `Shared<T>` holds one, and a recursive type that holds none is no reason. -/
+field is a `Shared<T>` holds one, and a recursive type that holds none is no reason. `type Tag<T> =
+{ n: i64 }` places its argument nowhere, nor does `type Loop<T> = { next: List<Loop<T>> }`, and
+`type Swap<A, B> = { a: A, next: List<Swap<B, A>> }` places both. -/
 private def threadDecls : Decls :=
-  ⟨[⟨"Box", [("cell", .shared .i64)], [], []⟩, ⟨"Tree", [("kids", .list (.record "Tree" []))], [], []⟩],
+  ⟨[⟨"Box", [("cell", .shared .i64)], [], []⟩, ⟨"Tree", [("kids", .list (.record "Tree" []))], [], []⟩,
+    ⟨"Tag", [("n", .i64)], ["T"], []⟩,
+    ⟨"Loop", [("next", .list (.record "Loop" [.param "T"]))], ["T"], []⟩,
+    ⟨"Swap", [("a", .param "A"), ("next", .list (.record "Swap" [.param "B", .param "A"]))],
+      ["A", "B"], []⟩],
     [], [], [], [], [], [], []⟩
 
 private def TM : ModeEnv := ⟨threadDecls, threadDecls.consumed, threadDecls.onceParams⟩
@@ -451,8 +457,13 @@ private def TM : ModeEnv := ⟨threadDecls, threadDecls.consumed, threadDecls.on
 example : (threadDecls.contended (.record "Box" []), threadDecls.contended (.record "Tree" []),
     threadDecls.contended (.list (.tuple [.i64, .shared .str])),
     threadDecls.contended (.fn [(.let, .shared .i64)] .i64 Row.pure),
-    threadDecls.contended (.fn [(.inout, .shared .i64)] .i64 Row.pure)) =
-    (true, false, true, false, true) := by decide
+    threadDecls.contended (.fn [(.inout, .shared .i64)] (.shared .i64) Row.pure)) =
+    (true, false, true, false, false) := by decide
+
+/-- A type argument is held where the declaration places it (cycles.can-form-cycle). -/
+example : [Ty.record "Tag" [.shared .i64], .record "Loop" [.shared .i64], .record "Swap" [.i64, .i64],
+    .record "Swap" [.i64, .shared .i64]].map threadDecls.contended = [false, false, false, true] := by
+  decide +kernel
 
 /-- A parameter of a type that holds a `Shared<T>` is `contended`, and so is a closure literal
 that captures one, bound or not; one that captures nothing is `calm`, and so is a binding of a

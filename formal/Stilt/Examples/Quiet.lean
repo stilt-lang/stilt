@@ -30,10 +30,10 @@ example (D : Decls) (scope : RowScope) (Γ : Ctx) :
 /-- `Shared.new(1)` needs no `io`. -/
 example : (Op.world (.sharedNew .i64)).io = false := rfl
 
-/-- A program whose `main`'s row holds no `io` ends with nothing written and its input
-unread, on every input and at every fuel. -/
+/-- A program whose `main`'s row holds no `io` ends with nothing written, its input unread and
+nothing asked of the outside, on every input and at every fuel. -/
 example (p : Program) (hp : p.WellTyped) (hio : p.row.io = false) (input : String) :
-    ∀ w ∈ (p.runCopy 100 input).world, w.out = "" ∧ w.input = input := fun w hw =>
+    ∀ w ∈ (p.runCopy 100 input).world, w.out = "" ∧ w.input = input ∧ w.asked = [] := fun w hw =>
   let ⟨h₁, _, h₃⟩ := hp.quiet hio 100 input w hw
   ⟨h₁, h₃⟩
 

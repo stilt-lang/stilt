@@ -11,11 +11,12 @@ type holds a `Shared<T>` (shared.std-sync); a closure literal is either when a b
 captures is. The type's declaration is read once, never its values' history: no type of the
 calculus has mutable heap state of its own, so a type holds what its declaration says.
 
-A type holds itself and the parts of what it holds: a list's, a set's and an array's elements, a
-map's keys and values, a tuple's elements, a record's fields and a variant's payloads at its type
-arguments, and the arguments themselves, and for a function type, the values its calls give back
-and those they write through its `inout` parameters (`Decls.holds`). What a closure captures
-is no part of its type: a closure literal's points read its captures (`closureAxis`), which
+A type holds itself and the parts of what it holds (cycles.can-form-cycle): a list's, a set's and
+an array's elements, a map's keys and values, a tuple's elements, and a record's fields and a
+variant's payloads, with its type arguments where they place them (`Decls.holdsPart`). An argument
+that they place nowhere is no part of a value (`Decls.placed`), and a function type holds only
+itself: what its parameters and result name, a call takes or gives. What a closure captures is no
+part of its type: a closure literal's points read its captures (`closureAxis`), which
 the scope of each point of a body knows (`AxisScope`). A `match` arm's binders carry no type
 in the calculus, so they take the points of the value matched, which holds what they hold, and
 the greatest points when the model can't tell that value's.
@@ -25,64 +26,113 @@ namespace Stilt
 
 namespace Decls
 
+/-- For each declared type, whether it places each of its type parameters in a field or a payload,
+at any depth. -/
+abbrev Placed := List (Name × List Bool)
+
 mutual
 
-/-- Whether `τ` holds a type that `p` accepts, where `step` answers for the fields and payloads
-of record and variant types and `seen` holds those on the way to `τ`. A type reached again holds
-what its first visit found, but for its type arguments, which are read at each visit. -/
-def holdsStep (D : Decls) (p : Ty → Bool) (step : List Name → Ty → Bool) (seen : List Name)
-    (τ : Ty) : Bool :=
+/-- The type parameters that a value of type `τ` holds a value of, where `P` says which of its own
+each declared type places. -/
+def placedIn (P : Placed) : Ty → List Name
+  | .param T => [T]
+  | .list e | .set e | .view e | .shared e => placedIn P e
+  | .map κ σ => placedIn P κ ++ placedIn P σ
+  | .tuple τs => placedInAll P none 0 τs
+  | .record R args | .variant R args => placedInAll P (some ((P.lookup R).getD [])) 0 args
+  | _ => []
+
+/-- `placedIn` of the types of a list from the position `i`, or of those that `placed` picks. -/
+def placedInAll (P : Placed) (placed : Option (List Bool)) (i : Nat) : List Ty → List Name
+  | [] => []
+  | τ :: τs =>
+    (if placed.all (·.getD i false) then placedIn P τ else []) ++ placedInAll P placed (i + 1) τs
+
+end
+
+/-- One more round of `placed`: what the declarations place, given what `P` says of the types that
+their fields and payloads name. -/
+def placedRound (D : Decls) (P : Placed) : Placed :=
+  D.records.map (fun r => (r.name, r.typeParams.map fun T =>
+      r.fields.any fun f => (placedIn P f.2).contains T)) ++
+    D.variants.map fun t => (t.name, t.typeParams.map fun T =>
+      t.ctors.any fun c => c.2.any fun τ => (placedIn P τ).contains T)
+
+/-- The least fixed point of `placedRound`, which adds a parameter in each round but the last. -/
+def placedFrom (D : Decls) : Nat → Placed → Placed
+  | 0, P => P
+  | n + 1, P => let P' := D.placedRound P; if P' == P then P else D.placedFrom n P'
+
+/-- Which of its type parameters each declared type places. -/
+def placed (D : Decls) : Placed :=
+  D.placedFrom ((D.records.map (·.typeParams.length)).sum +
+    (D.variants.map (·.typeParams.length)).sum + 1) []
+
+mutual
+
+/-- Whether `τ` holds a type that `p` accepts, where `step` answers for the fields and payloads of
+record and variant types, `seen` holds those on the way to `τ`, and `reads seen R i` says whether
+the argument `i` of the declared type `R` is read as itself. A type reached again holds what its
+first visit found, and what its arguments hold. -/
+def holdsStep (D : Decls) (p : Ty → Bool) (reads : List Name → Name → Nat → Bool)
+    (step : List Name → Ty → Bool) (seen : List Name) (τ : Ty) : Bool :=
   p τ || match τ with
-    | .list e | .set e | .view e | .shared e => D.holdsStep p step seen e
-    | .map κ σ => D.holdsStep p step seen κ || D.holdsStep p step seen σ
-    | .tuple τs => D.holdsSteps p step seen τs
-    | .fn ps r _ => D.holdsParams p step seen ps || D.holdsStep p step seen r
+    | .list e | .set e | .view e | .shared e => D.holdsStep p reads step seen e
+    | .map κ σ => D.holdsStep p reads step seen κ || D.holdsStep p reads step seen σ
+    | .tuple τs => D.holdsSteps p reads step seen (fun _ => true) 0 τs
     | .record R args =>
-      D.holdsSteps p step seen args || (!seen.contains R &&
+      D.holdsSteps p reads step seen (reads seen R) 0 args || (!seen.contains R &&
         match D.record? R with
         | some r => (r.fieldsAt args).any fun (_, σ) => step (R :: seen) σ
         | none => false)
     | .variant T args =>
-      D.holdsSteps p step seen args || (!seen.contains T &&
+      D.holdsSteps p reads step seen (reads seen T) 0 args || (!seen.contains T &&
         match D.variant? T with
         | some t => (t.ctorsAt args).any fun (_, σs) => σs.any (step (T :: seen))
         | none => false)
     | _ => false
 
-/-- Whether some type of a list holds one that `p` accepts. -/
-def holdsSteps (D : Decls) (p : Ty → Bool) (step : List Name → Ty → Bool) (seen : List Name) :
+/-- Whether some type of a list, from the position `i`, that `read` picks holds one that `p`
+accepts. -/
+def holdsSteps (D : Decls) (p : Ty → Bool) (reads : List Name → Name → Nat → Bool)
+    (step : List Name → Ty → Bool) (seen : List Name) (read : Nat → Bool) (i : Nat) :
     List Ty → Bool
   | [] => false
-  | τ :: τs => D.holdsStep p step seen τ || D.holdsSteps p step seen τs
-
-/-- Whether the type of some `inout` parameter of a function type holds one that `p` accepts:
-what a call writes through it is a part of what the function gives. -/
-def holdsParams (D : Decls) (p : Ty → Bool) (step : List Name → Ty → Bool) (seen : List Name) :
-    List (Mode × Ty) → Bool
-  | [] => false
-  | (m, τ) :: ps => (m == .inout && D.holdsStep p step seen τ) || D.holdsParams p step seen ps
+  | τ :: τs => (read i && D.holdsStep p reads step seen τ) ||
+      D.holdsSteps p reads step seen read (i + 1) τs
 
 end
 
 /-- Whether `τ` holds a type that `p` accepts, with `fuel` for the record and variant types on
 the way. Each step into a declaration adds a new name, so fuel past the number of declared types
 never runs out, and when it does the answer is the conservative one. -/
-def holdsIn (D : Decls) (p : Ty → Bool) : Nat → List Name → Ty → Bool
+def holdsIn (D : Decls) (p : Ty → Bool) (reads : List Name → Name → Nat → Bool) :
+    Nat → List Name → Ty → Bool
   | 0, _, _ => true
-  | n + 1, seen, τ => D.holdsStep p (D.holdsIn p n) seen τ
+  | n + 1, seen, τ => D.holdsStep p reads (D.holdsIn p reads n) seen τ
+
+/-- Whether `τ` is a type that `p` accepts or holds one at any depth: among its type arguments,
+whether or not its declaration places them, its elements, and the fields and payloads of its
+records and variants (patterns.constants-with-written-eq). -/
+def holds (D : Decls) (p : Ty → Bool) (τ : Ty) : Bool :=
+  D.holdsIn p (fun _ _ _ => true) (D.records.length + D.variants.length + 1) [] τ
 
 /-- Whether `τ` holds a type that `p` accepts: itself, or a part of what it holds, as the
-declarations state them, which it reads once, never a value's history (modes.mode-crossing). -/
-def holds (D : Decls) (p : Ty → Bool) (τ : Ty) : Bool :=
-  D.holdsIn p (D.records.length + D.variants.length + 1) [] τ
+declarations state them, which it reads once, never a value's history (cycles.can-form-cycle and
+modes.mode-crossing). An argument counts where the declaration places it: in the fields and
+payloads at the first visit, and by `placed` when the type is reached again. -/
+def holdsPart (D : Decls) (p : Ty → Bool) (τ : Ty) : Bool :=
+  let P := D.placed
+  D.holdsIn p (fun seen R i => seen.contains R && ((P.lookup R).getD []).getD i false)
+    (D.records.length + D.variants.length + 1) [] τ
 
 /-- Whether `τ` holds a `Shared<T>` (modes.contended-values). -/
 def contended (D : Decls) (τ : Ty) : Bool :=
-  D.holds (fun | .shared _ => true | _ => false) τ
+  D.holdsPart (fun | .shared _ => true | _ => false) τ
 
 /-- Whether `τ` holds a fixed type, `View<T>` (modes.fixed-values and views.fixed). -/
 def fixedTy (D : Decls) (τ : Ty) : Bool :=
-  D.holds (fun | .view _ => true | _ => false) τ
+  D.holdsPart (fun | .view _ => true | _ => false) τ
 
 end Decls
 
@@ -146,10 +196,10 @@ def axisChild (has : Ty → Bool) (scope : AxisScope) : Expr → Nat → AxisSco
 
 /-- `Shared<T>` is contended (modes.contended-values). -/
 theorem Decls.contended_shared (D : Decls) (u : Ty) : D.contended (.shared u) = true := by
-  simp [Decls.contended, Decls.holds, Decls.holdsIn, Decls.holdsStep]
+  simp [Decls.contended, Decls.holdsPart, Decls.holdsIn, Decls.holdsStep]
 
 /-- `View<T>` is fixed (views.fixed). -/
 theorem Decls.fixedTy_view (D : Decls) (u : Ty) : D.fixedTy (.view u) = true := by
-  simp [Decls.fixedTy, Decls.holds, Decls.holdsIn, Decls.holdsStep]
+  simp [Decls.fixedTy, Decls.holdsPart, Decls.holdsIn, Decls.holdsStep]
 
 end Stilt

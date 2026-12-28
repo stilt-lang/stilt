@@ -7,14 +7,15 @@ import Stilt.Cycles.Run
 **Quiet code** (facts.io-and-capabilities): every instantiation of a well-typed expression
 whose row reads as no `io` at run time, evaluated with any fuel from a typed state, ends with
 the world's output, standard error and input as they were, and so does the rest of each
-performance it makes, from the world it is resumed in (`Decls.Typed.quiet`). The operations
-that read and write them, `print`, `eprint` and `std.io`'s, are natives whose rows hold `io`,
+performance it makes, from the world it is resumed in (`Decls.Typed.quiet`), and nothing has been
+asked of the outside. The operations that read, write and ask, `print`, `eprint`, `std.io`'s and
+the natives of the other capabilities but `spawn`, are natives whose rows hold `io`,
 so code whose row lacks it can't run one (`HasType.op`); a call contributes its callee's row,
 which fits within the row around it (effects.missing-effects); and a function value's
 run-time type reads its row's `io` (`STy.io`), so a value called at a type whose row lacks
 `io` was made by code whose row lacks it. So a call of such a value, on arguments of its
 parameter types, keeps the world (`call_keeps`), and so does a run of a program whose `main`'s
-row lacks `io`: it writes nothing and reads nothing (`Program.WellTyped.quiet`).
+row lacks `io`: it writes nothing, reads nothing and asks nothing (`Program.WellTyped.quiet`).
 
 The proof is an induction on the fuel, case by case on the typing derivation as
 `Sound.step`'s is: each form keeps the world when the parts it runs do, from the typed states
@@ -103,7 +104,7 @@ theorem Row.io_not_mem_close_closed {ρ : Row} (hio : ρ.io = false) :
   · rw [hio] at h; exact nomatch h
 
 /-- What a quiet outcome ends in, as `main`'s body: the world it started in, but for cells. -/
-theorem Outcome.KeepsIo.world_leaveBody {D : Decls} {X : Exits} {c : String × String × String} :
+theorem Outcome.KeepsIo.world_leaveBody {D : Decls} {X : Exits} {c : World.Io} :
     ∀ {o : Outcome Copy.State Value}, o.KeepsIo D X c → ∀ w ∈ o.leaveBody.world, w.io = c
   | .done _ _, h, _, hw | .raised _ _, h, _, hw | .panicked _ _, h, _, hw
   | .jumped (.ret _) _, h, _, hw | .jumped .brk _, h, _, hw | .jumped .cont _, h, _, hw => by
@@ -115,16 +116,17 @@ theorem Outcome.KeepsIo.world_leaveBody {D : Decls} {X : Exits} {c : String × S
 
 /-- **Quiet programs** (facts.io-and-capabilities): a well-typed program whose `main`'s row
 holds no `io`, run on any input with any fuel, ends with nothing written to its output or its
-standard error, and its whole input unread. -/
+standard error, its whole input unread, and nothing asked of the outside through a capability. -/
 theorem Program.WellTyped.quiet {p : Program} (hp : p.WellTyped) (hio : p.row.io = false)
     (fuel : Nat) (input : String) :
-    ∀ w ∈ (p.runCopy fuel input).world, w.out = "" ∧ w.err = "" ∧ w.input = input := by
+    ∀ w ∈ (p.runCopy fuel input).world,
+      w.out = "" ∧ w.err = "" ∧ w.input = input ∧ w.asked = [] := by
   obtain ⟨σ, hmain, _⟩ := hp.main
   have h := hp.typedDecls.quiet fuel hmain REnv.respects_closed (Row.io_not_mem_close_closed hio) []
   rw [Expr.substRows_nil] at h
   intro w hw
   have := (h ([], World.start input) ⟨.nil, fun _ h => nomatch h⟩).world_leaveBody w hw
   simp only [World.io, World.start, Prod.mk.injEq] at this
-  exact this
+  exact ⟨this.1, this.2.1, this.2.2.1, this.2.2.2.1⟩
 
 end Stilt

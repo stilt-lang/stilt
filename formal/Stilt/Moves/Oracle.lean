@@ -44,6 +44,9 @@ theorem Op.run_erase (o : Op) (vs : List Value) (x : World) :
     | readAll =>
       rcases vs with _ | ⟨v, rest⟩ <;> simp [WorldOp.run, eraseValues, Value.erase, Except.map] <;>
         exact ⟨rfl, rfl⟩
+    | native c =>
+      rcases vs with _ | ⟨v, _ | ⟨u, rest⟩⟩ <;> (try cases v) <;>
+        simp [WorldOp.run, eraseValues, Value.erase, Except.map] <;> exact ⟨rfl, rfl⟩
     | sharedNew u =>
       rcases vs with _ | ⟨v, _ | ⟨w, rest⟩⟩ <;> simp [WorldOp.run, eraseValues, Except.map]
       refine ⟨by rw [World.cellsOf_erase]; rfl, ?_⟩

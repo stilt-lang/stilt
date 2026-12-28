@@ -1,28 +1,28 @@
 import Stilt.Locks.Runs
 
 /-!
-# Calls that take no cell
+# Calls without a site
 
-A call of a lock-free function value, with lock-free arguments, takes what its body takes:
-entering it binds lock-free values, its body holds no site of `locks`, a closure's by the
+A call of a clear function value, with clear arguments, keeps to the world that its body keeps
+to: entering it binds clear values, its body holds no site of the fact, a closure's by the
 value and a declared function's because the function is outside the set that has the fact,
-and leaving it writes lock-free values back. A method names a function of an impl, which
-`Expr.lockFree` asked to be outside the set (shared.locks).
+and leaving it writes clear values back. A method names a function of an impl, which
+`Expr.clear` asked to be outside the set (facts.inference).
 -/
 
 namespace Stilt
 
-variable {D : Decls} {L : List Name}
+variable {S : Site} {K : S.Kept} {D : Decls} {L : List Name}
 
-namespace Eval.TakesNone
+namespace Eval.Clear
 
 variable (w : WriteBack)
 
-/-- A call of a function value whose body takes no cell. -/
-theorem invoke {captured : List (Name × Value)} (hc : ∀ xv ∈ captured, xv.2.LockFree D L)
-    {params : List Param} {passed : List Passed} (hp : ∀ q ∈ passed, q.LockFree D L)
-    {body : Eval Copy.State Value} (hb : Eval.TakesNone D L (Value.LockFree D L) body) :
-    Eval.TakesNone D L (Value.LockFree D L)
+/-- A call of a function value whose body keeps to its world. -/
+theorem invoke {captured : List (Name × Value)} (hc : ∀ xv ∈ captured, xv.2.Clear S D L)
+    {params : List Param} {passed : List Passed} (hp : ∀ q ∈ passed, q.Clear S D L)
+    {body : Eval Copy.State Value} (hb : Eval.Clear K D L (Value.Clear S D L) body) :
+    Eval.Clear K D L (Value.Clear S D L)
       (Eval.invoke (Copy.memoryWith w) captured params passed body) := by
   intro s hs
   unfold Eval.invoke
@@ -30,23 +30,36 @@ theorem invoke {captured : List (Name × Value)} (hc : ∀ xv ∈ captured, xv.2
   | none => trivial
   | some bound =>
     have hsnd := (InPlace.bindArgs_spec hbind).2
-    have hbound : ∀ ya ∈ bound, ya.2.LockFree D L := fun ya hya =>
+    have hbound : ∀ ya ∈ bound, ya.2.Clear S D L := fun ya hya =>
       hp _ (hsnd ▸ List.mem_map_of_mem hya)
     dsimp only
     cases he : (Copy.memoryWith w).enter s captured bound with
-    | error f => exact Outcome.TakesNone.fault (.refl s.2)
+    | error f => exact Outcome.Clear.fault hs (K.refl s.2)
     | ok callee =>
       obtain ⟨fr, hfr, rfl⟩ := Frames.withWorld_enter_ok _ he
-      exact Outcome.TakesNone.leaveCall w hs
+      exact Outcome.Clear.leaveCall w hs.1
         (hb (fr, s.2)
-          (Frame.LockFree.enter hs bound (fun _ hm => hc _ hm) hbound (by exact hfr)))
+          ⟨Frame.Clear.enter hs.1 bound (fun _ hm => hc _ hm) hbound (by exact hfr), hs.2⟩)
 
-/-- A call of a lock-free function value, in declarations whose functions outside `L` hold no
-site of `locks`. -/
-theorem callAs (hD : D.LocksClosed L) {run : Expr → Eval Copy.State Value}
-    (h : LockFreeRun D L run) (control : Bool) {f : Value} (hf : f.LockFree D L)
-    {passed : List Passed} (hp : ∀ q ∈ passed, q.LockFree D L) :
-    Eval.TakesNone D L (Value.LockFree D L)
+/-- A call of a declared function whose body holds no site, whether or not the function is of the
+set. -/
+theorem callFn {run : Expr → Eval Copy.State Value} (h : ClearRun K D L run) {name : Name}
+    {d : FnDecl} (hd : D.fn? name = some d) (hb : d.body.clear S D L = true) (types : List Ty)
+    (rows : List Row) {passed : List Passed} (hp : ∀ q ∈ passed, q.Clear S D L) :
+    Eval.Clear K D L (Value.Clear S D L)
+      (Eval.call D (Copy.memoryWith w) run (.function name types rows) passed) := by
+  unfold Eval.call
+  dsimp only
+  rw [hd]
+  refine invoke w (captured := []) (by simp) hp (h _ ?_)
+  rw [Expr.clear_substRows, Expr.clear_substTys, hb]
+
+/-- A call of a clear function value, in declarations whose functions outside `L` hold no
+site. -/
+theorem callAs (hD : D.SitesClosed S L) {run : Expr → Eval Copy.State Value}
+    (h : ClearRun K D L run) (control : Bool) {f : Value} (hf : f.Clear S D L)
+    {passed : List Passed} (hp : ∀ q ∈ passed, q.Clear S D L) :
+    Eval.Clear K D L (Value.Clear S D L)
       (Eval.callAs D (Copy.memoryWith w) run control f passed) := by
   unfold Eval.callAs
   by_cases hg : (!control && f.takesControl D) = true
@@ -59,21 +72,17 @@ theorem callAs (hD : D.LocksClosed L) {run : Expr → Eval Copy.State Value}
     | function name types rows =>
       cases hf with
       | function hn =>
-        unfold Eval.call
-        dsimp only
         cases hd : D.fn? name with
-        | none => exact stuck
+        | none => unfold Eval.call; dsimp only; rw [hd]; exact stuck
         | some d =>
           have hname : d.name = name := by simpa using List.find?_some hd
-          have hb := hD d (List.mem_of_find?_eq_some hd) (hname ▸ hn)
-          refine invoke w (captured := []) (by simp) hp (h _ ?_)
-          rw [Expr.lockFree_substRows, Expr.lockFree_substTys, hb]
+          exact callFn w h hd (hD d (List.mem_of_find?_eq_some hd) (hname ▸ hn)) types rows hp
     | _ => exact stuck
 
-/-- `Trait.m` at a type: the function of the impl it finds, which no site of `locks` asked
-to have the fact. -/
-theorem method {t m : Name} (τ : Ty) (hm : D.methodLocks L t m = false) :
-    Eval.TakesNone D L (Value.LockFree D L) (Eval.method D t m τ : Eval Copy.State Value) := by
+/-- `Trait.m` at a type: the function of the impl it finds, which has no
+site of the fact. -/
+theorem method {t m : Name} (τ : Ty) (hm : D.methodIn L t m = false) :
+    Eval.Clear K D L (Value.Clear S D L) (Eval.method D t m τ : Eval Copy.State Value) := by
   unfold Eval.method
   split
   · rename_i hd hh
@@ -88,6 +97,6 @@ theorem method {t m : Name} (τ : Ty) (hm : D.methodLocks L t m = false) :
     · exact stuck
   · exact stuck
 
-end Eval.TakesNone
+end Eval.Clear
 
 end Stilt

@@ -393,6 +393,12 @@ theorem WorldOp.Sig.run {k : WorldOp} {τs : List Ty} {τ : Ty} (h : k.Sig τs �
   | readAll =>
     rw [hvs.nil_inv]
     exact ⟨_, _, rfl, .str, hx⟩
+  | native =>
+    cases hvs with
+    | cons hv hnil =>
+      cases hnil
+      obtain ⟨s, rfl⟩ := hv.str_inv
+      exact ⟨_, _, rfl, .str, hx⟩
   | @sharedNew u hu =>
     cases hvs with
     | cons hv hnil =>

@@ -10,8 +10,8 @@ it, is E0435. `Expr.lazyFns` gathers those functions as the program writes them,
 closure literals' bodies included, and `Program.LazyLocks` asks each to hold no site of `locks`
 (`Expr.lockFree`), which for a function named is that it hasn't the fact.
 
-What the check is for follows from `eval_takesNone`: the call of such a function, from a frame
-whose function values are lock-free, holds no cell in any state it reaches that the world it
+What the check is for follows from `eval_clear`: the call of such a function, from a frame
+whose function values are clear of `locks`, holds no cell in any state it reaches that the world it
 started in didn't, and neither does the rest of a performance (`Program.LazyLocks.call`). So the
 function never waits on a shared value, and never on the code that asked for its value. The
 Reference also makes a `when` that runs while the function runs panic with the kind `deadlock`,
@@ -115,7 +115,7 @@ def Program.LazyLocks (p : Program) : Prop :=
   ∀ f ∈ p.lazyFns, f.lockFree p.decls p.decls.locks = true
 
 /-- polymorphism.lazy-waits-for-nothing: whatever the order of write-back, the call of a function
-given to `Lazy.new`, as written or instantiated, from a frame whose function values are lock-free,
+given to `Lazy.new`, as written or instantiated, from a frame whose function values are clear of `locks`,
 holds no cell in any state it reaches that its world didn't hold when it started, and neither does
 the rest of a performance, from the world it is resumed in. So it never waits on a shared value,
 nor on the code that asked for its value. Of the paragraph, the panic of a `when` that runs while
@@ -123,12 +123,13 @@ the function does, through a function value, is left out: the calculus calls the
 `get`. -/
 theorem Program.LazyLocks.call {p : Program} (hp : p.LazyLocks) (w : WriteBack) (n : Nat)
     {f : Expr} (hf : f ∈ p.lazyFns) (τ : Ty) (ts : TySubst) (rs : RowSubst) {s : Copy.State}
-    (hs : Frame.LockFree p.decls p.decls.locks s.1) :
-    (eval p.decls (Copy.memoryWith w) n (((Expr.call f [] τ).substTys ts).substRows rs) s).TakesNone
-      p.decls p.decls.locks (Value.LockFree p.decls p.decls.locks) s.2 :=
-  eval_takesNone p.decls.locks_closed w n _
+    (hs : Frame.Clear .locks p.decls p.decls.locks s.1) :
+    (eval p.decls (Copy.memoryWith w) n (((Expr.call f [] τ).substTys ts).substRows rs) s).Clear
+      Site.locksKept p.decls p.decls.locks (Value.Clear .locks p.decls p.decls.locks) s.2 :=
+  eval_clear Site.locksKept (Decls.having_closed .locks p.decls) w n _
     (by
-      rw [Expr.lockFree_substRows, Expr.lockFree_substTys]
-      simp [Expr.lockFree, argsLockFree, hp f hf]) s hs
+      rw [Expr.clear_substRows, Expr.clear_substTys]
+      have : f.clear .locks p.decls (p.decls.having .locks) = true := hp f hf
+      simp [Expr.clear, argsClear, this]) s (.ofLocks hs)
 
 end Stilt

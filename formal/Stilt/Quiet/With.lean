@@ -15,7 +15,7 @@ variable {D : Decls} {Γ : Ctx} {η : REnv}
 
 /-- What a clause of a handler ends with, as `ClauseOk` says, keeping the world `c`. -/
 def ClauseKeeps (D : Decls) (Γ : Ctx) (η : REnv) (X : Exits) (R ρ : STy) (control : Bool)
-    (o : Outcome Copy.State Value) (c : String × String × String) : Prop :=
+    (o : Outcome Copy.State Value) (c : World.Io) : Prop :=
   if control then
     ∃ Xr, Xr.Raises D X ∧ (∀ j, Xr.jumps j → X.jumps j) ∧
       (∀ op τ ρ, op ≠ .resume → Xr.performs op τ ρ → X.performs op τ ρ) ∧
@@ -23,7 +23,7 @@ def ClauseKeeps (D : Decls) (Γ : Ctx) (η : REnv) (X : Exits) (R ρ : STy) (con
   else o.Ok D Γ η X (fun w => Value.Typed D w ρ) ∧ o.KeepsIo D X c
 
 theorem ClauseKeeps.ok {X : Exits} {R ρ : STy} {control : Bool} {o : Outcome Copy.State Value}
-    {c : String × String × String} (h : ClauseKeeps D Γ η X R ρ control o c) :
+    {c : World.Io} (h : ClauseKeeps D Γ η X R ρ control o c) :
     ClauseOk D Γ η X R ρ control o := by
   unfold ClauseKeeps at h
   unfold ClauseOk

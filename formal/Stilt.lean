@@ -463,6 +463,7 @@ import Stilt.Typing.ValueArgs
 import Stilt.Positions
 import Stilt.ValueParams.Theorem
 import Stilt.Unreachable.Arms
+import Stilt.Run.Checks
 
 /-!
 # Stilt
