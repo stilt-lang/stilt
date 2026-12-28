@@ -275,10 +275,11 @@ def hexDigit (b : Nat) : Option Nat :=
   if 48 ≤ b ∧ b ≤ 57 then some (b - 48) else if 97 ≤ b ∧ b ≤ 102 then some (b - 87)
   else if 65 ≤ b ∧ b ≤ 70 then some (b - 55) else none
 
-/-- `hex_number(text)`. -/
+/-- `hex_number(text)`, which stops before a number from 2^63. -/
 def hexNumber (text : Text) : Option Nat :=
-  if text = [] ∨ text.length > 15 then none
-  else text.foldlM (fun n b => (hexDigit b).map (n * 16 + ·)) 0
+  if text = [] then none
+  else text.foldlM (fun n b => (hexDigit b).bind fun d =>
+    if n ≥ 2 ^ 59 then none else some (n * 16 + d)) 0
 
 /-- The loop of `read_chunks`, from the bytes so far. -/
 def readChunks : Nat → List Nat → List Nat → Reading Text

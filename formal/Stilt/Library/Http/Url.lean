@@ -241,9 +241,7 @@ theorem splitHost_iff {authority host portText : Text} :
       rcases hr with ⟨rfl, rfl⟩ | rfl <;> rfl
 
 /-- `parse_url` accepts the URLs that std.http-client describes, with the host, the port, the
-authority and the target that it gives them, and raises `Url` for any other.
-
-Missing from std.http-client: the connection, and the request that `send` writes. -/
+authority and the target that it gives them, and raises `Url` for any other. -/
 theorem parseUrl_iff {toU16 : Text → Option Nat} {url host authority target : Text} {port : Nat} :
     parseUrl toU16 url = some (host, port, authority, target) ↔
       IsUrl toU16 url host port authority target := by

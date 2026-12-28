@@ -186,7 +186,8 @@ theorem startsVersion (n : Nat) : version.isPrefixOf (version ++ [n]) = true := 
 
 /-- `read_request` reads what `write_request` wrote (std.http-messages).
 
-Missing from std.http-messages: which part each error names. -/
+Missing from std.http-messages: that each writer raises `Io` when the connection can't be
+written. -/
 theorem readRequest_written {r : Request} (hm : 32 ∉ r.method ∧ 10 ∉ r.method)
     (ht : 32 ∉ r.target ∧ 10 ∉ r.target) (hv : N.valid (r.method ++ 32 :: (r.target ++ 32 :: ascii "HTTP/1.1")))
     (hh : ∀ x ∈ r.headers, Writable N x) (hb : Framed N r.headers r.body) (rest : List Nat) :

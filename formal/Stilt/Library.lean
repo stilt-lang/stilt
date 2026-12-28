@@ -16,7 +16,10 @@ import Stilt.Library.Encoding.Utf8
 import Stilt.Library.Encoding.Utf8Text
 import Stilt.Library.Hashing
 import Stilt.Library.Http.Chunks
+import Stilt.Library.Http.Connections
+import Stilt.Library.Http.Errors
 import Stilt.Library.Http.Messages
+import Stilt.Library.Http.Parts
 import Stilt.Library.Http.Source
 import Stilt.Library.Http.Url
 import Stilt.Library.Iterators
@@ -49,6 +52,7 @@ import Stilt.Library.Lists.Values
 import Stilt.Library.Loops
 import Stilt.Library.Maps.Functions
 import Stilt.Library.Maps.Natives
+import Stilt.Library.Net.Scopes
 import Stilt.Library.Options
 import Stilt.Library.Paths
 import Stilt.Library.Random

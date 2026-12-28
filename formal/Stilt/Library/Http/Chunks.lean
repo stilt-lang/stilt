@@ -4,48 +4,102 @@ import Stilt.Library.Http.Messages
 # Bodies in chunks
 
 `read_body` of a message whose `Transfer-Encoding` is `chunked` gives the bytes of its chunks,
-one after another (std.http-messages). A size of more than 15 digits isn't read, even when its
-first digits are zeros, which the paragraph doesn't say.
+one after another (std.http-messages).
 -/
 
 namespace Stilt.Library.Http
 
 variable {N : Natives}
 
-theorem hexNumber_digits {t : Text} {n : Nat} (h : hexNumber t = some n) :
-    t ≠ [] ∧ t.length ≤ 15 ∧ ∀ b ∈ t, hexDigit b ≠ none := by
-  unfold hexNumber at h
+theorem hexDigit_small {b d : Nat} (h : hexDigit b = some d) : d < 16 := by
+  unfold hexDigit at h
   split at h
+  · cases h; omega
+  split at h
+  · cases h; omega
+  split at h
+  · cases h; omega
   · cases h
-  · rename_i hc
-    obtain ⟨h1, h2⟩ := not_or.1 hc
-    refine ⟨h1, by omega, ?_⟩
-    have key : ∀ (t : Text) (a : Nat), t.foldlM (fun n b => (hexDigit b).map (n * 16 + ·)) a = some n →
-        ∀ b ∈ t, hexDigit b ≠ none := by
-      intro t
-      induction t with
-      | nil => intro _ _ b hb; cases hb
-      | cons c t ih =>
-        intro a h b hb
-        rw [List.foldlM_cons] at h
-        cases hc : hexDigit c with
-        | none => rw [hc] at h; cases h
-        | some d =>
-          rw [hc] at h
-          rcases List.mem_cons.1 hb with rfl | hb
-          · rw [hc]; simp
-          · exact ih _ h b hb
-    exact key t 0 h
 
-/-- The digits of a size, read from the first. -/
-theorem hexNumber_append {t : Text} {n b d : Nat} (h : hexNumber t = some n)
-    (hb : hexDigit b = some d) (hl : t.length < 15) : hexNumber (t ++ [b]) = some (n * 16 + d) := by
-  unfold hexNumber at h ⊢
-  split at h
-  · cases h
-  · rw [ite_eq_right (by simp; omega), List.foldlM_append, h]
-    show (some n >>= fun a => [b].foldlM _ a) = _
-    simp [hb]
+/-- The number that digits write, after the number `a`. -/
+def fromDigits (a : Nat) (digits : List Nat) : Nat := digits.foldl (fun n d => n * 16 + d) a
+
+theorem fromDigits_ge (digits : List Nat) (a : Nat) : a ≤ fromDigits a digits := by
+  induction digits generalizing a with
+  | nil => exact Nat.le_refl _
+  | cons d digits ih => exact Nat.le_trans (by omega) (ih (a * 16 + d))
+
+/-- A size is one or more hexadecimal digits, in either case and with any zeros before them, and
+is the number that they write (std.http-messages). A number from 2^63 isn't read: no connection
+has that many bytes, so the chunk isn't one either way. -/
+theorem hexNumber_iff {t : Text} {n : Nat} : hexNumber t = some n ↔
+    t ≠ [] ∧ n < 2 ^ 63 ∧ ∃ digits, t.map hexDigit = digits.map some ∧ n = fromDigits 0 digits := by
+  have key : ∀ (t : Text) (a : Nat), a < 2 ^ 63 →
+      (t.foldlM (fun n b => (hexDigit b).bind fun d =>
+        if n ≥ 2 ^ 59 then none else some (n * 16 + d)) a = some n ↔
+      n < 2 ^ 63 ∧ ∃ digits, t.map hexDigit = digits.map some ∧ n = fromDigits a digits) := by
+    intro t
+    induction t with
+    | nil =>
+      intro a ha
+      constructor
+      · intro h; cases h; exact ⟨ha, [], rfl, rfl⟩
+      · rintro ⟨_, digits, h, rfl⟩
+        cases digits with
+        | nil => rfl
+        | cons => cases h
+    | cons b t ih =>
+      intro a ha
+      rw [List.foldlM_cons]
+      cases hb : hexDigit b with
+      | none =>
+        refine ⟨fun h => (by cases h), ?_⟩
+        rintro ⟨_, digits, h, _⟩
+        rw [List.map_cons, hb] at h
+        cases digits <;> cases h
+      | some d =>
+        have hd := hexDigit_small hb
+        by_cases hs : a ≥ 2 ^ 59
+        · rw [Option.bind_some, ite_eq_left hs]
+          refine ⟨fun h => (by cases h), ?_⟩
+          rintro ⟨hn, digits, h, rfl⟩
+          rw [List.map_cons, hb] at h
+          cases digits with
+          | nil => cases h
+          | cons e digits =>
+            have : a * 16 + e ≤ fromDigits a (e :: digits) := fromDigits_ge digits _
+            omega
+        · rw [Option.bind_some, ite_eq_right hs]
+          refine (ih (a * 16 + d) (by omega)).trans ?_
+          constructor
+          · rintro ⟨hn, digits, h, rfl⟩
+            exact ⟨hn, d :: digits, by rw [List.map_cons, hb, h]; rfl, rfl⟩
+          · rintro ⟨hn, digits, h, rfl⟩
+            rw [List.map_cons, hb] at h
+            cases digits with
+            | nil => cases h
+            | cons e digits =>
+              obtain ⟨he, ht⟩ := List.cons.inj h
+              cases he
+              exact ⟨hn, digits, ht, rfl⟩
+  unfold hexNumber
+  by_cases ht : t = []
+  · rw [ite_eq_left ht]; exact ⟨fun h => (by cases h), fun h => absurd ht h.1⟩
+  · rw [ite_eq_right ht, key t 0 (by decide)]
+    exact ⟨fun h => ⟨ht, h⟩, fun h => h.2⟩
+
+theorem hexNumber_digits {t : Text} {n : Nat} (h : hexNumber t = some n) :
+    t ≠ [] ∧ ∀ b ∈ t, hexDigit b ≠ none := by
+  obtain ⟨ht, _, digits, hd, _⟩ := hexNumber_iff.1 h
+  refine ⟨ht, fun b hb hn => ?_⟩
+  have : none ∈ digits.map some := hd ▸ List.mem_map.2 ⟨b, hb, hn⟩
+  simp at this
+
+example : hexNumber (ascii "0000000000000005") = some 5 := by decide
+example : hexNumber (ascii "00aF") = some 175 := by decide
+example : hexNumber (ascii "7fffffffffffffff") = some (2 ^ 63 - 1) := by decide
+example : hexNumber (ascii "8000000000000000") = none := by decide
+example : hexNumber (ascii "+5") = none := by decide
 
 /-- A chunk of a body: the digits of its size, what follows them on their line, which is
 nothing or begins with a `;`, and its bytes. -/
@@ -77,7 +131,7 @@ theorem hexDigit_byte {b : Nat} (h : hexDigit b ≠ none) :
 theorem chunk_readLine {c : Chunk} (h : c.Valid N) (r : List Nat) :
     ∃ l, readLine N (line (c.size ++ c.extension) ++ r) = some (l, r) ∧
       trim (((splitOnce 59 l).map Prod.fst).getD l) = c.size := by
-  have hd := (hexNumber_digits h.size).2.2
+  have hd := (hexNumber_digits h.size).2
   refine ⟨c.size ++ c.extension, ?_, ?_⟩
   · rw [readLine_line, N.repair_valid _ h.valid]
     intro hm
@@ -172,9 +226,7 @@ def serveOne {m : Type → Type} [Monad m] (N : Natives) (conn : List Nat)
   | .ok (request, _) => answer <$> handle request
 
 /-- `handle` is called once for a request that reads, on it, and never for one that doesn't
-(std.http-server).
-
-Missing from std.http-server: accepting and closing connections, and `serve`. -/
+(std.http-server). -/
 theorem serveOne_calls {m : Type → Type} [Monad m] [LawfulMonad m] {conn : List Nat}
     {handle : Request → m Response} :
     (∀ r rest, readRequest N conn = .ok (r, rest) → serveOne N conn handle = (do
