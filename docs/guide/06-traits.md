@@ -59,7 +59,7 @@ Embercat
 
 A call never names its type arguments: inference finds them from the arguments and from the type the context expects. The first call makes `T` a `str`, and the second makes it an `i64`, the default type of an integer literal. Where nothing fixes a type, annotate a binding, as in `let names: List<str> = []` ([types.no-type-arguments](../../reference/07-types.md#types.no-type-arguments)).
 
-A type that a body leaves undecided is E0312, *type that can't be inferred*, at the expression that introduced it:
+A type that a body leaves undecided is E0312, *type that can't be inferred*, at the expression or pattern that introduced it:
 
 ```stilt E0312:1
 fn main() { let fighters = [] }

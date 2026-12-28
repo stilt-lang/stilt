@@ -69,23 +69,25 @@ A type that the whole body leaves undecided is E0312, which asks for an annotati
 Tests: [expressions/if_let_hole.lt](../conformance/expressions/if_let_hole.lt), [expressions/undecided_types.lt](../conformance/expressions/undecided_types.lt), [types/undecided_type.lt](../conformance/types/undecided_type.lt).
 
 <a id="types.undecided-type-location"></a>
-The error is at the expression that introduced the undecided type. Five kinds of expression introduce one:
+The error is at the expression or pattern that introduced the undecided type. These introduce one:
 
 - a `[]`;
 - a hole, `?` ([declarations.typed-holes](10-declarations.md#declarations.typed-holes));
 - a closure parameter without an annotation;
 - the body of a closure, when it has type `Never`, which leaves the closure's result type undecided;
-- a use of a generic function, variant or record type, which gives each of its type parameters a type to decide.
+- a use of a generic function, variant or record type, in an expression or a pattern, which gives each of its type parameters a type to decide;
+- a list pattern, and each element of a tuple pattern, where the type matched isn't decided yet.
 
-Where inference makes several such types one, the error is at whichever of the expressions that introduced them starts first in source order. These examples follow the rule:
+Where inference makes several such types one, the error is at whichever expression or pattern that introduced them starts first in source order. These examples follow the rule:
 
 - `Some(Map.new())` is an error at `Map.new()`, because the type parameter of `Some` is decided as a `Map`.
 - For `type Cache<K, V> = { entries: Map<K, V> }`, `Cache { entries: Map.new() }` is an error at `Cache`, which introduces the types that those of `Map.new()` become.
 - `([], Map.new())` is two errors, at `[]` and at `Map.new()`, because the tuple introduces neither.
+- `|p| match p { (a, b) => 1 }` is two errors, at `a` and at `b`, because the tuple pattern decides the type of `p` as a tuple of two types. `|o| match o { Some(x) => 1, None => 2 }` is one, at `Some(x)`.
 
-An expression that introduced several undecided types is one error. So `let m = Map.new()`, with nothing else that uses `m`, is one error, at `Map.new()`. After `let xs = []`, the call `xs.len()` decides nothing, and the error is at `[]`.
+An expression or pattern that introduced several undecided types is one error. So `let m = Map.new()`, with nothing else that uses `m`, is one error, at `Map.new()`. After `let xs = []`, the call `xs.len()` decides nothing, and the error is at `[]`.
 
-Tests: [types/undecided_after_len.lt](../conformance/types/undecided_after_len.lt), [types/undecided_closure_result.lt](../conformance/types/undecided_closure_result.lt), [types/undecided_in_tuple.lt](../conformance/types/undecided_in_tuple.lt), [types/undecided_inside_call.lt](../conformance/types/undecided_inside_call.lt), [types/undecided_map_once.lt](../conformance/types/undecided_map_once.lt), [types/undecided_on_two_lines.lt](../conformance/types/undecided_on_two_lines.lt), [types/undecided_record_of_generic_type.lt](../conformance/types/undecided_record_of_generic_type.lt).
+Tests: [types/undecided_after_len.lt](../conformance/types/undecided_after_len.lt), [types/undecided_closure_result.lt](../conformance/types/undecided_closure_result.lt), [types/undecided_in_patterns.lt](../conformance/types/undecided_in_patterns.lt), [types/undecided_in_tuple.lt](../conformance/types/undecided_in_tuple.lt), [types/undecided_inside_call.lt](../conformance/types/undecided_inside_call.lt), [types/undecided_map_once.lt](../conformance/types/undecided_map_once.lt), [types/undecided_on_two_lines.lt](../conformance/types/undecided_on_two_lines.lt), [types/undecided_record_of_generic_type.lt](../conformance/types/undecided_record_of_generic_type.lt).
 
 <a id="types.closures-not-generalized"></a>
 A `let` that binds a closure gives it one type, which is never generalized. So after `let id = |x| x`, the calls `id(1)` and `id("s")` are a type mismatch at `"s"` (E0311).
@@ -265,9 +267,9 @@ Tests: [records/anonymous.lt](../conformance/records/anonymous.lt).
 Tests: [ported/swift_tuples.lt](../conformance/ported/swift_tuples.lt), [records/anonymous.lt](../conformance/records/anonymous.lt), [records/anonymous_errors.lt](../conformance/records/anonymous_errors.lt), [records/anonymous_never.lt](../conformance/records/anonymous_never.lt).
 
 <a id="records.anonymous-patterns"></a>
-`{ f, g: p }` matches an anonymous record. `{ f, .. }` matches any record whose type is known to have a field `f` ([records.record-bounds](#records.record-bounds)): a declared record, an anonymous one, or a type parameter whose bound names `f`. Without `..`, a pattern must name every field of the anonymous type it matches (E0316). So a pattern on a type parameter, whose bound never names every field, ends with `..`. A declared record's pattern is written `Name { … }` ([patterns.pattern-forms](09-patterns.md#patterns.pattern-forms)).
+A record pattern may leave out the name of the type. `{ f, g: p }` matches an anonymous record, and a declared record whose type is known. `{ f, .. }` matches any record whose type is known to have a field `f` ([records.record-bounds](#records.record-bounds)): a declared record, an anonymous one, or a type parameter whose bound names `f`. Without `..`, a pattern must name every field of the type it matches (E0316). So a pattern on a type parameter, whose bound never names every field, ends with `..`. A declared record's pattern may also name its type, as `Name { … }` ([patterns.pattern-forms](09-patterns.md#patterns.pattern-forms)).
 
-Tests: [records/bound_patterns_that_cover.lt](../conformance/records/bound_patterns_that_cover.lt), [records/bound_patterns_that_miss_a_value.lt](../conformance/records/bound_patterns_that_miss_a_value.lt), [records/catch_patterns.lt](../conformance/records/catch_patterns.lt), [records/update_advanced.lt](../conformance/records/update_advanced.lt), [records/update_errors.lt](../conformance/records/update_errors.lt).
+Tests: [records/bound_patterns_that_cover.lt](../conformance/records/bound_patterns_that_cover.lt), [records/bound_patterns_that_miss_a_value.lt](../conformance/records/bound_patterns_that_miss_a_value.lt), [records/catch_patterns.lt](../conformance/records/catch_patterns.lt), [records/patterns_without_a_name.lt](../conformance/records/patterns_without_a_name.lt), [records/patterns_without_a_name_errors.lt](../conformance/records/patterns_without_a_name_errors.lt), [records/update_advanced.lt](../conformance/records/update_advanced.lt), [records/update_errors.lt](../conformance/records/update_errors.lt).
 
 ## Record bounds
 
