@@ -17,6 +17,7 @@ use stilt_types::ty::Ty;
 
 use super::bridge::Past;
 use super::calls::{Target, error_type};
+use super::packs::mapped_type;
 use super::{Conv, Lower, Var};
 use crate::FnRef;
 use crate::mir::{Arg, Const, Heapness, Local, Operand, ParamMode, Repr};
@@ -54,18 +55,19 @@ pub(crate) fn bound(p: &Pat, out: &mut BTreeSet<LocalId>) {
     }
 }
 
-/// The type of a captured variable, as the closure's body uses it.
+/// The type of a captured variable, as the closure's body uses it. A spread that maps a pack
+/// tuple names an element by it in its own body.
 fn var_type(id: LocalId, body: &Expr) -> Ty {
     let mut found = None;
-    tast::walk::iter(body, &mut |_| {}, &mut |e| {
-        if let ExprKind::Local(l) = &e.kind
-            && *l == id
-            && found.is_none()
-        {
-            found = Some(e.ty.clone());
+    let mut whole = None;
+    tast::walk::iter(body, &mut |_| {}, &mut |e| match &e.kind {
+        ExprKind::Local(l) if *l == id && found.is_none() => found = Some(e.ty.clone()),
+        ExprKind::Spread(s) if whole.is_none() && s.mapped.contains(&id) => {
+            whole = mapped_type(s, id);
         }
+        _ => {}
     });
-    found.unwrap_or(Ty::Error)
+    whole.or(found).unwrap_or(Ty::Error)
 }
 
 /// The variables a closure uses that are bound outside it, in order.
@@ -132,7 +134,7 @@ impl<'a> Lower<'a> {
         let captured: Vec<(LocalId, Ty)> = captured(params, body)
             .into_iter()
             .filter(|id| self.vars.contains_key(id))
-            .map(|id| (id, var_type(id, body)))
+            .map(|id| (id, self.cons.ty(&var_type(id, body))))
             .collect();
         let mut env: Vec<(Operand, Heapness)> = vec![(
             Operand::Const(Const::Code(name.clone())),

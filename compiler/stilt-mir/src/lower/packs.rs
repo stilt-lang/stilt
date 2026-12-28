@@ -61,6 +61,13 @@ fn local_type(body: &Expr, v: LocalId) -> Option<Ty> {
     found
 }
 
+/// The type of the pack tuple `v` that the spread `s` maps, whose body names an element by it.
+pub(crate) fn mapped_type(s: &SpreadExpr, v: LocalId) -> Option<Ty> {
+    let element = local_type(&s.body, v)?;
+    let whole = [Ty::spread(s.pack.clone(), s.of.clone(), element)];
+    Some(Ty::Tuple(Table::default().elements(&whole)))
+}
+
 /// The elements of a pack's tuple, or `None` while a spread of a pack that no instance expands
 /// is among them.
 pub(crate) fn static_elements(pack: &Ty) -> Option<Vec<Ty>> {

@@ -1,0 +1,79 @@
+//~ tier: advanced
+//~ rule: variadics.spread-expressions, expressions.capture
+//~ stdout:
+//~ | [2, 2, 2]
+//~ | []
+//~ | (1, "a", true) (1, "a", true)
+//~ | [2, 1]
+//~ | ["1.", "a.", "true."] ["only 2."]
+//~ | [6, 6, 6]
+//~ | [1, 1, 1, 1]
+
+// A closure captures the whole of a tuple that only a spread in it names, though the tuple's name
+// stands for one element there.
+
+fn marks<..Ts>(xs: (..Ts), n: i64) -> List<i64> {
+  let f = |m: i64| [
+    ..{
+      let _ = xs
+      m
+    },
+  ]
+  f(n)
+}
+
+// The same tuple named by a spread and by itself, in either order.
+fn twice<..Ts: Show>(xs: (..Ts)) -> str {
+  let f = || "{(..xs)} {xs}"
+  f()
+}
+
+fn lengths<..Ts>(lists: (..List<Ts>)) -> fn() -> List<i64> { || [..lists.len()] }
+
+// The closure outlives the call that made it, and a closure in it captures the tuple in turn.
+fn dotted<..Ts: Show>(xs: (..Ts)) -> fn() -> List<str> {
+  || {
+    let inner = || [.."{xs}."]
+    inner()
+  }
+}
+
+effect Ask {
+  fn ask(n: i64) -> List<i64>
+}
+
+// A handler's bodies capture as a closure does.
+fn asked<..Ts>(xs: (..Ts), n: i64) -> List<i64> {
+  let h = handler Ask {
+    fn ask(m: i64) -> List<i64> {
+      [
+        ..{
+          let _ = xs
+          m
+        },
+      ]
+    }
+  }
+  with h { Ask.ask(n) }
+}
+
+// A tuple that each call makes one element longer.
+fn grown<..Ts>(xs: (..Ts), n: i64) -> List<i64> {
+  let f = || [
+    ..{
+      let _ = xs
+      1
+    },
+  ]
+  if n == 0 { f() } else { grown((..xs, n), n - 1) }
+}
+
+fn main() / io {
+  print("{marks((1, "a", true), 2)}")
+  print("{marks((), 2)}")
+  print(twice((1, "a", true)))
+  print("{lengths(([1, 2], ["a"]))()}")
+  print("{dotted((1, "a", true))()} {dotted(("only {1 + 1}",))()}")
+  print("{asked((1, "a", true), 6)}")
+  print("{grown((), 4)}")
+}

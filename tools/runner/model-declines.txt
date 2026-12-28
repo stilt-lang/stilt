@@ -150,5 +150,6 @@ conformance/variadics/effects.lt
 conformance/variadics/recursion.lt
 conformance/variadics/row_recursion.lt
 conformance/variadics/spreads.lt
+conformance/variadics/spreads_in_closures.lt
 conformance/views/stored_accepted.lt
 conformance/views/view_basics.lt
