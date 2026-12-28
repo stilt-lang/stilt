@@ -67,13 +67,14 @@ Each place that declares names holds a name once. These are the places:
 - the parameters of a function
 - the fields of a record
 - the operations of an effect
+- the members of a trait, and those of an impl of a trait
 - the inherent members of a type ([traits.inherent-names](11-traits.md#traits.inherent-names))
 - the tests of a module ([program.test-declarations](04-programs.md#program.test-declarations))
 - the names that one pattern binds
 
 A second declaration of a name there is E0208, *name defined twice*, at the later one. `type Order = { qty: i64, qty: i64 }`, `fn g(x: i64, x: i64)` and `let (a, a) = pair` are each E0208.
 
-Tests: [names/defined_twice.lt](../conformance/names/defined_twice.lt).
+Tests: [checking/members_declared_twice.lt](../conformance/checking/members_declared_twice.lt), [names/defined_twice.lt](../conformance/names/defined_twice.lt).
 
 <a id="declarations.name-lookup"></a>
 Where a name is written decides the namespace it is read in. `Name {` names a record type. `Name(…)`, and a bare `Name` in an expression or a pattern, name a value. So with a record type `Point` and a variant `Point(i64)` of another type, `Point(2)` is the variant.

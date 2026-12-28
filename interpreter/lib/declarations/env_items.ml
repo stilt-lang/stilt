@@ -125,10 +125,20 @@ let declare_effect env item (e : Hir.effect_decl) =
       add_first item { eparams = e.params; ops = List.map op e.ops } env.effects;
   }
 
+(* The first of the methods of each name: one that a trait declares twice is
+   E0208 at the second, and the rest of the program sees one
+   (errors.declarations-with-errors). *)
+let first_of_each methods =
+  let add kept m =
+    if List.exists (fun k -> k.method_name = m.method_name) kept then kept
+    else m :: kept
+  in
+  List.rev (List.fold_left add [] methods)
+
 let declare_trait env (m : Hir.module_) trait ~public (t : Hir.trait_decl) =
   let self_param = synthetic "Self" in
   let self = T.Param self_param in
-  let methods = List.filter_map (trait_member self) t.members in
+  let methods = first_of_each (List.filter_map (trait_member self) t.members) in
   let unknown_methods =
     List.filter_map
       (fun (member : Hir.decl Hir.node) ->

@@ -1,0 +1,25 @@
+//~ rule: declarations.unique-names, errors.declarations-with-errors
+
+// A member that a trait or an impl of a trait declares twice is E0208 at the second. The rest of the
+// program sees one, so naming it is no error (errors.declarations-with-errors).
+trait Shape {
+  const SIDES: i64
+  const SIDES: i64 //~ ERROR E0208
+  fn area(self) -> i64
+  fn area(self) -> i64 //~ ERROR E0208
+}
+
+type Square = { side: i64 }
+
+impl Shape for Square {
+  const SIDES: i64 = 4
+  const SIDES: i64 = 5 //~ ERROR E0208
+  fn area(self) -> i64 { self.side }
+  fn area(self) -> i64 { 1 } //~ ERROR E0208
+}
+
+fn total(square: Square) -> i64 { square.area() + Shape.area(square) + Square.SIDES }
+
+fn bounded<T: Shape>(shape: T) -> i64 { shape.area() + T.SIDES }
+
+fn main() {}

@@ -103,7 +103,7 @@ Tests: [checking/bound_on_a_broken_trait.lt](../conformance/checking/bound_on_a_
 <a id="errors.declarations-with-errors"></a>
 A declaration with an error still declares its name. The rest of the program sees one declaration of that name. Each part of its signature that has an error becomes the error type.
 
-Tests: [checking/declarations_with_errors.lt](../conformance/checking/declarations_with_errors.lt), [checking/method_declared_twice.lt](../conformance/checking/method_declared_twice.lt), [polymorphism/placement_errors.lt](../conformance/polymorphism/placement_errors.lt), [program/prelude_qualified](../conformance/program/prelude_qualified/), [program/prelude_same_namespace.lt](../conformance/program/prelude_same_namespace.lt), [promises/copies_after_a_name_defined_twice.lt](../conformance/promises/copies_after_a_name_defined_twice.lt).
+Tests: [checking/declarations_with_errors.lt](../conformance/checking/declarations_with_errors.lt), [checking/members_declared_twice.lt](../conformance/checking/members_declared_twice.lt), [checking/method_declared_twice.lt](../conformance/checking/method_declared_twice.lt), [polymorphism/placement_errors.lt](../conformance/polymorphism/placement_errors.lt), [program/prelude_qualified](../conformance/program/prelude_qualified/), [program/prelude_same_namespace.lt](../conformance/program/prelude_same_namespace.lt), [promises/copies_after_a_name_defined_twice.lt](../conformance/promises/copies_after_a_name_defined_twice.lt).
 
 ## The error type
 

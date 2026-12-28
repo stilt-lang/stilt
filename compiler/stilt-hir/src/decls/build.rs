@@ -1,5 +1,7 @@
 //! Gathering the declarations of every module's items.
 
+use std::collections::HashSet;
+
 use stilt_db::SourceFile;
 use stilt_diag::Code;
 
@@ -199,9 +201,12 @@ impl Builder {
                 index,
             })
             .collect();
+        // One declared twice is E0208 at the second, and the rest of the program sees the first
+        // (errors.declarations-with-errors).
+        let mut declared = HashSet::new();
         let methods = (0..)
             .zip(&t.members)
-            .filter(|(_, m)| !m.unknown)
+            .filter(|(_, m)| !m.unknown && declared.insert(*m.name()))
             .filter_map(|(j, m)| trait_member(&unit.owner(index, Some(j)), m))
             .collect();
         let unknown_methods = t
