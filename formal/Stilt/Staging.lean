@@ -13,6 +13,7 @@ import Stilt.Staging.Fields
 import Stilt.Staging.Arms
 import Stilt.Staging.ReflectExamples
 import Stilt.Staging.WalkEnds
+import Stilt.Staging.ExactImpls
 
 /-!
 # Macros, staging and reflection
@@ -31,7 +32,10 @@ The model of chapter 16 of the Reference, over the expressions and types of the 
   its type.
 * **Reflection**: `Shapes`, `Made`, `Collections` and `Fields` are what a type's shape reads and
   builds, `Walk` the check of the types it holds, which ends on every type (`WalkEnds`), `Derive` a
-  function over shapes, and `Arms` the typing of an arm and of a bound test.
+  function over shapes, and `Arms` the typing of an arm and of a bound test. `TypeFold`, `TypeHeads`
+  and `TypeWalk` write the types and declarations of the calculus as those of the growth test, and
+  `TypeWalkEnds` proves that the check ends on each of them. `ExactWalk` and `ExactImpls` are a rule
+  on types that grow that refuses only a walk without end.
 
 `Whole` puts a macro's code into a `Stilt.Program`, and says what is assumed between the source
 and the calculus.

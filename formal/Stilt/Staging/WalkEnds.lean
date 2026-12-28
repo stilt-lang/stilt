@@ -12,7 +12,8 @@ so `finite_of_no_growing_cycle` bounds what the walk meets between two that do, 
 finitely many of those. A declaration with an impl of a guard for every argument holds nothing in
 the graph, since the walk skips its types. `rejected_infinite`: the rule refuses only types that
 hold infinitely many. A walk that a guard with a bound ends only past the third such type is refused
-all the same. The types of the calculus aren't joined to those heads.
+all the same (`late_refused`). `Stilt.Staging.TypeWalkEnds` states the three of the types and the
+declarations of the calculus.
 -/
 
 namespace Stilt.Staging
