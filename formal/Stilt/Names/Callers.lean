@@ -139,8 +139,8 @@ def api (Q : Package S) : Api S where
   complete := Q.entry_mem
 
 /-- The checks of the package itself that callers rely on: a type implements a trait once
-(E0304, traits.coherence), a module declares a name once in a namespace (E0201,
-declarations.defined-twice), a trait and an impl have a method once, and the members of a type
+(E0304, traits.coherence), a module declares a name once in a namespace (E0208,
+declarations.unique-names), a trait and an impl have a method once, and the members of a type
 are functions and constants. -/
 structure Ok (Q : Package S) : Prop where
   names : ∀ n, (Q.modules.items n).Pairwise fun i j => ¬(i.name = j.name ∧ i.space = j.space)
@@ -280,13 +280,13 @@ def Package.gives {S : Type} (Q : Package S) (own : List OwnImpl)
 
 /-- What the call `x.m(…)` runs, for a receiver of the type `ty` with the fields `fields`:
 an inherent function `m` first, then the method of the one trait in scope that gives one,
-then a field `m` (traits.method-resolution). The scope holds no trait that is private to another
-module, so such a trait takes no call from any of them (traits.private-traits). Two traits that
-give one are E0319 (traits.ambiguous-methods). A private inherent function takes no call from a trait or a field,
-and is E0213 where there is neither (program.visibility).
+then a field `m` (traits.method-resolution). Two traits that give one are E0319
+(traits.ambiguous-methods). A private inherent function takes no call from a trait or a field,
+and is E0213 where there is neither (program.visibility). A private trait takes no call from
+them either, and has no callee here (traits.private-traits).
 
-Missing from traits.private-traits: a call that names the method of a private trait, which a
-caller can rely on in no version. -/
+Missing from traits.private-traits: a call that finds nothing else, and names the method of a
+private trait, which a caller can rely on in no version. -/
 inductive Calls {S : Type} (Q : Package S) (own : List OwnImpl)
     (scope : List (ModName × String)) (ty : ModName × String) (m : String)
     (fields : List String) : Callee → Prop
