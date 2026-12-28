@@ -30,4 +30,5 @@ trap 'rm -rf "$dir"' EXIT
 # compiles only the C that changed.
 STILT_HOME=$repo/target/stilt-home "$stilt" build --release -o "$dir/program" "$program" \
     < /dev/null || exit $?
-"$dir/program" "$@"
+# A release build checks for leaks only when it is asked (cycles.check-at-exit).
+STILT_CHECK_LEAKS=1 "$dir/program" "$@"

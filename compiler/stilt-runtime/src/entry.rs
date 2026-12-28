@@ -228,7 +228,9 @@ pub(crate) fn run_main(entry: Entry, check_leaks: bool) -> i32 {
         io::flush();
         let _ = writeln!(std::io::stderr(), "stilt: boxes {}", object::boxes());
     }
-    match leaked().filter(|_| check_leaks) {
+    // A release build doesn't check (cycles.check-at-exit), unless a test of the toolchain asks.
+    let asked = check_leaks || std::env::var_os("STILT_CHECK_LEAKS").is_some();
+    match asked.then(leaked).flatten() {
         Some(leaked) => leaked,
         None => status,
     }
@@ -241,8 +243,8 @@ pub(crate) fn run_main(entry: Entry, check_leaks: bool) -> i32 {
 /// any. While code that the sequential run never reaches holds a thread, it checks nothing.
 #[must_use]
 pub fn leaked() -> Option<i32> {
-    // : what a thread of code that the sequential run never reaches still holds
-    // can't be told from a leak, so the check isn't made, and nothing is said of it, since the
+    // What a thread of code that the sequential run never reaches still holds can't be told from
+    // a leak, so the check isn't made, and nothing is said of it, since the
     // program's output is the sequential run's.
     if crate::tasks::unreached_threads() > 0 {
         return None;
@@ -289,4 +291,61 @@ pub(crate) fn fatal(reason: &str) -> ! {
 pub(crate) fn exit(code: i32) -> ! {
     crate::tasks::turn();
     watch::end(Ended::Status(code))
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    use std::process::{Command, Output};
+
+    use super::{LEAKED, Program, run};
+    use crate::abi::Ret;
+    use crate::text;
+
+    /// An entry that never frees a string it made, as a bug of the toolchain would leave one.
+    unsafe extern "C" fn keeps(_: u64) -> Ret {
+        text::from("a string too long for a word to hold");
+        Ret {
+            value: 0,
+            raised: 0,
+        }
+    }
+
+    /// The run of [`keeps`] that [`a_release_build_checks_for_leaks_only_when_asked`] makes in a
+    /// process of its own, since the counts are the process's.
+    #[test]
+    #[ignore = "ends the process"]
+    fn run_what_keeps() {
+        std::process::exit(run(Program {
+            entry: keeps,
+            files: Vec::new(),
+            args: Vec::new(),
+            check_leaks: std::env::var_os("STILT_TEST_DEBUG").is_some(),
+            with_errors: false,
+        }));
+    }
+
+    /// Runs [`keeps`] in a process of its own, with `variable` set.
+    fn kept(variable: &str) -> Output {
+        Command::new(std::env::current_exe().expect("the tests' executable"))
+            .args(["--exact", "--ignored", "--nocapture"])
+            .arg("entry::tests::run_what_keeps")
+            .env(variable, "1")
+            .output()
+            .expect("a run of the tests' executable")
+    }
+
+    #[test]
+    fn a_release_build_checks_for_leaks_only_when_asked() {
+        let said = |output: &Output| {
+            String::from_utf8_lossy(&output.stderr).contains("1 objects were never freed")
+        };
+        for asks in ["STILT_TEST_DEBUG", "STILT_CHECK_LEAKS"] {
+            let output = kept(asks);
+            assert_eq!(output.status.code(), Some(LEAKED), "{asks}: {output:?}");
+            assert!(said(&output), "{asks}: {output:?}");
+        }
+        let output = kept("STILT_TEST_RELEASE");
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        assert!(!said(&output), "{output:?}");
+    }
 }

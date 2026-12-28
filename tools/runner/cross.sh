@@ -34,7 +34,7 @@ in_container() {
     mkdir -p "$repo/target/cross-run"
     input=$(mktemp "$repo/target/cross-run/input.XXXXXX")
     cat > "$input"
-    docker exec -w "$PWD" "$name" sh -c 'exec "$@" < "$0"' "$input" "$@"
+    docker exec -e STILT_CHECK_LEAKS -w "$PWD" "$name" sh -c 'exec "$@" < "$0"' "$input" "$@"
     status=$?
     rm -f "$input"
     return $status
@@ -74,6 +74,8 @@ release=
 if [ "$build" = release ]; then release=--release; fi
 STILT_HOME=$repo/target/stilt-home stilt build $release --target "$target" \
     -o "$dir/program" "$program" < /dev/null || exit $?
+# A release build checks for leaks only when it is asked (cycles.check-at-exit).
+export STILT_CHECK_LEAKS=1
 if [ "$target" = x86_64-linux ]; then
     linux "$dir/program" "$@"
 elif [ "$target" = aarch64-linux ]; then
