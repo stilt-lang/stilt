@@ -68,7 +68,11 @@ theorem RequestLine.unique {conn : List Nat} {m t m' t' : Text} {r r' : List Nat
   rw [h] at h'
   exact (Prod.mk.inj (Option.some.inj h')).2.symm
 
-/-- `read_request` fails with the first part that the request lacks (std.http-messages). -/
+/-- `read_request` fails with the first part that the request lacks (std.http-messages), which is
+what `Message` holds (std.http).
+
+Missing from std.http: `Io`, which holds a failure of the connection, and the capability `net` of the
+functions that reach one. -/
 theorem readRequest_fails {conn : List Nat} {p : Part} :
     readRequest N conn = .error p ↔ RequestFails N conn p := by
   have bad : (∀ m t r, ¬ RequestLine N conn m t r) →

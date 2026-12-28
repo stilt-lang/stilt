@@ -68,6 +68,33 @@ theorem filter_logged (o : Option T) (p : T → Bool) (log : List T) :
     · cases h : p x <;> simp [filter, logged, h, Option.filter] <;> rfl
     · simp [isSomeAnd, logged]; rfl
 
+/-- `opt.or(other)`. -/
+def or (o other : Option T) : Option T :=
+  match o with
+  | some x => some x
+  | none => other
+
+/-- `opt.zip(other)`. -/
+def zip (o : Option T) (other : Option U) : Option (T × U) :=
+  match o, other with
+  | some x, some y => some (x, y)
+  | _, _ => none
+
+/-- `opt.to_list()`. -/
+def toList (o : Option T) : List T :=
+  match o with
+  | some x => [x]
+  | none => []
+
+/-- `or(other)` holds the value of `self`, or that of `other` when `self` is `None`; `zip(other)`
+both values, when both are there; and `to_list()` the value alone
+(std.option-result-functions). -/
+theorem value_iff (o other : Option T) (p : Option U) :
+    (∀ x, or o other = some x ↔ o = some x ∨ o = none ∧ other = some x) ∧
+      (∀ x y, zip o p = some (x, y) ↔ o = some x ∧ p = some y) ∧
+      ∀ xs, toList o = xs ↔ (∃ x, o = some x ∧ xs = [x]) ∨ o = none ∧ xs = [] := by
+  cases o <;> cases p <;> simp [or, zip, toList, eq_comm]
+
 theorem all_loop {b : Option T → Option (Option (List T)) × List T →
       Id (ForInStep (Option (Option (List T)) × List T))}
     (h : ∀ o out, b o (none, out) = match o with
@@ -146,6 +173,12 @@ def partition (results : List (Except E T)) : List T × List E := Id.run do
     | .ok x => oks := push oks x
     | .error e => errs := push errs e
   return (oks, errs)
+
+/-- `res.unwrap_or(d)`: the value of an `Ok`, or `d` (std.option-result-functions). -/
+def unwrapOr (r : Except E T) (d : T) : T :=
+  match r with
+  | .ok x => x
+  | .error _ => d
 
 /-- `unwrap()` and `expect(msg)` give the value of an `Ok`, and panic with the kind `unwrap`
 exactly on an `Err`, `expect` with the detail `msg` (std.option-result-and-ordering). -/
@@ -230,10 +263,7 @@ theorem all_eq (rs : List (Except E T)) :
   cases s.1 <;> rfl
 
 /-- `Result.partition(results)` gives the values of the `Ok`s and the errors of the `Err`s, in
-order (std.option-result-functions).
-
-Missing from std.option-result-functions: the four methods of `Option` and `unwrap_or`, but
-`is_some_and`. -/
+order (std.option-result-functions). -/
 theorem partition_eq (rs : List (Except E T)) : partition rs = (oks rs, errs rs) := by
   dsimp only [partition]
   rw [forIn_fold (fun s r => pure (match r with

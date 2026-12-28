@@ -28,7 +28,9 @@ def shuffleFrom (xs : List T) (i : Int) (s : Rng) : Except Panic (List T × Rng)
 termination_by i.toNat
 decreasing_by omega
 
-/-- `rng.shuffle(inout xs)`, as the list and the generator it leaves. -/
+/-- `rng.shuffle(inout xs)`, as the list and the generator it leaves. `rng.shuffled(xs)` shuffles a
+copy of `xs` and gives it, so these are its result and the generator it leaves too
+(std.shuffling). -/
 def shuffle (xs : List T) (s : Rng) : Except Panic (List T × Rng) := shuffleFrom xs (len xs - 1) s
 
 /-- `rng.pick(xs)`. -/
@@ -84,9 +86,7 @@ theorem getElem?_swapped {xs : List T} {i j : Nat} (hi : i < xs.length) (hj : j 
   rw [swapped_spec hi hj]; exact h k
 
 /-- `shuffle` never panics, and does what `arrange` does with indexes that it can draw
-(std.shuffling).
-
-Missing from std.shuffling: `shuffled`. -/
+(std.shuffling). -/
 theorem shuffle_arrange (xs : List T) (hx : Fits xs) (s : Rng) :
     ∃ js s', Drawable (xs.length - 1) js ∧
       shuffle xs s = .ok (arrange xs (xs.length - 1) js, s') := by

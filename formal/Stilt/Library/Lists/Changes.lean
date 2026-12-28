@@ -33,9 +33,7 @@ theorem getElem_swap {xs : List T} {i j k : Nat} (hi : i < xs.length) (hj : j < 
       if k = j then xs[i] else if k = i then xs[j] else xs[k] := by
   simp only [List.getElem_set, eq_comm (a := j), eq_comm (a := i)]
 
-/-- `swap` panics, with `bounds`, exactly when an index isn't valid (std.list-changes).
-
-Missing from std.list-changes: `clear`, `reverse` and `dedup`. -/
+/-- `swap` panics, with `bounds`, exactly when an index isn't valid (std.list-changes). -/
 theorem swap_panics {xs : List T} {i j : Int} {p : Panic} :
     swap xs i j = .error p ↔
       ¬ ((0 ≤ i ∧ i < len xs) ∧ 0 ≤ j ∧ j < len xs) ∧ p = ⟨.bounds, none⟩ := by
@@ -125,6 +123,27 @@ theorem deduped_eq [PartialEquivBEq T] (xs : List T) : deduped xs = changed none
             fun h => PartialEquivBEq.trans hp h⟩
   have := h xs [] none (by intro x; rfl)
   simpa [deduped] using this
+
+/-! ## The verbs that store what a function gives -/
+
+/-- `xs.reverse()`. -/
+def reverse [MonadStateOf (List T) m] : m Unit := do
+  set (σ := List T) (reversed (← getThe (List T)))
+
+/-- `xs.dedup()`. -/
+def dedup [MonadStateOf (List T) m] : m Unit := do
+  set (σ := List T) (deduped (← getThe (List T)))
+
+/-- `xs.clear()`. -/
+def clear [MonadStateOf (List T) m] : m Unit := set (σ := List T) []
+
+/-- `reverse()` leaves the elements in reverse order, `dedup()` each run of equal neighbours once,
+and `clear()` none (std.list-changes). -/
+theorem verbs_leave [PartialEquivBEq T] (xs : List T) :
+    (reverse (T := T) (m := StateM (List T))).run xs = pure ((), xs.reverse) ∧
+      (dedup (T := T) (m := StateM (List T))).run xs = pure ((), changed none xs) ∧
+      (clear (T := T) (m := StateM (List T))).run xs = pure ((), []) := by
+  rw [← reversed_eq, ← deduped_eq]; exact ⟨rfl, rfl, rfl⟩
 
 /-- `distinct()` keeps the first occurrence of each element, in order (std.list-changes). -/
 theorem distinct_eq [EquivBEq T] (xs : List T) : distinct xs = xs.eraseDups := by

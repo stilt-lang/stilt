@@ -52,8 +52,8 @@ decreasing_by
     omega
 
 /-- The sort that `sorted_by` (`desc` false) and `sorted_desc_by` (`desc` true) give, native:
-they call `key` once on each element, in order, before they sort, and a pair stays before
-another when its key isn't after the other's. -/
+they call `key` once on each element, in order, before they sort (std.callbacks), and a pair stays
+before another when its key isn't after the other's. -/
 def sortedBy [Ord K] (desc : Bool) (xs : List T) (key : T → m K) : m (List T) := do
   let ks ← xs.mapM key
   return ((ks.zip xs).mergeSort fun a b =>

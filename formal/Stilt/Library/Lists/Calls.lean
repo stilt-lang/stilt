@@ -41,8 +41,7 @@ theorem kept_map (p : T → Bool) (xs : List T) : kept (xs.map p) xs = xs.filter
 /-- `map` calls `f` on each element in order, and gives the results in that order
 (std.callbacks).
 
-Missing from std.callbacks: that `sorted_by` and its kin call `key` once per element before they
-sort, and that a callback is a non-escaping parameter. -/
+Missing from std.callbacks: that a callback is a non-escaping parameter. -/
 theorem map_calls (xs : List T) (f : T → m U) : map xs f = xs.mapM f := by
   dsimp only [map]
   rw [forIn_append f (fun k => [k]) (by turn)]

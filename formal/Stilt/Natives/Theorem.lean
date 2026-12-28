@@ -89,9 +89,12 @@ which gives the elements again, each once, in ascending or descending order of t
 Booleans, strings and floats (traits.floats); and std.clamp-and-sum, for `clamp`, written in
 Stilt on the natives `max` and `min`, so a NaN stays NaN, and on integers `hi` wins when
 `lo > hi`; std.maps, whose `insert` keeps a key's position and puts a new one at the end; and
-std.str-search, whose `find` gives the first occurrence. The model states less than std.list-sorting: that `sorted_with` sorts is its source's,
-and that keys of compound types are totally ordered is left out. It states less than
-std.clamp-and-sum: that `hi` wins on floats, and `sum`, written in Stilt, are left out. -/
+std.str-search, whose `find` gives the first occurrence. `Stilt.Library.Lists` has `sorted_with`
+and `sum`, which are written in Stilt.
+
+Missing from std.list-sorting: that keys of compound types are totally ordered.
+
+Missing from std.clamp-and-sum: that `hi` wins on floats when `lo > hi`. -/
 theorem Natives.kept : Natives.Kept where
   panics o _ hvs w _ h := o.run_panics hvs w h
   places := ⟨fun v p _ h => v.get_panics p h, fun v p w _ h => v.set_panics p w h⟩

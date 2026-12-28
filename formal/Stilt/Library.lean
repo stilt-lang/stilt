@@ -54,6 +54,7 @@ import Stilt.Library.Maps.Functions
 import Stilt.Library.Maps.Natives
 import Stilt.Library.Net.Scopes
 import Stilt.Library.Options
+import Stilt.Library.Padding
 import Stilt.Library.Paths
 import Stilt.Library.Random
 import Stilt.Library.Regex.Adding
