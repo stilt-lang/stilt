@@ -1,0 +1,193 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | lengths: 543234 67
+//~ | after: [2, 1, 2] [8, 8, 8] [7, 7, 7]
+//~ | sources: [5, 1, 2] [0, 1, 2] [9, 1, 2]
+//~ | given: 6 [2, 1, 2]
+//~ | unwritten: 203 [0, 1, 2] [0, 1, 2]
+//~ | read last: 11
+//~ | two: 33 [3, 1, 2] [6, 1, 2] [0, 1, 2]
+//~ | long: 2284 [4, 1, 2] 1 39
+//~ | constant: 6 [3, 5, 6] [4, 5, 6]
+//~ | bools: 6 [false, true, true] [true, true, true]
+//~ | pairs: 6 [(3, true), (2, false)] [(1, true), (2, false)]
+
+// A turn that copies a list to write it, and asks for no other memory before: a build may keep
+// the list of the last turn for this one's copy. The lists are made as the program runs, so each
+// has a count, and each source is a variable.
+
+fn made(n: i64) -> List<i64> {
+  var out = []
+  for i in 0..n { out.push(i) }
+  out
+}
+
+// Each copy has its source's length, whether the last turn's list was longer or shorter.
+fn lengths() -> str {
+  var xs = made(5)
+  var ys = [0]
+  var digits = 0
+  var sum = 0
+  for t in 0..6 {
+    ys = xs
+    ys[0] = 7
+    digits = digits * 10 + ys.len()
+    for y in ys { sum += y }
+    if t < 3 { let last = xs.pop() } else { xs.push(1) }
+  }
+  "{digits} {sum}"
+}
+
+// Lists made after the loop take no memory that the last copy is in.
+fn after() -> str {
+  var xs = made(3)
+  var ys = [0]
+  for t in 0..3 {
+    ys = xs
+    ys[0] = t
+  }
+  var others = made(3)
+  for i in 0..3 { others[i] = 8 }
+  var more = made(3)
+  for i in 0..3 { more[i] = 7 }
+  "{ys} {others} {more}"
+}
+
+// The source is written after the loop, and neither the copy nor what holds the source sees it.
+fn sources() -> str {
+  var xs = made(3)
+  let held = xs
+  var ys = [0]
+  for t in 0..4 {
+    ys = xs
+    ys[0] = 5
+  }
+  xs[0] = 9
+  "{ys} {held} {xs}"
+}
+
+fn first(xs: List<i64>) -> i64 { if xs.is_empty() { 0 } else { xs[0] } }
+
+// A turn gives the list away, and the next assigns the variable again.
+fn given() -> str {
+  var xs = made(3)
+  var ys = made(1)
+  var sum = 0
+  for t in 0..3 {
+    ys = xs
+    ys[0] = t
+    if t == 1 { sum += first(ys) * 6 }
+  }
+  "{sum} {ys}"
+}
+
+// A turn that only reads leaves the list shared, and its memory is no copy's. The last turn is
+// one, so the list that it replaces goes to no copy.
+fn unwritten() -> str {
+  var xs = made(3)
+  var ys = [0]
+  var sum = 0
+  for t in 0..5 {
+    ys = xs
+    if t % 2 == 1 { ys[0] = 100 }
+    sum += ys[0]
+    if t == 4 { sum += ys.len() }
+  }
+  "{sum} {ys} {xs}"
+}
+
+fn read_last(n: i64) -> i64 {
+  var xs = made(n)
+  var ys = [0]
+  var sum = 0
+  for t in 0..4 {
+    ys = xs
+    if t < 3 { ys[0] = t }
+    sum += ys[0] + ys[1]
+  }
+  sum + ys.len()
+}
+
+// Two variables replace their lists before either is written.
+fn two() -> str {
+  var xs = made(3)
+  var ys = [0]
+  var zs = [0]
+  var sum = 0
+  for t in 0..4 {
+    ys = xs
+    zs = xs
+    ys[0] = t
+    zs[0] = t * 2
+    sum += ys[0] + zs[0] + ys[1] + zs[2]
+  }
+  "{sum + 3} {ys} {zs} {xs}"
+}
+
+// A long list, whose source changes between two copies.
+fn long() -> str {
+  var xs = made(40)
+  var ys = [0]
+  var sum = 0
+  for t in 0..3 {
+    ys = xs
+    ys[0] = t + 2
+    for y in ys { sum += y }
+    xs[30] = t
+  }
+  "{sum - 6} {[ys[0], ys[1], ys[2]]} {ys[30]} {ys[39]}"
+}
+
+// The source is a constant, part of the program, whose count never changes.
+fn constant() -> str {
+  var xs = [4, 5, 6]
+  var ys = [0]
+  var sum = 0
+  for t in 0..4 {
+    ys = xs
+    ys[0] = t
+    sum += ys[0]
+  }
+  "{sum} {ys} {xs}"
+}
+
+// Elements of one byte, and of two words.
+fn bools() -> str {
+  var xs = [true, true]
+  xs.push(true)
+  var ys = [false]
+  var trues = 0
+  for t in 0..4 {
+    ys = xs
+    ys[0] = t == 0
+    for y in ys { if y { trues += 1 } }
+  }
+  "{trues - 3} {ys} {xs}"
+}
+
+fn pairs() -> str {
+  var xs = [(1, true)]
+  xs.push((2, false))
+  var ys = [(0, false)]
+  var sum = 0
+  for t in 0..4 {
+    ys = xs
+    ys[0] = (t, true)
+    sum += ys[0].0
+  }
+  "{sum} {ys} {xs}"
+}
+
+fn main() / io {
+  print("lengths: {lengths()}")
+  print("after: {after()}")
+  print("sources: {sources()}")
+  print("given: {given()}")
+  print("unwritten: {unwritten()}")
+  print("read last: {read_last(4)}")
+  print("two: {two()}")
+  print("long: {long()}")
+  print("constant: {constant()}")
+  print("bools: {bools()}")
+  print("pairs: {pairs()}")
+}

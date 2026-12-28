@@ -1,0 +1,65 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | 1188000
+//~ | 4999950000 4999950000 4999950000 19900
+
+// Tasks that run at once each make and release their own chains, and copies of one that they
+// all hold, while the main task does so too: each thread frees into memory of its own.
+
+use std.task
+
+type Chain =
+  | End
+  | Link(i64, Chain)
+
+fn chain(n: i64) -> Chain {
+  var c = End
+  for i in 0..n { c = Link(i, c) }
+  c
+}
+
+fn total(c: Chain) -> i64 {
+  match c {
+    End => 0
+    Link(n, rest) => n + total(rest)
+  }
+}
+
+fn work(turns: i64) -> i64 {
+  var sum = 0
+  for t in 0..turns { sum += total(chain(100)) }
+  sum
+}
+
+fn first(c: Chain) -> i64 {
+  match c {
+    End => 0
+    Link(n, _) => n
+  }
+}
+
+// Each turn holds the shared chain once more, and lets go of what the last turn held.
+fn hold(c: Chain, turns: i64) -> i64 {
+  var mine = End
+  var sum = 0
+  for t in 0..turns {
+    mine = Link(t, c)
+    sum += first(mine)
+  }
+  sum
+}
+
+fn main() / io {
+  with task.threads() {
+    let one = task.spawn(|| work(60))
+    let two = task.spawn(|| work(60))
+    let three = task.spawn(|| work(60))
+    let own = work(60)
+    print("{one.await() + two.await() + three.await() + own}")
+    let c = chain(200)
+    let four = task.spawn(|| hold(c, 100000))
+    let five = task.spawn(|| hold(c, 100000))
+    let six = hold(c, 100000)
+    print("{six} {four.await()} {five.await()} {total(c)}")
+  }
+}
