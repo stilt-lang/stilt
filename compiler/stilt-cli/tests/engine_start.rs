@@ -135,18 +135,21 @@ fn an_engine_that_ends_before_the_command_that_started_it_leaves_nothing_behind(
         .spawn()
         .expect("stilt runs");
     let since = Instant::now();
-    while program.engines().is_empty() {
+    // An engine is a process before it answers, so the first tries can find none.
+    loop {
+        let stopped = stilt(&program.dir)
+            .args(["engine", "--stop", "."])
+            .output()
+            .expect("stilt runs");
+        if stopped.status.success() {
+            break;
+        }
         assert!(
             since.elapsed() < Duration::from_secs(30),
-            "the run starts an engine"
+            "the run starts an engine: {stopped:?}"
         );
         std::thread::sleep(Duration::from_millis(20));
     }
-    let stopped = stilt(&program.dir)
-        .args(["engine", "--stop", "."])
-        .output()
-        .expect("stilt runs");
-    assert!(stopped.status.success(), "{stopped:?}");
     // The engine has ended; the run, which started it, goes on, and has waited for it.
     let since = Instant::now();
     while ended_children(run.id()) > 0 {
