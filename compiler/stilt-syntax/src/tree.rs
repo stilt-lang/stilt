@@ -3,9 +3,10 @@
 
 use std::mem;
 
-use rowan::{GreenNode, GreenNodeBuilder};
+use rowan::GreenNode;
 
 use crate::SyntaxKind::{self, *};
+use crate::green::Builder;
 use crate::lexer::Lexed;
 use crate::parser::{Event, Half};
 use crate::stream::Sig;
@@ -30,7 +31,7 @@ pub(crate) fn build(
         text,
         lexed,
         tokens,
-        builder: GreenNodeBuilder::new(),
+        builder: Builder::default(),
         raw: 0,
         sig: 0,
         depth: 0,
@@ -68,14 +69,14 @@ pub(crate) fn build(
             Event::Tombstone => {}
         }
     }
-    sink.builder.finish()
+    sink.builder.tree()
 }
 
 struct Sink<'a> {
     text: &'a str,
     lexed: &'a Lexed,
     tokens: &'a [Sig],
-    builder: GreenNodeBuilder<'static>,
+    builder: Builder<'a>,
     /// The next of the lexer's tokens to put in the tree.
     raw: usize,
     /// The next of the parser's tokens.
@@ -92,7 +93,7 @@ impl<'a> Sink<'a> {
                 .map_or(self.lexed.tokens.len(), |t| t.start as usize);
             self.flush(next);
         }
-        self.builder.start_node(kind.into());
+        self.builder.start(kind);
         self.depth += 1;
     }
 
@@ -101,7 +102,7 @@ impl<'a> Sink<'a> {
         if self.depth == 0 {
             self.flush(self.lexed.tokens.len());
         }
-        self.builder.finish_node();
+        self.builder.finish();
     }
 
     fn token(&mut self, kind: SyntaxKind, half: Half) {
@@ -117,7 +118,7 @@ impl<'a> Sink<'a> {
                     } else {
                         // One token, under the kind the parser read it as, which differs from
                         // the lexer's only for a contextual keyword.
-                        self.builder.token(kind.into(), self.text_of(self.raw));
+                        self.builder.token(kind, self.text_of(self.raw));
                         self.raw += 1;
                     }
                 }
@@ -125,10 +126,10 @@ impl<'a> Sink<'a> {
             }
             Half::First => {
                 self.flush(sig.start as usize);
-                self.builder.token(R_ANGLE.into(), ">");
+                self.builder.token(R_ANGLE, ">");
             }
             Half::Second => {
-                self.builder.token(R_ANGLE.into(), ">");
+                self.builder.token(R_ANGLE, ">");
                 self.raw += 1;
                 self.sig += 1;
             }
@@ -139,7 +140,7 @@ impl<'a> Sink<'a> {
     fn flush(&mut self, end: usize) {
         while self.raw < end {
             let kind = self.lexed.tokens[self.raw].kind;
-            self.builder.token(kind.into(), self.text_of(self.raw));
+            self.builder.token(kind, self.text_of(self.raw));
             self.raw += 1;
         }
     }
