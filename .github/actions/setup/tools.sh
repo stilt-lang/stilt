@@ -64,3 +64,6 @@ export PATH="$tools/bin:$PATH"
 opam init --bare --disable-sandboxing --no-setup --yes
 opam switch create . 5.5.2 --deps-only --with-test --with-dev-setup --yes
 opam clean --all-switches --download-cache --logs --switch-cleanup --yes
+# What only an editor or a reader needs stays out of the cache.
+find _opam \( -name '*.cmt' -o -name '*.cmti' \) -delete
+rm -rf _opam/doc _opam/man
