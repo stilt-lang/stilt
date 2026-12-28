@@ -11,15 +11,12 @@ use could have been is that same name, standing for a value or for a type of som
 
 * `failed_use`: whatever the uses would have been, the program with failed uses has no diagnostic
   that it wouldn't have with them.
-* `failed_pattern`: neither has the arm of a failed pattern, when a name that names nothing there
-  has the error type, **if the pattern would have bound no name that names something outside it**.
-* `failed_pattern_follows`: without that condition the rule isn't enough. In the arm of
-  `some!(x) => x.len()`, where an `x: i64` stands outside, `x` is the outer one, and the error that
-  `i64` has no `len` follows from the failed use.
-* `parts_pattern`: the rule that keeps the promise. Each name that the parts of the failed pattern
-  write has the error type in the scope that it opens. A pattern binds no other name of the user's
-  (macros.quote-hygiene), so nothing follows from it, and a name that names nothing is reported when
-  the parts don't write it.
+* `failed_pattern`: neither has the arm of a failed pattern. The pattern could have bound any name that
+  the arguments of the use write, so each has the error type in the scope that it opens. It binds no
+  other name of the user's (macros.quote-hygiene).
+* `outside_follows`: a rule that gives the error type only to a name that names nothing isn't enough.
+  In the arm of `some!(x) => x.len()`, where an `x: i64` stands outside, `x` would be the outer one,
+  and the error that `i64` has no `len` would follow from the failed use.
 -/
 
 namespace Stilt.Recovery
@@ -177,42 +174,23 @@ def Env.lenient (E : Env) : Env :=
       | .missing => .broken
       | f => f }
 
-/-- **No diagnostic follows from a failed pattern that shadows nothing** (macros.failed-uses): let
-the pattern have bound the names of `bs`, each of any type, and none that names something outside
-it. The arm of the failed pattern binds nothing, and has no diagnostic that it wouldn't have then. -/
-theorem failed_pattern {Γ bs : Scope} (h : ∀ x t, bs.lookup x = some t → Γ.lookup x = none ∧ E.const x = .missing)
-    (w : Option ETy) (k : Bool) (e : Src) :
-    (check E.lenient Γ w k e).diags.Sublist (check E (bs ++ Γ) w k e).diags := by
-  have hE : E.lenient.Blurs E := by
-    have h := Env.Blurs.refl E
-    refine { h with fn := fun x => ?_, const := fun x => ?_ }
-    · have hx := h.fn x
-      unfold Env.lenient
-      dsimp only
-      cases hc : E.fn x with
-      | missing => exact .broken _
-      | broken => exact .broken _
-      | found t => rw [hc] at hx; exact hx
-    · have hx := h.const x
-      unfold Env.lenient
-      dsimp only
-      cases hc : E.const x with
-      | missing => exact .broken _
-      | broken => exact .broken _
-      | found t => rw [hc] at hx; exact hx
-  refine (check_mono_scopes hE (fun x => ?_) (.refl w) k e).diags
-  unfold look
-  rw [List.lookup_append]
-  cases hb : bs.lookup x with
-  | some t =>
-    obtain ⟨h₁, h₂⟩ := h x t hb
-    simp only [h₁, Env.lenient, h₂]
-    exact .broken _
-  | none =>
-    simp only [Option.none_or]
-    cases Γ.lookup x with
-    | some t => exact .found (.refl t)
-    | none => exact hE.const x
+theorem lenient_blurs (E : Env) : E.lenient.Blurs E := by
+  have h := Env.Blurs.refl E
+  refine { h with fn := fun x => ?_, const := fun x => ?_ }
+  · have hx := h.fn x
+    unfold Env.lenient
+    dsimp only
+    cases hc : E.fn x with
+    | missing => exact .broken _
+    | broken => exact .broken _
+    | found t => rw [hc] at hx; exact hx
+  · have hx := h.const x
+    unfold Env.lenient
+    dsimp only
+    cases hc : E.const x with
+    | missing => exact .broken _
+    | broken => exact .broken _
+    | found t => rw [hc] at hx; exact hx
 
 /-- The scope that a failed pattern opens, where each name that its parts write has the error type,
 whatever it names outside. -/
@@ -236,30 +214,39 @@ theorem lookup_withParts (parts : List Name) (x : Name) : ∀ Γ : Scope,
       · subst hxy; simp [hy]
       · rw [beq_false_of_ne hxy]
 
-/-- **A rule under which nothing follows from a failed pattern**: each name that its parts write has
-the error type in the scope that it opens. Whatever names of its parts the pattern would have bound,
-and to values of any types, the arm has no diagnostic that it wouldn't have then. This is no rule of
-the language: macros.failed-uses gives the error type to the names that name nothing, which isn't
-enough (`failed_pattern_follows`). -/
-theorem parts_pattern {Γ bs : Scope} {parts : List Name} (h : ∀ x t, bs.lookup x = some t → x ∈ parts)
+/-- **No diagnostic follows from a failed pattern** (macros.failed-uses): let the use have bound names
+that its arguments write, `bs`, each of any type, and the rest of the pattern `rs`. In the scope that
+the failed pattern opens, the names of `rs` have their types, each other name that the arguments write
+has the error type, whatever it names outside, and so has a name that names nothing. The code there
+has no diagnostic that it wouldn't have with the pattern.
+
+Missing from macros.failed-uses: which names the arguments of a use write, those that `Text.lex` reads
+in a string among them, and an alternative beside a failed one. -/
+theorem failed_pattern {Γ rs bs : Scope} {parts : List Name} (h : ∀ x t, bs.lookup x = some t → x ∈ parts)
     (w : Option ETy) (k : Bool) (e : Src) :
-    (check (E.failing parts.contains) (withParts parts Γ) w k e).diags.Sublist (check E (bs ++ Γ) w k e).diags := by
-  refine (check_mono_scopes (failing_blurs E _) (fun x => ?_) (.refl w) k e).diags
+    (check (E.lenient.failing parts.contains) (rs ++ withParts parts Γ) w k e).diags.Sublist
+      (check E (rs ++ (bs ++ Γ)) w k e).diags := by
+  refine .trans (check_mono_scopes (failing_blurs E.lenient _) (fun x => ?_) (.refl w) k e).diags
+    (check_mono (lenient_blurs E) k e (.refl (rs ++ (bs ++ Γ))) (.refl w)).diags
   unfold look
-  rw [List.lookup_append, lookup_withParts]
-  by_cases hx : x ∈ parts
-  · rw [ite_eq_left hx]
-    simp only [Env.failing, List.contains_iff_mem, hx, ite_true]
-    exact .broken _
-  · have hb : bs.lookup x = none := by
-      cases hb : bs.lookup x with
-      | none => rfl
-      | some t => exact absurd (h x t hb) hx
-    rw [ite_eq_right hx, hb]
+  rw [List.lookup_append, List.lookup_append, List.lookup_append, lookup_withParts]
+  cases rs.lookup x with
+  | some t => exact .found (.refl t)
+  | none =>
     simp only [Option.none_or]
-    cases Γ.lookup x with
-    | some t => exact .found (.refl t)
-    | none => exact (failing_blurs E _).const x
+    by_cases hx : x ∈ parts
+    · rw [ite_eq_left hx]
+      simp only [Env.failing, List.contains_iff_mem, hx, ite_true]
+      exact .broken _
+    · have hb : bs.lookup x = none := by
+        cases hb : bs.lookup x with
+        | none => rfl
+        | some t => exact absurd (h x t hb) hx
+      rw [ite_eq_right hx, hb]
+      simp only [Option.none_or]
+      cases Γ.lookup x with
+      | some t => exact .found (.refl t)
+      | none => exact (failing_blurs E.lenient _).const x
 
 /-! ## Examples -/
 
@@ -277,14 +264,20 @@ def someDecls : Env where
 /-- `x.len()`, the body of the arm `some!(x) => x.len()`. -/
 def lenOfX : Src := .method 7 (.var 5 "x") "len" .nil
 
-/-- **The rule of the Reference isn't enough** (macros.failed-uses): the pattern `some!(x)` binds `x`
-to a `Text`, whose length the arm reads with no error. Once the use fails, `x` is the `i64` that
-stands outside, and E0314 follows. With the names of the parts given the error type, nothing does. -/
-theorem failed_pattern_follows :
+/-- **A name that the arguments write needs the error type even where it names something outside**
+(macros.failed-uses): the pattern `some!(x)` binds `x` to a `Text`, whose length the arm reads with no
+error. Were `x` the `i64` that stands outside once the use fails, E0314 would follow. With the error
+type, nothing does. -/
+theorem outside_follows :
     (check someDecls [("x", .record "Text"), ("x", .int .i64)] none false lenOfX).diags = [] ∧
       (check someDecls.lenient [("x", .int .i64)] none false lenOfX).diags = [⟨7, .noMethod, ""⟩] ∧
-        (check (someDecls.failing ["x"].contains) (withParts ["x"] [("x", .int .i64)]) none false lenOfX).diags = [] := by
+        (check (someDecls.lenient.failing ["x"].contains) (withParts ["x"] [("x", .int .i64)]) none false
+          lenOfX).diags = [] := by
   decide
+
+/-- A name that the arguments don't write keeps its meaning and its errors. -/
+example : (check (someDecls.lenient.failing ["y"].contains) (withParts ["y"] [("x", .int .i64)]) none false
+    lenOfX).diags = [⟨7, .noMethod, ""⟩] := by decide
 
 /-- With no `x` outside, the arm of the failed pattern has no error. -/
 example : (check someDecls.lenient [] none false lenOfX).diags = [] := by decide
