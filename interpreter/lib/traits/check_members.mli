@@ -10,11 +10,13 @@ type found =
   | Ambiguous of Hir.item list  (** Methods of several traits. *)
   | Missing
 
-val find_method : Check_state.state -> Types.ty -> string -> found
-(** The method of a type with the given name: its inherent impls' first, then
+val find_method :
+  ?hidden:bool -> Check_state.state -> Types.ty -> Hir.name -> found
+(** The method that a name finds on a type: its inherent impls' first, then
     those of the visible traits it implements, or of the bounds of a type
     parameter, applied or not (traits.method-resolution;
-    traits.constructor-parameters). *)
+    traits.constructor-parameters). What is private to another module is passed
+    over, unless [hidden] (program.visibility; traits.private-traits). *)
 
 val head : Types.ty -> Hir.item option
 (** The type constructor at the head of a type. *)
@@ -25,8 +27,9 @@ val left_out : Check_state.state -> Types.ty -> string -> bool
     error, or a method that a syntax error leaves without a signature, of a
     trait that the type implements or is bounded by. *)
 
-val require_visible : Check_state.state -> Hir.name -> Env.member -> unit
-(** Reports a private member used outside its module (program.visibility). *)
+val require_visible : Check_state.state -> Hir.name -> Env.member -> bool
+(** Whether a name sees the member it names: E0213 for a private one of another
+    module (program.visibility). *)
 
 val ambiguous : Check_state.state -> Hir.name -> Hir.item list -> unit
 (** Reports a method that several traits give a type (traits.ambiguous-methods).

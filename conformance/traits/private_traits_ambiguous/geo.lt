@@ -1,0 +1,15 @@
+trait Twice {
+  fn twice(self) -> i64
+}
+
+trait Again {
+  fn twice(self) -> i64
+}
+
+impl Twice for i64 {
+  fn twice(self) -> i64 { self * 2 }
+}
+
+impl Again for i64 {
+  fn twice(self) -> i64 { self + self }
+}

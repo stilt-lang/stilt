@@ -243,7 +243,7 @@ Tests: [declarations/constant_expressions.lt](../conformance/declarations/consta
 <a id="declarations.constant-cycles"></a>
 Constants must not refer to one another in a cycle, nor a constant to itself. Each cycle is one error, E0327, *constants in a cycle*, at the last of the declarations of its constants.
 
-Tests: [declarations/constant_cycles.lt](../conformance/declarations/constant_cycles.lt), [declarations/duplicate_cycles.lt](../conformance/declarations/duplicate_cycles.lt).
+Tests: [declarations/constant_cycles.lt](../conformance/declarations/constant_cycles.lt), [declarations/duplicate_cycles.lt](../conformance/declarations/duplicate_cycles.lt), [declarations/private_constant_beside_a_cycle/](../conformance/declarations/private_constant_beside_a_cycle/), [declarations/private_constant_beside_a_traits/](../conformance/declarations/private_constant_beside_a_traits/).
 
 <a id="declarations.constants-in-patterns"></a>
 A constant's name is uppercase, so a constant can stand in a pattern, where it matches the values equal to it ([patterns.constants](09-patterns.md#patterns.constants)).

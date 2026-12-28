@@ -1,0 +1,7 @@
+trait Taker {
+  fn pop_at(self, i: i64) -> str
+}
+
+impl<T> Taker for List<T> {
+  fn pop_at(self, i: i64) -> str { "geo {i}" }
+}

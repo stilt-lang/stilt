@@ -226,15 +226,22 @@ impl<'a> Sources<'a> {
         }
     }
 
-    /// The traits whose methods the hole's module may call: the prelude's, its own, and those
-    /// of the modules it imports (traits.traits-in-scope).
+    /// The traits whose methods the hole's module may call: the prelude's, its own, and the
+    /// public ones of the modules it imports (traits.traits-in-scope).
     fn visible_traits(&self) -> Vec<Item> {
         let mut traits = self.decls.module_traits("std.prelude").to_vec();
         if &*self.module.name != "std.prelude" {
             traits.extend_from_slice(self.decls.module_traits(&self.module.name));
         }
         for import in &self.module.imports {
-            traits.extend_from_slice(self.decls.module_traits(import));
+            let is_pub = |t: &&Item| self.decls.trait_info(t).is_some_and(|i| i.is_pub);
+            traits.extend(
+                self.decls
+                    .module_traits(import)
+                    .iter()
+                    .filter(is_pub)
+                    .cloned(),
+            );
         }
         traits
     }

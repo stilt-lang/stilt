@@ -299,12 +299,12 @@ A method call `x.m(…)` finds `m` from the type of `x` alone. That type must be
 
 With `C` the constructor of the receiver's type, such as `List` for a `List<str>`, these are tried in order:
 
-1. An inherent function `m` of `C`. If it takes no `self`, the call is E0314, *no such method or member*.
+1. An inherent function `m` of `C`. If it takes no `self`, the call is E0314, *no such method or member*. One that another module keeps private is passed over.
 2. A method `m` of a trait that `C` implements and that is in scope: declared in the prelude, in this module, or in a module that a `use` names ([traits.traits-in-scope](../../reference/11-traits.md#traits.traits-in-scope)). If the receiver's type arguments don't meet the impl's bounds, the call is E0318.
 3. For a type parameter, the methods of the traits in its bounds.
 4. A field `m` of a record, or an element of a tuple, that holds a function. The call calls that function.
 
-If none finds `m`, the call is E0314. Each step appears here:
+If none finds `m`, the call is E0314, or E0213, *private item*, when `C` has an `m` that its module keeps private. Each step appears here:
 
 ```stilt
 trait Fighter {

@@ -30,6 +30,8 @@ Where two traits give one name, the call says which, as `Labeled.name(r)` ([trai
 
 A trait is in scope through the current module's own `use` declarations ([traits.traits-in-scope](../11-traits.md#traits.traits-in-scope)), not through a parent module. So the imports of a module list every module whose traits its calls rely on.
 
+A call finds a method of another module's private trait only when it finds nothing else ([traits.private-traits](../11-traits.md#traits.private-traits)). Refusing every such call would be the simpler rule, and it would reject programs that a release of this edition accepts, which only an edition may do ([editions.only-editions-break](../04-programs.md#editions.only-editions-break)). Coming last, a private trait added to a package changes the meaning of no call.
+
 ## The prelude traits
 
 Four traits stand behind the language's operators, map keys and interpolation ([traits.prelude-traits](../11-traits.md#traits.prelude-traits), [traits.required-traits](../11-traits.md#traits.required-traits)). Tuples, records, variant types and the prelude's containers get them automatically when their components have them ([traits.structural-impls](../11-traits.md#traits.structural-impls)). So every plain data type supports `==`, ordering and printing with no boilerplate. Rust asks for an explicit `derive`, which is a macro. Macros belong to the meta tier, and core code needs equality without one.

@@ -20,6 +20,9 @@ pub struct Expansion {
     pub template: Template,
     /// The form the expansion stands as.
     pub form: Form,
+    /// The modules that see what its own tokens name: the macro's for a template's, and each
+    /// whose quotes wrote them for a procedural macro's (macros.hygiene and macros.quote-hygiene).
+    pub homes: Vec<Name>,
     /// Its tokens, each fresh name with the number of its expansion, which is written after a
     /// `#`, as `tmp#1`.
     pub tokens: Vec<ShownTok>,

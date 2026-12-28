@@ -198,6 +198,8 @@ impl TraitMethod {
 /// A trait (traits.declaring-trait).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TraitInfo {
+    /// Whether other modules may name it.
+    pub is_pub: bool,
     /// Its parameters, whose arguments each impl gives (traits.trait-parameters).
     pub params: Vec<GenericId>,
     /// The number of type arguments its `Self` takes: 0 for a trait over types, and the arity

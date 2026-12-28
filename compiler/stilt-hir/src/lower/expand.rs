@@ -323,6 +323,7 @@ impl Resolver<'_> {
             name: made.name,
             template: made.template,
             form: made.form,
+            homes: made.marks.iter().map(|(_, home)| *home).collect(),
             tokens: Vec::new(),
             parent,
         });

@@ -69,8 +69,7 @@ pub(crate) fn check_body(
                 .map(|(v, t, args)| (Ty::Param(v.clone()), t.clone(), args.clone())),
         );
     }
-    let names = body.locals.iter().map(|l| l.name).collect();
-    let mut st = State::new(env, names);
+    let mut st = State::new(env, body);
     st.unsafe_blocks = body.unsafe_blocks.iter().map(|u| u.whole).collect();
     let params = match &sig {
         Some(s) => body

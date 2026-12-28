@@ -72,6 +72,10 @@ type state = {
   expansions : (int, string) Hashtbl.t;
       (** For each expansion, the module of its macro, where the names its
           template writes resolve (macros.hygiene). *)
+  mutable written : (string * Hir.loc * string) list;
+      (** Where each expansion is, by file and position, with the module of its
+          macro, whose private members its template may name (see
+          [Hir.module_]). *)
   mutable chain : string list;
       (** The macros whose expansions are being resolved, innermost first
           (macros.nested-expansions). *)
@@ -300,6 +304,11 @@ type ctx = {
           opens, where a name that names nothing has the error type and is
           reported nowhere (macros.failed-uses). *)
 }
+
+val expansion : ctx -> Hir.loc -> string -> int
+(** [expansion ctx loc home] is a number for the expansion of the use at [loc],
+    whose own names resolve in the module [home] and see what it sees
+    (macros.hygiene). *)
 
 val module_ctx : env -> scope -> ctx
 (** The context at the top level of a module. *)

@@ -1,0 +1,13 @@
+//~ rule: declarations.constant-cycles, program.visibility
+
+use geo
+
+trait Sized {
+  const N: i64
+}
+
+impl Sized for geo.Point {
+  const N: i64 = LIMIT
+}
+
+const LIMIT: i64 = geo.Point.N //~ ERROR E0327

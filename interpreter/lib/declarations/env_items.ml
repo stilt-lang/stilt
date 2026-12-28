@@ -125,7 +125,7 @@ let declare_effect env item (e : Hir.effect_decl) =
       add_first item { eparams = e.params; ops = List.map op e.ops } env.effects;
   }
 
-let declare_trait env (m : Hir.module_) trait (t : Hir.trait_decl) =
+let declare_trait env (m : Hir.module_) trait ~public (t : Hir.trait_decl) =
   let self_param = synthetic "Self" in
   let self = T.Param self_param in
   let methods = List.filter_map (trait_member self) t.members in
@@ -136,7 +136,14 @@ let declare_trait env (m : Hir.module_) trait (t : Hir.trait_decl) =
       t.members
   in
   let info =
-    { self_param; params = t.params; arity = t.arity; methods; unknown_methods }
+    {
+      self_param;
+      params = t.params;
+      arity = t.arity;
+      methods;
+      unknown_methods;
+      public;
+    }
   in
   {
     env with
@@ -252,7 +259,7 @@ let declare_items (program : Hir.program) =
           | Type t when Imap.mem (item t.name) env.types -> env
           | Type t -> declare_type env item decl.desc.pub t
           | Trait t when Imap.mem (item t.name) env.traits -> env
-          | Trait t -> declare_trait env m (item t.name) t
+          | Trait t -> declare_trait env m (item t.name) ~public:decl.desc.pub t
           | Effect e -> declare_effect env (item e.name) e
           | Test _ -> env)
         env m.decls)

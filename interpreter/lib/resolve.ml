@@ -59,6 +59,15 @@ let tier_of_use env name ns =
   if ns = "std.meta" then env.st.meta <- mark env.st.meta;
   if ns = "std.c" then env.st.systems <- mark env.st.systems
 
+(* What [records] hold of the file of [u], where [split] gives the file of a
+   record and what it holds. *)
+let of_file (u : unit_) split records =
+  List.filter_map
+    (fun record ->
+      let file, held = split record in
+      if file = u.source.file then Some held else None)
+    records
+
 (* Step 3 *)
 let resolve_module env scope (u : unit_) =
   let limits = check_header env.st u in
@@ -109,15 +118,11 @@ let resolve_module env scope (u : unit_) =
           | Decl { kind = Macro f; _ } -> Some f.name
           | _ -> None)
         u.tree.items;
-    unresolved =
-      List.filter_map
-        (fun (file, loc) -> if file = u.source.file then Some loc else None)
-        env.st.unresolved;
+    unresolved = of_file u Fun.id env.st.unresolved;
     held =
-      List.filter_map
-        (fun (file, at, name, d) ->
-          if file = u.source.file then Some (at, name, d) else None)
-        env.st.held;
+      of_file u (fun (file, at, name, d) -> (file, (at, name, d))) env.st.held;
+    written =
+      of_file u (fun (file, at, home) -> (file, (at, home))) env.st.written;
   }
 
 (* Resolves [units] in [env], whose scopes must include theirs. *)
@@ -276,6 +281,7 @@ let resolve ?(packages = Program.single) ?(unreadable = []) ?(host = Procs.none)
       next_id = 0;
       macros = Hashtbl.create 8;
       expansions = Hashtbl.create 8;
+      written = [];
       chain = [];
       declaring = false;
       named = None;

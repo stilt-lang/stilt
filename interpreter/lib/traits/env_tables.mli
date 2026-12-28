@@ -75,6 +75,7 @@ type trait_info = {
       (** The methods that a syntax error leaves without a signature: every use
           of them has the error type, and an impl may hold them or not
           (errors.broken-parts). *)
+  public : bool;  (** Whether other modules may name it (program.visibility). *)
 }
 
 type operation_sig = {

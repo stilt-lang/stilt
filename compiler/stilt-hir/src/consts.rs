@@ -3,22 +3,25 @@
 use std::collections::{BTreeSet, HashMap};
 
 use stilt_db::{Db, Program, SourceFile};
+use stilt_pkg::edition::yields;
 
 use crate::Anchor;
-use crate::decls::{MemberKindInfo, declarations};
+use crate::decls::{MemberInfo, MemberKindInfo, declarations};
 use crate::hir::walk::{Visitor, walk_body, walk_expr, walk_pat};
 use crate::hir::{
-    DeclKind, Expr, ExprKind, Fallback, Item, ItemHir, MemberKind, MemberOwner, Name, Pat, PatKind,
-    Ty, TypeRef,
+    Body, DeclKind, Expr, ExprKind, Fallback, Ident, Item, ItemHir, MemberKind, MemberOwner, Name,
+    Pat, PatKind, TraitRef, Ty, TypeRef,
 };
 use crate::lower::resolve_module;
 use crate::scope::def_map;
 
-/// A constant: one of a module, or one of a type, which its inherent impl blocks declare.
+/// A constant: one of a module, one that a type's inherent impl blocks declare, or one that the
+/// impl of a trait, first, for a type, second, holds.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Constant {
     Global(Item),
     Assoc(Item, Name),
+    OfImpl(Item, Item, Name),
 }
 
 /// A constant that has a value, with the constants its value names.
@@ -47,12 +50,17 @@ pub(crate) fn valued_constants(db: &dyn Db, program: Program, file: SourceFile) 
     let resolution = resolve_module(db, program, file);
     let decls = declarations(db, program);
     let module = &resolution.module;
+    let edition = stilt_db::edition_of(db, program, file);
     let named = |index: crate::hir::BodyIndex| {
+        let body = &resolution.bodies[index.0 as usize];
         let mut found = Names {
             decls,
+            module: module.name,
+            edition,
+            body,
             found: Vec::new(),
         };
-        walk_body(&mut found, &resolution.bodies[index.0 as usize]);
+        walk_body(&mut found, body);
         found.found
     };
     let mut valued = Vec::new();
@@ -78,8 +86,16 @@ pub(crate) fn valued_constants(db: &dyn Db, program: Program, file: SourceFile) 
                 };
                 for (j, member) in (0..).zip(&block.members) {
                     if let MemberKind::Const(c) = &member.kind {
+                        let owner = owner.clone();
+                        let key = match &block.trait_ref {
+                            Some(TraitRef::Trait(t, _)) => {
+                                Constant::OfImpl(t.clone(), owner, c.name)
+                            }
+                            Some(TraitRef::Error) => continue,
+                            None => Constant::Assoc(owner, c.name),
+                        };
                         valued.push(Valued {
-                            key: Constant::Assoc(owner.clone(), c.name),
+                            key,
                             item: i,
                             member: Some(j),
                             named: named(c.value),
@@ -93,19 +109,34 @@ pub(crate) fn valued_constants(db: &dyn Db, program: Program, file: SourceFile) 
     valued
 }
 
-/// The constants that a body names.
+/// The constants that a body of `module` names.
 struct Names<'a> {
     decls: &'a crate::decls::Declarations,
+    module: Name,
+    edition: &'static str,
+    body: &'a Body,
     found: Vec<Constant>,
 }
 
 impl Names<'_> {
     /// A constant of a type, named as `Type.NAME`: one of its inherent impls
-    /// (declarations.impl-constants), or one of a trait impl, which its trait's constant names
-    /// (traits.trait-constants), so that a constant the trait doesn't declare, E0306, is no member.
-    fn member(&mut self, ty: &TypeRef, name: Name) {
+    /// (declarations.impl-constants) that the body sees (program.visibility), or else one of a trait
+    /// impl, which its trait's constant names (traits.trait-constants), so that a constant the trait
+    /// doesn't declare, E0306, is no member.
+    fn member(&mut self, ty: &TypeRef, ident: &Ident) {
         let Ty::Con(item, _) = &ty.ty else { return };
-        let constant = |members: &[crate::decls::MemberInfo]| {
+        let name = ident.name;
+        let own = item.home == self.module || self.body.writes_for(ident.at, item.home);
+        let inherent = (self.decls.inherent_members(item).iter())
+            .find(|m| m.name == name && (own || m.is_pub));
+        if inherent.is_some_and(|m| m.kind == MemberKindInfo::Constant) {
+            (self.found).push(Constant::Assoc(item.clone(), name));
+        }
+        // One that a release added yields to a trait's (editions.added-methods).
+        if inherent.is_some() && !yields(self.edition, (&item.home, &item.name), &name) {
+            return;
+        }
+        let constant = |members: &[MemberInfo]| {
             members
                 .iter()
                 .any(|m| m.name == name && m.kind == MemberKindInfo::Constant)
@@ -116,14 +147,12 @@ impl Names<'_> {
                 .get(t)
                 .is_some_and(|info| info.methods.iter().any(|m| m.name == name))
         };
-        let of_trait = self
-            .decls
-            .trait_impls
-            .iter()
-            .any(|((t, owner), imp)| owner == item && constant(&imp.members) && declared(t));
-        if constant(self.decls.inherent_members(item)) || of_trait {
-            self.found.push(Constant::Assoc(item.clone(), name));
-        }
+        let mut of_traits: Vec<Constant> = (self.decls.trait_impls.iter())
+            .filter(|((t, owner), imp)| owner == item && constant(&imp.members) && declared(t))
+            .map(|((t, owner), _)| Constant::OfImpl(t.clone(), owner.clone(), name))
+            .collect();
+        of_traits.sort();
+        self.found.extend(of_traits);
     }
 }
 
@@ -131,7 +160,7 @@ impl Visitor for Names<'_> {
     fn expr(&mut self, e: &Expr) {
         match &e.kind {
             ExprKind::Const(item) => self.found.push(Constant::Global(item.clone())),
-            ExprKind::Member(MemberOwner::Type(ty), name) => self.member(ty, name.name),
+            ExprKind::Member(MemberOwner::Type(ty), name) => self.member(ty, name),
             _ => walk_expr(self, e),
         }
     }
@@ -139,7 +168,7 @@ impl Visitor for Names<'_> {
     fn pat(&mut self, p: &Pat) {
         match &p.kind {
             PatKind::Const(item) => self.found.push(Constant::Global(item.clone())),
-            PatKind::AssocConst(ty, name) => self.member(ty, name.name),
+            PatKind::AssocConst(ty, name) => self.member(ty, name),
             // A constant's value holds a pattern only in an error
             // (declarations.constant-expressions), so the name is read as it is in scope.
             PatKind::Bare(_, _, fallback) => {

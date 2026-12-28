@@ -90,6 +90,7 @@ type trait_info = {
   arity : int;
   methods : trait_method list;
   unknown_methods : string list;
+  public : bool;
 }
 
 type operation_sig = {

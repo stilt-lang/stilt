@@ -100,8 +100,8 @@ let inherent_call ctx loc (receiver : Hir.expr) r ty (name : Hir.name)
     (m : Env.member) args =
   let st = ctx.st in
   match m.kind with
+  | _ when not (require_visible st name m) -> give_up ctx loc args
   | Method mode ->
-      require_visible st name m;
       let targs, params, ret, row =
         instantiate st name.loc m.signature ~self:None ~use_at:loc
       in
@@ -167,9 +167,10 @@ let not_a_method ctx loc (name : Hir.name) (m : Env.trait_method) args =
         "`%s` takes no `self`, so it is called as `T.%s(…)`" name.desc name.desc);
   give_up ctx loc args
 
-(* The call [r.name(…)] where the type [ty] of [r] has no method [name]. *)
+(* The call [r.name(…)] where the type [ty] of [r] has no method [name] that the
+   call sees: of a field, or of what [hidden] calls. *)
 let field_call ctx loc (receiver : Hir.expr) r (ty : T.ty) (name : Hir.name)
-    args =
+    args ~hidden =
   let st = ctx.st in
   (* A field, or a tuple's element, that holds a function. *)
   let field =
@@ -194,11 +195,7 @@ let field_call ctx loc (receiver : Hir.expr) r (ty : T.ty) (name : Hir.name)
           error st Code.e0311 name.loc "expected a function, found `%s`"
             (show t);
           give_up ctx loc args)
-  | None ->
-      if not (left_out st ty name.desc) then
-        error st Code.e0314 name.loc "`%s` has no method `%s`" (show ty)
-          name.desc;
-      give_up ctx loc args
+  | None -> if left_out st ty name.desc then give_up ctx loc args else hidden ()
 
 let method_call ctx loc receiver (name : Hir.name) args =
   let st = ctx.st in
@@ -206,16 +203,27 @@ let method_call ctx loc receiver (name : Hir.name) args =
   match known st receiver.loc r.ty with
   | None -> give_up ctx loc args
   | Some ty -> (
-      match find_method st ty name.desc with
-      | Inherent m -> inherent_call ctx loc receiver r ty name m args
-      | Via_trait (_, ({ member_kind = Function | Constant; _ } as m), _) ->
-          not_a_method ctx loc name m args
-      | Via_trait (trait, m, info) ->
-          trait_call ctx loc receiver r ty name trait m info args
-      | Ambiguous traits ->
-          ambiguous st name traits;
-          give_up ctx loc args
-      | Missing -> field_call ctx loc receiver r ty name args)
+      let call = function
+        | Inherent m -> inherent_call ctx loc receiver r ty name m args
+        | Via_trait (_, ({ member_kind = Function | Constant; _ } as m), _) ->
+            not_a_method ctx loc name m args
+        | Via_trait (trait, m, info) ->
+            trait_call ctx loc receiver r ty name trait m info args
+        | Ambiguous traits ->
+            ambiguous st name traits;
+            give_up ctx loc args
+        | Missing ->
+            error st Code.e0314 name.loc "`%s` has no method `%s`" (show ty)
+              name.desc;
+            give_up ctx loc args
+      in
+      match find_method st ty name with
+      (* traits.method-resolution: what other modules keep private comes after a
+         field. *)
+      | Missing ->
+          field_call ctx loc receiver r ty name args ~hidden:(fun () ->
+              call (find_method ~hidden:true st ty name))
+      | found -> call found)
 
 (* A variant applied to its payload. *)
 let variant_call ctx loc (callee : Hir.expr) item (args : Hir.arg list) =

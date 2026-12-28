@@ -66,15 +66,33 @@ let left_out st ty name =
   in
   List.exists (unknown_in st name) traits
 
-(* traits.method-resolution *)
-let find_method st ty name =
+(* Whether a name written at [loc] sees what is private to the module [home]: one
+   written in that module, or by a template or a quote of it (macros.hygiene). *)
+let at_home st loc home =
+  home = st.module_.name || List.mem (loc, home) st.module_.written
+
+(* Whether the name [name] sees the member [m] (program.visibility). *)
+let sees_member st (name : Hir.name) (m : Env.member) =
+  m.pub || at_home st name.loc m.owner.home
+
+(* Whether the name [name] sees [trait], one in scope (traits.traits-in-scope). *)
+let sees_trait st (name : Hir.name) (trait : Hir.item) =
+  at_home st name.loc trait.home
+  ||
+  match Env.trait_info st.env trait with
+  | Some info -> info.public
+  | None -> false
+
+(* traits.method-resolution and traits.private-traits: with [hidden], the members
+   that are private to other modules are found as well. *)
+let rec find_method ?(hidden = false) st ty (name : Hir.name) =
   let via traits =
     match
       List.concat_map
         (fun trait ->
           List.map
             (fun (m, info) -> (trait, m, info))
-            (trait_methods st trait name))
+            (trait_methods st trait name.desc))
         traits
     with
     | [] -> Missing
@@ -82,21 +100,28 @@ let find_method st ty name =
     | many -> Ambiguous (List.map (fun (trait, _, _) -> trait) many)
   in
   let implemented () =
-    List.filter (fun trait -> Env.has_impl st.env ty trait) st.traits
+    List.filter
+      (fun trait ->
+        Env.has_impl st.env ty trait && (hidden || sees_trait st name trait))
+      st.traits
   in
   match (T.resolve ty, bounded st ty) with
   | _, Some traits -> via traits
   | Con (item, _), None -> (
       match
         List.find_opt
-          (fun (m : Env.member) -> m.name = name)
+          (fun (m : Env.member) ->
+            m.name = name.desc && (hidden || sees_member st name m))
           (Env.inherent_members st.env item)
       with
       (* One that a release added yields to a trait's, and to one that an error
          leaves out (editions.added-methods). *)
-      | Some m when Editions.yields ~edition:st.module_.edition item name -> (
+      | Some m when Editions.yields ~edition:st.module_.edition item name.desc
+        -> (
           match via (implemented ()) with
-          | Missing when not (left_out st ty name) -> Inherent m
+          | Missing when left_out st ty name.desc -> Missing
+          | Missing when hidden -> Inherent m
+          | Missing -> find_method ~hidden:true st ty name
           | found -> found)
       | Some m -> Inherent m
       | None -> via (implemented ()))
@@ -106,13 +131,13 @@ let find_method st ty name =
       None ) ->
       Missing
 
-let visible st (m : Env.member) = m.pub || m.owner.home = st.module_.name
-
 (* program.visibility *)
 let require_visible st (name : Hir.name) (m : Env.member) =
-  if not (visible st m) then
+  let seen = sees_member st name m in
+  if not seen then
     error st Code.e0213 name.loc "`%s` is private to module `%s`" name.desc
-      m.owner.home
+      m.owner.home;
+  seen
 
 (* traits.method-resolution *)
 let ambiguous st (name : Hir.name) traits =
@@ -179,7 +204,7 @@ let trait_member st loc (trait : Hir.item) (name : Hir.name) =
 
 let inherent_member st loc (hty : Hir.ty) resolved (name : Hir.name)
     (m : Env.member) =
-  require_visible st name m;
+  ignore (require_visible st name m);
   let targs, params, ret, row =
     instantiate st name.loc m.signature ~self:None ~use_at:loc
   in
@@ -274,13 +299,20 @@ let type_member st loc (hty : Hir.ty) (name : Hir.name) =
   match T.resolve ty with
   | Error -> None
   | resolved -> (
-      match find_method st resolved name.desc with
-      | Inherent m -> Some (inherent_member st loc hty resolved name m)
-      | Via_trait (trait, m, info) ->
-          Some (via_trait st loc resolved name trait m info)
-      | Ambiguous traits ->
-          ambiguous_member st resolved name traits;
-          None
+      let named = function
+        | Inherent m -> Some (inherent_member st loc hty resolved name m)
+        | Via_trait (trait, m, info) ->
+            Some (via_trait st loc resolved name trait m info)
+        | Ambiguous traits ->
+            ambiguous_member st resolved name traits;
+            None
+        | Missing ->
+            error st Code.e0314 name.loc "`%s` has no member `%s`"
+              (show resolved) name.desc;
+            None
+      in
+      match find_method st resolved name with
+      | (Inherent _ | Via_trait _ | Ambiguous _) as found -> named found
       (* A member that an error leaves out is still the type's, found before
          the reflection of meta.shape-and-name (errors.broken-blocks). *)
       | Missing when left_out st resolved name.desc ->
@@ -289,10 +321,7 @@ let type_member st loc (hty : Hir.ty) (name : Hir.name) =
       | Missing -> (
           match Check_meta.reflection st resolved name with
           | Some (r, ty) -> Some (Reflection (r, ty))
-          | None ->
-              error st Code.e0314 name.loc "`%s` has no member `%s`"
-                (show resolved) name.desc;
-              None))
+          | None -> named (find_method ~hidden:true st resolved name)))
 
 (* A member of a type or a trait, named as [Type.m] or [Trait.m] (traits.associated-functions and traits.qualified-calls), as a callee with its instantiated signature. *)
 let member ctx loc (owner : Hir.owner) (name : Hir.name) =

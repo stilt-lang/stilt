@@ -29,6 +29,7 @@ mod foreign;
 mod fresh;
 mod handlers;
 mod input;
+mod lookup;
 mod members;
 mod operators;
 mod params;
@@ -50,7 +51,7 @@ use std::collections::HashMap;
 
 use stilt_diag::{Code, Diagnostic};
 use stilt_hir::decls::Lookup;
-use stilt_hir::hir::{GenericId, Item, LocalId, Name, SignatureSpans};
+use stilt_hir::hir::{Body, Expansion, GenericId, Item, LocalId, Name, SignatureSpans};
 use stilt_pkg::edition::Rename;
 use stilt_syntax::TextRange;
 
@@ -161,6 +162,9 @@ pub(crate) struct State<'a> {
     uses: HashMap<TextRange, LocalId>,
     /// The names of the body's locals, then of those that elaboration adds.
     local_names: Vec<Name>,
+    /// Where macros' own tokens write names, each with a module whose private items they see
+    /// (macros.hygiene).
+    written: Vec<(TextRange, Name)>,
     errors: Vec<Diagnostic>,
     /// Whether the body holds an error that resolution reported.
     broken: bool,
@@ -264,14 +268,16 @@ impl Cx {
 }
 
 impl<'a> State<'a> {
-    fn new(env: Env<'a>, local_names: Vec<Name>) -> Self {
+    fn new(env: Env<'a>, body: &Body) -> Self {
+        let homes = |e: &Expansion| e.homes.iter().map(|home| (e.at, *home)).collect::<Vec<_>>();
         Self {
             env,
             table: Table::default(),
             locals: HashMap::new(),
             bound: HashMap::new(),
             uses: HashMap::new(),
-            local_names,
+            local_names: body.locals.iter().map(|l| l.name).collect(),
+            written: body.expansions.iter().flat_map(homes).collect(),
             errors: Vec::new(),
             broken: false,
             vars: Vec::new(),

@@ -111,9 +111,7 @@ let expanded ctx loc (item : item) (m : macro) (arm : Ast.macro_arm) env parse
     resolve =
   let st = ctx.env.st in
   deepen st;
-  let id = st.next_id in
-  st.next_id <- id + 1;
-  Hashtbl.replace st.expansions id m.home;
+  let id = expansion ctx loc m.home in
   let tokens = Macro_expand.substitute ~id ~at:loc arm.template env in
   in_place ctx item.name tokens parse resolve
 

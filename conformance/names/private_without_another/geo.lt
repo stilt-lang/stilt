@@ -1,0 +1,19 @@
+pub type Job = { size: i64 }
+
+impl Job {
+  const LIMIT: i64 = 100
+
+  fn make() -> i64 { 1 }
+
+  fn weight(self) -> i64 { self.size }
+}
+
+trait Weigh {
+  fn weight(self) -> i64
+}
+
+impl Weigh for i64 {
+  fn weight(self) -> i64 { self }
+}
+
+fn shapes() -> i64 { 5 }

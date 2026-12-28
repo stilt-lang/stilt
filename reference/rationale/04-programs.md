@@ -26,6 +26,8 @@ E0203 ([program.unsupported-tiers](../04-programs.md#program.unsupported-tiers))
 
 Items are private unless marked `pub` ([program.visibility](../04-programs.md#program.visibility)), a keyword familiar from Rust. Go marks visibility by capitalization instead. Stilt can't, because case already has a grammatical meaning: an uppercase name is a type, a variant, a trait or a constant. A signature that other modules see can't mention a private type ([program.private-in-signatures](../04-programs.md#program.private-in-signatures)), because those modules couldn't name the type it uses.
 
+A name passes over what another module keeps private, instead of stopping at it. In Rust, a private method hides a public one of a trait, so adding a private helper to a crate can break the crates that use it. In Stilt, a version of a package that adds something private changes no meaning in the packages that depend on it. E0213 is left for the names that have no other meaning, where naming the private item explains more than an unknown name does.
+
 ## Imports
 
 `use` imports modules, never items ([program.what-use-binds](../04-programs.md#program.what-use-binds)). Rust's `use std::fs::read` imports one function. It breaks the rule that every name has one home: `read` is then written bare in one module and `fs.read` in another. A search for its definition must then follow the import. Aliases and re-exports are left out for the same reason. E0230 names the most common form of the mistake, a `use` of an item. Its fix writes the module, so that the code that names the item through it then checks. The name that the `use` binds has the error type, so one mistake gives one diagnostic.

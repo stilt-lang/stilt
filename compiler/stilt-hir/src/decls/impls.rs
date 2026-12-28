@@ -382,14 +382,16 @@ impl Builder {
     }
 
     /// traits.name-clashes: a type's inherent members don't share a name with the functions and
-    /// constants of the traits it implements (traits.shared-member-names), but for those that a
-    /// release added to `std` and that yield in the impl's package (editions.added-methods).
+    /// constants of the traits it implements (traits.shared-member-names), but for those that are
+    /// private to another module than the impl's, and those that a release added to `std` and that
+    /// yield in the impl's package (editions.added-methods).
     fn check_hidden(&mut self, site: &Site<'_>, owner: &Item, trait_item: &Item) {
         let edition = site.unit.edition;
         let hidden: Vec<_> = self
             .decls
             .inherent_members(owner)
             .iter()
+            .filter(|m| m.is_pub || owner.home == site.unit.hir.name)
             .filter(|m| !yields(edition, (&owner.home, &owner.name), &m.name))
             .filter(|m| {
                 self.decls

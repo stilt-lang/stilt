@@ -485,15 +485,15 @@ type module_ = {
           macros.procedural-bodies). *)
   unresolved : loc list;
       (** The bodies in which name resolution reported an error, so that only
-          type checking runs on them (errors.phases). Each is known by the
-          position of the name of its function or constant, of its test's [test]
-          keyword, or of its doc example. *)
+          type checking runs on them (errors.phases), each by the position of
+          its function's or constant's name, its test's [test] or its doc
+          example. *)
   held : (loc * string * Diagnostic.t) list;
-      (** The E0211 that name resolution holds back for type checking, each with
-          its body and its name: those of names that a pattern of the body also
-          writes without a module, whose failure only type checking finds, so
-          that the body reports one E0211 for the name, where it fails first
-          (errors.error-type). *)
+      (** The E0211 held back, each with its body and its name, which a pattern
+          of the body also writes without a module: type checking finds whether
+          that fails, and the first failure is reported (errors.error-type). *)
+  written : (loc * string) list;
+      (** Where macros write names, each with the module that sees them. *)
 }
 
 type program = module_ list

@@ -44,6 +44,7 @@ type state = {
   mutable next_id : int;
   macros : (item, macro) Hashtbl.t;
   expansions : (int, string) Hashtbl.t;
+  mutable written : (string * loc * string) list;
   mutable chain : string list;
   mutable declaring : bool;
   mutable named : (item * loc) list option;
@@ -200,6 +201,16 @@ type ctx = {
          scope, so that a name that names nothing has the error type and is
          reported nowhere (macros.failed-uses). *)
 }
+
+(* A number for the expansion of a use at [loc], whose own names see what the
+   module [home] sees (macros.hygiene). *)
+let expansion ctx loc home =
+  let st = ctx.env.st in
+  let id = st.next_id in
+  st.next_id <- id + 1;
+  Hashtbl.replace st.expansions id home;
+  st.written <- (ctx.scope.file, loc, home) :: st.written;
+  id
 
 let module_ctx env scope =
   {

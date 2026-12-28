@@ -1,0 +1,5 @@
+//~ rule: traits.private-traits, traits.ambiguous-methods
+
+use geo
+
+fn f() -> i64 { 3.twice() } //~ ERROR E0319

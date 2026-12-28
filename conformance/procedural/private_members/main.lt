@@ -1,0 +1,10 @@
+//~ rule: macros.quote-hygiene, program.visibility
+//~ run-output: "1 100"
+
+meta use geo
+use geo
+
+fn main() / io {
+  let p = geo.point()
+  print("{geo.secret!(p)} {geo.limit!(p)}")
+}

@@ -126,26 +126,61 @@ let unknown ctx ns namespace name =
       | Types -> Sset.mem name types || Sset.mem name values
       | Values -> Sset.mem name values)
 
-(* Whether the context can name [e], the item [n] of module [ns], with a path
-   that starts at [start]. Naming another module's item records a reference
-   to that module. *)
-let accessible ctx ~start ns (n : name) e =
-  let current = ctx.scope.name in
-  if ns = current then true
-  else (
+(* Whether a path that starts with [first] is written in the module [ns], whose
+   private items it then sees, or by a template of that module (macros.hygiene). *)
+let at_home ctx (first : name) ns =
+  ns = ctx.scope.name
+  ||
+  match Macro_marks.split first.desc with
+  | Some (_, id) -> Hashtbl.find_opt ctx.env.st.expansions id = Some ns
+  | None -> false
+
+(* Records that a path that starts with [first] names the item [n] of the module
+   [ns]: a reference to that module, if it is another. *)
+let refer ctx (first : name) ns (n : name) =
+  if not (at_home ctx first ns) then (
     ctx.env.st.references <-
-      { from = current; target = ns; file = ctx.scope.file; loc = start }
+      {
+        from = ctx.scope.name;
+        target = ns;
+        file = ctx.scope.file;
+        loc = first.loc;
+      }
       :: ctx.env.st.references;
     (* views.std-view: a module that names a view type is in the advanced
        tier, and so is one that names [Lazy] (polymorphism.lazy-values). *)
     if
       (ns = "std.view" && List.mem n.desc [ "View"; "Iter" ])
       || (ns = "std.lazy" && n.desc = "Lazy")
-    then advanced ctx;
-    if not e.pub then
-      errorf ctx Code.e0213 n.loc "`%s` is private to module `%s`" (child ns n)
-        ns;
-    e.pub)
+    then advanced ctx)
+
+(* The item that the name [n] of a path means in the module [ns], read in each of
+   [namespaces] in turn, and whether the path sees it: the first item that it
+   sees, or else the first there is (program.visibility). *)
+let item_in ctx first ns (n : name) namespaces =
+  let found = List.filter_map (fun s -> find ctx s ns n.desc) namespaces in
+  let own = at_home ctx first ns in
+  match (List.find_opt (fun e -> own || e.pub) found, found) with
+  | Some e, _ -> Some (e, true)
+  | None, e :: _ -> Some (e, false)
+  | None, [] -> None
+
+(* Reports the name [s] of [path], which names no item and no module in the
+   namespace [ns]. *)
+let nothing_in ctx ~misplaced namespace ns path (s : name) =
+  (* The path as written, up to [s]. *)
+  let rec upto = function
+    | [] -> []
+    | (n : name) :: rest -> if n == s then [ n ] else n :: upto rest
+  in
+  let unknown fmt =
+    unknown_name ctx ~name:(dotted_path (upto path)) s.loc fmt
+  in
+  match find ctx (other namespace) ns s.desc with
+  | Some e -> misplaced { s with desc = child ns s } (describe e.kind)
+  | None when Sset.mem ns ctx.env.modules ->
+      unknown "module `%s` has no item `%s`" ns s.desc
+  | None -> unknown "there is no module `%s`" (child ns s)
 
 (* Resolves the names of [path] for as long as they name namespaces, the
    first name lexically and each later one in the namespace before it
@@ -155,48 +190,39 @@ let accessible ctx ~start ns (n : name) e =
    A name followed by more names is read as a type first, then as a value
    (declarations.name-lookup). The last name is read in [want], and named [noun] in
    errors, where [misplaced] reports one that names something else. Naming an
-   item of another module records a reference from the path's first name, and
-   needs the item to be visible (program.visibility). An item that isn't visible
-   means nothing, so the names after it cause no further error (errors.root-causes). *)
+   item of another module records a reference from the path's first name. An item
+   that is private to another module is passed over, and is E0213 where the name
+   means nothing else (program.visibility). The names after it then cause no
+   further error (errors.root-causes). *)
 let walk ctx ~want ~noun ?(misplaced = not_a ctx ~noun) ~locals
     (path : name list) =
-  let start = (List.hd path).loc in
-  (* The path as written, up to [s]. *)
-  let written (s : name) =
-    let rec upto = function
-      | [] -> []
-      | (n : name) :: rest -> if n == s then [ n ] else n :: upto rest
-    in
-    dotted_path (upto path)
-  in
+  let start = List.hd path in
   let rec inside ns = function
     | [] -> invalid_arg "Resolve.walk"
     | (s : name) :: rest -> (
         let namespace = if rest = [] then want else Types in
-        let found =
-          match find ctx namespace ns s.desc with
-          | Some e -> Some e
-          | None when rest <> [] -> find ctx Values ns s.desc
-          | None -> None
-        in
-        match found with
+        let read = if rest = [] then [ want ] else [ Types; Values ] in
+        let is_namespace = Sset.mem (child ns s) ctx.env.namespaces in
+        match item_in ctx start ns s read with
         | Some _ when unknown ctx ns namespace s.desc -> (Broken_ref, s, [])
-        | Some e when accessible ctx ~start ns s e ->
+        | Some (e, true) ->
+            refer ctx start ns s;
             (Item_ref ({ home = ns; name = s.desc }, e), s, rest)
-        | Some _ -> (Broken_ref, s, [])
-        | None when Sset.mem (child ns s) ctx.env.namespaces ->
+        (* An item that is private to another module hides no child module from a
+           path that goes on (program.child-modules). *)
+        | Some (_, false) when rest <> [] && is_namespace ->
+            inside (child ns s) rest
+        | Some (_, false) ->
+            refer ctx start ns s;
+            errorf ctx Code.e0213 s.loc "`%s` is private to module `%s`"
+              (child ns s) ns;
+            (Broken_ref, s, [])
+        | None when is_namespace ->
             if rest = [] then (Namespace_ref (child ns s), s, [])
             else inside (child ns s) rest
         | None when Sset.mem (child ns s) ctx.env.unnamed -> (Broken_ref, s, [])
         | None ->
-            (match find ctx (other namespace) ns s.desc with
-            | Some e -> misplaced { s with desc = child ns s } (describe e.kind)
-            | None when Sset.mem ns ctx.env.modules ->
-                unknown_name ctx ~name:(written s) s.loc
-                  "module `%s` has no item `%s`" ns s.desc
-            | None ->
-                unknown_name ctx ~name:(written s) s.loc
-                  "there is no module `%s`" (child ns s));
+            nothing_in ctx ~misplaced namespace ns path s;
             (Broken_ref, s, []))
   in
   match path with

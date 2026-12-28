@@ -1,0 +1,29 @@
+pub type Point = { x: i64, deep: fn() -> i64 }
+
+pub fn point() -> Point { Point { x: 1, deep: || 2 } }
+
+impl Point {
+  const LIMIT: i64 = 100
+
+  fn secret(self) -> i64 { self.x }
+}
+
+trait Hidden {
+  fn deep(self) -> i64
+}
+
+impl Hidden for Point {
+  fn deep(self) -> i64 { self.x * 10 }
+}
+
+pub syntax secret {
+  ($p: expr) => $p.secret()
+}
+
+pub syntax deep {
+  ($p: expr) => $p.deep()
+}
+
+pub syntax limit {
+  () => Point.LIMIT
+}

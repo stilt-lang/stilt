@@ -1,0 +1,9 @@
+//~ rule: macros.meta-use, program.visibility
+//~ run-output: "2 11"
+
+// Both bind `tools`. The first keeps its `two` private and gives `ten`, which
+// the second has too.
+meta use left.tools
+use right.tools
+
+fn main() / io { print("{tools.two!()} {tools.ten!(1)}") }

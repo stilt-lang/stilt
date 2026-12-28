@@ -5,6 +5,18 @@ open Resolve_context
 
 type found = Proc of item * Procs.state | Missing | Not_proc
 
+(* Whether the module that [use] binds to [alias] has an item [n] that the path
+   sees, so that [alias.n!] passes over a private procedural macro of the module
+   that [meta use] binds to [alias] (program.visibility). *)
+let named_through_use ctx (alias : name) (n : name) =
+  match Smap.find_opt alias.desc ctx.scope.values with
+  | Some (Import ns) -> (
+      let values scope = Smap.find_opt n.desc scope.values in
+      match Option.bind (Smap.find_opt ns ctx.env.scopes) values with
+      | Some (Item e) -> e.pub || Resolve_paths.at_home ctx alias ns
+      | _ -> false)
+  | _ -> false
+
 (* macros.meta-use: a procedural macro is named only through [meta use], and only
    its procedural macros are named so. *)
 let find ctx (path : Ast.path) =
@@ -18,6 +30,9 @@ let find ctx (path : Ast.path) =
                 Smap.find_opt n.desc scope.values)
           in
           match entry with
+          | Some (Item { kind = Proc_item; pub = false; _ })
+            when named_through_use ctx alias n ->
+              Not_proc
           | Some (Item ({ kind = Proc_item; _ } as e)) ->
               if not e.pub then (
                 errorf ctx Code.e0213 n.loc "`%s.%s` is private to module `%s`"
@@ -51,7 +66,8 @@ let names_proc ctx (path : Ast.path) =
             Option.bind (Smap.find_opt ns ctx.env.scopes) (fun scope ->
                 Smap.find_opt n.desc scope.values)
           with
-          | Some (Item { kind = Proc_item; _ }) -> true
+          | Some (Item { kind = Proc_item; pub; _ }) ->
+              pub || not (named_through_use ctx alias n)
           | _ -> false))
   | _ -> false
 
@@ -83,12 +99,6 @@ let run ctx loc (item : item) (signature : Procs.signature) groups =
       let args = List.map (arg ctx) given in
       if List.exists Option.is_none args then None
       else
-        let mark home =
-          let id = st.next_id in
-          st.next_id <- id + 1;
-          Hashtbl.replace st.expansions id home;
-          id
-        in
         let use : Procs.use =
           {
             home = item.home;
@@ -96,7 +106,7 @@ let run ctx loc (item : item) (signature : Procs.signature) groups =
             file = ctx.scope.file;
             at = loc;
             args = List.filter_map Fun.id args;
-            mark;
+            mark = expansion ctx loc;
           }
         in
         match st.host.run use with

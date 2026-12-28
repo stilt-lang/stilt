@@ -282,14 +282,16 @@ let add_trait_impl d env site (owner : Hir.item) (trait : Hir.item) args =
         }
       in
       check_trait_methods d env site impl ~trait ~owner members;
-      (* traits.name-clashes: what a release added to [std] clashes with no
-         trait's in a package where it yields (editions.added-methods). *)
+      (* traits.name-clashes: a member that is private to another module clashes
+         with no trait's, and neither does what a release added to [std] in a
+         package where it yields (editions.added-methods). *)
       List.iter
         (fun (mb : member) ->
           if
             List.exists
               (fun tm -> tm.method_name = mb.name)
               (methods_of env trait)
+            && (mb.pub || owner.home = m.name)
             && not (Editions.yields ~edition:m.edition owner mb.name)
           then
             report d m Code.e0308 site.node.loc

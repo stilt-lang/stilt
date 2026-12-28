@@ -115,7 +115,7 @@ impl Builder {
                 self.decls.constants.entry(unit.item(c.name)).or_insert(ty);
             }
             DeclKind::Type(t) => self.declare_type(unit, &owner, t, decl.is_pub),
-            DeclKind::Trait(t) => self.declare_trait(unit, index, t),
+            DeclKind::Trait(t) => self.declare_trait(unit, index, t, decl.is_pub),
             DeclKind::Effect(e) => self.declare_effect(unit, &owner, e),
             DeclKind::Test(..) | DeclKind::Macro(_) => {}
         }
@@ -186,7 +186,7 @@ impl Builder {
         self.decls.types.insert(item, info);
     }
 
-    fn declare_trait(&mut self, unit: &Unit<'_>, index: u32, t: &TraitDecl) {
+    fn declare_trait(&mut self, unit: &Unit<'_>, index: u32, t: &TraitDecl, is_pub: bool) {
         let item = unit.item(t.name);
         if self.decls.traits.contains_key(&item) {
             return;
@@ -213,6 +213,7 @@ impl Builder {
         self.decls.traits.insert(
             item.clone(),
             TraitInfo {
+                is_pub,
                 params,
                 arity: t.arity,
                 methods,

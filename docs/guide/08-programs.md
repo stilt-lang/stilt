@@ -112,7 +112,7 @@ These rules come up less often ([Imports](../../reference/04-programs.md#imports
 
 ## Visibility
 
-An item is private to its module unless it is marked `pub`. Naming another module's private item is E0213, *private item*. Fields and variants have their type's visibility, and the functions and constants of an inherent `impl` block need their own `pub`. The methods of a trait impl are visible wherever both the trait and the type are, and are written without `pub` ([program.visibility](../../reference/04-programs.md#program.visibility)).
+An item is private to its module unless it is marked `pub`. A name in another module passes over it, and is E0213, *private item*, when it names nothing else. Fields and variants have their type's visibility, and the functions and constants of an inherent `impl` block need their own `pub`. The methods of a trait impl are visible wherever both the trait and the type are, and are written without `pub` ([program.visibility](../../reference/04-programs.md#program.visibility)).
 
 A signature that other modules see can't name a private type, because they couldn't name it either. That is E0214, *private item in a public signature*, at the private type:
 
