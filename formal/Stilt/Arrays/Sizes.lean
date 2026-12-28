@@ -92,7 +92,9 @@ theorem Value.set_element {R : Name} {vs : List Value} {i : Int} {p : Path} {w v
 but arrays of `n` elements (generics.array-literals). `writes`: a write to an element of an array,
 or to a place inside one, leaves an array of as many elements (generics.arrays).
 
-Missing from generics.arrays: that every array of a run has as many elements as its type says. -/
+Missing from generics.arrays: that every array of a run has as many elements as its type says.
+`from_list` and `Array.map` build an array from a list whose length only a test, or the body of the
+library's `List.map`, gives, so no rule that types an array's record knows it. -/
 structure Program.ArraysKept (p : Program) : Prop where
   literals : ∀ l ∈ p.recordLits, arrayName l.1 = true → ∀ τ es, l.2 = [(arrayField, Expr.list τ es)] →
     ∀ (w : WriteBack) (n : Nat) (τs : List Ty) (s s' : Copy.State) (v : Value),
