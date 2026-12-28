@@ -31,13 +31,15 @@ a limit on size, time or memory:
 
 a rule for releases, tests or documents:
   conformance.implementations conformance.annotations conformance.rule-citations
-  conformance.location conformance.directory-tests conformance.environment syntax.one-syntax
+  conformance.header-region conformance.inline-annotations conformance.location
+  conformance.directory-tests conformance.environment syntax.one-syntax
   syntax.formatter-tests editions.only-editions-break docs.warnings-in-conformance
   facts.facts-suite std.method-names std.examples builds.no-specialization-hints
   wasm.conformance-runs versions.unicode-kept versions.machine-output versions.formatting-kept
 
 how an implementation is made, or a promise about one:
-  conformance.determinism syntax.grammar syntax.published-grammars declarations.native-items
+  conformance.determinism syntax.grammar syntax.published-grammars
+  syntax.published-grammars.rewrites syntax.published-grammars.loosening declarations.native-items
   facts.interfaces engines.private engines.toolchains builds.line-tables builds.release-toolchain
   builds.same-bytes builds.profile-use c.both-implementations
 
