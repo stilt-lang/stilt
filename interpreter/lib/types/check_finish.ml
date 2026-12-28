@@ -75,12 +75,18 @@ let rec elements ((ty, trait, loc, bounds) as obligation) =
    source order, and the traits missing at one use in one diagnostic. *)
 let missing_impls st =
   let position (_, _, (loc : Ast.loc)) = (loc.line, loc.col) in
+  let missing (ty, (trait : Hir.item), loc, bounds) =
+    match Env.implements st.env bounds ty trait with
+    | No -> Some (shown ty, trait.name, loc)
+    (* program.meeting-the-error-type *)
+    | Kept_out ->
+        st.broken <- true;
+        None
+    | Yes | Unknown -> None
+  in
   let firsts =
-    List.filter
-      (fun (ty, trait, _, bounds) -> Env.implements st.env bounds ty trait = No)
-      (List.concat_map elements (List.rev st.obligations))
-    |> List.map (fun (ty, (trait : Hir.item), loc, _) ->
-        (shown ty, trait.name, loc))
+    List.concat_map elements (List.rev st.obligations)
+    |> List.filter_map missing
     |> List.stable_sort (fun a b -> compare (position a) (position b))
     |> List.fold_left
          (fun firsts ((ty, trait, _) as use) ->

@@ -6,7 +6,7 @@
 
 open Env_tables
 
-type answer = Yes | No | Unknown
+type answer = Yes | No | Kept_out | Unknown
 
 val implements : t -> bounds -> Types.ty -> Hir.item -> answer
 

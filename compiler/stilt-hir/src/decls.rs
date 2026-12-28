@@ -134,6 +134,17 @@ pub struct ImplInfo {
     pub members: Vec<MemberInfo>,
 }
 
+/// An impl of a trait that an error keeps out of the program (program.meeting-the-error-type).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptOut {
+    /// Its type constructor, where the error leaves it known.
+    pub owner: Option<Item>,
+    /// Its trait, where the error leaves it known.
+    pub trait_item: Option<Item>,
+    /// The names of its members.
+    pub members: Vec<Name>,
+}
+
 /// What a type is defined as.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TypeDefInfo {
@@ -274,6 +285,8 @@ pub struct Declarations {
     /// The members of impl blocks with errors, whose uses have the error type (errors.error-type),
     /// by type constructor where it is known.
     pub broken: Vec<(Option<Item>, Name)>,
+    /// The impls of traits that an error keeps out of the program.
+    pub kept_out: Vec<KeptOut>,
     pub(crate) problems: Vec<DeclProblem>,
 }
 

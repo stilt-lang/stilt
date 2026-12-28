@@ -137,14 +137,26 @@ let add_unknown env site owner =
   }
 
 (* Records the members of an impl with an error, whose uses have the error
-   type (errors.declarations-with-errors). *)
+   type (errors.declarations-with-errors), and the impl, if it is a trait's
+   (program.meeting-the-error-type). *)
 let add_broken env site owner =
   let names =
-    List.map
-      (fun member -> (owner, (decl_name member).desc))
-      site.node.desc.members
+    List.map (fun member -> (decl_name member).desc) site.node.desc.members
   in
-  { env with broken = names @ env.broken }
+  let kept_out =
+    match site.node.desc.trait_ with
+    | None -> []
+    | Some { trait; _ } ->
+        let kept_trait =
+          match trait with Trait_ref t -> Some t | Trait_error -> None
+        in
+        [ { kept_owner = owner; kept_trait; kept_members = names } ]
+  in
+  {
+    env with
+    broken = List.map (fun name -> (owner, name)) names @ env.broken;
+    kept_out = kept_out @ env.kept_out;
+  }
 
 (* Adds an inherent impl, and returns its members with their modules and
    positions. An impl outside the type's home module adds no member, so it

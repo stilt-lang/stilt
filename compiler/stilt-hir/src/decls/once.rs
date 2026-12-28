@@ -144,4 +144,8 @@ impl Lookup for QueriedOnce<'_> {
     fn broken(&self) -> &[(Option<Item>, Name)] {
         self.queried.broken()
     }
+
+    fn kept_out(&self) -> &[super::KeptOut] {
+        self.queried.kept_out()
+    }
 }

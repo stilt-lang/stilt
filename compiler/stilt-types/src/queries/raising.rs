@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use stilt_db::{Db, Program, SourceFile};
 use stilt_diag::Diagnostic;
 use stilt_hir::decls::{
-    EffectInfo, FnSig, ImplInfo, Lookup, MemberInfo, QueriedOnce, TraitInfo, TypeInfo, VariantInfo,
+    EffectInfo, FnSig, ImplInfo, KeptOut, Lookup, MemberInfo, QueriedOnce, TraitInfo, TypeInfo,
+    VariantInfo,
 };
 use stilt_hir::def_map;
 use stilt_hir::hir::{Item, Name, Ty};
@@ -163,6 +164,10 @@ impl Lookup for Raising<'_> {
 
     fn broken(&self) -> &[(Option<Item>, Name)] {
         self.written.broken()
+    }
+
+    fn kept_out(&self) -> &[KeptOut] {
+        self.written.kept_out()
     }
 }
 

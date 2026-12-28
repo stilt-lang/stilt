@@ -11,7 +11,7 @@ use super::implements::structural_traits;
 use super::signatures::{
     bound_args_of, bounds_of, const_signature, matches_trait, signature, values_of,
 };
-use super::{BoundArgs, Bounds, ImplInfo, MemberInfo, MemberKindInfo, TraitInfo};
+use super::{BoundArgs, Bounds, ImplInfo, KeptOut, MemberInfo, MemberKindInfo, TraitInfo};
 use crate::Anchor;
 use crate::hir::{DeclId, GenericId, Impl, Item, ItemHir, MemberKind, Name, Param, TraitRef, Ty};
 
@@ -205,10 +205,21 @@ impl Builder {
     }
 
     /// Records the members of an impl with an error, whose uses have the error type
-    /// (errors.broken-blocks and errors.error-type).
+    /// (errors.broken-blocks and errors.error-type), and the impl, if it is a trait's
+    /// (program.meeting-the-error-type).
     fn add_broken(&mut self, site: &Site<'_>, owner: Option<&Item>) {
-        for member in &site.block.members {
-            self.decls.broken.push((owner.cloned(), *member.name()));
+        let members: Vec<Name> = site.block.members.iter().map(|m| *m.name()).collect();
+        let broken = members.iter().map(|name| (owner.cloned(), *name));
+        self.decls.broken.extend(broken);
+        if let Some(of) = &site.block.trait_ref {
+            self.decls.kept_out.push(KeptOut {
+                owner: owner.cloned(),
+                trait_item: match of {
+                    TraitRef::Trait(item, _) => Some(item.clone()),
+                    TraitRef::Error => None,
+                },
+                members,
+            });
         }
     }
 

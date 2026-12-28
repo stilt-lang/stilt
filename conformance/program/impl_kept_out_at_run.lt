@@ -1,0 +1,22 @@
+//~ rule: program.meeting-the-error-type, program.check-error-report
+//~ run-output: "before"
+//~ panic: check-error
+//~ panic-at: impl_kept_out_at_run.lt:17:4
+
+trait Reading {
+  fn read(self) -> str
+}
+
+fn reads<T: Reading>(x: T) -> str { x.read() }
+
+impl Reading for List<i64> { //~ ERROR E0302
+  fn read(self) -> str { "read" }
+}
+
+// This body has no error of its own, but it needs the impl that the error keeps out.
+fn f() -> str { reads([1]) }
+
+fn main() / io {
+  print("before")
+  print(f())
+}

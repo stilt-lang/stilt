@@ -221,8 +221,9 @@ impl State<'_> {
                 scope: &self.env.bound_args,
                 table: &self.table,
             };
-            let met = traits.implements(&self.env.bounds, &ty, trait_item) != Answer::No
-                && self.gives_args(&ty, trait_item, args);
+            let answer = traits.implements(&self.env.bounds, &ty, trait_item);
+            let met = answer != Answer::No && self.gives_args(&ty, trait_item, args);
+            self.broken |= answer == Answer::KeptOut;
             if !met {
                 let message = format!(
                     "`{}` doesn't implement `{}`, which this `where` clause asks of it",

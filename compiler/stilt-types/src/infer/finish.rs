@@ -187,11 +187,19 @@ impl State<'_> {
                 each.into_iter().map(move |e| (e, t.clone(), *at))
             })
             .collect();
-        let mut missing: Vec<(String, Item, TextRange, Ty)> = obligations
+        let answered = obligations.iter().map(|o| {
+            let answer = traits.implements(&self.env.bounds, &o.0, &o.1);
+            (o, answer)
+        });
+        let answered: Vec<_> = answered.collect();
+        // program.meeting-the-error-type
+        let kept_out = answered.iter().any(|(_, a)| *a == Answer::KeptOut);
+        let mut missing: Vec<(String, Item, TextRange, Ty)> = answered
             .iter()
-            .filter(|(ty, t, _)| traits.implements(&self.env.bounds, ty, t) == Answer::No)
-            .map(|(ty, t, at)| (self.show(ty), t.clone(), *at, ty.clone()))
+            .filter(|(_, answer)| *answer == Answer::No)
+            .map(|((ty, t, at), _)| (self.show(ty), t.clone(), *at, ty.clone()))
             .collect();
+        self.broken |= kept_out;
         missing.sort_by_key(|(_, _, at, _)| at.start());
         let mut firsts: Vec<(String, Item, TextRange, Ty)> = Vec::new();
         for use_ in missing {

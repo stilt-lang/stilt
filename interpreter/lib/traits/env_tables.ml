@@ -103,6 +103,12 @@ type effect_info = {
   ops : (string * operation_sig) list;
 }
 
+type kept_out = {
+  kept_owner : Hir.item option;
+  kept_trait : Hir.item option;
+  kept_members : string list;
+}
+
 type t = {
   types : type_info Imap.t;
   variants : (Hir.item * int * T.ty list) Imap.t;
@@ -113,6 +119,7 @@ type t = {
   trait_impls : impl Pmap.t;
   module_traits : Hir.item list Smap.t;
   broken : (Hir.item option * string) list;
+  kept_out : kept_out list;
   record_bounds : (string * T.ty) list Idmap.t;
       (** The fields of the record bounds of type parameters, by id
           (records.bound-fields). *)
@@ -137,6 +144,21 @@ let trait_impl env ~trait item = Pmap.find_opt (trait, item) env.trait_impls
 
 let in_broken_impl env owner name =
   List.exists (fun (o, n) -> n = name && (o = None || o = owner)) env.broken
+
+let may_be_kept_out env owner trait =
+  let declares name =
+    match trait_info env trait with
+    | Some info -> List.exists (fun m -> m.method_name = name) info.methods
+    | None -> false
+  in
+  List.exists
+    (fun k ->
+      (k.kept_owner = None || k.kept_owner = Some owner)
+      &&
+      match k.kept_trait with
+      | Some t -> t = trait
+      | None -> List.exists declares k.kept_members)
+    env.kept_out
 
 let traits_of env module_ =
   Option.value (Smap.find_opt module_ env.module_traits) ~default:[]

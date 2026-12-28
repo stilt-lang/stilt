@@ -219,6 +219,7 @@ let declare_items (program : Hir.program) =
       trait_impls = Pmap.empty;
       module_traits = Smap.empty;
       broken = [];
+      kept_out = [];
       record_bounds = Idmap.empty;
       packs = Idset.empty;
       effects = Imap.empty;

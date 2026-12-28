@@ -204,6 +204,9 @@ val passing : fn_sig -> bool list
 type answer =
   | Yes
   | No
+  | Kept_out
+      (** No, and an impl that an error keeps out of the program may be one that
+          is missing (program.meeting-the-error-type). *)
   | Unknown  (** It depends on a type variable that isn't solved yet. *)
 
 val implements : t -> bounds -> Types.ty -> Hir.item -> answer

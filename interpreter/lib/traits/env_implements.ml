@@ -4,10 +4,11 @@
 module T = Types
 open Env_tables
 
-type answer = Yes | No | Unknown
+type answer = Yes | No | Kept_out | Unknown
 
 let all answers =
   if List.mem No answers then No
+  else if List.mem Kept_out answers then Kept_out
   else if List.mem Unknown answers then Unknown
   else Yes
 
@@ -101,6 +102,9 @@ let rec implements_in env bounds visiting ty trait =
   let each ts =
     all (List.map (fun t -> implements_in env bounds visiting t trait) ts)
   in
+  let lacking owner =
+    if may_be_kept_out env owner trait then Kept_out else No
+  in
   match T.resolve ty with
   | Error -> Yes
   | Var _ -> Unknown
@@ -121,15 +125,18 @@ let rec implements_in env bounds visiting ty trait =
   | Con (item, args) -> (
       match trait_impl env ~trait item with
       | Some impl -> through_impl env bounds visiting impl args
-      | None when not structural -> No
+      | None when not structural -> lacking item
       (* traits.hash-follows-written-eq: a written [Eq] takes the automatic [Hash] away. *)
       | None
         when is_prelude trait "Hash"
              && Option.is_some
                   (trait_impl env ~trait:(T.prelude_item "Eq") item) ->
-          No
+          lacking item
       | None when List.mem (item, trait) visiting -> Yes
-      | None -> structurally env bounds visiting item args trait each)
+      | None -> (
+          match structurally env bounds visiting item args trait each with
+          | No -> lacking item
+          | answer -> answer))
 
 (* Whether the type arguments [args] meet the bounds of the generics of
    [impl], the impl that the program writes for their type. *)

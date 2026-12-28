@@ -1,0 +1,16 @@
+//~ rule: program.meeting-the-error-type, traits.unsatisfied-bounds
+
+trait Counting {
+  fn counted(self) -> i64
+}
+
+fn count<T: Counting>(x: T) -> i64 { x.counted() }
+
+// An impl of no trait gives a type no trait, with an error or without.
+impl List<i64> { //~ ERROR E0302
+  fn counted(self) -> i64 { 1 }
+}
+
+fn total(xs: List<i64>) -> i64 { count(xs) } //~ ERROR E0318
+
+fn main() {}

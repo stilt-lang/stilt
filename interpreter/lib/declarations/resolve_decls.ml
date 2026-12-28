@@ -368,22 +368,16 @@ let resolve_decl ctx (d : Ast.decl Ast.node) : decl node =
     | Syntax _ | Macro _ -> invalid_arg "Resolve.resolve_decl")
 
 (* traits.constructor-impls: an impl of a constructor trait is for a constructor of
-   its arity, written without arguments or type parameters. Another is E0337,
-   and its members have no trait, so they aren't checked against it. *)
-let impl_type ctx arity (i : Ast.impl_decl) trait_ =
-  let trait_ = Option.map (fun (r : resolved_bound) -> r.bound) trait_ in
-  if arity = 0 then (resolve_ty ctx i.self_ty, trait_)
+   its arity, written without arguments or type parameters. Another is E0337. *)
+let impl_type ctx arity (i : Ast.impl_decl) =
+  if arity = 0 then resolve_ty ctx i.self_ty
   else
-    let broken t = (t, Some { trait = Trait_error; args = [] }) in
     match i.generics with
     | p :: _ ->
         errorf ctx Code.e0337 p.name.loc
           "an impl of a trait over type constructors has no type parameters";
-        broken { desc = Ty_error; loc = i.self_ty.loc }
-    | [] -> (
-        match constructor ctx arity i.self_ty with
-        | { desc = Ty_error; _ } as t -> broken t
-        | t -> (t, trait_))
+        { desc = Ty_error; loc = i.self_ty.loc }
+    | [] -> constructor ctx arity i.self_ty
 
 (* Other modules see the signature of a [pub] member of an inherent impl of a
    [pub] type, and so the block's generics when it has such a member (program.private-in-signatures). The type of an inherent impl is one of its module's own types
@@ -408,7 +402,8 @@ let resolve_impl ctx (i : Ast.impl_decl) : impl_decl =
   let ctx, generics = declare_impl_generics { ctx with public } i.generics in
   let trait_ = Option.map (resolve_bound ctx) i.trait_ in
   let arity = match trait_ with Some r -> r.arity | None -> 0 in
-  let self_ty, trait_ = impl_type ctx arity i trait_ in
+  let self_ty = impl_type ctx arity i in
+  let trait_ = Option.map (fun (r : resolved_bound) -> r.bound) trait_ in
   let generics, where_bounds = resolve_where ctx i.where_ generics in
   let names = List.map member_name i.members in
   List.iter (check_not_primitive ctx) names;

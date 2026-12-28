@@ -91,6 +91,15 @@ type effect_info = {
   ops : (string * operation_sig) list;
 }
 
+type kept_out = {
+  kept_owner : Hir.item option;
+  kept_trait : Hir.item option;
+  kept_members : string list;
+}
+(** An impl of a trait that an error keeps out of the program
+    (program.meeting-the-error-type): its type constructor and its trait, where
+    the error leaves them known, and the names of its members. *)
+
 type t = {
   types : type_info Imap.t;
   variants : (Hir.item * int * Types.ty list) Imap.t;
@@ -103,6 +112,7 @@ type t = {
   broken : (Hir.item option * string) list;
       (** The members of impls with errors, by type constructor where it is
           known. *)
+  kept_out : kept_out list;
   record_bounds : (string * Types.ty) list Idmap.t;
       (** The fields of the record bounds of type parameters, by id
           (records.bound-fields). *)
@@ -125,6 +135,12 @@ val is_foreign : t -> Hir.item -> bool
 val inherent_members : t -> Hir.item -> member list
 val trait_impl : t -> trait:Hir.item -> Hir.item -> impl option
 val in_broken_impl : t -> Hir.item option -> string -> bool
+
+val may_be_kept_out : t -> Hir.item -> Hir.item -> bool
+(** [may_be_kept_out env owner trait] tells whether an impl that an error keeps
+    out of the program may be the one of [trait] for the type constructor
+    [owner]. *)
+
 val traits_of : t -> string -> Hir.item list
 
 (** Whose row a row is: a function's, an inherent member's, by its type
