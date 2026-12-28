@@ -114,10 +114,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
-        name: [runs, differential 1, differential 2]
+        name: [runs, built programs, differential 1, differential 2]
         include:
           - name: runs
-            recipes: just run && just ports
+            recipes: just run-in-memory && just ports
+          - name: built programs
+            recipes: just run-built
           # The 5,000 programs of `just differential`, half to each.
           - name: differential 1
             recipes: just differential 2500 1 25
@@ -125,16 +127,16 @@ jobs:
             recipes: just differential 2500 2501 25
           - name: suite agrees
             os: ubuntu-24.04-arm
-            recipes: just parse && just check-suite && just coverage && just examples
+            recipes: just parse && just check-suite && just coverage && just examples && just scale
           - name: generated agree
             os: ubuntu-24.04-arm
             recipes: just check-generated
           - name: conformance
             os: ubuntu-24.04-arm
             recipes: just conformance && just guide && just generated && just mutated && just stress
-          - name: grammar and scale
+          - name: grammar and memory
             os: ubuntu-24.04-arm
-            recipes: just grammar && just scale && just memory
+            recipes: just grammar && just memory
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup

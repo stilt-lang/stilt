@@ -758,9 +758,10 @@ grammar: build
         fi
     done
     TREE_SITTER_LIBDIR="$ts/lib" "$cli" parse --quiet --stat --paths "$ts/programs.txt"
-    for query in queries/highlights.scm "$root"/editors/zed/languages/stilt/*.scm; do
-        TREE_SITTER_LIBDIR="$ts/lib" "$cli" query "$query" --paths "$ts/programs.txt" > /dev/null
-    done
+    # Each query reads every program, on one core.
+    printf '%s\0' queries/highlights.scm "$root"/editors/zed/languages/stilt/*.scm \
+        | TREE_SITTER_LIBDIR="$ts/lib" xargs -0 -P 4 -I '{}' \
+            bash -c '"$0" query "$1" --paths "$2" > /dev/null' "$cli" '{}' "$ts/programs.txt"
 
 # Write the published grammars, reference/grammar/stilt.gbnf and stilt.lark, from reference/03-syntax.md,
 # and the files that restate the words and tokens of reference/02-lexical.md, the tree-sitter grammar
@@ -885,23 +886,31 @@ check-generated: build
 # programs that plant syntax errors, which the compiler must run as the reference interpreter does (program.programs-with-errors). Extra arguments go to the runner's runs of the suite.
 [doc('Check that the compiler runs, tests and builds programs as the reference interpreter does.')]
 [group('differential')]
-run *args: build
+run *args: (run-in-memory args) (run-built args)
+
+# The half of `run` that builds no executable, which CI runs on a runner of its own.
+[private]
+run-in-memory *args: build
     {{ runner }} --impl {{ compiler }} --kinds run,check,test {{ suite-budget }} --logs target/run-logs \
         {{ args }}
     {{ runner }} --impl {{ compiler }} --kinds run,check,test --examples target/run-examples \
         --logs target/run-logs docs/guide
-    {{ runner }} --impl tools/runner/built.sh --kinds run,check {{ static-skips }} --logs target/run-logs \
-        {{ args }}
-    {{ runner }} --impl tools/runner/release.sh --kinds run --fast --sample-key release \
-        {{ static-skips }} --logs target/run-logs {{ args }}
-    {{ runner }} --impl tools/runner/release.sh --kinds run --logs target/run-logs \
-        {{ specialized }}
     rm -rf target/run-mutated target/run-broken
     {{ generator }} mutation --seed 3 --count 300 --out target/run-mutated
     {{ generator }} syntax --seed 3 --count 300 --from conformance \
         --from target/run-examples --out target/run-broken
     {{ runner }} --impl {{ compiler }} --runs {{ interpreter }} --cache target/interpreter-cache --logs target/run-logs \
         target/run-mutated target/run-broken
+
+# The other half: the suite's programs as executables, of `stilt build` and of release builds.
+[private]
+run-built *args: build
+    {{ runner }} --impl tools/runner/built.sh --kinds run,check {{ static-skips }} --logs target/run-logs \
+        {{ args }}
+    {{ runner }} --impl tools/runner/release.sh --kinds run --fast --sample-key release \
+        {{ static-skips }} --logs target/run-logs {{ args }}
+    {{ runner }} --impl tools/runner/release.sh --kinds run --logs target/run-logs \
+        {{ specialized }}
 
 # Check the facts suite (goal shown-facts): `stilt show --json` must give each function of
 # each program in tests/facts/ exactly the facts that its annotations derive from the Reference,
