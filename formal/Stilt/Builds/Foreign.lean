@@ -264,8 +264,7 @@ inductive ForeignPart where
 /-- **What C can't take of a foreign function's signature**: each such part is an E0353
 (c.foreign-functions, c.types-c-takes).
 
-Missing from c.foreign-functions: where the item ends, its tree and its tier, and that its name is
-its symbol.
+Missing from c.foreign-functions: where the item ends, its tree and its tier.
 
 Missing from c.types-c-takes: what the message names. -/
 def ForeignSig.Refused (d : Records) (s : ForeignSig) : ForeignPart → Prop

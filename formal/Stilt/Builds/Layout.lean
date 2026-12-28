@@ -85,9 +85,7 @@ def shapedAll : List CType → Bool
 end
 
 /-- The types that C holds: those shapes of less than 2^63 bytes, with addresses counted as 8 bytes
-wide (c.records).
-
-Missing from c.records: which declared types are C records, and handle types. -/
+wide (c.records). -/
 def CType.Held (t : CType) : Prop := t.shaped = true ∧ size 8 t < 2 ^ 63
 
 instance (t : CType) : Decidable t.Held := inferInstanceAs (Decidable (_ ∧ _))

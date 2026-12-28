@@ -73,12 +73,8 @@ theorem read_part {w : Nat} (hw : Address w) {t f : CType} {v u : CVal}
     rw [← decode_encode hw f hu, this]; rfl
 
 /-- **C finds the element `i` of a list that is lent `i` sizes from its start**, as `p.offset(i)`
-gives it (c.lending-buffer, c.element-types).
-
-Missing from c.lending-buffer: the calls of the methods, how long an address lasts, the empty list,
-`with_c_str`, and E0353.
-
-Missing from c.element-types: `to_str`, a count of 0 or less, and E0353. -/
+gives it (c.lending-buffer, c.element-types). `Contract.lean` gives what the list holds after the
+call. -/
 theorem read_element {w : Nat} (hw : Address w) {t : CType} {vs : List CVal}
     (h : ∀ v ∈ vs, CVal.Of w t v) (m : Bytes) (a : Nat) {i : Nat} (hi : i < vs.length) :
     readAt w t (writeAt w (.array t vs.length) m a (.parts vs)) (a + i * size w t) = vs[i] := by
