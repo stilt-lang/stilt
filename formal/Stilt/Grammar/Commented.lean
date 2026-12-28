@@ -118,9 +118,11 @@ theorem codeComments_iff {ps : List Piece} : ∀ {o i : Nat}, i ∈ codeComments
 (lexical.commented-out-code, lexical.commented-out-code.single-token). -/
 theorem comment_examples :
     ([text% " print(\"debug: {total}\")", text% " pub fn f() {}", text% " var n = 0",
-        text% " f(x)", text% " i.e. done", text% " x;", text% " ;x"].all isCode)
+        text% " f(x)", text% " i.e. done", text% " x;", text% " ;x", text% " ((1))",
+        text% " (-(1))"].all isCode)
       ∧ ([text% " see f(x)", text% " TODO(ana): tidy up", text% " fallthrough", text% " 42",
-        text% " -1", text% " (unused)", text% " (-1)", text% " -(1)", text% " \"done\"",
+        text% " -1", text% " (unused)", text% " (-1)", text% " -(1)", text% " --1",
+        text% " -(-1)", text% " \"done\"",
         text% " ?", text% " ;", text% " \"a {f(x)} b\"", text% " ()", text% ""].all
           (!isCode ·)) := by decide +kernel
 

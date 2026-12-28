@@ -128,23 +128,44 @@ theorem oneToken_iff {ts : List Tok} : oneToken ts ↔ OneToken ts := by
       · rfl
       · exact this
 
-/-! ## A sign and parentheses around it -/
+/-! ## Signs and parentheses around it -/
 
-def minus? : List Tok → Option (List Tok)
-  | .punct .minus :: ts => some ts
-  | _ => none
+/-- Whether tokens are some that `p` accepts, after any number of `-`. -/
+def signed (p : List Tok → Bool) : List Tok → Bool
+  | .punct .minus :: ts => p (.punct .minus :: ts) || signed p ts
+  | ts => p ts
+
+theorem signed_iff {p : List Tok → Bool} {ts : List Tok} :
+    signed p ts ↔ ∃ n u, ts = List.replicate n (.punct .minus) ++ u ∧ p u := by
+  constructor
+  · intro h
+    induction ts with
+    | nil => exact ⟨0, [], rfl, h⟩
+    | cons t ts ih =>
+      unfold signed at h
+      split at h
+      · rename_i us he
+        obtain ⟨rfl, rfl⟩ := List.cons.inj he
+        rcases Bool.or_eq_true _ _ ▸ h with h | h
+        · exact ⟨0, _, rfl, h⟩
+        · obtain ⟨n, u, rfl, hu⟩ := ih h
+          exact ⟨n + 1, u, rfl, hu⟩
+      · exact ⟨0, _, rfl, h⟩
+  · rintro ⟨n, u, rfl, hu⟩
+    induction n with
+    | zero =>
+      change signed p u = true
+      unfold signed
+      split
+      · exact Bool.or_eq_true _ _ ▸ .inl hu
+      · exact hu
+    | succ n ih =>
+      change (p _ || signed p (List.replicate n (.punct .minus) ++ u)) = true
+      rw [ih, Bool.or_true]
 
 def parens? : List Tok → Option (List Tok)
   | .punct .lparen :: ts => if ts.getLast? = some (.punct .rparen) then some ts.dropLast else none
   | _ => none
-
-theorem minus?_eq {ts u : List Tok} : minus? ts = some u ↔ ts = .punct .minus :: u := by
-  unfold minus?
-  split
-  · simp
-  · rename_i h
-    simp only [reduceCtorEq, false_iff]
-    exact fun e => h u e
 
 theorem parens?_eq {ts u : List Tok} :
     parens? ts = some u ↔ ts = .punct .lparen :: u ++ [.punct .rparen] := by
@@ -165,33 +186,25 @@ theorem parens?_eq {ts u : List Tok} :
     simp only [reduceCtorEq, false_iff]
     exact fun e => h _ e
 
-/-- Whether tokens are one after an optional `-`, in an optional pair of parentheses, or both, in
-either order, or `()`. -/
+/-- Whether tokens are one, inside at most one pair of parentheses, after any number of `-` before
+the parentheses and inside them, or `()`. -/
 def exempt (ts : List Tok) : Bool :=
-  ts = [.punct .lparen, .punct .rparen] || oneToken ts || (minus? ts).any oneToken
-    || (parens? ts).any oneToken || ((minus? ts).bind parens?).any oneToken
-    || ((parens? ts).bind minus?).any oneToken
+  ts = [.punct .lparen, .punct .rparen] || signed oneToken ts
+    || signed (fun u => (parens? u).any (signed oneToken)) ts
 
 /-- `exempt` decides the exemption of a single token (lexical.commented-out-code.single-token). -/
 theorem exempt_iff {ts : List Tok} : exempt ts ↔ Exempt ts := by
-  simp only [exempt, Bool.or_eq_true, decide_eq_true_eq, Option.any_eq_true,
-    Option.bind_eq_some_iff, minus?_eq, parens?_eq, oneToken_iff]
+  simp only [exempt, Bool.or_eq_true, decide_eq_true_eq, signed_iff, Option.any_eq_true,
+    parens?_eq, oneToken_iff]
   constructor
-  · rintro (((((rfl | h) | ⟨u, rfl, h⟩) | ⟨u, rfl, h⟩) | ⟨u, ⟨v, rfl, rfl⟩, h⟩)
-      | ⟨u, ⟨v, rfl, rfl⟩, h⟩)
+  · rintro ((rfl | ⟨n, u, rfl, h⟩) | ⟨m, _, rfl, _, rfl, n, u, rfl, h⟩)
     · exact .empty
-    · exact .bare h
-    · exact .minus h
-    · exact .parens h
-    · exact .minusParens h
-    · exact .parensMinus h
+    · exact .bare n h
+    · simpa using Exempt.parens m n h
   · intro h
     cases h with
-    | empty => simp
-    | bare h => simp [h]
-    | minus h => simp [h]
-    | parens h => simp [h]
-    | minusParens h => simp [h]
-    | parensMinus h => simp [h]
+    | empty => exact .inl (.inl rfl)
+    | bare n h => exact .inl (.inr ⟨n, _, rfl, h⟩)
+    | parens m n h => exact .inr ⟨m, _, by simp, _, rfl, n, _, rfl, h⟩
 
 end Stilt.Lexical

@@ -12,6 +12,10 @@ import Stilt.Grammar.PartLaws
 import Stilt.Grammar.Placement
 import Stilt.Grammar.Precedence
 import Stilt.Grammar.Readings
+import Stilt.Grammar.Reports.Order
+import Stilt.Grammar.Reports.OrderExamples
+import Stilt.Grammar.Reports.Syntax
+import Stilt.Grammar.Reports.Warnings
 import Stilt.Grammar.RoundTrip
 import Stilt.Grammar.Rules.Declarations
 import Stilt.Grammar.Rules.Expressions
@@ -44,6 +48,10 @@ where a token stands. Each is a theorem about a production wherever it `Occurs` 
 text, and most are decided by the kernel, which goes through every point of the production. Its
 `Tree` modules have the tables of the tree form row by row, with lists of any length, and
 `Sx.write_inj` says that the text of a tree determines the tree.
+
+`Reports/` is about the diagnostics of a text beside its tree: the codes of its syntax errors, the
+warnings that are reported beside errors, and the order in which a command lists a program's
+diagnostics, a cause before what it may have caused.
 
 The parser reads classes of tokens, some of which depend on the tokens after them, such as a
 `lower` before a `:`. `error_first` says of real tokens that no program goes on from an error, and

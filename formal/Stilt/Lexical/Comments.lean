@@ -47,17 +47,15 @@ inductive OneToken : List Tok → Prop where
   | token (t : Tok) : (∀ s, t ≠ .strHead s) → OneToken [t]
   | string {ts : List Tok} : StringLiteral ts → OneToken ts
 
-/-- The tokens of a comment that are exempt from the warning: one token, after an optional `-`,
-inside an optional pair of parentheses, or both, in either order, or `()`
-(lexical.commented-out-code.single-token). -/
+/-- The tokens of a comment that are exempt from the warning: one token, inside at most one pair of
+parentheses, and after any number of `-`, before the parentheses, inside them, or both. `()` is
+exempt too (lexical.commented-out-code.single-token). -/
 inductive Exempt : List Tok → Prop where
   | empty : Exempt [.punct .lparen, .punct .rparen]
-  | bare {ts : List Tok} : OneToken ts → Exempt ts
-  | minus {ts : List Tok} : OneToken ts → Exempt (.punct .minus :: ts)
-  | parens {ts : List Tok} : OneToken ts → Exempt (.punct .lparen :: ts ++ [.punct .rparen])
-  | minusParens {ts : List Tok} : OneToken ts →
-      Exempt (.punct .minus :: .punct .lparen :: ts ++ [.punct .rparen])
-  | parensMinus {ts : List Tok} : OneToken ts →
-      Exempt (.punct .lparen :: .punct .minus :: ts ++ [.punct .rparen])
+  | bare (n : Nat) {ts : List Tok} : OneToken ts →
+      Exempt (List.replicate n (.punct .minus) ++ ts)
+  | parens (m n : Nat) {ts : List Tok} : OneToken ts →
+      Exempt (List.replicate m (.punct .minus)
+        ++ .punct .lparen :: (List.replicate n (.punct .minus) ++ ts) ++ [.punct .rparen])
 
 end Stilt.Lexical
