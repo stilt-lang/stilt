@@ -9,7 +9,8 @@
 what a command does, reads or prints:
   conformance.diagnostic-lines conformance.commands conformance.diagnostic-objects
   conformance.test-objects conformance.extra-fields conformance.run-output conformance.load-errors
-  conformance.paths syntax.no-options program.report-paths program.stderr-with-status-2
+  conformance.paths syntax.no-options program.missing-main program.report-paths
+  program.stderr-with-status-2
   packages.fetch-report packages.no-build-time-code docs.stilt-doc docs.module-pages docs.markdown
   docs.json docs.std modes.diagnostic-shape views.show projections.show par.atomic-sites
   facts.visibility facts.closest-rule facts.shown-proofs errors.primary-spans
