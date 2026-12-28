@@ -9,8 +9,8 @@ or removes one needs only a new patch version (versions.outside-api). This file 
 and that what verification proves changes nothing either. No path or call of another package
 stops at what is private (`Stilt.Names.Unseen`, `Stilt.Names.Breaks`).
 
-Bodies, constants' values, doc comments, tests and a package's edition are in no part of the
-model.
+Bodies, constants' values, doc comments and tests are in no part of the model. What an API is the
+same for is `Stilt.Names.Same`.
 -/
 
 namespace Stilt.Names
@@ -38,10 +38,10 @@ def Package.withPrivate (Q : Package S) (n : ModName) (i : Item (Decl S)) : Pack
 
 /-- It has the API that it had, so a new patch version is enough (versions.outside-api,
 versions.change-needed). -/
-theorem private_item_outside [DecidableEq S] {Q : Package S} (hQ : Q.Ok) {n : ModName}
+theorem private_item_outside [DecidableEq S] [Signature S] {Q : Package S} (hQ : Q.Ok) {n : ModName}
     {i : Item (Decl S)} (hn : ∃ m ∈ Q.modules, m.name = n) (hp : i.isPub = false) :
     Q.api.change (Q.withPrivate n i).api = .patch := by
-  refine Api.same_patch (fun a => ?_) rfl rfl fun _ _ => hQ.once
+  refine Api.same_patch (fun a => ?_) rfl fun _ _ => hQ.once
   have hitems : (Q.withPrivate n i).modules.items = withItem Q.modules.items n i :=
     addItem_items Q.modules n i hn
   have same : ∀ m s x, (named ((Q.withPrivate n i).modules.items m) s x).bind
@@ -82,9 +82,10 @@ def Package.withPrivateMember (Q : Package S) (k : Member S) : Package S :=
 
 Missing from versions.outside-api: bodies, what a macro expands to, constants' values, doc
 comments and tests. -/
-theorem private_member_outside [DecidableEq S] {Q : Package S} (hQ : Q.Ok) {k : Member S}
-    (hp : k.item.isPub = false) : Q.api.change (Q.withPrivateMember k).api = .patch := by
-  refine Api.same_patch (fun a => ?_) rfl rfl fun _ _ => hQ.once
+theorem private_member_outside [DecidableEq S] [Signature S] {Q : Package S} (hQ : Q.Ok)
+    {k : Member S} (hp : k.item.isPub = false) :
+    Q.api.change (Q.withPrivateMember k).api = .patch := by
+  refine Api.same_patch (fun a => ?_) rfl fun _ _ => hQ.once
   cases a with
   | member m t x =>
       have : (named ((Q.withPrivateMember k).membersOf (m, t)) .value x).bind
@@ -106,5 +107,26 @@ nothing is proved, and takes them as given.
 Missing from versions.facts-without-proofs: where each of these facts comes from. -/
 theorem proofs_outside (f g : Facts) (p q : List Fact) :
     ({ f with proved := p } : Facts).change { g with proved := q } = f.change g := rfl
+
+/-- **A version that only moves to another edition needs a new patch version**, and breaks no caller
+(versions.edition): the edition is in the manifest, which the API doesn't hold, and no check of
+another package's code reads it. -/
+theorem edition_outside [DecidableEq S] [Signature S] {Q : Package S} (hQ : Q.Ok) (year : Nat) :
+    Q.api.change { Q with edition := year }.api = .patch ∧
+      ∀ c : Caller S, c.Checks Q → c.Checks { Q with edition := year } :=
+by
+  refine ⟨Api.same_patch (fun a => by cases a <;> rfl) rfl fun _ _ => hQ.once, fun c h =>
+    ⟨h.paths, h.members, h.bounds, fun u hu => ?_, h.own, fun u hu => ?_, h.imports, h.grants⟩⟩
+  · obtain ⟨hc, hn⟩ := h.calls u hu
+    refine ⟨?_, hn⟩
+    revert hc
+    generalize u.callee = r
+    intro hc
+    cases hc with
+    | inherent a b c d e => exact .inherent a b c d e
+    | impl a b c d => exact .impl a b c d
+    | field a b c => exact .field a b c
+  · have q := h.queries u hu
+    exact ⟨q.query, q.known, q.inherent, q.impls, q.own⟩
 
 end Stilt.Names

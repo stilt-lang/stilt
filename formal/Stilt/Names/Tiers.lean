@@ -53,7 +53,10 @@ inductive Feature where
   | views | iterators | projections | polymorphicFunctions | lazy | anonymousRecords
   | recordBounds | packs | traitParameters | traitConstants | memberTypes
   | constructorTraits | effects | tasks | sharedValues | patternMacros
-  | valueParameters | staging | reflection | boundTests | proceduralMacros | quotes
+  | valueParameters
+  /-- `comptime` before a form (meta.staging-tier). -/
+  | staging
+  | reflection | boundTests | proceduralMacros | quotes
   | foreignFunctions | unsafeBlocks | stdC
   deriving DecidableEq, Repr
 

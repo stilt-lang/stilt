@@ -1,5 +1,6 @@
 import Stilt.Names.Scope
 import Stilt.Names.Tiers
+import Stilt.Names.Grants
 
 /-!
 # A package's API, and the change that a version needs
@@ -13,11 +14,25 @@ against the one before it only, while a selection compares two versions far apar
 
 A signature, a type's fields or variants, an effect's operations and a macro's patterns are
 values of a type `S`, compared for equality: the model holds what they say without the
-names of generics and parameters, which are no part of the API. It leaves out what the
-Reference doesn't list, a trait's parameters and constants among them.
+names of generics and parameters, which are no part of the API. A `Signature S` reads of them the
+two things that decide what an added function takes over: whether a function takes `self`, and
+which fields of a type a call can call.
 -/
 
 namespace Stilt.Names
+
+/-- What signatures say of calls, and what the types of other packages have. A program has one
+version of each package (versions.selection), so two versions of one package are compared with the
+same types of the others. -/
+class Signature (S : Type) where
+  /-- Whether a function of this signature takes `self` (versions.api). -/
+  takesSelf : S → Bool
+  /-- The fields of a type of this shape whose type is a function type or a type parameter: those
+  that `x.f(…)` can call (traits.method-resolution). -/
+  callable : S → List String
+  /-- The same fields of a type of another package, and `none` for a type that no other package
+  declares. -/
+  others : ModName × String → Option (List String)
 
 /-- The facts that a `without` can name and that callers inherit
 (versions.limitable-facts).
@@ -26,6 +41,16 @@ Missing from versions.limitable-facts: that a caller inherits each of them. -/
 inductive Fact where
   | panic | overflow | alloc | div | copy | locks
   | fs | net | clock | env | console | rand | spawn | exec
+  deriving DecidableEq, Repr
+
+/-- The other facts that a compiler infers of a function, which no caller inherits and no version's
+number counts (versions.facts-in-api): what it consumes, its bindings' modes, what its views read
+and its bindings write, its in-place parameters, its atomic counts, the type parameters that it
+reflects on, whether it is exported to C, a type's cycles, and `unsafe` and `foreign`. -/
+inductive Unlisted where
+  | consumes (parameter : Nat) | inPlace (parameter : Nat) | reflects (parameter : Nat)
+  | mode (binding : String) | reads (view place : String) | writes (binding place : String)
+  | atomic (operation : String) | exported | cycle (type : String) | unsafeCode | foreignCode
   deriving DecidableEq, Repr
 
 /-- What a function, a method or a default body has of the facts. -/
@@ -37,10 +62,12 @@ structure Facts where
   /-- The facts among `has` that verification proves away, which limits read and the API
   doesn't. -/
   proved : List Fact := []
+  /-- The facts that no version's number counts. -/
+  others : List Unlisted := []
   deriving DecidableEq, Repr
 
-/-- A method that a trait declares: its signature, and the facts of its default body when it
-has one. -/
+/-- A function or a constant that a trait declares: its signature or its type, and the facts of its
+default when it has one, none for a constant's. -/
 structure Method (S : Type) where
   name : String
   sig : S
@@ -51,18 +78,21 @@ structure Method (S : Type) where
 inductive Decl (S : Type) where
   /-- A function: its signature and its facts. -/
   | fn (sig : S) (facts : Facts)
-  /-- A trait: its methods. -/
-  | trait (methods : List (Method S))
+  /-- A trait: its parameters, and its functions and constants. -/
+  | trait (params : S) (methods : List (Method S))
   /-- Any other item: a type with its fields or variants, a variant with its payload, a
   constant's type, an effect with its operations, or a macro's patterns or signature. -/
   | shape (s : S)
   deriving DecidableEq, Repr
 
-/-- An impl of a trait that another package can see: its type and bounds, as one signature,
-and the facts of each method that the trait gives the type, a default body's included. -/
+/-- An impl of a trait that another package can see: its trait's arguments, its type and its bounds,
+as one signature, and the facts of each function that the trait gives the type, a default body's
+included. -/
 structure ImplEntry (S : Type) where
   head : S
   methods : List (String × Facts)
+  /-- Those of its functions that take no `self`. -/
+  plain : List String := []
   deriving DecidableEq, Repr
 
 /-- The address of an entry: a module, an item of one in a namespace, a member of an
@@ -81,13 +111,13 @@ inductive Entry (S : Type) where
   | impl (i : ImplEntry S)
   deriving DecidableEq, Repr
 
-/-- A package's API: its entries, at the addresses `addrs`, and what its own code does
-(packages.own-effects, c.unsafe-in-api). -/
+/-- A package's API: its entries, at the addresses `addrs`, and what its own code has that needs a
+grant: capabilities, `io` without one, an `unsafe` block (packages.own-effects,
+c.unsafe-in-api). -/
 structure Api (S : Type) where
   addrs : List Addr
   entry : Addr → Option (Entry S)
-  io : Bool
-  unsafeCode : Bool
+  own : List Own
   complete : ∀ a e, entry a = some e → a ∈ addrs
 
 /-! ## Changes -/
@@ -173,20 +203,20 @@ def methodsChange {S : Type} [DecidableEq S] (ms ns : List (Method S)) : Change 
       | none => .major))
     (breaks (beyond (ns.map (·.name)) (ms.map (·.name))))
 
-/-- The change of what another package can use of an item: anything but a function's facts
-and a trait's methods must stay the same. -/
+/-- The change of what another package can use of an item: anything but a function's facts and a
+trait's defaults must stay the same. -/
 def Decl.change {S : Type} [DecidableEq S] : Decl S → Decl S → Change
   | .fn s f, .fn t g => .max (breaks (s ≠ t)) (f.change g)
-  | .trait ms, .trait ns => methodsChange ms ns
+  | .trait p ms, .trait q ns => .max (breaks (p ≠ q)) (methodsChange ms ns)
   | .shape s, .shape t => breaks (s ≠ t)
   | _, _ => .major
 
-/-- The change of an impl: its type and bounds stay, no method goes, and none gains a
-fact. -/
+/-- The change of an impl: its trait's arguments, its type and its bounds stay, no function goes or
+changes whether it takes `self`, and none gains a fact. -/
 def ImplEntry.change {S : Type} [DecidableEq S] (i j : ImplEntry S) : Change :=
   .max (breaks (i.head ≠ j.head)) <|
     .max (.all (i.methods.map fun m => match j.methods.find? (·.1 = m.1) with
-      | some n => m.2.change n.2
+      | some n => .max (breaks (i.plain.contains m.1 != j.plain.contains m.1)) (m.2.change n.2)
       | none => .major))
     (adds (beyond (j.methods.map (·.1)) (i.methods.map (·.1))))
 
@@ -197,19 +227,72 @@ def Entry.change {S : Type} [DecidableEq S] : Entry S → Entry S → Change
   | .impl i, .impl j => i.change j
   | _, _ => .major
 
-/-- The change that a version needs from the API `A` to the API `B`
-(versions.change-needed): what is removed needs a new major version, what is added a new
-minor one, what is in both what its change needs, and own code that starts to perform `io`
-or to hold an `unsafe` block a new major version. -/
-def Api.change {S : Type} [DecidableEq S] (A B : Api S) : Change :=
+/-! ### What an added function takes over -/
+
+/-- The type whose functions an entry at this address gives. -/
+def Addr.owner : Addr → Option (ModName × String)
+  | .member m t _ => some (m, t)
+  | .impl _ ty => some ty
+  | _ => none
+
+/-- The functions that an entry gives its type, each with whether it takes `self`: that of an
+inherent impl, or those of the impl of a trait. -/
+def Entry.functions {S : Type} [Signature S] : Addr → Option (Entry S) → List (String × Bool)
+  | .member _ _ x, some (.item _ (.fn s _)) => [(x, Signature.takesSelf s)]
+  | .impl _ _, some (.impl i) => i.methods.map fun m => (m.1, !i.plain.contains m.1)
+  | _, _ => []
+
+/-- Whether code that uses the API, and no later version of it, can name the type: another package
+has it, or the API does. -/
+def Api.names {S : Type} [Signature S] (A : Api S) (ty : ModName × String) : Bool :=
+  (Signature.others S ty).isSome || (A.entry (.item ty.1 .type ty.2)).isSome
+
+/-- The fields of a type that a call can call. -/
+def Api.callable {S : Type} [Signature S] (A : Api S) (ty : ModName × String) : List String :=
+  match Signature.others S ty with
+  | some fs => fs
+  | none => match A.entry (.item ty.1 .type ty.2) with
+    | some (.item _ (.shape s)) => Signature.callable s
+    | _ => []
+
+/-- Whether a function that a type gains takes what named something else before: a method, the
+calls of a field of its name, and a function without `self`, the `T.shape()` and `T.name()` of
+`std.meta` (traits.method-resolution, meta.shape-and-name). -/
+def Api.takenBy {S : Type} [Signature S] (B : Api S) (ty : ModName × String)
+    (f : String × Bool) : Bool :=
+  if f.2 then (B.callable ty).contains f.1 else f.1 == "shape" || f.1 == "name"
+
+/-- Whether a path that goes on after the name of this item can name something: that of a constant
+or a variant, whose value has members (declarations.name-lookup). -/
+def Entry.isValue {S : Type} : Option (Entry S) → Bool
+  | some (.item .const _) | some (.item .variant _) => true
+  | _ => false
+
+/-- Whether what `B` adds at an address takes over names that code written against `A` uses: a type,
+a trait or an effect those of a constant or a variant of its name, and a function that a type gains
+what `Api.takenBy` says. Nothing named a type that `B` adds as well (versions.change-needed). -/
+def Api.takes {S : Type} [Signature S] (A B : Api S) (a : Addr) : Bool :=
+  match a with
+  | .item m .type x =>
+      (A.entry a).isNone && (B.entry a).isSome && Entry.isValue (A.entry (.item m .value x))
+  | _ => match a.owner with
+    | some ty => A.names ty && (Entry.functions a (B.entry a)).any fun f =>
+        !(Entry.functions a (A.entry a)).any (·.1 == f.1) && B.takenBy ty f
+    | none => false
+
+/-- The change that a version needs from the API `A` to the API `B` (versions.change-needed): what
+is removed needs a new major version, what is added a new minor one, or a major one when it takes
+over a name that had a meaning, what is in both what its change needs, and own code that gains
+something that a manifest must grant a new major version. -/
+def Api.change {S : Type} [DecidableEq S] [Signature S] (A B : Api S) : Change :=
   .all <|
     (A.addrs.map fun a => match A.entry a, B.entry a with
       | some e, some e' => e.change e'
       | some _, none => .major
       | none, _ => .patch) ++
     (B.addrs.map fun a => adds ((A.entry a).isNone && (B.entry a).isSome)) ++
-    [breaks (B.io && !A.io), breaks (B.unsafeCode && !A.unsafeCode),
-      adds (A.io && !B.io), adds (A.unsafeCode && !B.unsafeCode)]
+    (B.addrs.map fun a => breaks (A.takes B a)) ++
+    [breaks (beyond B.own A.own), adds (beyond A.own B.own)]
 
 /-! ## No new major version -/
 
@@ -243,8 +326,9 @@ theorem methodsKeep_iff {S : Type} [DecidableEq S] {ms ns : List (Method S)} :
   cases ns.find? (·.name = m.name) <;> simp
 
 theorem ImplEntry.keeps_iff {S : Type} [DecidableEq S] {i j : ImplEntry S} :
-    i.change j ≠ .major ↔ i.head = j.head ∧
-      ∀ m ∈ i.methods, ∃ n, j.methods.find? (·.1 = m.1) = some n ∧ m.2.change n.2 ≠ .major := by
+    i.change j ≠ .major ↔ i.head = j.head ∧ ∀ m ∈ i.methods, ∃ n,
+      j.methods.find? (·.1 = m.1) = some n ∧ i.plain.contains m.1 = j.plain.contains m.1 ∧
+        m.2.change n.2 ≠ .major := by
   unfold ImplEntry.change
   rw [ne_eq, Change.max_eq_major, Change.max_eq_major, not_or, not_or, Change.all_eq_major,
     breaks_major, adds_major]
@@ -253,42 +337,55 @@ theorem ImplEntry.keeps_iff {S : Type} [DecidableEq S] {i j : ImplEntry S} :
     have := fun e => h.1 (List.mem_map.mpr ⟨m, hm, e⟩)
     cases hf : j.methods.find? (·.1 = m.1) with
     | none => simp [hf] at this
-    | some n => exact ⟨n, rfl, by simpa [hf] using this⟩
+    | some n =>
+        simp only [hf, Change.max_eq_major, breaks_major] at this
+        obtain ⟨h1, h2⟩ := not_or.mp this
+        exact ⟨n, rfl, by simpa using h1, h2⟩
   · intro hm
     obtain ⟨m, hm, e⟩ := List.mem_map.mp hm
     obtain ⟨n, hn, hc⟩ := h m hm
-    simp only [hn] at e
-    exact hc e
+    simp only [hn, hc.1, bne_self_eq_false] at e
+    exact hc.2 (by simpa [breaks, Change.max_eq_major] using e)
 
 /-- The part of `Decl.change` that says a new major version isn't needed. -/
 theorem Decl.keeps_iff {S : Type} [DecidableEq S] {d e : Decl S} :
     d.change e ≠ .major ↔
       (∃ s f g, d = .fn s f ∧ e = .fn s g ∧ f.change g ≠ .major) ∨
-      (∃ ms ns, d = .trait ms ∧ e = .trait ns ∧ methodsChange ms ns ≠ .major) ∨
+      (∃ p ms ns, d = .trait p ms ∧ e = .trait p ns ∧ methodsChange ms ns ≠ .major) ∨
       ∃ s, d = .shape s ∧ e = .shape s := by
   cases d <;> cases e <;> simp [Decl.change, Change.max_eq_major] <;> grind
 
-/-- What a new version keeps of an API when it needs no new major version: every entry is
-there with a change that needs none, and its own code does nothing more to the world. -/
-theorem Api.keeps_iff {S : Type} [DecidableEq S] {A B : Api S} :
+theorem Api.takes_none {S : Type} [Signature S] {A B : Api S} {a : Addr}
+    (h : B.entry a = none) : A.takes B a = false := by
+  cases a with
+  | item m s x => cases s <;> simp [Api.takes, h, Addr.owner]
+  | _ => simp [Api.takes, h, Addr.owner, Entry.functions]
+
+/-- What a new version keeps of an API when it needs no new major version: every entry is there with
+a change that needs none, nothing that it adds takes over a name, and its own code has nothing more
+that a manifest must grant. -/
+theorem Api.keeps_iff {S : Type} [DecidableEq S] [Signature S] {A B : Api S} :
     A.change B ≠ .major ↔
       (∀ a e, A.entry a = some e → ∃ e', B.entry a = some e' ∧ e.change e' ≠ .major) ∧
-        (B.io = true → A.io = true) ∧ (B.unsafeCode = true → A.unsafeCode = true) := by
+        (∀ a, A.takes B a = false) ∧ ∀ o ∈ B.own, o ∈ A.own := by
   unfold Api.change
   rw [ne_eq, Change.all_eq_major]
   simp only [List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil, or_false,
     eq_comm (a := Change.major), breaks_major, adds_major, and_false, exists_false, not_or,
-    not_exists, not_and, Bool.and_eq_true, Bool.not_eq_true']
+    not_exists, not_and, Bool.not_eq_true, beyond_false]
   constructor
+  · rintro ⟨⟨h, h1⟩, h2⟩
+    refine ⟨fun a e he => ?_, fun a => ?_, h2⟩
+    · have := h a (A.complete a e he)
+      rw [he] at this
+      cases hb : B.entry a with
+      | none => simp [hb] at this
+      | some e' => exact ⟨e', rfl, by simpa [hb] using this⟩
+    · cases hb : B.entry a with
+      | none => exact Api.takes_none hb
+      | some e => exact h1 a (B.complete a e hb)
   · rintro ⟨h, h1, h2⟩
-    refine ⟨fun a e he => ?_, fun hb => by simpa using h1 hb, fun hb => by simpa using h2 hb⟩
-    have := h a (A.complete a e he)
-    rw [he] at this
-    cases hb : B.entry a with
-    | none => simp [hb] at this
-    | some e' => exact ⟨e', rfl, by simpa [hb] using this⟩
-  · rintro ⟨h, h1, h2⟩
-    refine ⟨fun a _ => ?_, fun hb => by simp [h1 hb], fun hb => by simp [h2 hb]⟩
+    refine ⟨⟨fun a _ => ?_, fun a _ => h1 a⟩, h2⟩
     cases ha : A.entry a with
     | none => simp
     | some e =>

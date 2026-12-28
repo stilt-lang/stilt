@@ -21,9 +21,10 @@ namespace Stilt.Names.Pins
 
 open Stilt.Recovery.Canonical
 
-/-- A declaration as it is parsed: the lines of its doc, what it says up to its body, the methods
-and the constants that a trait declares, and its body, if it has one. A body without statements is
-`{}`. -/
+/-- A declaration as it is parsed: the lines of its doc, what it says up to its body, its members,
+and its body, if it has one. A constant's body is its value. The members are the methods and the
+constants that a trait declares, whose bodies are their defaults, and the arms of a `syntax`
+declaration, whose bodies are their templates. A body without statements is `{}`. -/
 inductive Source where
   | mk (doc : List (List Char)) (head : List (List Char)) (members : List Source)
     (body : Option (List (List Char)))
@@ -137,8 +138,9 @@ def signatureText (print : Nat → Source → List Char) (d : Source) : String :
 def docText (d : Source) : String := String.ofList (['\n'].intercalate d.doc)
 
 /-- **A signature's text changes exactly when the declaration changes outside its docs and its
-bodies** (docs.pinned-texts): an edit of a body, a default body among them, leaves it, and an edit
-of anything else changes it. A default body added to a trait's method is such an edit. -/
+bodies** (docs.pinned-texts): an edit of a body, a constant's value, a trait's default or a
+template among them, leaves it, and an edit of anything else changes it. A default body added to a
+trait's method is such an edit. -/
 theorem signature_iff (hp : ∀ d t, read (print d t) = some t) {d e : Source} :
     signatureText print d = signatureText print e ↔ Edits d e := by
   rw [← bare_iff]

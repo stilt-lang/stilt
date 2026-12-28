@@ -23,6 +23,9 @@ import Stilt.Names.Compatible
 import Stilt.Names.CompatibleCalls
 import Stilt.Names.Releases
 import Stilt.Names.History
+import Stilt.Names.Published
+import Stilt.Names.Same
+import Stilt.Names.Meanings
 import Stilt.Names.Needed
 import Stilt.Names.Outside
 import Stilt.Names.Breaks
@@ -83,9 +86,11 @@ file here runs a Stilt program.
 - **Editions.** `Editions` (renames and `stilt migrate`), `Added` (methods that yield).
 - **Versions.** `Numbers` and `Selection` (the version selected), `Api` (the change that a
   version needs), `Callers`, `Compatible` and `CompatibleCalls` (a change that needs no new
-  major version breaks no caller that it leaves alone), `Breaks` (the callers that it
-  doesn't), `Needed` (what each new major version is for), `Outside` (what is in no API),
-  `Releases` and `History` (versions one after another).
+  major version breaks no caller that it leaves alone), `Meanings` (it gives no caller's code
+  another meaning, those that it breaks included), `Breaks` (the callers that it breaks, and
+  the names that a new major version would take over), `Needed` (what each new major version is
+  for), `Same` and `Outside` (when an API is the same, and what is in none), `Releases`,
+  `History` and `Published` (versions one after another, and those of a repository).
 - **Docs and warnings.** `Pins` (`docs.lock` and stale docs), `Copies` and `Fixes` (duplicate
   bodies, and that the fix keeps every value), `Reasons` (a catch-all that forgets its error).
   `Stilt.Catches`, of the calculus, has the `try` that catches nothing.

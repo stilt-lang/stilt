@@ -9,12 +9,12 @@ version breaks some caller that checked. For an item, a member and an impl, what
 a need that the old one met and the new one doesn't (`Decl.Loses`), and the caller is one
 use of it.
 
-Two changes of the list have no such caller here. A trait that gains a method with a default
-body still meets every need (`defaulted_method`): what it can break is a call or an impl of
-the same name, which versions.change-needed counts as an added item's in every other case.
-And a fact that a function gains and verification proves away breaks no limit yet
-(`proved_fact`): the rule asks for a major version all the same, so that a later version
-that loses the proof isn't the first to say so.
+Three changes of the list have no such caller here. A trait that gains a method with a default body
+still meets every need (`defaulted_method`): what it can break is a call or an impl of the same
+name. A package that performs `io` and gains a capability is granted it already, since a manifest
+that grants `io` grants every capability (`granted_already`). And a fact that a function gains and
+verification proves away breaks no limit yet (`proved_fact`): the rule asks for a major version all
+the same, so that a later version that loses the proof isn't the first to say so.
 -/
 
 namespace Stilt.Names
@@ -46,9 +46,16 @@ theorem loses_stored {s : S} {f g : Facts} {x : Fact} (hf : x ∉ f.has)
 theorem loses_shape {s t : S} (h : s ≠ t) : (Decl.shape s).Loses (.shape t) :=
   ⟨.shape s, rfl, fun hn => h hn.symm⟩
 
+/-- A trait's parameters changed: every impl of it that checked fails. -/
+theorem loses_params {p q : S} {ms ns : List (Method S)} (h : p ≠ q)
+    (hu : ∃ n : Need S, (Decl.trait p ms).meets n ∧ ∃ written w v, n = .impl p written w v) :
+    (Decl.trait p ms).Loses (.trait q ns) := by
+  obtain ⟨_, hn, written, w, v, rfl⟩ := hu
+  exact ⟨_, hn, fun hq => h hq.1.symm⟩
+
 /-- A trait's method removed, or its signature changed: a call through a bound fails. -/
-theorem loses_method {ms ns : List (Method S)} {m : Method S} (hm : m ∈ ms)
-    (h : ∀ n ∈ ns, n.name = m.name → n.sig ≠ m.sig) : (Decl.trait ms).Loses (.trait ns) :=
+theorem loses_method {p q : S} {ms ns : List (Method S)} {m : Method S} (hm : m ∈ ms)
+    (h : ∀ n ∈ ns, n.name = m.name → n.sig ≠ m.sig) : (Decl.trait p ms).Loses (.trait q ns) :=
   ⟨.method m.name m.sig, ⟨m, hm, rfl, rfl⟩, fun ⟨n, hn, he, hs⟩ => h n hn he hs⟩
 
 /-- The methods that an impl gives when it leaves out those of some names. -/
@@ -56,11 +63,11 @@ def writtenBut (ms : List (Method S)) (leaves : Method S → Bool) : List (Strin
   (ms.filter fun m => !leaves m).map fun m => (m.name, m.sig)
 
 /-- An impl that writes every method but some that have a default body checks. -/
-theorem written_checks {ms : List (Method S)} {leaves : Method S → Bool}
+theorem written_checks {p : S} {ms : List (Method S)} {leaves : Method S → Bool}
     {w : List Fact}
     (hd : ∀ m ∈ ms, leaves m = true → ∃ f, m.default = some f ∧ f.within w false) :
-    (Decl.trait ms).meets (.impl (writtenBut ms leaves) w false) := by
-  refine ⟨fun m hm hn => ?_, fun g hg => ?_, fun m hm hno f hf => ?_⟩
+    (Decl.trait p ms).meets (.impl p (writtenBut ms leaves) w false) := by
+  refine ⟨rfl, fun m hm hn => ?_, fun g hg => ?_, fun m hm hno f hf => ?_⟩
   · refine ⟨(m.name, m.sig), List.mem_map.mpr ⟨m, List.mem_filter.mpr ⟨hm, ?_⟩, rfl⟩, rfl⟩
     cases hl : leaves m with
     | false => rfl
@@ -80,42 +87,43 @@ theorem written_checks {ms : List (Method S)} {leaves : Method S → Bool}
 
 /-- A method added to a trait, with no default body: an impl that gave all of the trait's
 methods lacks one. -/
-theorem loses_added {ms ns : List (Method S)} {n : Method S} (hn : n ∈ ns) (hd : n.default = none)
-    (h : ∀ m ∈ ms, m.name ≠ n.name) : (Decl.trait ms).Loses (.trait ns) := by
+theorem loses_added {p q : S} {ms ns : List (Method S)} {n : Method S} (hn : n ∈ ns)
+    (hd : n.default = none) (h : ∀ m ∈ ms, m.name ≠ n.name) :
+    (Decl.trait p ms).Loses (.trait q ns) := by
   refine ⟨_, written_checks (leaves := fun _ => false) (w := []) (by simp), fun hm => ?_⟩
-  obtain ⟨g, hg, he⟩ := hm.1 n hn hd
+  obtain ⟨g, hg, he⟩ := hm.2.1 n hn hd
   obtain ⟨m, hmem, rfl⟩ := List.mem_map.mp hg
   exact h m (List.mem_filter.mp hmem).1 he
 
 /-- A default body lost: an impl that left the method to it lacks one. -/
-theorem loses_default {ms ns : List (Method S)} {m n : Method S}
+theorem loses_default {p q : S} {ms ns : List (Method S)} {m n : Method S}
     (hu : ms.Pairwise fun a b => ¬(a.name = b.name)) (hm : m ∈ ms) (hn : n ∈ ns)
     (he : n.name = m.name) (hd : m.default ≠ none) (hd' : n.default = none) :
-    (Decl.trait ms).Loses (.trait ns) := by
+    (Decl.trait p ms).Loses (.trait q ns) := by
   refine ⟨_, written_checks (leaves := (·.name = m.name)) (w := []) ?_, fun h => ?_⟩
   · intro k hk hl
     have hkm : k = m := eq_of_pairwise (R := fun a b : Method S => a.name = b.name)
       (fun _ _ e => e.symm) hu hk hm (by simpa using hl)
     obtain ⟨f, hf⟩ := Option.ne_none_iff_exists'.mp hd
     exact ⟨f, hkm ▸ hf, by simp [Facts.within]⟩
-  · obtain ⟨g, hg, hge⟩ := h.1 n hn hd'
+  · obtain ⟨g, hg, hge⟩ := h.2.1 n hn hd'
     obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hg
     have := (List.mem_filter.mp hk).2
     exact absurd (show k.name = m.name from hge.trans he) (by simpa using this)
 
 /-- A default body that gains a fact: an impl that left the method to it, whose methods a
 caller limits by the fact, fails. -/
-theorem loses_default_fact {ms ns : List (Method S)} {m n : Method S} {f g : Facts}
+theorem loses_default_fact {p q : S} {ms ns : List (Method S)} {m n : Method S} {f g : Facts}
     {x : Fact} (hu : ms.Pairwise fun a b => ¬(a.name = b.name)) (hm : m ∈ ms) (hn : n ∈ ns)
     (he : n.name = m.name) (hf : m.default = some f) (hg : n.default = some g)
     (hx : x ∉ f.has) (hx' : x ∈ g.has) (hp : x ∉ g.proved) :
-    (Decl.trait ms).Loses (.trait ns) := by
+    (Decl.trait p ms).Loses (.trait q ns) := by
   refine ⟨_, written_checks (leaves := (·.name = m.name)) (w := [x]) ?_, fun h => ?_⟩
   · intro k hk hl
     have hkm : k = m := eq_of_pairwise (R := fun a b : Method S => a.name = b.name)
       (fun _ _ e => e.symm) hu hk hm (by simpa using hl)
     exact ⟨f, hkm ▸ hf, by simp [Facts.within, hx]⟩
-  · refine hp ((h.2.2 n hn (fun w hw e => ?_) g hg).1 x (by simp) hx')
+  · refine hp ((h.2.2.2 n hn (fun w hw e => ?_) g hg).1 x (by simp) hx')
     obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hw
     exact absurd (show k.name = m.name from e.trans he) (by simpa using (List.mem_filter.mp hk).2)
 
@@ -123,7 +131,7 @@ theorem loses_default_fact {ms ns : List (Method S)} {m n : Method S} {f g : Fac
 
 /-- An item that goes, or that loses something, breaks the caller that names it and needs
 that. -/
-theorem item_breaks {A B : Package S} (hB : B.Ok) {n : ModName} {x : String}
+theorem item_breaks [Signature S] {A B : Package S} (hB : B.Ok) {n : ModName} {x : String}
     {i : Item (Decl S)}
     (hi : named (A.modules.items n) i.space x = some i) (hp : i.isPub = true)
     (h : ∀ j, named (B.modules.items n) i.space x = some j → j.isPub = true →
@@ -167,7 +175,7 @@ theorem item_breaks {A B : Package S} (hB : B.Ok) {n : ModName} {x : String}
 
 /-- A function or a constant of a type that goes, or that loses something, breaks the caller
 that names it as `T.x` and needs that. So does a type that goes with its members. -/
-theorem member_breaks {A B : Package S} {t : ModName × String} {x : String}
+theorem member_breaks [Signature S] {A B : Package S} {t : ModName × String} {x : String}
     {i : Item (Decl S)} (hs : A.seesType t = true)
     (hi : named (A.membersOf t) .value x = some i) (hp : i.isPub = true)
     (h : B.seesType t = true → ∀ j, named (B.membersOf t) .value x = some j →
@@ -194,21 +202,21 @@ theorem member_breaks {A B : Package S} {t : ModName × String} {x : String}
 
 /-- A module that goes, or whose tier rises, breaks a caller that imports it, checked by an
 implementation of its old tier (program.unsupported-tiers). -/
-theorem module_breaks {A B : Package S} {m : ModName} (hm : m ∈ A.modules.map (·.name))
-    (h : m ∈ B.modules.map (·.name) → ¬B.tier m ≤ A.tier m) :
+theorem module_breaks [Signature S] {A B : Package S} {m : ModName}
+    (hm : m ∈ A.modules.map (·.name)) (h : m ∈ B.modules.map (·.name) → ¬B.tier m ≤ A.tier m) :
     ∃ c : Caller S, c.Checks A ∧ ¬c.Checks B :=
   ⟨{ imports := [m], supports := A.tier m },
-    ⟨by simp, by simp, by simp, by simp, by simp, by
+    ⟨by simp, by simp, by simp, by simp, by simp, by simp, by
       intro k hk
       simp only [List.mem_singleton] at hk
       subst hk
-      exact ⟨hm, Nat.le_refl _⟩, by simp, by simp⟩,
+      exact ⟨hm, Nat.le_refl _⟩, by simp⟩,
     fun hc => h (hc.imports m (List.mem_singleton.mpr rfl)).1
       (hc.imports m (List.mem_singleton.mpr rfl)).2⟩
 
 /-- An impl that goes, or whose type or bounds change, breaks the caller whose type met a
 bound by it. -/
-theorem impl_breaks {A B : Package S} {k : Impl S} (hk : k ∈ A.impls)
+theorem impl_breaks [Signature S] {A B : Package S} {k : Impl S} (hk : k ∈ A.impls)
     (h : ∀ l ∈ B.impls, l.trait = k.trait → l.type = k.type → l.entry.head ≠ k.entry.head) :
     ∃ c : Caller S, c.Checks A ∧ ¬c.Checks B := by
   refine ⟨{ bounds := [⟨k.trait, k.type, k.entry.head, []⟩] },
@@ -220,32 +228,44 @@ theorem impl_breaks {A B : Package S} {k : Impl S} (hk : k ∈ A.impls)
   · obtain ⟨l, hl, ht, hy, hh, _⟩ := hc.bounds _ (List.mem_singleton.mpr rfl)
     exact h l hl ht hy hh
 
-/-- Own code that starts to perform `io`, or to hold an `unsafe` block, breaks the caller
-whose manifest doesn't grant it (packages.ungranted-effects, c.granting-unsafe). -/
-theorem world_breaks {A B : Package S} (h : (A.io = false ∧ B.io = true) ∨
-    (A.unsafeCode = false ∧ B.unsafeCode = true)) :
-    ∃ c : Caller S, c.Checks A ∧ ¬c.Checks B := by
-  rcases h with ⟨ha, hb⟩ | ⟨ha, hb⟩
-  · exact ⟨{ grantsIo := false }, ⟨by simp, by simp, by simp, by simp, by simp, by simp, by
-      simp [ha], by simp⟩, fun hc => absurd (hc.io hb) (by simp)⟩
-  · exact ⟨{ grantsUnsafe := false }, ⟨by simp, by simp, by simp, by simp, by simp, by simp,
-      by simp, by simp [ha]⟩, fun hc => absurd (hc.unsafeCode hb) (by simp)⟩
+/-- Own code that gains a capability, starts to perform `io` or holds an `unsafe` block breaks the
+caller whose manifest grants what the version before had and no more: the narrowest grant, which
+E0608 offers (packages.ungranted-effects, facts.ungranted-capabilities). -/
+theorem world_breaks [Signature S] {A B : Package S} {o : Own} (ho : o ∈ B.own) (ha : o ∉ A.own)
+    (hio : .io ∈ A.own → ∀ c, o ≠ .cap c) : ∃ c : Caller S, c.Checks A ∧ ¬c.Checks B := by
+  refine ⟨{ grants := narrowest A.own }, ⟨by simp, by simp, by simp, by simp, by simp, by simp, by
+    simp, narrowest_enough A.own⟩, fun hc => ?_⟩
+  rcases narrowest_allows.mp (ungranted_nil.mp hc.grants o ho) with h | ⟨h, c, hc⟩
+  · exact ha h
+  · exact hio h c hc
 
-/-! ## The two changes that break no caller here -/
+/-! ## The three changes that break no caller here -/
+
+/-- A manifest that grants what a package had, `io` among it, grants every capability that it gains
+(facts.capability-grants). The version needs a new major number all the same
+(versions.change-needed). -/
+theorem granted_already {may : List Grant} {own : List Own} (h : ungranted may own = [])
+    (hio : .io ∈ own) (c : Capability) : ungranted may (own ++ [.cap c]) = [] := by
+  rw [ungranted_nil] at *
+  intro o ho
+  rcases List.mem_append.mp ho with ho | ho
+  · exact h o ho
+  · rw [List.mem_singleton.mp ho]
+    exact narrowest_least (ungranted_nil.mpr h) (narrowest_allows.mpr (.inr ⟨hio, c, rfl⟩))
 
 /-- A trait that gains a method with a default body that has no fact meets every need that
 it met. The version needs a new major number all the same (versions.change-needed). -/
-theorem defaulted_method [DecidableEq S] {ms : List (Method S)} {x : String} {s : S}
+theorem defaulted_method [DecidableEq S] {p : S} {ms : List (Method S)} {x : String} {s : S}
     (hx : ∀ m ∈ ms, m.name ≠ x) :
-    ¬(Decl.trait ms).Loses (.trait (ms ++ [⟨x, s, some {}⟩])) ∧
-      (Decl.trait ms).change (.trait (ms ++ [⟨x, s, some {}⟩])) = .major := by
+    ¬(Decl.trait p ms).Loses (.trait p (ms ++ [⟨x, s, some {}⟩])) ∧
+      (Decl.trait p ms).change (.trait p (ms ++ [⟨x, s, some {}⟩])) = .major := by
   constructor
   · rintro ⟨n, hn, hno⟩
     apply hno
     cases n with
-    | impl written w v =>
-        obtain ⟨h1, h2, h3⟩ := hn
-        refine ⟨fun m hm hd => ?_, fun g hg => ?_, fun m hm hw f hf => ?_⟩
+    | impl q written w v =>
+        obtain ⟨hq, h1, h2, h3⟩ := hn
+        refine ⟨hq, fun m hm hd => ?_, fun g hg => ?_, fun m hm hw f hf => ?_⟩
         · rcases List.mem_append.mp hm with hm | hm
           · exact h1 m hm hd
           · simp only [List.mem_singleton] at hm
@@ -264,6 +284,8 @@ theorem defaulted_method [DecidableEq S] {ms : List (Method S)} {x : String} {s 
         exact ⟨m, List.mem_append_left _ hm, he⟩
     | _ => exact absurd hn (by simp [Decl.meets])
   · refine Decidable.byContradiction fun h => ?_
+    have h : methodsChange ms (ms ++ [⟨x, s, some {}⟩]) ≠ .major := fun hc =>
+      h (Change.max_eq_major.mpr (.inr hc))
     obtain ⟨m, hm, he⟩ := (methodsKeep_iff.mp h).2 ⟨x, s, some {}⟩ (by simp)
     exact hx m hm he
 

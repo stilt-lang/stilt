@@ -16,7 +16,7 @@ namespace Stilt.Names
 
 open Selection
 
-variable {S : Type} [DecidableEq S]
+variable {S : Type} [DecidableEq S] [Signature S]
 
 /-- Whether a version's number changes enough from the version before it: the major number
 for a change that needs a new major version, the major or the minor number for one that
@@ -45,10 +45,8 @@ theorem enough_less {v w : Version} (h : enough v w .major) : enough v w .minor 
   .inl h
 
 /-- `w` comes after `v` in a repository, through versions that each passed the check
-against the one before it (versions.checked-versions).
-
-Missing from versions.checked-versions: versions with errors, which are passed over, and
-what E0604 names and offers. -/
+against the one before it. `Stilt.Names.Published` finds the one before in a repository, where
+some versions have errors (versions.checked-versions). -/
 inductive History (api : Version → Api S) : Version → Version → Prop
   | refl (v) : History api v v
   | step {v w x} : History api v w → enough w x ((api w).change (api x)) → History api v x
@@ -86,7 +84,7 @@ def Agree (api : Version → Api S) (asked : Version → Prop) (chosen : Version
 
 /-- A program without E0605 checks as its packages did one by one. A package that checked
 against the version that its manifest asks for checks against the one selected, and names
-and calls what it did, when the version selected leaves it alone in the four ways of
+and calls what it did, when the version selected leaves it alone in the ways of
 `compatible` (versions.selection, versions.compatible-selections). -/
 theorem selected_checks {published : List Ask} {asks : Ask → List Ask} {root : List Ask}
     {repo : String} {chosen asked : Version} {pkg : Version → Package S}
@@ -98,21 +96,53 @@ theorem selected_checks {published : List Ask} {asks : Ask → List Ask} {root :
     (hu : ∀ u ∈ c.calls, Unmoved (pkg asked) (pkg chosen) u.scope u.type u.method)
     (ho : ∀ o ∈ c.own, (pkg asked).NoneSeen o.type o.method →
       (pkg chosen).NoneSeen o.type o.method)
+    (hs' : ∀ u ∈ c.queries, Unasked (pkg asked) (pkg chosen) u.1 u.2)
     (hc : c.Checks (pkg asked)) : asked ≤ chosen ∧ c.Checks (pkg chosen) :=
   ⟨(selected_iff.mp hs).2 _ hr,
-    compatible (hok _) (hok _) (ha _ hr).2 hh hp hq hu ho hc⟩
+    compatible (hok _) (hok _) (ha _ hr).2 hh hp hq hu ho hs' hc⟩
 
 /-! ## A version that understates its change -/
 
+/-- **A version whose major number understates its change is refused in both places**
+(versions.checks-across-releases): written into a manifest it is E0604, and selected for a manifest
+that asks for the version below it, E0605. Both read the two APIs and the two numbers, and nothing
+of the release that wrote the version into a manifest.
+
+Missing from versions.checks-across-releases: that every release computes the same API, and what
+the two errors name. -/
+theorem understated_refused {api : Version → Api S} {asked : Version → Prop} {v w : Version}
+    (hm : v.major = w.major) (hc : (api v).change (api w) = .major) :
+    ¬enough v w ((api v).change (api w)) ∧ (asked v → ¬Agree api asked w) := by
+  refine ⟨fun h => ?_, fun ha h => (h v ha).2 hc⟩
+  rw [hc] at h
+  have h : v.major < w.major := h
+  exact absurd hm (Nat.ne_of_lt h)
+
+/-- A signature of the examples: its text, whether it takes `self`, and the fields of the type that
+it stands for that a call can call. -/
+structure Sig where
+  text : String
+  self : Bool := false
+  calls : List String := []
+  deriving DecidableEq, Repr
+
+instance : Coe String Sig := ⟨fun text => { text }⟩
+
+/-- Another package of the examples, `pool`, has a type `Job` with a field `run`. -/
+instance : Signature Sig where
+  takesSelf := Sig.self
+  callable := Sig.calls
+  others ty := if ty = (["pool"], "Job") then some ["run"] else none
+
 /-- A package of one module `geo` with some items. -/
-def geo (items : List (Item (Decl String))) : Package String :=
+def geo (items : List (Item (Decl Sig))) : Package Sig :=
   { modules := [⟨["geo"], items, []⟩] }
 
 /-- A `pub` function. -/
-def pubFn (name sig : String) : Item (Decl String) := ⟨name, .fn, true, .fn sig {}⟩
+def pubFn (name : String) (sig : Sig) : Item (Decl Sig) := ⟨name, .fn, true, .fn sig {}⟩
 
 /-- 1.0.0 has `area`, 1.1.0 removes it, and 1.2.0 adds `size` to 1.1.0. -/
-def understated (v : Version) : Package String :=
+def understated (v : Version) : Package Sig :=
   if v = ⟨1, 0, 0⟩ then geo [pubFn "area" "fn() -> i64", pubFn "len" "fn() -> i64"]
   else if v = ⟨1, 1, 0⟩ then geo [pubFn "len" "fn() -> i64"]
   else geo [pubFn "len" "fn() -> i64", pubFn "size" "fn() -> i64"]

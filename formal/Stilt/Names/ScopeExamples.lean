@@ -124,9 +124,9 @@ def geo : Modules Unit :=
 /-- The module that uses it. -/
 def user : Module Unit := ⟨["main"], [], [["geo"]]⟩
 
-/-- An added `pub` type `Origin`, which needs only a new minor version, makes the path name
-a member of the type, with no error when the type has it. So a minor change can change what
-a dependent means, and not only whether it checks: `shadowed_constant` proves it. -/
+/-- An added `pub` type `Origin` makes the path name a member of the type, with no error when the
+type has it. So it needs a new major version (versions.change-needed), as `shadowed_constant`
+computes. -/
 theorem added_type_is_silent :
     resolve geo user [] .value ["geo", "Origin", "norm"] =
         .item ["geo"] (item "Origin" .const) ["norm"] ∧

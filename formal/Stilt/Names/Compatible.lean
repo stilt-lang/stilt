@@ -4,28 +4,27 @@ import Stilt.Names.Callers
 # A compatible version breaks no caller
 
 versions.change-needed rests on one test: a version that needs no new major version breaks
-no code that checked against the version before it. The Reference gives three exceptions
+no code that checked against the version before it. The Reference gives the exceptions
 (versions.minor-changes-that-break). `compatible` proves the test, for the callers of
 `Stilt.Names.Callers`, under conditions that say what the exceptions are:
 
-- `HidesNothing`: no added `pub` item hides a child module (program.child-modules), and no
-  added `pub` type has the name of a constant or a variant that was there
-  (declarations.name-lookup);
+- `HidesNothing`: no added `pub` item hides a child module (program.child-modules);
 - `Unmoved`: the type of a receiver gains no `pub` function of the called method's name, and no
   impl of a trait in scope that gives one (traits.method-resolution);
 - no type for which the caller implements a trait gains a `pub` function of the method's name
-  (traits.name-clashes);
+  (traits.name-clashes), and none that it asks for its shape or its name gains one of the query's
+  name (meta.shape-and-name);
 - `ProofsKept`: a proof that a limit relied on is still there (versions.lost-proofs).
 
-Under them each path names the item that it did and each call runs what it did: the theorem
-gives the caller's checks against what it read before, so nothing changes meaning either.
+Under them each path names the item that it did and each call runs what it did.
 `Stilt.Names.Breaks` shows that each condition is needed, with a version that needs no new
-major version and breaks a caller without it.
+major version and breaks a caller without it. `Stilt.Names.Meanings` proves that without them a
+caller may fail to check, and that nothing in it takes another meaning.
 -/
 
 namespace Stilt.Names
 
-variable {S : Type} [DecidableEq S]
+variable {S : Type} [DecidableEq S] [Signature S]
 
 /-! ## What an item still gives -/
 
@@ -41,17 +40,18 @@ theorem Facts.within_keeps {f g : Facts} (h : f.change g ≠ .major) (hp : f.Pro
 /-- The same for an item: the proofs of a function, and of each default body of a trait. -/
 def Decl.ProofsKept : Decl S → Decl S → Prop
   | .fn _ f, .fn _ g => f.ProofsKept g
-  | .trait ms, .trait ns => ∀ m ∈ ms, ∀ n ∈ ns, m.name = n.name →
+  | .trait _ ms, .trait _ ns => ∀ m ∈ ms, ∀ n ∈ ns, m.name = n.name →
       ∀ f g, m.default = some f → n.default = some g → f.ProofsKept g
   | _, _ => True
 
+omit [Signature S] in
 /-- An item whose change needs no new major version still gives what code needed of it:
 its signature, its freedom from the limited facts, and for a trait the methods that an impl
 must give and may leave out (versions.change-needed). -/
 theorem Decl.meets_keeps {d e : Decl S} (h : d.change e ≠ .major) (hp : d.ProofsKept e)
-    (hu : ∀ ns, e = .trait ns → ns.Pairwise fun a b => ¬(a.name = b.name))
+    (hu : ∀ p ns, e = .trait p ns → ns.Pairwise fun a b => ¬(a.name = b.name))
     {n : Need S} (hn : d.meets n) : e.meets n := by
-  rcases Decl.keeps_iff.mp h with ⟨s, f, g, rfl, rfl, hc⟩ | ⟨ms, ns, rfl, rfl, hc⟩ |
+  rcases Decl.keeps_iff.mp h with ⟨s, f, g, rfl, rfl, hc⟩ | ⟨p, ms, ns, rfl, rfl, hc⟩ |
     ⟨s, rfl, rfl⟩
   · cases n with
     | fn t w v => exact ⟨hn.1, Facts.within_keeps hc hp hn.2⟩
@@ -59,7 +59,7 @@ theorem Decl.meets_keeps {d e : Decl S} (h : d.change e ≠ .major) (hp : d.Proo
   · obtain ⟨hold, hnew⟩ := methodsKeep_iff.mp hc
     have one : ∀ {a b : Method S}, a ∈ ns → b ∈ ns → a.name = b.name → a = b :=
       fun ha hb he => eq_of_pairwise (R := fun a b : Method S => a.name = b.name)
-        (fun _ _ e => e.symm) (hu ns rfl) ha hb he
+        (fun _ _ e => e.symm) (hu p ns rfl) ha hb he
     -- Each method of the new trait is one of the old, with no new major change.
     have back : ∀ b ∈ ns, ∃ m ∈ ms, m.name = b.name ∧ m.change b ≠ .major := by
       intro b hb
@@ -73,9 +73,9 @@ theorem Decl.meets_keeps {d e : Decl S} (h : d.change e ≠ .major) (hp : d.Proo
       exact ⟨b, List.mem_of_find?_eq_some hf, by simpa using List.find?_some hf,
         (Method.keeps_iff.mp hk).1⟩
     cases n with
-    | impl written w v =>
-        obtain ⟨h1, h2, h3⟩ := hn
-        refine ⟨fun b hb hd => ?_, fun g hg => ?_, fun b hb hno g hd => ?_⟩
+    | impl q written w v =>
+        obtain ⟨hq, h1, h2, h3⟩ := hn
+        refine ⟨hq, fun b hb hd => ?_, fun g hg => ?_, fun b hb hno g hd => ?_⟩
         · obtain ⟨m, hm, he, hk⟩ := back b hb
           rw [← he]
           refine h1 m hm ?_
@@ -109,17 +109,13 @@ theorem Decl.meets_keeps {d e : Decl S} (h : d.change e ≠ .major) (hp : d.Proo
 
 /-! ## Paths -/
 
-/-- What a version adds takes no path of another package: of the items that other packages may
-name, none that is new under its name hides a namespace that was there, and no type that is new
-under its name has the name of a value that was there. Private items take no path
+/-- What a version adds hides no child module: of the items that other packages may name, none that
+is new under its name hides a namespace that was there. Private items hide none
 (program.visibility), so they have no condition. -/
-structure HidesNothing (A B : Package S) : Prop where
-  child : ∀ n, ∀ i ∈ seen outside B.modules.items n,
+def HidesNothing (A B : Package S) : Prop :=
+  ∀ n, ∀ i ∈ seen outside B.modules.items n,
     (∀ j ∈ seen outside A.modules.items n, j.name ≠ i.name) →
     A.modules.isNamespace (n ++ [i.name]) = false
-  value : ∀ n, ∀ i ∈ seen outside B.modules.items n, i.space = .type →
-    named (seen outside A.modules.items n) .type i.name = none →
-    named (seen outside A.modules.items n) .value i.name = none
 
 /-- The proofs of a version's items are kept, wherever both versions have the item. -/
 def ProofsKept (A B : Package S) : Prop :=
@@ -162,7 +158,7 @@ theorem namespace_kept {A B : Package S} (h : A.api.change B.api ≠ .major) {n 
       exact List.any_eq_true.mpr ⟨k, hk, hke ▸ hp⟩
   · simp at he'
 
-omit [DecidableEq S] in
+omit [DecidableEq S] [Signature S] in
 /-- The item of a name among those that are seen is the one that the module declares. -/
 theorem seen_named {is : List (Item (Decl S))} {q : Item (Decl S) → Bool} {s : Space}
     {x : String} {i : Item (Decl S)}
@@ -178,12 +174,23 @@ theorem seen_named {is : List (Item (Decl S))} {q : Item (Decl S) → Bool} {s :
         (R := fun a b : Item (Decl S) => a.name = b.name ∧ a.space = b.space)
         (fun _ _ e => ⟨e.1.symm, e.2.symm⟩) one hj hi ⟨hx'.trans hx.symm, hs'.trans hs.symm⟩)
 
-/-- What a path of another package picks in a module of a version, when it is `pub`, it picks
-in the next: the item of the same name, in the same namespace, though a member follows. -/
-theorem pick_kept {A B : Package S} (hA : A.Ok) (h : A.api.change B.api ≠ .major)
-    (hh : HidesNothing A B) {n : ModName} {s : Space} {rest : List String} {x : String}
+omit [DecidableEq S] in
+/-- What other packages see of a version is `pub`: no module has the name of the one that they look
+from. -/
+theorem seen_pub {A : Package S} (hA : A.Ok) {n : ModName} {i : Item (Decl S)}
+    (hi : i ∈ seen outside A.modules.items n) : i.isPub = true := by
+  obtain ⟨hi, hp⟩ := List.mem_filter.mp hi
+  obtain ⟨m, hm, rfl, _⟩ := Package.mem_items hi
+  simpa [outside, (hA.segments m hm).1] using hp
+
+/-- What a path of another package picks in a module of a version, when a member may follow it, it
+picks in the next: the item of the same name, in the same namespace. A type, a trait or an effect
+that took a constant's or a variant's place would need a new major version
+(versions.change-needed). -/
+theorem pick_kept {A B : Package S} (hA : A.Ok) (hB' : B.Ok)
+    (h : A.api.change B.api ≠ .major) {n : ModName} {s : Space} {rest : List String} {x : String}
     {i : Item (Decl S)} (hi : pick (seen outside A.modules.items n) s rest x = some i)
-    (hp : i.isPub = true) :
+    (hp : i.isPub = true) (hm : rest ≠ [] → i.kind.hasMembers = true) :
     ∃ s' j, named (A.modules.items n) s' x = some i ∧
       named (B.modules.items n) s' x = some j ∧
       pick (seen outside B.modules.items n) s rest x = some j ∧ j.isPub = true ∧
@@ -214,13 +221,34 @@ theorem pick_kept {A B : Package S} (hA : A.Ok) (h : A.api.change B.api ≠ .maj
           cases hB : named (seen outside B.modules.items n) .type x with
           | none => rw [Option.none_or]; exact named_seen hj (by simp [hrest.1])
           | some k =>
-              obtain ⟨hk, hkx, hks⟩ := named_mem hB
-              have := hh.value n k hk hks (hkx ▸ hT)
-              rw [hkx, hi] at this
-              simp at this
+              have hkp := seen_pub hB' (named_mem hB).1
+              have hB := seen_named (hB'.names n) hB
+              have ha : A.api.entry (.item n .type x) = none := by
+                simp only [Package.api, Package.entry]
+                cases hk' : named (A.modules.items n) .type x with
+                | none => rfl
+                | some k' =>
+                    simp only [Option.bind_some, Package.entryOf, ite_eq_right_iff, reduceCtorEq]
+                    intro hp'
+                    have hs : named (seen outside A.modules.items n) .type x = some k' :=
+                      named_seen hk' (by simp [hp'])
+                    rw [hs] at hT
+                    cases hT
+              have hv : Entry.isValue (A.api.entry (.item n .value x)) = true := by
+                have hs := (named_mem hi').2.2
+                have hm := hm (by simpa using hr)
+                simp only [Package.api, Package.entry, hi', Option.bind_some, Package.entryOf, hp,
+                  ite_true]
+                revert hs hm
+                unfold Item.space
+                cases i.kind <;> simp [Kind.space, Kind.hasMembers, Entry.isValue]
+              have hb : (B.api.entry (.item n .type x)).isSome = true := by
+                simp [Package.api, Package.entry, hB, Package.entryOf, hkp]
+              have := (Api.keeps_iff.mp h).2.1 (.item n .type x)
+              simp [Api.takes, ha, hv, hb] at this
 
 /-- A path that named a `pub` item of a version names the same item of the next. -/
-theorem walk_kept {A B : Package S} (hA : A.Ok) (h : A.api.change B.api ≠ .major)
+theorem walk_kept {A B : Package S} (hA : A.Ok) (hB' : B.Ok) (h : A.api.change B.api ≠ .major)
     (hh : HidesNothing A B) {s : Space} {home : ModName} {i : Item (Decl S)}
     {rest : List String} (hp : i.isPub = true) :
     ∀ {p : List String} {n : ModName},
@@ -236,7 +264,13 @@ theorem walk_kept {A B : Package S} (hA : A.Ok) (h : A.api.change B.api ≠ .maj
       | some k =>
           rw [hk] at e
           obtain ⟨rfl, rfl, rfl⟩ := ofItem_item e
-          obtain ⟨s', j, hiA, hB, hpick, hj, hkind, hc⟩ := pick_kept hA h hh hk hp
+          obtain ⟨s', j, hiA, hB, hpick, hj, hkind, hc⟩ := pick_kept hA hB' h hk hp fun hr => by
+            simp only [ofItem, hp] at e
+            split at e
+            · simp at e
+            · split at e
+              · simp at e
+              · next hw => simpa [hr] using hw
           have hx := (named_mem hiA).2.1
           refine ⟨s', j, hx ▸ hiA, hx ▸ hB, ?_, hj, hkind, hc⟩
           unfold walk
@@ -252,11 +286,11 @@ theorem walk_kept {A B : Package S} (hA : A.Ok) (h : A.api.change B.api ≠ .maj
           dsimp only at e
           split at e
           · next hr =>
-              obtain ⟨s', j, hiA, hB, hw, hrest⟩ := walk_kept hA h hh hp e
+              obtain ⟨s', j, hiA, hB, hw, hrest⟩ := walk_kept hA hB' h hh hp e
               refine ⟨s', j, hiA, hB, ?_, hrest⟩
               have : pick (seen outside B.modules.items n) s p x = none := by
                 refine (pick_none hr.1).mpr fun j hj hx => ?_
-                have := hh.child n j hj fun k hk' => hx ▸ (pick_none hr.1).mp hk k hk'
+                have := hh n j hj fun k hk' => hx ▸ (pick_none hr.1).mp hk k hk'
                 rw [hx, hr.2] at this
                 exact absurd this (by simp)
               unfold walk
@@ -271,9 +305,9 @@ theorem PathUse.kept {A B : Package S} (hA : A.Ok) (h : A.api.change B.api ≠ .
     (hh : HidesNothing A B) (hp : ProofsKept A B) (hB : B.Ok) {u : PathUse S}
     (hu : u.Checks A) : u.Checks B := by
   obtain ⟨i, hw, hpub, hname, hkind, hneed⟩ := hu
-  obtain ⟨s', j, hiA, hBj, hwB, hj, hk, hc⟩ := walk_kept hA h hh hpub hw
+  obtain ⟨s', j, hiA, hBj, hwB, hj, hk, hc⟩ := walk_kept hA hB h hh hpub hw
   refine ⟨j, hwB, hj, (named_mem hBj).2.1.trans hname, hk.trans hkind, ?_⟩
   exact Decl.meets_keeps hc (hp _ _ _ _ _ hiA hBj)
-    (fun ns hns => hB.methods _ j (named_mem hBj).1 ns hns) hneed
+    (fun p ns hns => hB.methods _ j (named_mem hBj).1 p ns hns) hneed
 
 end Stilt.Names
