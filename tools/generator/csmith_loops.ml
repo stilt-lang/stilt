@@ -72,8 +72,9 @@ let trapped p g =
     (call r g ~n ~traps) "}"
 
 (* How many functions of each kind a program has. *)
-let chains = 14
-let writes = 12
+let chains = 11
+let writes = 9
+let walks = 6
 let values = 2
 let risky = 8
 
@@ -93,6 +94,37 @@ let main p ~safe ~traps =
     @ line "print(\"end\")")
     "}"
 
+(* The functions that [main] calls, and among them those whose calls panic when
+   their arguments ask for it. *)
+let functions p =
+  let times n func = Pick.times n (fun () -> func p ~risky:false) in
+  let chains = times chains Csmith_loops_chains.func in
+  let writes = times writes Csmith_loops_writes.func in
+  let walks = times walks Csmith_loops_walks.func in
+  let values = Pick.times values (fun () -> Csmith_loops_values.func p) in
+  let traps =
+    Pick.times risky (fun () ->
+        let func =
+          Pick.weighted p.Context.r
+            [
+              (5, Csmith_loops_chains.func);
+              (2, Csmith_loops_writes.func);
+              (2, Csmith_loops_walks.func);
+            ]
+        in
+        func p ~risky:true)
+  in
+  (chains @ writes @ walks @ values @ traps, traps)
+
+(* The types of the elements that the functions name, each once. *)
+let elems all =
+  List.fold_left
+    (fun known (e : Elems.t) ->
+      if List.exists (fun (k : Elems.t) -> k.tag = e.tag) known then known
+      else known @ [ e ])
+    []
+    (List.concat_map (fun g -> g.f.elems) all)
+
 let program seed =
   let r = Pick.make (Hashtbl.hash (seed, "loops")) in
   let p =
@@ -108,37 +140,19 @@ let program seed =
       marks = Some (Pick.marks ~first:1_000 seed);
     }
   in
-  let chains =
-    Pick.times chains (fun () -> Csmith_loops_chains.func p ~risky:false)
-  in
-  let writes =
-    Pick.times writes (fun () -> Csmith_loops_writes.func p ~risky:false)
-  in
-  let values = Pick.times values (fun () -> Csmith_loops_values.func p) in
-  let traps =
-    Pick.times risky (fun () ->
-        if Pick.chance r 0.7 then Csmith_loops_chains.func p ~risky:true
-        else Csmith_loops_writes.func p ~risky:true)
-  in
-  let all = chains @ writes @ values @ traps in
-  let elems =
-    List.fold_left
-      (fun known (e : Elems.t) ->
-        if List.exists (fun (k : Elems.t) -> k.tag = e.tag) known then known
-        else known @ [ e ])
-      []
-      (List.concat_map (fun g -> g.f.elems) all)
-  in
+  let all, traps = functions p in
   let items =
     Elems.decls @ Csmith_loops_holders.decls @ Csmith_loops_values.types
     @ shared
     @ Csmith_loops_holders.helpers p
     @ Csmith_loops_values.helpers p
-    @ List.concat_map (helpers p) elems
+    @ List.concat_map (helpers p) (elems all)
     @ List.map (fun g -> g.lines) all
     @ List.map (calls p) all
     @ List.map (trapped p) traps
     @ [ main p ~safe:all ~traps ]
   in
-  String.concat "\n"
-    (List.map render (line "use std.array" :: line "use std.cli" :: items))
+  let uses =
+    List.concat_map (fun m -> line ("use std." ^ m)) [ "array"; "cli"; "view" ]
+  in
+  String.concat "\n" (List.map render (uses :: items))

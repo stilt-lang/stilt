@@ -23,7 +23,12 @@ val decls : Code.line list list
 (** The types that the elements and the lists' holders name. *)
 
 val number : Pick.t -> t
-(** An element of one word that isn't freed: a number or a [bool]. *)
+(** An element that isn't freed: a number, a [bool] or, now and then, one of
+    {!empty}. *)
+
+val empty : Pick.t -> t
+(** An element that holds nothing: [()], a record without fields, or a tuple of
+    them. *)
 
 val pick : Pick.t -> t
 (** A type of element, [i64] more often than the others. *)

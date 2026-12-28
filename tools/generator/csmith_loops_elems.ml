@@ -198,8 +198,58 @@ let chain =
             (spf "(match %s { End => End, Link(_, rest) => rest })" place));
   }
 
+(* A type whose one value is [value], which holds nothing: a list of them has
+   a length and no more. *)
+let holding_nothing ty tag value =
+  {
+    ty;
+    tag;
+    make = (fun _ -> value);
+    read = (fun x -> spf "(if (%s == %s) { 4 } else { 9 })" x value);
+    step = (fun _ x -> x);
+    poke = (fun _ place _ -> assign place value);
+  }
+
+let empties =
+  [
+    (6, holding_nothing "Mark" "mark" "Mark {}");
+    (2, holding_nothing "()" "unit" "()");
+    (1, holding_nothing "(Mark, ())" "blank" "(Mark {}, ())");
+    (1, holding_nothing "(Mark, Mark)" "marks" "(Mark {}, Mark {})");
+    (1, holding_nothing "Only<Mark>" "only_mark" "Only { it: Mark {} }");
+    (1, holding_nothing "Only<()>" "only_unit" "Only { it: () }");
+  ]
+
+let empty r = Pick.weighted r empties
+
+(* A type that holds one integer beside what holds nothing: [make] gives an
+   element made from the integer, which [place] holds at [field]. *)
+let beside ty tag make field =
+  let at place = spf "%s.%s" place field in
+  {
+    ty;
+    tag;
+    make;
+    read = at;
+    step = (fun r x -> make (int_step r (at x)));
+    poke =
+      (fun r place v ->
+        if Pick.chance r 0.5 then assign place (make v)
+        else line (spf "%s = %s" (at place) v));
+  }
+
+let besides =
+  [
+    (2, beside "Beside" "beside" (spf "Beside { gone: Mark {}, n: %s }") "n");
+    (1, beside "(Mark, i64)" "marked" (spf "(Mark {}, %s)") "1");
+    (1, beside "Only<i64>" "only_i64" (spf "Only { it: %s }") "it");
+  ]
+
 let decls =
   [
+    line "type Mark = {}";
+    line "type Beside = { gone: Mark, n: i64 }";
+    line "type Only<T> = { it: T }";
     line "type Chain = | End | Link(i64, Chain)";
     line "type Hue = | Red | Rgb(i64, u8)";
     line "type Rec = { n: i64, name: str, xs: List<i64> }";
@@ -217,11 +267,12 @@ let numbers =
     (2, bool);
   ]
 
-let number r = Pick.weighted r numbers
+let number r =
+  if Pick.chance r 0.1 then empty r else Pick.weighted r (numbers @ besides)
 
 let pick r =
   Pick.weighted r
-    (numbers
+    (numbers @ empties @ besides
     @ [
         (4, str);
         (2, pair);
