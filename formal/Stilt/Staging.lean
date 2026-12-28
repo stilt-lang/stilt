@@ -8,6 +8,11 @@ import Stilt.Staging.FoldTyped
 import Stilt.Staging.FoldExamples
 import Stilt.Staging.FillExamples
 import Stilt.Staging.MetaExamples
+import Stilt.Staging.MetaBlind
+import Stilt.Staging.MetaUse
+import Stilt.Staging.Cursor
+import Stilt.Staging.Placed
+import Stilt.Staging.FailedUses
 import Stilt.Staging.Whole
 import Stilt.Staging.Fields
 import Stilt.Staging.Arms
@@ -22,11 +27,16 @@ The model of chapter 16 of the Reference, over the expressions and types of the 
 
 * **Pattern macros**: `Tokens` to `Uses` match a macro's patterns, one arm and one way, and fill
   its template, and `Expansion` ends nested expansions, in every order. `Order` gives the
-  one error of an expansion that fails.
+  one error of an expansion that fails, and `Placed` puts each token of an expansion where the user
+  wrote it, or at a use that they wrote.
 * **Filling**: `Fill`, `FillFree` and `FillTyped` replace the holes of a template or a quote with
-  code, hygienically, and keep its type.
+  code, hygienically, and keep its type. `FillNames` and `FillHoles` say whose each name of the
+  result is when a quote binds a name that it was given.
 * **Procedural macros**: `Meta` runs a macro's body within its steps and frames; `MetaTyped`
-  proves that it never goes wrong and `MetaEnds` that it always ends, one way.
+  proves that it never goes wrong and that the names it writes are the user's or fresh
+  (`MetaNames`), `MetaEnds` that it always ends, one way, and `MetaBlind` that a run doesn't show the
+  code it makes. `Cursor` reads the tokens of a part, `MetaUse` finds the macro of a use and orders
+  the modules, and `FailedUses` is what follows from a use whose macro raised.
 * **Staging**: `Static` says what is known at build time, `Folding` replaces a staged form with
   what it leaves, `Erasure` proves that the program does the same and `FoldTyped` that it keeps
   its type.

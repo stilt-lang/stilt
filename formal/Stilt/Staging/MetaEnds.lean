@@ -89,7 +89,7 @@ theorem eval_mono {fns : List Fn} {k : Nat} : ∀ {fuel fuel' : Nat}, fuel ≤ f
       | list vs => exact turns_le (fun _ _ => ih _ _ b) vs v
       | _ => exact .refl _
     | quote hs code es => exact .bind (evalAll_le (ih _ _) es) fun _ => .refl _
-    | raise e => exact .bind (ih _ _ e) fun _ => .refl _
+    | fresh e | raise e => exact .bind (ih _ _ e) fun _ => .refl _
 
 /-- **How a run ends doesn't depend on the evaluator's fuel**, nor do the steps it takes. -/
 theorem eval_fuel {fns : List Fn} {k fuel fuel' frames steps : Nat} {env : Env} {t : Term}
@@ -237,6 +237,12 @@ theorem eval_ends (fns : List Fn) (k : Nat) : ∀ (n : Nat) (t : Term) (frames :
         · exact .pure _ n
         · exact .ends _ n
       · exact .ends _ n
+    | fresh e ih =>
+      intro frames env
+      refine .succ (.bind (ih frames env) fun v => ?_)
+      cases v with
+      | str s => exact .step fun n' _ => .const fun i _ => ⟨_, i, Nat.le_refl i, rfl⟩
+      | _ => exact .ends _ n
     | raise e ih => intro frames env; exact .succ (.bind (ih frames env) fun v => .ends _ n)
 
 /-- **A macro's use always ends, and ends one way** (macros.running, macros.step-limits): within

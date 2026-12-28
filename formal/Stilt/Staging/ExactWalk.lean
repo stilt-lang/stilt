@@ -1,28 +1,32 @@
 import Stilt.Staging.TypeWalkEnds
 
 /-!
-# An exact rule for types that grow
+# An alternative rule for types that grow, which is exact
 
-The rule of meta.types-without-shape on a type that grows counts: such a type fails at the fourth
-type of its declaration. A walk that an impl of a guard ends only after that is refused although
-it ends, as `late_refused` shows on a guard's impl whose bound holds through three traits.
+This is not the rule of the language. The rule of meta.types-without-shape on a type that grows
+counts: such a type fails at the fourth type of its declaration (`Stilt.Staging.TypeWalkEnds`). A
+walk that an impl of a guard ends only after that is refused although it ends, as `late_refused`
+shows on a guard's impl whose bound holds through three traits. This module proves that a rule
+that refuses no such type exists. It accepts every type that the counting rule accepts and more,
+so a language with the counting rule may take it and keep every program.
 
-A rule that refuses no such type exists. Whether a type has an impl depends on its symbol and on
-which traits its arguments have impls of, since an impl is for a type constructor at the impl's own
-parameters (traits.coherence, traits.trait-arguments). So take the graph of tests.growth-test over
-the declarations **told apart by the traits that their arguments implement**, leave out those with
-an impl of a guard, and let a type fail when its declaration grows there. `exactParts` is that
-walk, and it takes no count:
+Whether a type has an impl depends on its symbol and on which traits its arguments have impls of,
+since an impl is for a type constructor at the impl's own parameters. So take the graph of
+tests.growth-test over the declarations **told apart by the traits that their arguments
+implement**, leave out those with an impl of a guard, and let a type fail when its declaration
+grows there. `exactParts` is that walk, and it takes no count:
 
 * `exact_ends`: it ends on every type;
-* `exact_iff`: it accepts a type exactly when the walk with no rule on growth does. So it refuses
-  a type for growing only where that walk never ends, and a toolchain that had no such rule gave
-  no answer.
+* `exact_iff`: it accepts a type exactly when the walk with no rule on growth does, so it refuses
+  a type for growing only where that walk never ends.
 
-`Impls` are the impls of traits without parameters whose bounds are such traits. The theorems ask
-only that a type's class come from its symbol and its arguments' classes, and that its class and
-its symbol tell whether it has an impl of a guard. A bound with arguments, `T: Convert<U>`, can
-compare types without limit, and is outside.
+The theorems ask that a type's class come from its symbol and its arguments' classes, and that its
+label tell whether it has an impl of a guard. `Stilt.Staging.ExactImpls` gives such classes for
+the impls of traits without parameters, whose bounds are such traits. It leaves out:
+
+* a bound with arguments, `T: Convert<U>`, which compares types that may be of any size;
+* the bounds of a `where` clause, which are on the types that an impl gives a trait's parameters;
+* the structural impls of the prelude's traits, which follow the types that a type holds.
 -/
 
 namespace Stilt.Staging

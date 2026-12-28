@@ -1,36 +1,39 @@
-import Stilt.Staging.Meta
+import Stilt.Staging.MetaEnds
+import Stilt.Staging.MetaNames
 
 /-!
-# A macro's run never goes wrong, and writes no name of its own
+# A macro's run never goes wrong, and writes no name but the user's and fresh ones
 
-`Typed` is the type system of the macro calculus. A quote is typed when its holes are the only
-names that it leaves free, which resolves its names where it is written (macros.quote-hygiene),
-and when each splice has a type that stands as code: code, or a number, a Boolean or a string, as
-a literal (macros.splices, macros.literal-splices). A list spliced as one element is no such type
-(E0311, macros.spreads).
+`Typed` is the type system of the macro calculus. A quote is typed when its holes and the names
+that it splices are the only ones that it leaves free, which resolves its names where it is written
+(macros.quote-hygiene), and when each splice has a type that stands as code: code, a name, or a
+number, a Boolean or a string, as a literal (macros.splices, macros.literal-splices). A list spliced
+as one element is no such type (E0311, macros.spreads).
 
 `eval_ok` is the soundness of the calculus: a typed run ends with a value of its type, with a
-raise of an error, or stopped by a limit or a panic, and never otherwise. A value of the type of
-code is one whose free names satisfy `U`, whatever `U` holds of the parts' names, so the result
-of a macro names no variable but those of its parts (`runMacro_sound`).
+raise of an error, or stopped by a limit or a panic, and never otherwise. The names of its values
+are those of its parts, `U`, or ones that `fresh` made, and the code that it makes binds these and
+the names that its own quotes mark (`runMacro_sound`).
 -/
 
 namespace Stilt.Staging.Meta
 
-inductive MTy | int | bool | str | code | list (τ : MTy)
+inductive MTy | int | bool | str | name | code | list (τ : MTy)
 
 /-- The types whose values are spliced. -/
 def MTy.splices : MTy → Bool
   | .list _ => false
   | _ => true
 
-/-- A value of a type. Code of the parts uses the names that `U` gives. -/
-inductive ValTy (U : Name → Prop) : Val → MTy → Prop
-  | int {n : Int} : ValTy U (.int n) .int
-  | bool {b : Bool} : ValTy U (.bool b) .bool
-  | str {s : String} : ValTy U (.str s) .str
-  | list {vs : List Val} {τ : MTy} : (∀ v ∈ vs, ValTy U v τ) → ValTy U (.list vs) (.list τ)
-  | code {e : Expr} : (∀ x, e.free x = true → U x) → ValTy U (.code e) .code
+/-- A value of a type in the expansion `k`, whose names satisfy `N`: names, and code that uses only
+such names and binds only such names and the expansion's own. -/
+inductive ValTy (k : Nat) (N : Name → Prop) : Val → MTy → Prop
+  | int {n : Int} : ValTy k N (.int n) .int
+  | bool {b : Bool} : ValTy k N (.bool b) .bool
+  | str {s : String} : ValTy k N (.str s) .str
+  | list {vs : List Val} {τ : MTy} : (∀ v ∈ vs, ValTy k N v τ) → ValTy k N (.list vs) (.list τ)
+  | name {x : Name} : N x → ValTy k N (.name x) .name
+  | code {e : Expr} : (∀ x, e.free x = true → N x) → (∀ x ∈ binds e, N x ∨ Own k x) → ValTy k N (.code e) .code
 
 inductive NativeTy : Native → List MTy → MTy → Prop
   | add : NativeTy .add [.int, .int] .int
@@ -38,13 +41,16 @@ inductive NativeTy : Native → List MTy → MTy → Prop
   | less : NativeTy .less [.int, .int] .bool
   | len {τ : MTy} : NativeTy .len [.list τ] .int
   | get {τ : MTy} : NativeTy .get [.list τ, .int] τ
+  | text : NativeTy .text [.name] .str
 
-/-- A quote whose names are resolved: it leaves free only its holes, and it binds only names of
-the expansion, whatever stands for the holes. -/
-structure Resolved (hs : List Name) (code : Nat → Expr) : Prop where
-  free : ∀ k x, (code k).free x = true → x ∈ hs
-  binds : ∀ k (ρ : Fragments), ρ.map Prod.fst = hs →
-    (∀ p ∈ ρ, ∀ z, p.2.free z = true → Unmarked z) → hygienic ρ (code k) = true
+/-- A quote whose names are resolved, whatever names `xs` it splices: it leaves free only its holes
+and these, it binds only these and names of the expansion, and it binds no hole. A hole's name
+begins with a `$`. -/
+structure Resolved (hs : List Name) (code : Nat → List Name → Expr) : Prop where
+  dollar : ∀ h ∈ hs, h.toList.head? = some '$'
+  free : ∀ k xs x, (code k xs).free x = true → x ∈ hs ∨ x ∈ xs
+  binds : ∀ k xs, ∀ x ∈ binds (code k xs), x ∈ xs ∨ Own k x
+  holes : ∀ k xs, (∀ x ∈ xs, x ∉ hs) → hygienic (blank hs) (code k xs) = true
 
 /-- The signature of each function: its parameters' types and its result's. -/
 abbrev Sigs := List (Name × List MTy × MTy)
@@ -68,6 +74,7 @@ inductive Typed (S : Sigs) : TCtx → Term → MTy → Prop
   | quote {Γ hs code es τs} : Resolved hs code → hs.length = es.length → es.length = τs.length →
       (∀ τ ∈ τs, τ.splices = true) → (∀ q ∈ es.zip τs, Typed S Γ q.1 q.2) →
       Typed S Γ (.quote hs code es) .code
+  | fresh {Γ e} : Typed S Γ e .str → Typed S Γ (.fresh e) .name
   /-- `raise e`, of a `meta.Error`, whose message is a string here. It has every type. -/
   | raise {Γ e τ} : Typed S Γ e .str → Typed S Γ (.raise e) τ
 
@@ -76,85 +83,108 @@ def FnsTyped (S : Sigs) (fns : List Fn) : Prop := ∀ f τs τ, S.lookup f = som
   ∃ d, fns.find? (·.name == f) = some d ∧ d.params.length = τs.length ∧
     Typed S (d.params.zip τs) d.body τ
 
-variable {U : Name → Prop} {α β : Type}
+variable {U : Name → Prop} {k n : Nat} {α β : Type}
+
+theorem ValTy.mono {N N' : Name → Prop} (hN : ∀ x, N x → N' x) {v : Val} {τ : MTy} (h : ValTy k N v τ) :
+    ValTy k N' v τ := by
+  induction h with
+  | list _ ih => exact .list ih
+  | name h => exact .name (hN _ h)
+  | code h h' => exact .code (fun x hx => hN x (h x hx)) fun x hx => (h' x hx).imp (hN x) id
+  | _ => constructor
+
+/-- A value that a run may have with `n` steps left. -/
+abbrev ValAt (U : Name → Prop) (k n : Nat) : Val → MTy → Prop := ValTy k (Known U k n)
+
+theorem ValTy.later {n' : Nat} {v : Val} {τ : MTy} (h : ValAt U k n v τ) (hn : n' ≤ n) : ValAt U k n' v τ :=
+  h.mono fun _ => .mono hn
 
 /-- How a typed run may end. -/
-def EndOk (U : Name → Prop) (P : α → Prop) : End α → Prop
+def EndOk (P : α → Prop) : End α → Prop
   | .val a => P a
-  | .raised e => ValTy U e .str
+  | .raised e => ∃ s, e = .str s
   | .stopped _ => True
   | .stuck => False
 
-def RunOk (U : Name → Prop) (P : α → Prop) (m : Run α) : Prop :=
-  ∀ n r n', m n = some (r, n') → EndOk U P r
+/-- From `n` steps, a run ends as it may, with `n` steps left or fewer. -/
+def RunOk (P : Nat → α → Prop) (m : Run α) (n : Nat) : Prop :=
+  ∀ r n', m n = some (r, n') → n' ≤ n ∧ EndOk (P n') r
 
-theorem RunOk.pure {P : α → Prop} {a : α} (h : P a) : RunOk U P (Pure.pure a : Run α) := by
-  intro n r n' hr; cases hr; exact h
+theorem RunOk.pure {P : Nat → α → Prop} {a : α} (h : P n a) : RunOk P (Pure.pure a : Run α) n := by
+  intro r n' hr; cases hr; exact ⟨Nat.le_refl _, h⟩
 
-theorem RunOk.bind {P : α → Prop} {Q : β → Prop} {m : Run α} {f : α → Run β} (hm : RunOk U P m)
-    (hf : ∀ a, P a → RunOk U Q (f a)) : RunOk U Q (m >>= f) := by
-  intro n r n' hr
+theorem RunOk.bind {P : Nat → α → Prop} {Q : Nat → β → Prop} {m : Run α} {f : α → Run β} (hm : RunOk P m n)
+    (hf : ∀ a n', n' ≤ n → P n' a → RunOk Q (f a) n') : RunOk Q (m >>= f) n := by
+  intro r n' hr
   change Run.bind m f n = _ at hr
   unfold Run.bind at hr
   split at hr
   · cases hr
-  · rename_i a n₁ h; exact hf a (hm _ _ _ h) _ _ _ hr
-  · rename_i e n₁ h; cases hr; exact hm _ _ _ h
-  · cases hr; trivial
-  · rename_i n₁ h; exact (hm _ _ _ h).elim
+  · rename_i a n₁ h
+    have h₁ := hm _ _ h
+    have h₂ := hf a _ h₁.1 h₁.2 _ _ hr
+    exact ⟨Nat.le_trans h₂.1 h₁.1, h₂.2⟩
+  · rename_i e n₁ h; cases hr; exact hm _ _ h
+  · rename_i h; cases hr; exact ⟨(hm _ _ h).1, trivial⟩
+  · rename_i n₁ h; exact (hm _ _ h).2.elim
 
-theorem RunOk.step {P : α → Prop} {m : Run α} (hm : RunOk U P m) : RunOk U P m.step := by
-  intro n r n' hr
+theorem RunOk.step {P : Nat → α → Prop} {m : Run α} (hm : ∀ n' < n, RunOk P m n') : RunOk P m.step n := by
+  intro r n' hr
   cases n with
-  | zero => cases hr; trivial
-  | succ n => exact hm _ _ _ hr
+  | zero => cases hr; exact ⟨Nat.le_refl _, trivial⟩
+  | succ n => have := hm n (Nat.lt_succ_self n) _ _ hr; exact ⟨Nat.le_succ_of_le this.1, this.2⟩
 
-theorem RunOk.stopped {P : α → Prop} (s : Stop) : RunOk U P (.ends (.stopped s) : Run α) := by
-  intro n r n' hr; cases hr; trivial
+theorem RunOk.stopped {P : Nat → α → Prop} (s : Stop) : RunOk P (.ends (.stopped s) : Run α) n := by
+  intro r n' hr; cases hr; exact ⟨Nat.le_refl _, trivial⟩
 
 /-- Values of a list of types. -/
-def ValsTy (U : Name → Prop) (vs : List Val) (τs : List MTy) : Prop :=
-  vs.length = τs.length ∧ ∀ q ∈ vs.zip τs, ValTy U q.1 q.2
+def ValsAt (U : Name → Prop) (k n : Nat) (vs : List Val) (τs : List MTy) : Prop :=
+  vs.length = τs.length ∧ ∀ q ∈ vs.zip τs, ValAt U k n q.1 q.2
 
-theorem evalAll_ok {ev : Term → Run Val} : ∀ {es : List Term} {τs : List MTy},
-    es.length = τs.length → (∀ q ∈ es.zip τs, RunOk U (ValTy U · q.2) (ev q.1)) →
-    RunOk U (ValsTy U · τs) (evalAll ev es)
-  | [], [], _, _ => .pure ⟨rfl, fun _ h => by cases h⟩
-  | [], _ :: _, h, _ | _ :: _, [], h, _ => by cases h
-  | e :: es, τ :: τs, hl, h =>
-    .bind (h (e, τ) (by simp)) fun v hv =>
+theorem evalAll_ok {ev : Term → Run Val} : ∀ {es : List Term} {τs : List MTy} {n : Nat},
+    es.length = τs.length → (∀ q ∈ es.zip τs, ∀ n' ≤ n, RunOk (ValAt U k · · q.2) (ev q.1) n') →
+    RunOk (ValsAt U k · · τs) (evalAll ev es) n
+  | [], [], _, _, _ => .pure ⟨rfl, fun _ h => by cases h⟩
+  | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => by cases h
+  | e :: es, τ :: τs, n, hl, h =>
+    .bind (h (e, τ) (by simp) n (Nat.le_refl n)) fun v n₁ hn₁ hv =>
       .bind (evalAll_ok (es := es) (τs := τs) (by simpa using hl)
-        fun q hq => h q (List.mem_cons_of_mem _ hq)) fun vs hvs =>
+        fun q hq n' hn' => h q (List.mem_cons_of_mem _ hq) n' (Nat.le_trans hn' hn₁)) fun vs n₂ hn₂ hvs =>
         .pure ⟨by simp [hvs.1], fun q hq => by
           rcases List.mem_cons.1 hq with rfl | hq
-          · exact hv
+          · exact hv.later hn₂
           · exact hvs.2 q hq⟩
 
 theorem native_ok {p : Native} {τs : List MTy} {τ : MTy} (hp : NativeTy p τs τ) {vs : List Val}
-    (h : ValsTy U vs τs) : RunOk U (ValTy U · τ) (p.run vs) := by
+    (h : ValsAt U k n vs τs) : RunOk (ValAt U k · · τ) (p.run vs) n := by
   obtain ⟨hl, h⟩ := h
   cases hp with
   | add | less =>
     match vs, hl, h with
     | [v, w], _, h =>
-      obtain ⟨h₁, h₂⟩ : ValTy U v .int ∧ ValTy U w .int := by simpa using h
+      obtain ⟨h₁, h₂⟩ : ValAt U k n v .int ∧ ValAt U k n w .int := by simpa using h
       cases h₁; cases h₂
       exact .pure (by constructor)
   | join =>
     match vs, hl, h with
     | [v, w], _, h =>
-      obtain ⟨h₁, h₂⟩ : ValTy U v .str ∧ ValTy U w .str := by simpa using h
+      obtain ⟨h₁, h₂⟩ : ValAt U k n v .str ∧ ValAt U k n w .str := by simpa using h
       cases h₁; cases h₂
       exact .pure .str
+  | text =>
+    match vs, hl, h with
+    | [v], _, h =>
+      have h₁ : ValAt U k n v .name := by simpa using h
+      cases h₁; exact .pure .str
   | @len σ =>
     match vs, hl, h with
     | [v], _, h =>
-      have h₁ : ValTy U v (.list σ) := by simpa using h
+      have h₁ : ValAt U k n v (.list σ) := by simpa using h
       cases h₁; exact .pure .int
   | get =>
     match vs, hl, h with
     | [v, w], _, h =>
-      obtain ⟨h₁, h₂⟩ : ValTy U v (.list τ) ∧ ValTy U w .int := by simpa using h
+      obtain ⟨h₁, h₂⟩ : ValAt U k n v (.list τ) ∧ ValAt U k n w .int := by simpa using h
       cases h₁ with
       | list hvs =>
         cases h₂
@@ -166,27 +196,34 @@ theorem native_ok {p : Native} {τs : List MTy} {τ : MTy} (hp : NativeTy p τs 
           · exact .pure (hvs u (List.mem_of_getElem? hu))
         · exact .stopped _
 
-theorem turns_ok {body : Val → Val → Run Val} {σ τ : MTy}
-    (h : ∀ a v, ValTy U a τ → ValTy U v σ → RunOk U (ValTy U · τ) (body a v)) :
-    ∀ (vs : List Val) (a : Val), ValTy U a τ → (∀ v ∈ vs, ValTy U v σ) →
-      RunOk U (ValTy U · τ) (turns body a vs)
-  | [], _, ha, _ => .pure ha
-  | v :: vs, a, ha, hvs => .step (.bind (h a v ha (hvs v (by simp))) fun a' ha' =>
-      turns_ok h vs a' ha' fun v hv => hvs v (List.mem_cons_of_mem _ hv))
+theorem turns_ok {body : Val → Val → Run Val} {σ τ : MTy} : ∀ (vs : List Val) (a : Val) (n : Nat),
+    (∀ a v, ∀ n' ≤ n, ValAt U k n' a τ → ValAt U k n' v σ → RunOk (ValAt U k · · τ) (body a v) n') →
+    ValAt U k n a τ → (∀ v ∈ vs, ValAt U k n v σ) → RunOk (ValAt U k · · τ) (turns body a vs) n
+  | [], _, _, _, ha, _ => .pure ha
+  | v :: vs, a, n, h, ha, hvs => .step fun n₁ hn₁ =>
+      .bind (h a v n₁ (Nat.le_of_lt hn₁) (ha.later (Nat.le_of_lt hn₁)) ((hvs v (by simp)).later (Nat.le_of_lt hn₁)))
+        fun a' n₂ hn₂ ha' =>
+          have hn : n₂ ≤ n := Nat.le_trans hn₂ (Nat.le_of_lt hn₁)
+          turns_ok vs a' n₂ (fun a v n' hn' => h a v n' (Nat.le_trans hn' hn)) ha'
+            fun v hv => (hvs v (List.mem_cons_of_mem _ hv)).later hn
 
-/-- The code that a spliced value stands for uses the names of the parts only. -/
-theorem splice_ok {v : Val} {τ : MTy} (h : ValTy U v τ) (hτ : τ.splices = true) :
-    ∃ e, v.spliced? = some e ∧ ∀ x, e.free x = true → U x := by
+/-! ## Quotes -/
+
+/-- Code whose names are a value's. -/
+def CodeOk (k : Nat) (N : Name → Prop) (e : Expr) : Prop :=
+  (∀ x, e.free x = true → N x) ∧ ∀ x ∈ binds e, N x ∨ Own k x
+
+/-- The code that a spliced value stands for has the names of the value only. -/
+theorem splice_ok {N : Name → Prop} {v : Val} {τ : MTy} (h : ValTy k N v τ) (hτ : τ.splices = true) :
+    ∃ e, v.spliced? = some e ∧ CodeOk k N e := by
   cases h with
-  | int => exact ⟨_, rfl, fun _ h => by cases h⟩
-  | bool => exact ⟨_, rfl, fun _ h => by cases h⟩
-  | str => exact ⟨_, rfl, fun _ h => by cases h⟩
+  | int | bool | str => exact ⟨_, rfl, fun _ h => (by cases h), fun _ h => by cases h⟩
   | list => cases hτ
-  | code h => exact ⟨_, rfl, h⟩
+  | @name x h => exact ⟨_, rfl, fun y hy => beq_iff_eq.1 hy ▸ h, fun _ h => by cases h⟩
+  | code h h' => exact ⟨_, rfl, h, h'⟩
 
-theorem splices_ok : ∀ {vs : List Val} {τs : List MTy}, ValsTy U vs τs →
-    (∀ τ ∈ τs, τ.splices = true) →
-    ∃ cs, vs.mapM Val.spliced? = some cs ∧ cs.length = vs.length ∧ ∀ e ∈ cs, ∀ x, e.free x = true → U x
+theorem splices_ok : ∀ {vs : List Val} {τs : List MTy}, ValsAt U k n vs τs → (∀ τ ∈ τs, τ.splices = true) →
+    ∃ cs, vs.mapM Val.spliced? = some cs ∧ cs.length = vs.length ∧ ∀ e ∈ cs, CodeOk k (Known U k n) e
   | [], [], _, _ => ⟨[], rfl, rfl, fun _ h => by cases h⟩
   | [], _ :: _, h, _ | _ :: _, [], h, _ => by cases h.1
   | v :: vs, τ :: τs, ⟨hl, h⟩, hs => by
@@ -199,34 +236,70 @@ theorem splices_ok : ∀ {vs : List Val} {τs : List MTy}, ValsTy U vs τs →
     · exact hf
     · exact hfs e' he'
 
-/-- **A quote writes no name of its own**: its code uses the names of what it splices only. -/
-theorem quote_ok {hs : List Name} {code : Nat → Expr} (hr : Resolved hs code) (hU : ∀ x, U x → Unmarked x)
-    (k : Nat) {cs : List Expr} (hl : hs.length = cs.length)
-    (hc : ∀ e ∈ cs, ∀ x, e.free x = true → U x) : ∀ x, (fill (hs.zip cs) (code k)).free x = true → U x := by
+theorem names_ok : ∀ {vs : List Val} {τs : List MTy}, ValsAt U k n vs τs → ∀ x ∈ names vs, Known U k n x
+  | [], _, _, _, hx => by cases hx
+  | _ :: _, [], h, _, _ => by cases h.1
+  | v :: vs, τ :: τs, ⟨hl, h⟩, x, hx => by
+    have ih := names_ok (vs := vs) (τs := τs)
+      ⟨by simpa using hl, fun q hq => h q (List.mem_cons_of_mem _ hq)⟩ x
+    have hv := h (v, τ) (by simp)
+    cases hv with
+    | name hy =>
+      rcases List.mem_cons.1 (show x ∈ _ :: names vs from hx) with rfl | hx
+      · exact hy
+      · exact ih hx
+    | _ => exact ih hx
+
+/-- **A quote writes no name of its own that isn't fresh**: its code uses the names of what it
+splices only, and binds these and names that the expansion marks. -/
+theorem quote_ok {N : Name → Prop} (hN : ∀ x, N x → x.toList.head? ≠ some '$') {hs : List Name}
+    {code : Nat → List Name → Expr} (hr : Resolved hs code) {xs : List Name} (hxs : ∀ x ∈ xs, N x)
+    {cs : List Expr} (hl : hs.length = cs.length) (hc : ∀ e ∈ cs, CodeOk k N e) :
+    CodeOk k N (fill (hs.zip cs) (code k xs)) := by
   have hfst : (hs.zip cs).map Prod.fst = hs := List.map_fst_zip (Nat.le_of_eq hl)
   have hmem : ∀ p ∈ hs.zip cs, p.2 ∈ cs := fun p hp => (List.of_mem_zip hp).2
-  intro x hx
-  have hh := hr.binds k (hs.zip cs) hfst fun p hp z hz => hU z (hc _ (hmem p hp) z hz)
-  rcases (fill_free (code k) hh).1 hx with ⟨h, hn⟩ | ⟨z, e, hz, _, he⟩
-  · have hin := hr.free k x h
-    rw [← hfst] at hin
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hin
-    exact absurd hn (by rw [List.lookup_eq_none_iff]; exact fun h => by simpa using h p hp)
-  · exact hc e (hmem (z, e) (mem_of_lookup hz)) x he
+  have hh := hr.holes k xs fun x hx hm => hN x (hxs x hx) (hr.dollar x hm)
+  refine ⟨fun x hx => ?_, fun x hx => ?_⟩
+  · rcases fill_holes (ρ := hs.zip cs) (by rw [hfst]; exact hh) hx with ⟨h, hn⟩ | ⟨p, hp, h⟩
+    · rw [hfst] at hn
+      exact hxs x ((hr.free k xs x h).resolve_left hn)
+    · exact (hc _ (hmem p hp)).1 x h
+  · rcases fill_binds (code k xs) hx with h | ⟨z, e, hz, h⟩
+    · exact (hr.binds k xs x h).imp (hxs x) id
+    · exact (hc e (hmem (z, e) (mem_of_lookup hz))).2 x h
+
+/-- **A quote hides none of the user's names** (macros.quote-hygiene): a name that it doesn't splice
+as a name is free in its code exactly when it is in a fragment that the quote uses. -/
+theorem quote_hides_none {hs : List Name} {code : Nat → List Name → Expr} (hr : Resolved hs code)
+    {xs : List Name} (hxs : ∀ x ∈ xs, x.toList.head? ≠ some '$') {cs : List Expr} (hl : hs.length = cs.length)
+    {x : Name} (hx : Apart k x) (hn : x ∉ xs) : (fill (hs.zip cs) (code k xs)).free x = true ↔
+      ∃ z e, (hs.zip cs).lookup z = some e ∧ (code k xs).free z = true ∧ e.free x = true := by
+  have hfst : (hs.zip cs).map Prod.fst = hs := List.map_fst_zip (Nat.le_of_eq hl)
+  have hh := hr.holes k xs fun y hy hm => hxs y hy (hr.dollar y hm)
+  rw [fill_free_at (by rw [hfst]; exact hh) fun h => (hr.binds k xs x h).elim hn hx.own]
+  refine ⟨fun h => h.resolve_left fun ⟨h, _⟩ => ?_, .inr⟩
+  exact (hr.free k xs x h).elim (fun h => hx.hole (hr.dollar x h)) hn
+
+/-! ## Soundness -/
 
 /-- An environment gives each variable of a context a value of its type. -/
-def EnvOk (U : Name → Prop) (env : Env) (Γ : TCtx) : Prop :=
-  ∀ x τ, Γ.lookup x = some τ → ∃ v, env.lookup x = some v ∧ ValTy U v τ
+def EnvOk (U : Name → Prop) (k n : Nat) (env : Env) (Γ : TCtx) : Prop :=
+  ∀ x τ, Γ.lookup x = some τ → ∃ v, env.lookup x = some v ∧ ValAt U k n v τ
 
-theorem EnvOk.bind {env : Env} {Γ : TCtx} (h : EnvOk U env Γ) (x : Name) {v : Val} {τ : MTy}
-    (hv : ValTy U v τ) : EnvOk U ((x, v) :: env) ((x, τ) :: Γ) := fun y σ hy => by
+theorem EnvOk.later {n' : Nat} {env : Env} {Γ : TCtx} (h : EnvOk U k n env Γ) (hn : n' ≤ n) :
+    EnvOk U k n' env Γ := fun x τ hx =>
+  let ⟨v, hv, hτ⟩ := h x τ hx
+  ⟨v, hv, hτ.later hn⟩
+
+theorem EnvOk.bind {env : Env} {Γ : TCtx} (h : EnvOk U k n env Γ) (x : Name) {v : Val} {τ : MTy}
+    (hv : ValAt U k n v τ) : EnvOk U k n ((x, v) :: env) ((x, τ) :: Γ) := fun y σ hy => by
   rw [List.lookup_cons] at hy ⊢
   cases hyx : y == x with
   | true => rw [hyx] at hy; cases hy; exact ⟨v, rfl, hv⟩
   | false => rw [hyx] at hy; exact h y σ hy
 
-theorem envOk_zip : ∀ {xs : List Name} {vs : List Val} {τs : List MTy}, ValsTy U vs τs →
-    xs.length = τs.length → EnvOk U (xs.zip vs) (xs.zip τs)
+theorem envOk_zip : ∀ {xs : List Name} {vs : List Val} {τs : List MTy}, ValsAt U k n vs τs →
+    xs.length = τs.length → EnvOk U k n (xs.zip vs) (xs.zip τs)
   | [], _, _, _, _ => fun _ _ h => by cases h
   | _ :: _, _, [], _, h => by cases h
   | _ :: _, [], _ :: _, h, _ => by cases h.1
@@ -237,23 +310,23 @@ theorem envOk_zip : ∀ {xs : List Name} {vs : List Val} {τs : List MTy}, ValsT
 
 /-- **The soundness of macros**: a typed run ends with a value of its type, raising an error, or
 stopped, and never stuck. -/
-theorem eval_ok {S : Sigs} {fns : List Fn} (hfns : FnsTyped S fns) (hU : ∀ x, U x → Unmarked x)
-    (k : Nat) : ∀ (fuel frames : Nat) {env : Env} {Γ : TCtx} {t : Term} {τ : MTy}, Typed S Γ t τ →
-      EnvOk U env Γ → RunOk U (ValTy U · τ) (eval fns k fuel frames env t)
-  | 0, _, _, _, _, _, _, _ => fun _ _ _ h => by cases h
-  | fuel + 1, frames, env, Γ, t, τ, ht, he => by
-    have ih := @eval_ok S fns hfns hU k fuel
+theorem eval_ok {S : Sigs} {fns : List Fn} (hfns : FnsTyped S fns) (hU : ∀ x, U x → Apart k x) :
+    ∀ (fuel frames n : Nat) {env : Env} {Γ : TCtx} {t : Term} {τ : MTy}, Typed S Γ t τ →
+      EnvOk U k n env Γ → RunOk (ValAt U k · · τ) (eval fns k fuel frames env t) n
+  | 0, _, _, _, _, _, _, _, _ => fun _ _ h => by cases h
+  | fuel + 1, frames, n, env, Γ, t, τ, ht, he => by
+    have ih := @eval_ok S fns hfns hU fuel
     have all : ∀ {es : List Term} {τs : List MTy}, es.length = τs.length →
         (∀ q ∈ es.zip τs, Typed S Γ q.1 q.2) →
-        RunOk U (ValsTy U · τs) (evalAll (eval fns k fuel frames env) es) := fun hl h =>
-      evalAll_ok hl fun q hq => ih frames (h q hq) he
+        RunOk (ValsAt U k · · τs) (evalAll (eval fns k fuel frames env) es) n := fun hl h =>
+      evalAll_ok hl fun q hq n' hn' => ih frames n' (h q hq) (he.later hn')
     cases ht with
     | var hx => obtain ⟨v, hv, hτ⟩ := he _ _ hx; simp only [eval, hv]; exact .pure hτ
     | int => exact .pure .int
     | bool => exact .pure .bool
     | str => exact .pure .str
     | @list _ es τ h =>
-      refine .bind (all (τs := List.replicate es.length τ) (by simp) fun q hq => ?_) fun vs hvs =>
+      refine .bind (all (τs := List.replicate es.length τ) (by simp) fun q hq => ?_) fun vs n' _ hvs =>
         .pure (.list fun v hv => ?_)
       · obtain ⟨h₁, h₂⟩ := List.of_mem_zip hq
         rw [List.eq_of_mem_replicate h₂]; exact h _ h₁
@@ -261,47 +334,71 @@ theorem eval_ok {S : Sigs} {fns : List Fn} (hfns : FnsTyped S fns) (hU : ∀ x, 
         have hlen : vs.length = es.length := by simpa using hvs.1
         have := hvs.2 (vs[i], τ) (List.mem_iff_getElem.2 ⟨i, by simp; omega, by simp⟩)
         exact this
-    | letE h₁ h₂ => exact .bind (ih _ h₁ he) fun v hv => ih _ h₂ (he.bind _ hv)
+    | letE h₁ h₂ => exact .bind (ih _ _ h₁ he) fun v n' hn hv => ih _ _ h₂ ((he.later hn).bind _ hv)
     | ite hc ha hb =>
-      refine .bind (ih _ hc he) fun v hv => ?_
+      refine .bind (ih _ _ hc he) fun v n' hn hv => ?_
       cases hv with
-      | @bool b => cases b <;> first | exact ih _ ha he | exact ih _ hb he
-    | native hp hl h => exact .bind (all hl h) fun vs hvs => .step (native_ok hp hvs)
+      | @bool b => cases b <;> first | exact ih _ _ ha (he.later hn) | exact ih _ _ hb (he.later hn)
+    | native hp hl h =>
+      exact .bind (all hl h) fun vs n' _ hvs => .step fun n'' hn => native_ok hp
+        ⟨hvs.1, fun q hq => (hvs.2 q hq).later (Nat.le_of_lt hn)⟩
     | call hf hl h =>
-      refine .bind (all hl h) fun vs hvs => ?_
+      refine .bind (all hl h) fun vs n' _ hvs => ?_
       obtain ⟨d, hd, hps, hb⟩ := hfns _ _ _ hf
       rw [hd]
       dsimp only
       rw [ite_eq_left (by rw [hps, hvs.1])]
-      refine .step ?_
+      refine .step fun n'' hn => ?_
       cases frames with
       | zero => exact .stopped _
-      | succ frames => exact ih _ hb (envOk_zip hvs hps)
+      | succ frames => exact ih _ _ hb ((envOk_zip hvs hps).later (Nat.le_of_lt hn))
     | loop hi hxs hb =>
-      refine .bind (ih _ hi he) fun v hv => .bind (ih _ hxs he) fun w hw => ?_
+      refine .bind (ih _ _ hi he) fun v n₁ hn₁ hv => .bind (ih _ _ hxs (he.later hn₁)) fun w n₂ hn₂ hw => ?_
       cases hw with
-      | list hvs => exact turns_ok (fun a' v ha' hv => ih _ hb ((he.bind _ ha').bind _ hv)) _ v hv hvs
+      | list hvs =>
+        exact turns_ok _ v n₂ (fun a' v n' hn' ha' hv => ih _ _ hb
+          (((he.later (Nat.le_trans hn' (Nat.le_trans hn₂ hn₁))).bind _ ha').bind _ hv)) (hv.later hn₂) hvs
     | quote hr hlen hl hs h =>
-      refine .bind (all hl h) fun vs hvs => ?_
+      refine .bind (all hl h) fun vs n' _ hvs => ?_
       obtain ⟨cs, hcs, hclen, hc⟩ := splices_ok hvs hs
       have hle := hlen.trans (hl.trans (hvs.1.symm.trans hclen.symm))
       rw [hcs]
       dsimp only
       rw [ite_eq_left hle]
-      exact .pure (.code (quote_ok hr hU k hle hc))
-    | raise h => exact .bind (ih _ h he) fun v hv n r n' hr => by cases hr; exact hv
+      have := quote_ok (fun x hx => hx.hole hU) hr (names_ok hvs) hle hc
+      exact .pure (.code this.1 this.2)
+    | fresh h =>
+      refine .bind (ih _ _ h he) fun v n' _ hv => ?_
+      cases hv with
+      | @str s =>
+        refine .step fun n'' _ r m hr => ?_
+        cases hr
+        exact ⟨Nat.le_refl _, .name (.inr ⟨n'', s, Nat.le_refl _, rfl⟩)⟩
+    | raise h =>
+      refine .bind (ih _ _ h he) fun v n' _ hv r m hr => ?_
+      cases hr; cases hv; exact ⟨Nat.le_refl _, _, rfl⟩
 
 /-- **A macro's use expands, raises, or is stopped** (macros.running, macros.raised-errors,
-macros.step-limits), whatever its limits, and the code that it gives names no variable but those
-of its parts, `U`. -/
+macros.step-limits), whatever its limits. The only names that it writes and that the user didn't are
+fresh (macros.tokens-and-code): a name that the code uses is one of its parts', `U`, or made by a
+call of `fresh`, and a name that the code binds is one of these or one that a quote marked.
+
+Missing from macros.tokens-and-code: spans, the kinds of tokens and what `lex` reads, `Text`, files,
+and the names that a quote writes as a field or a member. -/
 theorem runMacro_sound {S : Sigs} {fns : List Fn} {m : Fn} {τs : List MTy} {parts : List Val}
-    {k fuel steps frames n : Nat} {r : End Val} (hfns : FnsTyped S fns)
+    {fuel steps frames n : Nat} {r : End Val} (hfns : FnsTyped S fns)
     (hm : Typed S (m.params.zip τs) m.body .code) (hl : m.params.length = τs.length)
-    (hU : ∀ x, U x → Unmarked x) (hp : ValsTy U parts τs)
-    (hr : runMacro fns k fuel m parts steps frames = some (r, n)) : EndOk U (ValTy U · .code) r := by
-  refine RunOk.step ?_ steps r n hr
-  cases frames with
-  | zero => exact .stopped _
-  | succ frames => exact eval_ok hfns hU k fuel frames hm (envOk_zip hp hl)
+    (hU : ∀ x, U x → Apart k x) (hp : ValsAt U k steps parts τs)
+    (hr : runMacro fns k fuel m parts steps frames = some (r, n)) :
+    EndOk (fun v => ∃ e, v = .code e ∧ CodeOk k (Known U k n) e) r := by
+  have : RunOk (ValAt U k · · .code) (runMacro fns k fuel m parts · frames) steps := by
+    refine RunOk.step fun n' hn => ?_
+    cases frames with
+    | zero => exact .stopped _
+    | succ frames => exact eval_ok hfns hU fuel frames n' hm ((envOk_zip hp hl).later (Nat.le_of_lt hn))
+  have := (this r n hr).2
+  cases r with
+  | val v => cases this with | code h h' => exact ⟨_, rfl, h, h'⟩
+  | _ => exact this
 
 end Stilt.Staging.Meta
