@@ -79,8 +79,9 @@ example : fails (fun | .wrong (.match ..) => true | _ => false)
       [.bind "a", .bind "b"], int 0)])) = true := by decide +kernel
 
 /-- A pattern gives a type that isn't known yet its form: `|o| match o { Some(n) => n, None => 0 }` is
-an `fn(Option<i64>) -> i64`, and `|p| match p { (a, b) => a }` leaves the types of the pair's parts
-undecided, at the closure whose parameter they are part of. -/
+an `fn(Option<i64>) -> i64`, and `|p| match p { (a, b) => 1 }` leaves the types of the pair's parts
+undecided. The Reference places those errors at `a` and at `b` (types.undecided-type-location), and
+the model at the closure, since its patterns have no positions. -/
 example : typed (.fn [(.let, optional .i64)] .i64 noRow) (of [] none
     (fn 5 "o" (on (.var "o") [(some' (.bind "n"), .var "n"), (none', int 0)]))) = true := by decide +kernel
 example : undecided [5] (of [] none
