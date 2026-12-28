@@ -235,10 +235,9 @@ theorem dress_ink (cs : Text) (f : Forest Term Name Seen) : ∀ (skip : Bool) (m
 /-! ## A file -/
 
 /-- **Formatting keeps every token and every comment of a file, as it is written and in order**
-(syntax.format.comments), and writes nothing else but blanks, line
-breaks, commas and semicolons between them. The edits of `Edited` are the only others: a punned
-value (syntax.format.punning), parentheses that an expression needs, and the runs of the source
-that are copied. -/
+(syntax.format.comments), and writes nothing else but blanks, line breaks, commas and semicolons
+between them. The edits of `Edited` are the only others: a punned value (syntax.format.punning),
+parentheses that an expression needs, and the runs of the source that are copied. -/
 theorem format_keeps {cs out : Text} (h : format cs = some out) :
     ∃ ws, Edited (piecesInk (lex cs).1) ws ∧ Woven ws out := by
   unfold format at h

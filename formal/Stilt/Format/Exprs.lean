@@ -12,8 +12,8 @@ open Stilt.Lexical Stilt.Grammar
 
 /-- A block's three layouts: where it follows the head of a construct, where it opens on the line on
 which the expression before it ends, and where it is a branch. A block of one statement goes on one
-line when that fits. A statement that begins with a `.` or a `|` would
-go on with the one before it, and is in parentheses. -/
+line when that fits. A statement that begins with a `.` or a `|` would go on with the one before it,
+and is in parentheses. -/
 def block (ks : List Kid) : Form :=
   match ends? ks with
   | some (o, inner, c) =>

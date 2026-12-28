@@ -5,8 +5,8 @@ import Stilt.Format.Walk
 /-!
 # What the walk of a tree keeps
 
-`edited_layOut` says that the canonical text of a tree holds what each of its words says, but for the
-edits of `Edited`.
+`edited_layOut` says that the canonical text of a tree holds what each of its words says, but for
+the edits of `Edited`.
 -/
 
 namespace Stilt.Format

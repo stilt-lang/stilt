@@ -129,8 +129,8 @@ def links : (fuel : Nat) → List Kid → List Link
     | _ => [.index (row ks)]
 
 /-- A form and what applies to it. With two calls or more, it is a group that breaks before each `.`
-from that of the first call on. When it doesn't fit, it keeps its line up
-to the arguments of its last call, if that fits. -/
+from that of the first call on. When it doesn't fit, it keeps its line up to the arguments of its
+last call, if that fits. -/
 def postfixForm (ks : List Kid) : Form :=
   let (f, rest) := primary ks
   let ls := links (rest.length + 1) rest

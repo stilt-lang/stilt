@@ -26,8 +26,8 @@ inductive Bit where
 
 /-- What the forms around a form need of it besides its tokens. -/
 structure Shape where
-  /-- A block that opens on the line where the expression before it ends, or
-  the arm of a one-arm `catch` that ends with such a block. -/
+  /-- A block that opens on the line where the expression before it ends, or the arm of a one-arm
+  `catch` that ends with such a block. -/
   fallback : Option Doc := none
   /-- A block, or an `if`, that is a branch of an `if` with an `else`. -/
   branch : Option Doc := none
@@ -251,8 +251,8 @@ def onlyLiterals (es : List (List Kid × Option Word)) (inner : Doc) (close : Wo
     | _ => false)
     && !close.trivia.comments && inner.tokens.all (!·.trivia.comments)
 
-/-- A list between two brackets. An empty
-one never breaks, nor does one that holds a string alone, which no break would shorten. -/
+/-- A list between two brackets. An empty one never breaks, nor does one that holds a string alone,
+which no break would shorten. -/
 def listed (st : Style) (o : Word) (inner : List Kid) (c : Word) : Listed :=
   let es := elements inner
   let open_ := o.as st.kind ++ .element

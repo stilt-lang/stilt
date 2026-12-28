@@ -305,8 +305,13 @@ theorem record_fields {o c : Word} {inner : List Kid} {e : List Kid × Option Wo
   refine .all (List.mem_mapIdx.2 ⟨n, hn, rfl⟩) ?_
   exact .left holds_begin
 
-/-- The elements of a list, before each of which its group breaks when it doesn't fit
-(syntax.format.line-width), or that fill its lines (syntax.format.literal-lists). -/
+/-- Each element of a list comes after a gap: one that breaks when the list doesn't fit
+(syntax.format.line-width), or, in a list of literals, one that breaks when the element doesn't fit
+on the rest of the line (syntax.format.literal-lists).
+
+Missing from syntax.format.literal-lists: that each line then holds as many elements as fit, which
+`breaks` decides for one element at a time, which lists are laid out so (`onlyLiterals`), and the
+lines of the brackets. -/
 theorem list_elements {st : Style} {gap : Break} {restLast : Bool}
     {e : List Kid × Option Word} : ∀ {es : List (List Kid × Option Word)} {first : Bool} {n : Nat},
       e ∈ es → Holds true gap (row e.1) (listElements st gap restLast first n es).1
