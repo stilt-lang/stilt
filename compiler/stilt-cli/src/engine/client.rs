@@ -192,7 +192,8 @@ fn start_into(place: &Place, started: &mut Vec<Child>) -> Option<UnixStream> {
 /// no process behind for the system to keep.
 fn reap(started: Vec<Child>) {
     if !started.is_empty() {
-        std::thread::spawn(move || {
+        // Without a thread, nothing waits for them, and the system keeps them until this ends.
+        let _ = stilt_db::parallel::detached(move || {
             for mut child in started {
                 let _ = child.wait();
             }

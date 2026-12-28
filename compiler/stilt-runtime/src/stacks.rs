@@ -22,6 +22,10 @@ where
     F: FnOnce() -> T + Send + 'static,
     T: Send + 'static,
 {
+    #[cfg(test)]
+    if tests::REFUSED.get() {
+        return Err(io::ErrorKind::WouldBlock.into());
+    }
     // A refused thread drops what it was given, so it gets `f` through a slot that only the
     // thread that starts empties.
     let slot = Arc::new(Mutex::new(Some(f)));
@@ -47,11 +51,87 @@ where
     Err(refused.expect("SIZES isn't empty"))
 }
 
+/// Starts a thread as [`spawn`] does, which nobody joins. It waits to run `f` until its handle is
+/// gone, so that it can't end while the handle goes: glibc's `pthread_detach` reads the thread
+/// after the moment from which an ending thread frees itself (its bug 19951), and frees at once a
+/// stack as large as [`STACK`], so the read could end the process. A thread that the system refuses
+/// leaves nothing that waits.
+pub(crate) fn detached(name: &str, f: impl FnOnce() + Send + 'static) -> io::Result<()> {
+    let gate = Arc::new(Mutex::new(()));
+    let shut = gate.lock().unwrap_or_else(PoisonError::into_inner);
+    let theirs = Arc::clone(&gate);
+    let handle = spawn(name, move || {
+        drop(theirs.lock());
+        f();
+    })?;
+    drop(handle);
+    drop(shut);
+    Ok(())
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::cell::Cell;
+
+    thread_local! {
+        /// Whether the system refuses the threads that the current thread asks for, as when the
+        /// user has no more left.
+        pub(crate) static REFUSED: Cell<bool> = const { Cell::new(false) };
+    }
+
     #[test]
     fn a_thread_runs_its_function_once() {
         let handle = super::spawn("test", || 6 * 7).expect("a thread");
         assert_eq!(handle.join().ok(), Some(42));
+    }
+
+    /// Whether the current thread's handle is gone, so that nobody can join it. musl gives no
+    /// answer: it joins a thread that is detached twice.
+    #[cfg(any(target_os = "macos", target_env = "gnu"))]
+    fn handle_gone() -> bool {
+        // SAFETY: the thread is the current one, so it is alive.
+        unsafe { libc::pthread_detach(libc::pthread_self()) == libc::EINVAL }
+    }
+
+    /// Many threads start others at once, so that one is often held up between the start of a
+    /// thread and the end of its handle.
+    #[cfg(any(target_os = "macos", target_env = "gnu"))]
+    #[test]
+    fn a_thread_that_nobody_joins_runs_once_its_handle_is_gone() {
+        let start = || {
+            let (tell, told) = std::sync::mpsc::channel();
+            for _ in 0..200 {
+                let tell = tell.clone();
+                super::detached("test", move || {
+                    tell.send(handle_gone()).expect("the test waits");
+                })
+                .expect("a thread");
+                assert!(
+                    told.recv().expect("the thread runs"),
+                    "a thread with a handle"
+                );
+            }
+        };
+        std::thread::scope(|scope| {
+            let starters: Vec<_> = (0..16).map(|_| scope.spawn(start)).collect();
+            for starter in starters {
+                starter.join().expect("each thread runs without its handle");
+            }
+        });
+    }
+
+    #[test]
+    fn a_thread_that_the_system_refuses_leaves_nothing_waiting() {
+        let held = std::sync::Arc::new(());
+        let theirs = std::sync::Arc::clone(&held);
+        REFUSED.set(true);
+        let started = super::detached("test", move || drop(theirs));
+        REFUSED.set(false);
+        assert!(started.is_err());
+        assert_eq!(
+            std::sync::Arc::strong_count(&held),
+            1,
+            "its function is gone"
+        );
     }
 }

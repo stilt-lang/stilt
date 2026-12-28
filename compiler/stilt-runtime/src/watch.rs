@@ -162,7 +162,7 @@ pub fn start(program: Program) -> Running {
     let shared = Arc::new(Shared::default());
     shared.jobs.store(1, Ordering::SeqCst);
     let theirs = Arc::clone(&shared);
-    crate::stacks::spawn("main", move || {
+    crate::stacks::detached("main", move || {
         WATCHED.set(Some(Arc::clone(&theirs)));
         let status = run_main(entry, check_leaks);
         io::flush();
@@ -243,7 +243,7 @@ pub fn test(entry: Entry) -> Tested {
     let shared = Arc::new(Shared::default());
     shared.capture.store(true, Ordering::SeqCst);
     let theirs = Arc::clone(&shared);
-    crate::stacks::spawn("test", move || {
+    crate::stacks::detached("test", move || {
         WATCHED.set(Some(Arc::clone(&theirs)));
         enter();
         // SAFETY: the compiler compiled a test's entry with the signature `Entry`.

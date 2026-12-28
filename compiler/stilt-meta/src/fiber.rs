@@ -181,18 +181,18 @@ impl<'a> Machine<'a> {
         let meter = crate::value::meter();
         let _thread = crate::value::Held::new(FIBER);
         std::thread::scope(|s| {
-            std::thread::Builder::new()
+            let fiber = std::thread::Builder::new()
                 .name("macro fiber".to_owned())
-                .stack_size(STACK)
-                .spawn_scoped(s, move || {
-                    if let Some(meter) = &meter {
-                        crate::value::use_meter(meter);
-                    }
-                    let mut m = Machine::from_baton(image, baton);
-                    let up = work(&mut m);
-                    send(&done, (up, m.hand()));
-                })
-                .expect("a thread for a fiber of the run");
+                .stack_size(STACK);
+            stilt_db::parallel::unjoined(fiber, s, move || {
+                if let Some(meter) = &meter {
+                    crate::value::use_meter(meter);
+                }
+                let mut m = Machine::from_baton(image, baton);
+                let up = work(&mut m);
+                send(&done, (up, m.hand()));
+            })
+            .expect("a thread for a fiber of the run");
             drive(self)
         })
     }

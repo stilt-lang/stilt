@@ -55,7 +55,7 @@ pub(crate) fn start(job: Job) -> Result<(), Job> {
     let (tx, rx) = channel();
     let first = std::sync::Arc::new(Mutex::new(Some(job)));
     let theirs = std::sync::Arc::clone(&first);
-    let started = crate::stacks::spawn("task", move || {
+    let started = crate::stacks::detached("task", move || {
         let job = theirs.lock().unwrap_or_else(PoisonError::into_inner).take();
         work(job, &tx, &rx);
     });

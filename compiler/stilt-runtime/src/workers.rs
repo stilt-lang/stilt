@@ -98,7 +98,7 @@ fn publish(job: &Arc<Job>, parts: usize) {
     let mut queue = queue();
     while WORKERS.load(Ordering::SeqCst) < pool_size() {
         WORKERS.fetch_add(1, Ordering::SeqCst);
-        let started = crate::stacks::spawn("par", work);
+        let started = crate::stacks::detached("par", work);
         if started.is_err() {
             // The caller runs every part no worker takes.
             WORKERS.fetch_sub(1, Ordering::SeqCst);
