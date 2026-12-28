@@ -22,25 +22,17 @@ Missing from polymorphism.lazy-waits-for-nothing: the panic of a `when` that run
 
 Missing from records.field-order: `Hash`.
 
-Missing from records.update: an update of a value of a type parameter with a record bound.
-
 Missing from types.no-type-arguments: how `<` reads, which is syntax.
 
 Missing from expressions.for-iterables: every iterable but a list. The export writes the others as one.
 
 # Chapters 9 to 11.
 
-Missing from patterns.irrefutable-positions: E0321, at a `let` or a `var`.
-
-Missing from patterns.else-after-pattern: E0321, at the pattern before a parenthesized `else`.
-
 Missing from declarations.function-types: a function type with type parameters of its own, which is modeled apart.
 
 Missing from declarations.namespaces: in the theorem, the value namespace and E0209, which are modeled apart.
 
 Missing from declarations.parameters: how a parameter is written, which is syntax.
-
-Missing from declarations.recursive-types: E0309, for a record that holds itself through fields and tuples alone.
 
 Missing from declarations.running-holes: a test that reaches a hole, and release builds.
 
@@ -53,8 +45,6 @@ Missing from traits.impl-members: a trait's defaults, which the export writes in
 Missing from traits.impl-signatures: parameters of function type that aren't `escaping` in a trait's methods.
 
 Missing from traits.structural-impls: the impl of a type that holds one with an impl of its own.
-
-Missing from traits.trait-constants: E0327, for constants in a cycle.
 
 Missing from traits.trait-parameters: a trait's functions that have type parameters of their own.
 
