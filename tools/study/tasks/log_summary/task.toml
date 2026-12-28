@@ -1,0 +1,22 @@
+title = "Summary of a log"
+kind = "program"
+difficulty = 2
+statement = """
+Standard input is a log. A line of it is a time, a level and a message, separated by one space, and
+the message may hold spaces:
+
+    09:14:02 ERROR disk full
+
+Lines that don't start with a time `HH:MM:SS` and a level among `ERROR`, `WARN` and `INFO` belong
+to no entry, and are only counted. The digits of a time are not checked further.
+
+Print one line for each level in the order `ERROR`, `WARN`, `INFO`, with its number of entries, even
+when it is 0. Then print `skipped: N`, with the number of lines that belong to no entry. Then, if
+there is an error, print `last error: MESSAGE (TIME)` for the last one:
+
+    ERROR: 1
+    WARN: 0
+    INFO: 4
+    skipped: 0
+    last error: disk full (09:14:02)
+"""

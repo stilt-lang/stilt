@@ -1,0 +1,26 @@
+use std.io
+
+type Entry = { time: str, level: str, message: str }
+
+const LEVELS: List<str> = ["ERROR", "WARN", "INFO"]
+
+fn is_time(text: str) -> bool {
+  let parts = text.split(":")
+  parts.map(|p| p.len()) == [2, 2, 2] && parts.all(|p| p.is_ascii_digit())
+}
+
+fn parse(line: str) -> Option<Entry> {
+  let (time, rest) = line.split_once(" ") else return None
+  let (level, message) = rest.split_once(" ") else return None
+  if is_time(time) && LEVELS.contains(level) { Some(Entry { time, level, message }) } else { None }
+}
+
+fn main() / io {
+  let lines = io.read_lines()
+  let entries = lines.filter_map(parse)
+  for level in LEVELS { print("{level}: {entries.count(|e| e.level == level)}") }
+  print("skipped: {lines.len() - entries.len()}")
+  if let Some({ time, message, .. }) = entries.filter(|e| e.level == "ERROR").last() {
+    print("last error: {message} ({time})")
+  }
+}

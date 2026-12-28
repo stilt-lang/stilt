@@ -1,0 +1,7 @@
+extern fn string_last(n: i64) -> i64 //~ ERROR E0354
+
+extern fn string_first(n: i32) -> i32
+
+extern fn wide_first(n: i32) -> i32 //~ ERROR E0354
+
+extern fn plain(n: i64) -> i64

@@ -4,6 +4,7 @@
 //! before the body is done (errors.phases; principle 2 of the design sketch). Everything else
 //! is fixed by signatures. The variables live in a [`Table`], one per body.
 
+mod declared;
 mod diff;
 mod effects;
 mod limits;

@@ -3,11 +3,10 @@
 //! (Inferred facts, "Seven commands").
 
 use stilt_db::{Database, Program, SourceFile};
-use stilt_diag::LineIndex;
 use stilt_syntax::ast::{self, AstNode as _};
 use stilt_syntax::{SyntaxNode, TextRange, TextSize};
 
-use crate::text;
+use crate::Lined;
 
 /// The pattern of a `let` or a `var` that writes no type, with the type that inference gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,21 +22,24 @@ pub struct Local {
 
 /// The patterns of the `let` and `var` statements of the body `index` of a file's module that
 /// write no type, closures' included, in the order they are written, with their types.
-pub(super) fn untyped(db: &Database, program: Program, file: SourceFile, index: u32) -> Vec<Local> {
+pub(super) fn untyped(
+    db: &Database,
+    program: Program,
+    (file, index): (SourceFile, u32),
+    source: &Lined,
+) -> Vec<Local> {
     let bound = stilt_types::facts::local_types(db, program, file, index);
     if bound.is_empty() {
         return Vec::new();
     }
     let root = stilt_db::parse(db, file).syntax();
-    let text = text(db, file);
-    let lines = LineIndex::new(&text);
     bound
         .into_iter()
         .filter(|b| writes_type(&root, b.at) == Some(false))
         .map(|b| Local {
-            line: lines.position(&text, b.at.end()).line,
+            line: source.line(b.at.end()),
             end: b.at.end(),
-            pattern: text[usize::from(b.at.start())..usize::from(b.at.end())].to_owned(),
+            pattern: source.text[usize::from(b.at.start())..usize::from(b.at.end())].to_owned(),
             ty: b.ty,
         })
         .collect()

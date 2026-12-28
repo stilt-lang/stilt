@@ -1,4 +1,4 @@
-import Stilt.Analysis.Intervals
+import Stilt.Analysis.Quotients
 import Stilt.Panics.Tests
 
 /-!
@@ -6,8 +6,8 @@ import Stilt.Panics.Tests
 
 What an operation of the calculus gives its value, from the values read and not yet used that
 its operands pushed (`opValFacts`): the exact interval of `+`, `-`, `*` and `-a`, cut to the type's
-bounds, the relative bounds of `+` and `-` to an operand's linear form, a conversion's value its
-operand's, a list's length, and `push`'s list one longer. A comparison gives the facts it states
+bounds, and of `/` and `%` by a divisor proved positive, the relative bounds of `+` and `-` to an
+operand's linear form and of `%` to its divisor, a conversion's value its operand's, a list's length, and `push`'s list one longer. A comparison gives the facts it states
 where it is true and their negations where it is false (`cmpFacts`). `verifyOp` is the analysis's
 proof that an operation can't panic with a kind (facts.proved-divisions,
 facts.proved-overflow), and `Facts.indexOk` that an index is in range (facts.proved-indexes).
@@ -26,6 +26,14 @@ def relateLin (i : Interval) : Option (Term × Int) → Facts → Facts
   | some (t, c), H => H.relate t c i
   | none, H => H
 
+/-- The remainder's value below its divisor's, the value pushed `d + 1`th, when the number divided,
+pushed `d`th, is proved at least 0 and the divisor at least 1; closing the facts gives it below the
+divisor's linear form (facts.relative-bounds). -/
+def belowDivisor (G : Facts) (d : Nat) (H : Facts) : Facts :=
+  if (G.interval (.opnd d)).1.any (0 ≤ ·) && (G.interval (.opnd (d + 1))).1.any (1 ≤ ·) then
+    H.insert ⟨.res, .opnd (d + 1), -1⟩
+  else H
+
 /-- The facts an operation gives its value, from the facts `G` on its operands, pushed from
 the `d`th value read and not yet used, whose linear forms are `lins`, one for each operand
 (facts.intervals and facts.relative-bounds). -/
@@ -43,7 +51,12 @@ def opValFacts (o : Op) (d : Nat) (lins : List (Option (Term × Int))) (G : Fact
   | .arith .mul k, [_, _] =>
     (G.relate .zero 0 ((G.interval (.opnd d)).mul (G.interval (.opnd (d + 1))))).relate
       .zero 0 k.interval
-  | .arith .div k, [_, _] | .arith .rem k, [_, _] => G.relate .zero 0 k.interval
+  | .arith .div k, [_, _] =>
+    (G.relate .zero 0 ((G.interval (.opnd d)).quot (G.interval (.opnd (d + 1))))).relate
+      .zero 0 k.interval
+  | .arith .rem k, [_, _] =>
+    belowDivisor G d ((G.relate .zero 0 ((G.interval (.opnd d)).rem
+      (G.interval (.opnd (d + 1))))).relate .zero 0 k.interval)
   | .neg k, [_] => (G.relate .zero 0 (G.interval (.opnd d)).neg).relate .zero 0 k.interval
   | .convert _ _, [_] => G.equate (.opnd d) 0
   | .list .len, [_] => G.equate (.opndLen d) 0

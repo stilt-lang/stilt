@@ -17,6 +17,10 @@ nothing but SSH.
 A finding waits in `~/fuzz/findings/` until it is reported, with its report and what reproduces
 it: a seed and the commit for a generated program, the input for a fuzz target.
 
+libFuzzer times an input by the clock, so an input that runs while the machine stalls looks slow.
+A slow input or a timeout is therefore run again alone before it becomes a finding. One that is
+quick then goes to `~/fuzz/stalls/` instead, and no issue is opened.
+
 ## Setting it up
 
 From a machine with SSH access to it, as the user `ubuntu`:

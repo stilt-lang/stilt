@@ -1,0 +1,18 @@
+//~ tier: advanced
+//~ rule: program.meeting-the-error-type, traits.unsatisfied-bounds, traits.constructor-impls
+
+trait Mappable {
+  fn transform<A, B>(self: Self<A>, f: fn(A) -> B) -> Self<B>
+}
+
+impl Mappable for List<i64> {} //~ ERROR E0337
+
+fn doubled<F: Mappable>(xs: F<i64>) -> F<i64> { xs.transform(|x| x * 2) }
+
+// The impl that `List` lacks may be the one with an error, which is the only error.
+fn list() -> List<i64> { doubled([1]) }
+
+// No impl can be for a tuple.
+fn pair() -> (i64, i64) { doubled((1, 2)) } //~ ERROR E0318
+
+fn main() {}

@@ -15,6 +15,7 @@
 
 pub mod accept;
 mod analyses;
+mod constants;
 mod copies;
 mod cow;
 pub mod cycles;
@@ -42,8 +43,9 @@ pub mod verify;
 
 pub use accept::accepted;
 pub use analyses::implicit::alloc::is_recursive;
+pub use copies::code_hash;
 pub use cow::Cow;
-pub use implements::{Bounds, implements_trait};
+pub use implements::{Bounds, has_structural_impl, implements_trait};
 pub use meets::{hir_holds_error, meets_error_type, signature_holds_error};
 pub use parallel::check_in_parallel;
 pub use queries::{Inference, body_diagnostics, check, generic_name, infer_body, keep_typed};

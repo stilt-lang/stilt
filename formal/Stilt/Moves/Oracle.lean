@@ -44,6 +44,9 @@ theorem Op.run_erase (o : Op) (vs : List Value) (x : World) :
     | readAll =>
       rcases vs with _ | ⟨v, rest⟩ <;> simp [WorldOp.run, eraseValues, Value.erase, Except.map] <;>
         exact ⟨rfl, rfl⟩
+    | native c =>
+      rcases vs with _ | ⟨v, _ | ⟨u, rest⟩⟩ <;> (try cases v) <;>
+        simp [WorldOp.run, eraseValues, Value.erase, Except.map] <;> exact ⟨rfl, rfl⟩
     | sharedNew u =>
       rcases vs with _ | ⟨v, _ | ⟨w, rest⟩⟩ <;> simp [WorldOp.run, eraseValues, Except.map]
       refine ⟨by rw [World.cellsOf_erase]; rfl, ?_⟩
@@ -364,7 +367,9 @@ theorem callAs (D : Decls) (h : Runs run run') (control : Bool) (f : Value) (as 
 
 theorem perform (op : Operation) (v : Value) :
     Erases Value.erase (Eval.perform Copy.memory op v) (Eval.perform Copy.memory op v.erase) :=
-  fun _ => ⟨⟨rfl, rfl, rfl⟩, fun _ _ _ _ ⟨hw, hx⟩ => ⟨hw, by rw [hx]; rfl⟩⟩
+  fun _ => ⟨⟨rfl, rfl, rfl⟩, fun
+    | .value _, _, .value _, _, ⟨hw, hx⟩ | .error _, _, .error _, _, ⟨hw, hx⟩ => ⟨hw, by rw [hx]; rfl⟩
+    | .value _, _, .error _, _, h | .error _, _, .value _, _, h => h.elim⟩
 
 /-- A handler's clause, erased, is the erasure's clause. -/
 theorem _root_.Stilt.Value.clause?_erase (hv : Value) (n : Name) :
@@ -383,6 +388,7 @@ theorem handleWith (D : Decls) (h : Runs run run') (E : Name) (c : Bool) (hv : V
   intro s
   refine Outcome.Rel.handleWith (R := Outcome.erasing Value.erase) (C := fun c c' => c' = c.erase)
     (fun _ _ _ _ _ _ h => h.1) (fun n => ?_) ?_ (fun _ _ _ _ _ h => ⟨h.1, by rw [h.2]; rfl⟩)
+    (fun _ _ _ _ _ h => ⟨h.1, by rw [h.2]; rfl⟩) (fun _ _ _ _ h => ⟨rfl, h.2⟩)
     (fun _ _ _ _ _ h => ⟨h.2.1, by rw [h.2.2]; rfl⟩) ?_ (hm s)
   · rw [Value.clause?_erase]
     unfold ClauseRel

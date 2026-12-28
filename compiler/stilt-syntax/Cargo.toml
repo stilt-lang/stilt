@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 stilt-diag = { path = "../stilt-diag" }
 rowan.workspace = true
+rustc-hash.workspace = true
 
 [lints]
 workspace = true

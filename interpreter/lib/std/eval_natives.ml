@@ -24,11 +24,10 @@ let native_function t home name args =
       output_string t.out (str 0);
       output_char t.out '\n';
       flush t.out;
+      Error_stream.wrote t.out "\n";
       unit
   | "std.prelude", "eprint" ->
-      prerr_string (str 0);
-      prerr_char '\n';
-      flush stderr;
+      Error_stream.write (str 0 ^ "\n");
       unit
   | "std.prelude", "panic" ->
       Fault.panic "explicit" "%s" (Strings.quote (str 0))
@@ -330,6 +329,12 @@ let list_native t fr loc name targs args =
       let xs = list () in
       args.(0) <- List (Vec.remove xs (Int64.to_int i));
       Vec.get xs (Int64.to_int i)
+  | "pop_at" ->
+      let i = int 1 and xs = list () in
+      if 0L <= i && i < length () then (
+        args.(0) <- List (Vec.remove xs (Int64.to_int i));
+        some (Vec.get xs (Int64.to_int i)))
+      else none
   | "slice" -> Eval_views.slice args.(0) (int 1) (int 2)
   | "sorted_by" | "sorted_desc_by" ->
       sorted_by t fr loc name targs (list ()) args.(1)

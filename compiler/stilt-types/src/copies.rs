@@ -5,10 +5,13 @@
 //!
 //! Each body's print is hashed by a query of its own, so that an edit prints again only the
 //! bodies it changes. Only bodies whose hashes meet are counted and printed again, to compare
-//! their prints whole.
+//! their prints whole. The same hashes tell a program that runs whether an edit changed what a body
+//! does ([`code_hash`]).
 
 mod fix;
 mod print;
+#[cfg(test)]
+mod tests;
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
@@ -56,7 +59,7 @@ fn printed(db: &dyn Db, program: Program, body: Body) -> Option<String> {
         return None;
     }
     let inference = infer_body(db, program, file, index);
-    let Definition::Code(Code::Block(block)) = &inference.body.code else {
+    let Definition::Code(code @ Code::Block(_)) = &inference.body.code else {
         return None;
     };
     if body_diagnostics(db, program, file, index)
@@ -66,7 +69,7 @@ fn printed(db: &dyn Db, program: Program, body: Body) -> Option<String> {
         return None;
     }
     let names = |id: &GenericId| *generic_name(db, program, id.clone());
-    Some(print::print(&inference.body, block, &names))
+    Some(print::print(&inference.body, code, &names))
 }
 
 /// The hash of the print of the body `index` of a file's module, if it is compared.
@@ -77,11 +80,36 @@ pub(crate) fn body_print(
     file: SourceFile,
     index: u32,
 ) -> Option<u64> {
-    printed(db, program, Body { file, index }).map(|text| {
-        let mut hasher = DefaultHasher::new();
-        text.hash(&mut hasher);
-        hasher.finish()
-    })
+    printed(db, program, Body { file, index }).map(|text| hash(&text))
+}
+
+/// The hash of the print of a constant's value, the body `index` of a file's module, if it has no
+/// error.
+#[salsa::tracked]
+fn value_print(db: &dyn Db, program: Program, file: SourceFile, index: u32) -> Option<u64> {
+    let body = &infer_body(db, program, file, index).body;
+    let Definition::Code(code) = &body.code else {
+        return None;
+    };
+    let names = |id: &GenericId| *generic_name(db, program, id.clone());
+    Some(hash(&print::print(body, code, &names)))
+}
+
+/// A hash of the code of the body `index` of a file's module, a function's or a constant's: two
+/// versions of a body have the same one when they are the same body (docs.same-body), wherever each
+/// stands in its file. A body with an error, which panics in place of running, has none.
+#[must_use]
+pub fn code_hash(db: &dyn Db, program: Program, file: SourceFile, index: u32) -> Option<u64> {
+    match body_owner(db, program, file, index) {
+        BodyOwner::Const(..) => *value_print(db, program, file, index),
+        _ => *body_print(db, program, file, index),
+    }
+}
+
+fn hash(text: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
 }
 
 /// The W0302 of the bodies of `files` (docs.same-body and docs.duplicate-bodies).

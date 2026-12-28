@@ -9,6 +9,7 @@
 
 pub(crate) mod arrays;
 pub(crate) mod bridge;
+mod c_types;
 pub(crate) mod calls;
 mod closures;
 pub(crate) mod cons;
@@ -28,6 +29,7 @@ mod names;
 pub(crate) mod natives;
 mod notes;
 mod numeric;
+mod objects;
 pub(crate) mod packs;
 mod pairs;
 mod patterns;

@@ -1,0 +1,18 @@
+//~ tier: meta
+//~ rule: syntax.heads, expressions.head-contents, syntax.quotes
+
+use std.meta
+
+fn show(e: meta.Expr) -> i64 { 1 }
+
+fn in_a_head() -> i64 {
+  match quote { 1 + 2 } { //~ ERROR E0100
+    e => show(e)
+  }
+}
+
+fn in_parentheses() -> i64 {
+  match (quote { 1 + 2 }) {
+    e => show(e)
+  }
+}

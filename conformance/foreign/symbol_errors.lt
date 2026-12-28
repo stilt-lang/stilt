@@ -1,0 +1,29 @@
+//~ tier: systems
+//~ rule: c.foreign-symbols
+
+// A symbol is a C identifier, in ASCII, and none of the runtime's names, which begin with `stilt_`. Any
+// C identifier is one, whether a library defines it or not, and a function's own name may begin so.
+
+extern fn empty(n: i32) -> i32 = "" //~ ERROR E0354
+
+extern fn numbered(n: i32) -> i32 = "2d" //~ ERROR E0354
+
+extern fn dashed(n: i32) -> i32 = "a-b" //~ ERROR E0354
+
+extern fn spaced(n: i32) -> i32 = "abs " //~ ERROR E0354
+
+extern fn accented(n: i32) -> i32 = "caf\u{e9}" //~ ERROR E0354
+
+extern fn qualified(n: i32) -> i32 = "std::abs" //~ ERROR E0354
+
+extern fn runtime(n: i32) -> i32 = "stilt_rt_alloc" //~ ERROR E0354
+
+extern fn stilt_mode(n: i32) -> i32
+
+extern fn escaped(n: i32) -> i32 = "a\u{62}s"
+
+extern fn underscored(n: i32) -> i32 = "_2d"
+
+extern fn stilts(n: i32) -> i32 = "Stilt_mode"
+
+fn main() {}

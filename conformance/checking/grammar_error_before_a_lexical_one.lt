@@ -1,0 +1,12 @@
+//~ rule: errors.resuming, errors.part-reports
+
+// The first function breaks at the second `+`, and the string that it leaves open ends its tokens.
+// Reading resumes after that string, so the functions below are read.
+fn first() -> i64 {
+  1 + + 2 //~ ERROR E0100
+  let text = "open
+}
+
+fn second() -> i64 { missing } //~ ERROR E0211
+
+fn main() { let n: i64 = second() }

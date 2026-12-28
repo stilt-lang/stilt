@@ -1,24 +1,15 @@
-//! Members of types and traits: the methods found for a receiver, and members named as
-//! `Type.m` or `Trait.m`.
+//! Members of types and traits named as `Type.m` or `Trait.m`.
 
 use stilt_diag::{Diagnostic, Edit, Fix, MAX_FIXES, codes};
 use stilt_hir::decls::{MemberInfo, MemberKindInfo, TraitMethod, TypeDefInfo};
 use stilt_hir::hir::{Arg, Ident, Item, MemberOwner, Name, TypeRef};
 use stilt_syntax::{TextRange, TextSize};
 
+use super::lookup::Found;
 use super::types::{Instance, Sig};
 use super::{Cx, State, error_node, node};
-use crate::implements::Traits;
 use crate::tast::{self, Callee, ExprKind};
 use crate::ty::{Subst, Ty};
-
-/// The method that a name finds for a receiver.
-pub(super) enum Found<'d> {
-    Inherent(&'d MemberInfo),
-    ViaTrait(Item, &'d TraitMethod),
-    Ambiguous(Vec<Item>),
-    Missing,
-}
 
 /// How a call names a method that several traits have, which each fix rewrites to name one.
 pub(super) enum Ambiguous<'h> {
@@ -32,138 +23,26 @@ pub(super) enum Ambiguous<'h> {
     Member(TextRange),
 }
 
-/// The type constructor at the head of a type.
-pub(super) fn head(ty: &Ty) -> Option<Item> {
-    match ty {
-        Ty::Con(item, _) => Some(item.clone()),
-        _ => None,
-    }
-}
-
-impl<'a> State<'a> {
-    fn traits(&self) -> Traits<'_> {
-        Traits {
-            decls: self.env.decls,
-            scope: &self.env.bound_args,
-            table: &self.table,
-        }
-    }
-
-    /// The traits that bound a rigid type, or the head of a constructor parameter applied
-    /// (traits.constructor-parameters), which a method call on it finds methods of
-    /// (traits.method-resolution).
-    fn bounded(&self, rigid: &Ty) -> Vec<Item> {
-        let rigid = match rigid {
-            Ty::App(head, _) => &**head,
-            t => t,
-        };
-        self.env
-            .bounds
-            .iter()
-            .filter(|(v, _)| v == rigid)
-            .flat_map(|(_, traits)| traits.iter().cloned())
-            .collect()
-    }
-
-    fn trait_methods(&self, trait_item: &Item, name: &str) -> Vec<&'a TraitMethod> {
-        let decls = self.env.decls;
-        decls
-            .trait_info(trait_item)
-            .map(|info| info.methods.iter().filter(|m| &*m.name == name).collect())
-            .unwrap_or_default()
-    }
-
-    /// The method `name` of a receiver of type `ty` (traits.method-resolution).
-    pub(super) fn find_method(&self, ty: &Ty, name: &str) -> Found<'a> {
-        let via = |traits: &[Item]| {
-            let found: Vec<(Item, &'a TraitMethod)> = traits
-                .iter()
-                .flat_map(|t| {
-                    self.trait_methods(t, name)
-                        .into_iter()
-                        .map(move |m| (t.clone(), m))
-                })
-                .collect();
-            match found.as_slice() {
-                [] => Found::Missing,
-                [(t, m)] => Found::ViaTrait(t.clone(), m),
-                many => Found::Ambiguous(many.iter().map(|(t, _)| t.clone()).collect()),
-            }
-        };
-        let implemented: Vec<Item> = self
-            .env
-            .traits
-            .iter()
-            .filter(|t| self.traits().has_impl(ty, t))
-            .cloned()
-            .collect();
-        let decls = self.env.decls;
-        match self.table.shape(ty) {
-            Ty::Con(item, _) => decls
-                .inherent_members(&item)
-                .iter()
-                .find(|m| &*m.name == name)
-                .map_or_else(|| via(&implemented), Found::Inherent),
-            Ty::App(head, _) if self.table.unsolved(&head).is_some() => Found::Missing,
-            rigid @ (Ty::Param(_) | Ty::SelfTy | Ty::App(..)) => via(&self.bounded(&rigid)),
-            Ty::Tuple(_) | Ty::Fn(_) | Ty::Spread(_) | Ty::Handler(_) => via(&implemented),
-            Ty::Var(_) | Ty::Value(_) | Ty::Error => Found::Missing,
-        }
-    }
-
-    /// Whether a method `name` that `ty` lacks is one that an error leaves out, whose uses have
-    /// the error type (errors.error-type): a member of an impl with an error, for the type
-    /// constructor of `ty` or for one that its error hides, or a method that a syntax error
-    /// leaves without a signature, of an impl or of a trait that `ty` implements or is bounded
-    /// by.
-    pub(super) fn left_out(&self, ty: &Ty, name: &str) -> bool {
-        let owner = head(ty);
-        // A program's impls add no member to the library's types, so the library's own code
-        // never meets one that an error leaves out, whatever type a broken impl names.
-        let broken = !self.env.std
-            && self
-                .env
-                .decls
-                .broken()
-                .iter()
-                .any(|(o, n)| &**n == name && (o.is_none() || *o == owner));
-        broken || {
-            let traits: Vec<Item> = match self.table.shape(ty) {
-                rigid @ (Ty::Param(_) | Ty::SelfTy | Ty::App(..)) => self.bounded(&rigid),
-                _ => self
-                    .env
-                    .traits
-                    .iter()
-                    .filter(|t| self.traits().has_impl(ty, t))
-                    .cloned()
-                    .collect(),
-            };
-            traits.iter().any(|t| self.unknown_in(t, name))
-        }
-    }
-
-    /// Whether a trait has a method `name` that a syntax error leaves without a signature.
-    fn unknown_in(&self, trait_item: &Item, name: &str) -> bool {
-        self.env
-            .decls
-            .trait_info(trait_item)
-            .is_some_and(|info| info.unknown_methods.iter().any(|n| &**n == name))
-    }
-
-    /// program.visibility.
-    pub(super) fn require_visible(&mut self, name: &Ident, m: &MemberInfo) {
-        if !(m.is_pub || m.owner.home == self.env.module) {
+impl State<'_> {
+    /// Whether the code that writes `name` sees the member `m` it names, or E0213
+    /// (program.visibility).
+    pub(super) fn require_visible(&mut self, name: &Ident, m: &MemberInfo) -> bool {
+        let seen = self.sees_member(m, name.at);
+        if !seen {
             let message = format!("`{}` is private to module `{}`", name.name, m.owner.home);
             self.error(codes::E0213, name.at, message);
         }
+        seen
     }
 
     /// traits.ambiguous-methods, with a fix for each of the first two traits, which names it.
     pub(super) fn ambiguous(&mut self, name: &Ident, traits: &[Item], call: &Ambiguous<'_>) {
         let listed: Vec<String> = traits.iter().map(|t| format!("`{}`", t.name)).collect();
         let message = format!("`{}` is a method of {}", name.name, listed.join(" and "));
+        // One that is private to another module can't be named (program.visibility).
         let fixes = traits
             .iter()
+            .filter(|t| self.sees_trait(t, name.at))
             .take(MAX_FIXES)
             .filter_map(|t| {
                 let tr = self.spelled(t)?;
@@ -172,12 +51,14 @@ impl<'a> State<'a> {
                     Ambiguous::Method { at, receiver, args } => {
                         let rest = args.first().map_or(at.end(), |a| a.at.start());
                         let close = if args.is_empty() { ")" } else { ", " };
+                        // The use of a macro may give the receiver after the arguments.
+                        let span = |from, to| (from <= to).then(|| TextRange::new(from, to));
                         vec![
                             Edit::replace(
-                                TextRange::new(at.start(), receiver.start()),
+                                span(at.start(), receiver.start())?,
                                 format!("{tr}.{m}("),
                             ),
-                            Edit::replace(TextRange::new(receiver.end(), rest), close),
+                            Edit::replace(span(receiver.end(), rest)?, close),
                         ]
                     }
                     Ambiguous::Member(ty) => vec![Edit::replace(*ty, tr.clone())],
@@ -189,18 +70,16 @@ impl<'a> State<'a> {
     }
 
     /// The names of the methods of a receiver of type `ty`, or of all its members unless
-    /// `methods_only`, among which a failed lookup finds the closest (goal closest-candidates).
-    pub(super) fn method_names(&self, ty: &Ty, methods_only: bool) -> Vec<Name> {
+    /// `methods_only`, that a name written at `at` sees, among which a failed lookup finds the
+    /// closest (goal closest-candidates).
+    pub(super) fn method_names(&self, ty: &Ty, at: TextRange, methods_only: bool) -> Vec<Name> {
         let decls = self.env.decls;
         let resolved = self.table.shape(ty);
         let traits: Vec<Item> = match &resolved {
             Ty::Param(_) | Ty::SelfTy | Ty::App(..) => self.bounded(&resolved),
             Ty::Var(_) | Ty::Error => Vec::new(),
-            _ => self
-                .env
-                .traits
-                .iter()
-                .filter(|t| self.traits().has_impl(&resolved, t))
+            _ => (self.implemented(&resolved))
+                .filter(|t| self.sees_trait(t, at))
                 .cloned()
                 .collect(),
         };
@@ -208,7 +87,7 @@ impl<'a> State<'a> {
             Ty::Con(item, _) => decls
                 .inherent_members(item)
                 .iter()
-                .filter(|m| m.is_pub || m.owner.home == self.env.module)
+                .filter(|m| self.sees_member(m, at))
                 .filter(|m| !methods_only || matches!(m.kind, MemberKindInfo::Method(_)))
                 .map(|m| m.name)
                 .collect(),
@@ -313,7 +192,7 @@ impl<'a> State<'a> {
         if resolved == Ty::Error {
             return None;
         }
-        match self.find_method(&resolved, &name.name) {
+        match self.find_named(&resolved, name) {
             Found::Inherent(m) => {
                 self.require_visible(name, m);
                 let inst = self.instantiate(name.at, &Sig::of(&m.signature, None), None, at);
@@ -349,10 +228,12 @@ impl<'a> State<'a> {
                 if self.variant_through_type(&resolved, name, t.at) {
                     return None;
                 }
-                if !self.left_out(&resolved, &name.name) {
+                if self.left_out(&resolved, &name.name) {
+                    self.leave_undecided(&resolved);
+                } else {
                     let message =
                         format!("`{}` has no member `{}`", self.show(&resolved), name.name);
-                    let members = self.method_names(&resolved, false);
+                    let members = self.method_names(&resolved, name.at, false);
                     self.not_found(codes::E0314, name, message, members.iter().map(|n| &**n));
                 }
                 None
@@ -376,15 +257,13 @@ impl<'a> State<'a> {
         }
     }
 
-    /// traits.trait-constants: a trait's constant has one value for each impl, so naming it on a
-    /// type written without its arguments, as `List.MAX`, leaves them undecided, which is no error.
+    /// A trait's constant has one value for each impl (traits.trait-constants), and a member that
+    /// an error leaves out has the error type (errors.error-type). So naming one on a type written
+    /// without its arguments, as `List.MAX`, leaves them undecided, which is no error.
     fn leave_undecided(&mut self, ty: &Ty) {
         let Ty::Con(_, args) = ty else { return };
-        for a in args {
-            if let Some(v) = self.table.unsolved(a) {
-                self.unknown.push(v.id);
-            }
-        }
+        let open = args.iter().filter_map(|a| self.table.unsolved(a));
+        self.unknown.extend(open.map(|v| v.id));
     }
 
     /// Whether a callee is a trait's constant, which a use reads rather than calls

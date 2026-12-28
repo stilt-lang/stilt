@@ -1,0 +1,21 @@
+//~ rule: std.regex-syntax
+//~ stdout:
+//~ | 02468acegikmoqsuwyà
+//~ | 13579bdfhjlnprtvxz-é
+//~ | ab de gh jk mn pq st vw yz
+
+use std.regex
+
+fn matched(source: str, text: str, between: str) -> str {
+  let re = try regex.compile(source) catch e => panic("{source}: {e}")
+  between.join(re.find_all(text).map(|m| m.text))
+}
+
+fn main() / io {
+  let text = "0123456789abcdefghijklmnopqrstuvwxyz-éà"
+  // A class of nineteen ranges, given out of order, and the characters it leaves.
+  print(matched("[ywusqomkigeca86420à]", text, ""))
+  print(matched("[^ywusqomkigeca86420à]", text, ""))
+  // Nine ranges of two letters each.
+  print(matched("[a-bd-eg-hj-km-np-qs-tv-wy-z]+", text, " "))
+}

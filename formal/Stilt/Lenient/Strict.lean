@@ -143,8 +143,8 @@ theorem Lenient.HasType.strict :
   | _, _, _, _, _, _, .continue h, _ => .continue h
   | _, _, _, _, _, _, .return he hfit, hne =>
     .return (Lenient.HasType.strict he hne) (strictFits hfit hne)
-  | _, _, _, _, _, _, .perform hne' hop hA hB hm he hfit, hne =>
-    .perform hne' hop hA hB hm (Lenient.HasType.strict he hne) (strictFits hfit hne)
+  | _, _, _, _, _, _, .perform hne' hop hA hB hr hm he hfit, hne =>
+    .perform hne' hop hA hB hr hm (Lenient.HasType.strict he hne) (strictFits hfit hne)
   | _, _, _, _, _, _, .resume hr hB hR he hfit, hne =>
     .resume hr hB hR (Lenient.HasType.strict he hne) (strictFits hfit hne)
   | _, _, _, _, _, _, .withH hE heff hh hr hfs hb hops, hne =>
@@ -280,8 +280,8 @@ theorem HasType.lenient :
   | _, _, _, _, _, .break h => .break h
   | _, _, _, _, _, .continue h => .continue h
   | _, _, _, _, _, .return he hfit => .return (HasType.lenient he) (.inl hfit)
-  | _, _, _, _, _, .perform hne hop hA hB hm he hfit =>
-    .perform hne hop hA hB hm (HasType.lenient he) (.inl hfit)
+  | _, _, _, _, _, .perform hne hop hA hB hr hm he hfit =>
+    .perform hne hop hA hB hr hm (HasType.lenient he) (.inl hfit)
   | _, _, _, _, _, .resume hr hB hR he hfit => .resume hr hB hR (HasType.lenient he) (.inl hfit)
   | _, _, _, _, _, .withH hE heff hh hr hfs hb hops =>
     .withH hE heff (HasType.lenient hh) hr hfs (HasType.lenient hb) hops

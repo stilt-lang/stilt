@@ -99,6 +99,20 @@ An edit writes only its part ([edits.writing](../19-tools.md#edits.writing)), so
 
 A diagnostic's fixes are edits in the form `--edit` takes ([edits.json-form](../19-tools.md#edits.json-form), [edits.fixes-as-edits](../19-tools.md#edits.fixes-as-edits)). So an agent applies a fix by passing its fields back, and its result is checked in the same answer. A fix carries the whole text of the body or declaration it changes, so a verdict grows with the size of the bodies it fixes. Deeper paths would shrink it, at the cost of the fragility that [Parts and addresses](#parts-and-addresses) describes.
 
+## Edits of a running program
+
+An edit of a body is patched, and the program keeps its state ([run.patches](../19-tools.md#run.patches)). So a game or a server shows a change where it was made, with no way back to that place to find. An edit that leaves errors patches nothing, unlike in the REPL. There the next input reaches the new code whatever it holds, while a program that runs would end on a mistake that its author is still typing.
+
+A change of a declaration starts the program again ([run.starting-again](../19-tools.md#run.starting-again)). Three alternatives are rejected:
+
+- **Patching every edit.** Code already running calls a function as the function was declared when that code was compiled. After `fn f(x: i64)` becomes `fn f(x: str)`, a loop that began before the edit gives the new code a number to read as a string.
+- **Starting again only when running code relies on the declaration.** The rule would keep the program more often. It would depend on which functions have calls under way, so the same edit would keep a program's state at one moment and lose it at the next.
+- **Running the old code on until its calls end.** `main` itself is such a call, so a program's main loop would never see the edit.
+
+An edit of a `hash`, an `eq` or a `compare` starts the program again, though it changes no declaration. A map finds a key by the hash that the key had when it was inserted. With another `hash`, it would answer that it lacks keys that it holds, and a heap with another `compare` would give its elements in neither order. The rule doesn't ask whether the program holds such a map, for the reason that the second alternative above is rejected. The REPL drops the maps, the sets and the heaps whose keys the edit reaches, and keeps every other binding, since their types show which they are. A key that holds a closure which its `hash` calls isn't covered, since the code of `hash` doesn't show which closures its keys hold, and starting again after each edit of a closure would lose the state that such edits are meant to keep.
+
+A closure takes its new code when it can ([run.closures-across-edits](../19-tools.md#run.closures-across-edits)), since a handler that a program installs at its start is what its author edits most. A closure's object holds copies of the variables that it captures. New code that captures others can't read it, so the closure then keeps its code, and the program its state.
+
 ## The REPL
 
 Lisp's live image and its REPL are the interactivity that compiled languages lose. Stilt keeps no image: `stilt run` patches each edit of a program's files into the running program, every function being called through a slot that holds its latest code. The REPL gives the rest ([repl.sessions](../19-tools.md#repl.sessions), [repl.scope](../19-tools.md#repl.scope)). An input is evaluated in a module's scope and answered in well under the tenth of a second that feels instant. Its state survives edits of the module's files.
@@ -111,10 +125,13 @@ An input is an expression or a `let` ([repl.inputs](../19-tools.md#repl.inputs))
 
 An answer shows the value as `show_nested` does ([repl.answers](../19-tools.md#repl.answers)). The alternative is `show`, which writes a string as it is. The value of `"7"` would then read as a number's, and a string that holds a newline would break its answer over two lines. A panic in the input itself is reported without its `at` line, since the input is the line just typed.
 
-Bindings keep their values across edits ([repl.program-edits](../19-tools.md#repl.program-edits), [repl.bindings-across-edits](../19-tools.md#repl.bindings-across-edits)). Two alternatives are rejected:
+Bindings keep their values across edits ([repl.program-edits](../19-tools.md#repl.program-edits), [repl.bindings-across-edits](../19-tools.md#repl.bindings-across-edits)). Three alternatives are rejected:
 
 - **Running the session's inputs again after each edit,** so that bindings follow the program's new code. It repeats every input's `io`, and its time grows with the session.
-- **Dropping every binding when any declaration changes,** as `run` starts a program again. A binding of `i64`, or of a type that the edit left alone, keeps its meaning. Only values whose layout the edit may change are dropped.
+- **Dropping every binding when any declaration changes,** as `run` starts a program again. A binding of `i64`, or of a type that the edit left alone, keeps its meaning. Only the values that the edit may leave without a meaning are dropped: those whose layout it may change, and those that hold code which relies on what it changed.
+- **Dropping a function only when a function that it calls changed its signature.** The rule would keep more, but it would depend on code that the binding's type doesn't show, and on the functions that this code calls in turn. The rule reads the type and the edit alone, so its note names a declaration that the author has just changed.
+
+`let g = f` shows why signatures count. When an edit makes `f` take a `str` instead of an `i64`, a later `g(1)` would give the new code of `f` a number to read as a string. A closure keeps the code that it was made with for the same reason: its new code may read a variable that the old one never captured.
 
 A one-shot `stilt repl --eval EXPR` is rejected ([repl.no-one-shot-evaluation](../19-tools.md#repl.no-one-shot-evaluation)). Tests, doc examples and properties already evaluate code once, and keep it where it is checked again. The REPL's refusals are messages, without diagnostic codes, as `run`'s refusal of a program without `main` is. An input's diagnostics are the language's own.
 

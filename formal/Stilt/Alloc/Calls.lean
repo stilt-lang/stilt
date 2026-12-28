@@ -207,7 +207,7 @@ theorem leaveCall {s : Copy.State} (hs : Frame.AllocFree D lim s.1) (bound : Lis
         simp [Copy.memory, Frames.withWorld, Copy.frames, hl, Functor.map, Except.map]
       rw [this]
       exact ⟨Outcome.atCount_fault c f _ |>.symm, Outcome.good_fault f _⟩
-  | .panicked k s', _ => by
+  | .ended k s', _ => by
     simp only [Outcome.atCount, Outcome.leaveCall, Count.leave_lift, Count.setWorld_lift,
       Count.world_lift']
     cases Copy.memory.leave s s' bound with

@@ -59,7 +59,7 @@ Embercat
 
 A call never names its type arguments: inference finds them from the arguments and from the type the context expects. The first call makes `T` a `str`, and the second makes it an `i64`, the default type of an integer literal. Where nothing fixes a type, annotate a binding, as in `let names: List<str> = []` ([types.no-type-arguments](../../reference/07-types.md#types.no-type-arguments)).
 
-A type that a body leaves undecided is E0312, *type that can't be inferred*, at the expression that introduced it:
+A type that a body leaves undecided is E0312, *type that can't be inferred*, at the expression or pattern that introduced it:
 
 ```stilt E0312:1
 fn main() { let fighters = [] }
@@ -299,12 +299,12 @@ A method call `x.m(…)` finds `m` from the type of `x` alone. That type must be
 
 With `C` the constructor of the receiver's type, such as `List` for a `List<str>`, these are tried in order:
 
-1. An inherent function `m` of `C`. If it takes no `self`, the call is E0314, *no such method or member*.
+1. An inherent function `m` of `C`. If it takes no `self`, the call is E0314, *no such method or member*. One that another module keeps private is passed over.
 2. A method `m` of a trait that `C` implements and that is in scope: declared in the prelude, in this module, or in a module that a `use` names ([traits.traits-in-scope](../../reference/11-traits.md#traits.traits-in-scope)). If the receiver's type arguments don't meet the impl's bounds, the call is E0318.
 3. For a type parameter, the methods of the traits in its bounds.
 4. A field `m` of a record, or an element of a tuple, that holds a function. The call calls that function.
 
-If none finds `m`, the call is E0314. Each step appears here:
+If none finds `m`, the call is E0314, or E0213, *private item*, when `C` has an `m` that its module keeps private. Each step appears here:
 
 ```stilt
 trait Fighter {
@@ -374,6 +374,8 @@ impl Creature {
 ```
 
 Implement `Show` for `Creature` instead ([Showing values](#showing-values)).
+
+A method that a release adds to a type of `std` is the exception. `List.pop_at` is one: a trait of yours may still give `List` a method `pop_at`, and the calls where the trait is in scope name the trait's ([editions.added-methods](../../reference/04-programs.md#editions.added-methods)).
 
 Resolution never looks at the arguments' types, and each method has one home for each type, so Stilt has no overloading ([traits.no-overloading](../../reference/11-traits.md#traits.no-overloading)).
 

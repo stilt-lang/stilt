@@ -48,8 +48,10 @@ variable {Lb L X : Live}
 /-- A performance of a value that a run may hold (handlers.performing-operation). -/
 theorem perform {op : Operation} {v : Value} (hv : VOk v) :
     MSim VOk Lb L X (Eval.perform Copy.memory op v) (Eval.perform Moving.memory op v) :=
-  fun fr s _ hag _ => ⟨⟨rfl, rfl, hv, Post.refl hag⟩, fun _ _ _ x' ⟨hw, hwok, hx⟩ =>
-    ⟨hw, hwok, Post.refl (fr := (fr.1, _)) (s := (s.1, x')) ⟨hag.1, hx⟩⟩⟩
+  fun fr s _ hag _ => ⟨⟨rfl, rfl, hv, Post.refl hag⟩, fun
+    | .value _, _, .value _, x', ⟨hw, hwok, hx⟩ | .error _, _, .error _, x', ⟨hw, hwok, hx⟩ =>
+      ⟨hw, hwok, Post.refl (fr := (fr.1, _)) (s := (s.1, x')) ⟨hag.1, hx⟩⟩
+    | .value _, _, .error _, _, h | .error _, _, .value _, _, h => h.elim⟩
 
 /-- A `with` of a handler that a run may hold keeps the simulation (handlers.with). -/
 theorem handleWith {D : Decls} (hD : DeclsOk D) {run : Expr → Eval Copy.State Value}
@@ -66,6 +68,7 @@ theorem handleWith {D : Decls} (hD : DeclsOk D) {run : Expr → Eval Copy.State 
   refine Outcome.Rel.handleWith (R := MCorr.relation VOk L X mk s.1)
     (C := fun c c' => c = c' ∧ VOk c) (fun _ _ _ _ _ _ h => h.1.symm) (fun n => ?_) ?_
     (fun _ _ _ _ _ h => ⟨h.1, h.2.1, h.2.2.world, h.2.2.safe⟩)
+    (fun _ _ _ _ _ h => ⟨h.1, h.2.1, h.2.2.world, h.2.2.safe⟩) (fun _ _ _ _ h => ⟨rfl, h.2.2⟩)
     (fun _ _ _ _ _ h => ⟨h.2.1, h.2.2.1, h.2.2.2.world, h.2.2.2.safe⟩) ?_ (hm fr s mk hag hinv)
   · unfold ClauseRel
     cases hcl : hv.clause? n

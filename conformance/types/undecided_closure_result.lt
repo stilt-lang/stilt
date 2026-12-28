@@ -1,0 +1,19 @@
+//~ rule: types.undecided-type-location
+
+// A closure whose body never gives a value says nothing of its result, which a use may decide.
+
+fn undecided() {
+  let stop = |x: i64| panic("no") //~ ERROR E0312
+  let spin = |x: i64| loop { //~ ERROR E0312
+    if x > 5 { panic("large") }
+  }
+  let both = |x| panic("no") //~ ERROR E0312 ERROR E0312
+}
+
+fn decided() -> str {
+  let stop = |x: i64| panic("no")
+  let never: fn(i64) -> Never = |x: i64| panic("no")
+  let some = |x: i64| if x > 5 { panic("large") } else { x }
+  if some(1) > 2 { never(3) }
+  stop(1)
+}

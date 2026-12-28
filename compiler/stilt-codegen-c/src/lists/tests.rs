@@ -65,6 +65,7 @@ fn writing_loop(ends: Terminator) -> Function {
             },
         ],
         broken: false,
+        object: None,
     }
 }
 
@@ -138,6 +139,7 @@ fn inout_loop(ends: Terminator) -> Function {
             },
         ],
         broken: false,
+        object: None,
     }
 }
 

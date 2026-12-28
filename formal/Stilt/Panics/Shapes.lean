@@ -147,6 +147,7 @@ theorem Expr.isZero_substTys (e : Expr) : (e.substTys s).isZero = e.isZero := by
 theorem Expr.keyTerm?_substTys (e : Expr) : (e.substTys s).keyTerm? = e.keyTerm? := by
   cases e
   case assign t _ => obtain ⟨_, _⟩ := t; rfl
+  case op o es => cases o <;> cases es <;> rfl
   all_goals rfl
 
 theorem containsFacts_substTys (a k : Expr) :
@@ -204,8 +205,8 @@ theorem Expr.test?_substTys (e : Expr) : (e.substTys s).test? = e.test? := by
   cases e
   case op o es =>
     rcases es with _ | ⟨a, _ | ⟨b, _ | _⟩⟩ <;> cases o <;>
-      simp [Expr.substTys, substExprTys, Expr.test?, Expr.readVar?_substTys, Expr.isZero_substTys,
-        Expr.lenOf?_substTys]
+      simp [Expr.substTys, substExprTys, Expr.test?, litTest?, Expr.readVar?_substTys,
+        Expr.isZero_substTys, Expr.lenOf?_substTys, Expr.intLit?_substTys]
   case view es => rfl
   case assign t _ => obtain ⟨_, _⟩ := t; rfl
   all_goals rfl
@@ -262,7 +263,8 @@ theorem Expr.factsAs_substTys : ∀ (b : Bool) (e : Expr), (e.substTys s).factsA
       Expr.factsAs_substTys false y]
   | b, .op o es => by
     simp only [Expr.substTys, Expr.factsAs]
-    rw [Op.substTys_congr (fun o => opFacts b o (substExprTys s es)) fun _ _ => by
+    rw [Op.substTys_congr (fun o => opFacts b o (substExprTys s es)) (fun _ _ => by
+      rcases substExprTys s es with _ | ⟨_, _ | ⟨_, _ | _⟩⟩ <;> rfl) fun _ _ _ => by
       rcases substExprTys s es with _ | ⟨_, _ | ⟨_, _ | _⟩⟩ <;> rfl]
     exact opFacts_substTys b o es
   | _, .assign ⟨_, _⟩ _ => rfl
@@ -277,11 +279,15 @@ theorem opFacts_substTys : ∀ (b : Bool) (o : Op) (es : List Expr),
   | _, o, [] => by
     cases o
     case map mo => cases mo <;> rfl
+    case list lo => cases lo <;> rfl
     all_goals rfl
   | b, o, [a] => by
     cases o
     case not => simp only [substExprTys, opFacts, Expr.factsAs_substTys (!b) a]
     case map mo => cases mo <;> rfl
+    case list lo =>
+      cases lo <;> try rfl
+      simp only [substExprTys, opFacts, Expr.readVar?_substTys]
     all_goals rfl
   | b, o, [l, r] => by
     cases o
@@ -292,10 +298,12 @@ theorem opFacts_substTys : ∀ (b : Bool) (o : Op) (es : List Expr),
     case map mo =>
       cases mo <;> try rfl
       simp only [substExprTys, opFacts, containsFacts_substTys]
+    case list lo => cases lo <;> rfl
     all_goals rfl
   | _, o, _ :: _ :: _ :: _ => by
     cases o
     case map mo => cases mo <;> rfl
+    case list lo => cases lo <;> rfl
     all_goals rfl
 
 end

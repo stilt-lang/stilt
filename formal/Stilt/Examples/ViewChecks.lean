@@ -15,7 +15,7 @@ namespace Stilt.Examples.ViewChecks
 
 /-- `type Doc = { lines: List<str>, n: i64 }` and `fn bump(inout xs: List<i64>)`. -/
 private def decls : Decls :=
-  ⟨[⟨"Doc", [("lines", .list .str), ("n", .i64)], []⟩], [],
+  ⟨[⟨"Doc", [("lines", .list .str), ("n", .i64)], [], []⟩], [],
     [⟨"bump", [], [], [⟨.inout, "xs", .list .i64, none⟩], .unit, Row.pure, .unit, {}⟩],
     [], [], [], [], []⟩
 

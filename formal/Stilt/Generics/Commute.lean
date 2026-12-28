@@ -18,7 +18,7 @@ mutual
 
 /-- A closed type has no row variable for an instantiation to replace. -/
 theorem Ty.substRows_of_closed (θ : RowSubst) : ∀ τ : Ty, τ.Closed → τ.substRows θ = τ
-  | .int _, _ | .float _, _ | .bool, _ | .str, _ | .unit, _ | .never, _ => rfl
+  | .int _, _ | .float _, _ | .bool, _ | .str, _ | .unit, _ | .never, _ | .value _, _ => rfl
   | .param _, _ => rfl
   | .record _ τs, h | .variant _ τs, h => by
     rw [Ty.substRows, substTysRows_of_closed θ τs fun ρ hρ => h ρ (by simpa [Ty.rows] using hρ)]
@@ -73,7 +73,7 @@ mutual
 row variables in either order gives the same type. -/
 theorem Ty.substTys_substRows {s : TySubst} (hs : s.Ground) (θ : RowSubst) :
     ∀ τ : Ty, (τ.substTys s).substRows θ = (τ.substRows θ).substTys s
-  | .int _ | .float _ | .bool | .str | .unit | .never => rfl
+  | .int _ | .float _ | .bool | .str | .unit | .never | .value _ => rfl
   | .record _ τs | .variant _ τs => by
     rw [Ty.substTys, Ty.substRows, Ty.substRows, Ty.substTys, substTyList_substRows hs θ τs]
   | .param T => by
@@ -123,7 +123,7 @@ result with `s'`, is one instantiation, when `s` names all of the type's. -/
 theorem Ty.substTys_substTys (s s' : TySubst) :
     ∀ τ : Ty, (∀ T ∈ τ.params, (s.lookup T).isSome) →
       (τ.substTys s).substTys s' = τ.substTys (s.then s')
-  | .int _, _ | .float _, _ | .bool, _ | .str, _ | .unit, _ | .never, _ => rfl
+  | .int _, _ | .float _, _ | .bool, _ | .str, _ | .unit, _ | .never, _ | .value _, _ => rfl
   | .record _ τs, h | .variant _ τs, h => by
     rw [Ty.substTys, Ty.substTys, Ty.substTys, substTyList_substTys s s' τs h]
   | .param T, h => by
@@ -233,27 +233,34 @@ def WorldOp.substTys (s : TySubst) : WorldOp → WorldOp
   | .sharedNew u => .sharedNew (u.substTys s)
   | k => k
 
-/-- Replaces the type parameters in the type an operation names. -/
+/-- Replaces the type parameters in the type an operation names, and the value parameter that a
+read of one names by its argument (generics.value-parameters-in-body). -/
 def Op.substTys (s : TySubst) : Op → Op
   | .world k => .world (k.substTys s)
+  | .valueOf a υ => .valueOf (a.substTys s) υ
   | o => o
 
 @[simp] theorem Op.substTys_world (s : TySubst) (k : WorldOp) :
     (Op.world k).substTys s = .world (k.substTys s) := rfl
 
-@[simp] theorem Op.substTys_of_ne {s : TySubst} {o : Op} (h : ∀ k, o ≠ .world k) : o.substTys s = o := by
-  cases o <;> first | rfl | exact absurd rfl (h _)
+@[simp] theorem Op.substTys_valueOf (s : TySubst) (a υ : Ty) :
+    (Op.valueOf a υ).substTys s = .valueOf (a.substTys s) υ := rfl
 
-/-- What reads every operation on the world alike reads an operation alike once its type
-parameters are replaced. -/
+@[simp] theorem Op.substTys_of_ne {s : TySubst} {o : Op} (h : ∀ k, o ≠ .world k)
+    (h' : ∀ a υ, o ≠ .valueOf a υ) : o.substTys s = o := by
+  cases o <;> first | rfl | exact absurd rfl (h _) | exact absurd rfl (h' _ _)
+
+/-- What reads every operation on the world alike, and every read of a value parameter, reads an
+operation alike once its type parameters are replaced. -/
 theorem Op.substTys_congr {β : Sort _} (f : Op → β) (hf : ∀ k k', f (.world k) = f (.world k'))
-    (s : TySubst) (o : Op) : f (o.substTys s) = f o := by
-  cases o <;> first | rfl | exact hf _ _
+    (hv : ∀ a a' υ, f (.valueOf a υ) = f (.valueOf a' υ)) (s : TySubst) (o : Op) :
+    f (o.substTys s) = f o := by
+  cases o <;> first | rfl | exact hf _ _ | exact hv _ _ _
 
 @[simp] theorem Op.substTys_nil (o : Op) : o.substTys [] = o := by
   cases o <;> try rfl
-  rename_i k
-  cases k <;> simp [WorldOp.substTys, Ty.substTys_nil]
+  case world k => cases k <;> simp [WorldOp.substTys, Ty.substTys_nil]
+  case valueOf a υ => simp [Op.substTys, Ty.substTys_nil]
 
 mutual
 

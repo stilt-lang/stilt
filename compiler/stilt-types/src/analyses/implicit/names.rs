@@ -3,6 +3,7 @@
 
 use stilt_hir::decls::Lookup;
 use stilt_hir::decls::{FnSig, ImplInfo, TypeDefInfo};
+use stilt_hir::foreign::is_c;
 use stilt_hir::hir::{self, Item, Name};
 
 use super::Key;
@@ -36,7 +37,8 @@ fn component<'a>(trait_item: &Item, name: &'a str) -> &'a str {
 }
 
 /// The types a structural impl reaches into: the fields or payloads of the type constructor
-/// `item` applied to `args`, or the arguments of a built-in type.
+/// `item` applied to `args`, or the arguments of a built-in type, but for a `c.Ptr`'s, which is an
+/// address (c.module-std-c).
 pub(crate) fn held(decls: &dyn Lookup, item: &Item, args: &[Ty]) -> Vec<Ty> {
     let Some(info) = decls.type_info(item) else {
         return Vec::new();
@@ -50,6 +52,7 @@ pub(crate) fn held(decls: &dyn Lookup, item: &Item, args: &[Ty]) -> Vec<Ty> {
             .iter()
             .flat_map(|(_, payload)| payload.iter().map(|t| instantiate(t, &info.params, args)))
             .collect(),
+        TypeDefInfo::Builtin if is_c(item, "Ptr") => Vec::new(),
         TypeDefInfo::Builtin => args.to_vec(),
     }
 }

@@ -86,6 +86,42 @@ pub(crate) fn run(spec: &RunSpec, output: &Output) -> Vec<String> {
     reasons
 }
 
+/// Compares a finished run with the run keys of the test, for an implementation whose panic
+/// reports keep neither the panic's detail nor its place: a report counts by its kind, and what
+/// stderr holds before it counts exactly.
+pub(crate) fn run_by_kind(spec: &RunSpec, output: &Output) -> Vec<String> {
+    let kept = RunSpec {
+        stderr: None,
+        panic_at: None,
+        ..spec.clone()
+    };
+    let mut reasons = run(&kept, output);
+    if let Some(stderr) = &spec.stderr
+        && matches!(output.status, Status::Exited(_))
+        && before_report(&output.stderr) != before_report(stderr.as_bytes())
+    {
+        reasons
+            .push("stderr differs from the expected output, but for a panic's detail".to_owned());
+    }
+    reasons
+}
+
+/// What `stderr` holds before the panic report that ends it, with the report's kind, or all it
+/// holds when none does (program.panic-report).
+fn before_report(stderr: &[u8]) -> (String, Option<String>) {
+    let text = String::from_utf8_lossy(stderr).into_owned();
+    let (report, location) = panic_report(stderr);
+    let kind = report
+        .strip_prefix("panic: ")
+        .and_then(|rest| rest.split_once(": "));
+    match (kind, text.strip_suffix(&format!("{report}\n{location}\n"))) {
+        (Some((kind, _)), Some(before)) if location.starts_with("  at ") => {
+            (before.to_owned(), Some(kind.to_owned()))
+        }
+        _ => (text, None),
+    }
+}
+
 /// Compares a run with the same program's run under another implementation. Both must finish
 /// with the same status and print the same output, except that an abort may lose buffered
 /// output, or both must run past the time limit, as a program whose edit made a loop that never

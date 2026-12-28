@@ -6,7 +6,7 @@ use std::path::Path;
 
 use stilt_diag::codes;
 
-use crate::api::{Apis, changes};
+use crate::api::{Apis, changes, first};
 use crate::fill::Unfilled;
 use crate::graph::manifest_in;
 use crate::select::Served;
@@ -23,7 +23,7 @@ pub fn incompatible(root: &Path, served: &[Served], apis: &mut dyn Apis) -> Vec<
             continue;
         };
         let steps = changes(&old, &new);
-        let Some(first) = steps.iter().find(|step| step.needs == Change::Major) else {
+        let Some(first) = first(&steps, Change::Major) else {
             continue;
         };
         let name = manifest_in(&s.selected_dir)
@@ -35,9 +35,9 @@ pub fn incompatible(root: &Path, served: &[Served], apis: &mut dyn Apis) -> Vec<
             Some(asker) => format!("the {} that {asker} asks for", s.asked),
         };
         let message = format!(
-            "{selector} asks for `{name}` {}, which {}, which {asked} has",
+            "{selector} asks for `{name}` {}, which {}",
             s.selected,
-            first.described()
+            first.against(&asked)
         );
         let unfilled = Unfilled {
             dir: root.to_path_buf(),

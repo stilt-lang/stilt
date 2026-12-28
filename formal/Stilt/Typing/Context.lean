@@ -101,17 +101,32 @@ structure CallAllowed (scope : RowScope) (fx : Effects) (σ : Row) : Prop where
 (handlers.with). -/
 def Row.withEffect (ρ : Row) (E : Name) : Row := { ρ with effects := E :: ρ.effects }
 
+/-- A row that an operation may have (handlers.declaring-effect): it names no row variable, since
+an operation has no generics, no `resume`, and an error of a ground type. -/
+structure Row.OfOperation (r : Row) : Prop where
+  vars : r.vars = []
+  resume : r.resume = none
+  raise : ∀ E, r.raise = some E → E.Ground
+
+/-- What the body of an operation of the row `r` performs where its `with` is, when the body's row
+is `ρ`: all of `ρ` but the raise and the `io` of `r`, which are the performance's alone
+(handlers.with), and the body's `resume`. -/
+def Row.beyond (ρ r : Row) : Row :=
+  { ρ with io := ρ.io && !r.io, raise := none, resume := none }
+
 /-- A handler's fields, `fields` of its record type, implement each operation
 of the effect `eff`: under the operation's name, a function of its argument
 type that ends with its result type, or with the `with`'s type `R` for a
 handler that takes control, whose row's `resume` then takes the operation's
-result type and gives `R`. The row, but for its `resume`, holds what a call
-where `fx` holds may perform (handlers.handler-literals, handlers.handler-types
-and handlers.resuming). -/
+result type and gives `R`. The function raises only the error that the operation's row raises,
+which its performance raises, and the rest of its row holds what a call
+where `fx` holds may perform (handlers.handler-literals, handlers.handler-types,
+handlers.with and handlers.resuming). -/
 def HandlerFits (scope : RowScope) (fx : Effects) (eff : EffectDecl)
     (fields : List (Name × Ty)) (control : Option Ty) : Prop :=
-  ∀ o A B, eff.ops.lookup o = some (A, B) → ∃ ρ,
+  ∀ o A B r, eff.ops.lookup o = some (A, B, r) → ∃ ρ,
     fields.lookup o = some (.fn [(.let, A)] (control.getD B) ρ) ∧
-      ρ.resume = control.map (B, ·) ∧ CallAllowed scope fx { ρ with resume := none }
+      ρ.resume = control.map (B, ·) ∧ (∀ E, ρ.raise = some E → r.raise = some E) ∧
+        CallAllowed scope fx (ρ.beyond r)
 
 end Stilt

@@ -1,0 +1,16 @@
+//~ tier: advanced
+//~ rule: syntax.declarations, syntax.types, records.record-bounds
+
+// One comma comes before the `..`, and the last field may have one too. A bound without the `..`
+// parses, and is an error after that.
+fn open<T: { x: i64, .. }>(t: T) -> i64 { t.x }
+
+fn closed<T: { x: i64, }>(t: T) -> i64 { t.x } //~ ERROR E0341
+
+fn whole(t: { x: i64, }) -> i64 { t.x }
+
+fn two_in_a_bound<T: { x: i64,, .. }>(t: T) -> i64 { t.x } //~ ERROR E0100
+
+fn two_in_a_type(t: { x: i64,, .. }) -> i64 { t.x } //~ ERROR E0100
+
+fn after_the_rest<T: { x: i64, .., }>(t: T) -> i64 { t.x } //~ ERROR E0100

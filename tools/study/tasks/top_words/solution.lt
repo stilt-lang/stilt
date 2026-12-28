@@ -1,0 +1,5 @@
+pub fn top_words(text: str, count: i64) -> List<(str, i64)> {
+  let letters = text.ascii_lower().chars().map(|c| if c.is_ascii_alpha() { c } else { " " })
+  let counts = "".join(letters).split_whitespace().count_by(|w| w)
+  counts.entries().sorted_by(|(w, n)| (-n, w)).take(count)
+}

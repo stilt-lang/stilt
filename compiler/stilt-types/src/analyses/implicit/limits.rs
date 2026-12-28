@@ -81,7 +81,7 @@ pub(crate) fn errors(
             if let Some((_, need)) = s.need.as_ref().filter(|(e, _)| *e == effect) {
                 d = d.with_help(sentence(&note(need)));
             } else if effect == Effect::Alloc && s.because.is_none() {
-                d = d.with_help(ALLOC_HELP);
+                d = d.with_help(s.help.unwrap_or(ALLOC_HELP));
             }
             let at = line(s.at.start());
             match lines.iter_mut().position(|(l, _)| *l == at) {

@@ -34,8 +34,14 @@ val walk :
     last name is read in [want], and named [noun] in errors: [misplaced n what]
     reports the name [n] that is [what] instead, E0212 unless it is given.
     [locals] tells whether the first name can be a local binding. Naming an item
-    of another module records a reference to that module, and needs the item to
-    be visible (program.visibility). *)
+    of another module records a reference to that module. An item that is
+    private to another module is passed over, and is E0213 where the name means
+    nothing else (program.visibility). *)
+
+val at_home : ctx -> Hir.name -> string -> bool
+(** [at_home ctx first ns] tells whether a path that starts with [first] sees
+    the private items of the module [ns]: one written there, or by a template of
+    that module (macros.hygiene). *)
 
 val walk_to_end :
   ctx -> want:namespace -> noun:string -> Hir.name list -> meaning * Hir.name

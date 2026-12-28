@@ -1,0 +1,17 @@
+use std.meta
+
+pub type Point = { x: i64 }
+
+pub fn point() -> Point { Point { x: 1 } }
+
+impl Point {
+  const LIMIT: i64 = 100
+
+  fn secret(self) -> i64 { self.x }
+}
+
+/// The private function `secret` of a point.
+pub macro secret(p: meta.Expr) -> meta.Expr { quote { $p.secret() } }
+
+/// The private limit of points, at least the point's own `x`.
+pub macro limit(p: meta.Expr) -> meta.Expr { quote { Point.LIMIT * $p.x } }

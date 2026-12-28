@@ -1,0 +1,4 @@
+//~ rule: declarations.constant-arithmetic, generics.constant-arguments
+//~ stdout:
+//~ | 24 24 3072
+//~ | 24 6

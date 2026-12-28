@@ -100,8 +100,8 @@ theorem HasType.weaken (Δ : Ctx) :
   | _, _, _, _, .break h => .break h
   | _, _, _, _, .continue h => .continue h
   | _, _, _, _, .return he hfit => .return (HasType.weaken Δ he) hfit
-  | _, _, _, _, .perform hne hop hA hB hm he hfit =>
-    .perform hne hop hA hB hm (HasType.weaken Δ he) hfit
+  | _, _, _, _, .perform hne hop hA hB hr hm he hfit =>
+    .perform hne hop hA hB hr hm (HasType.weaken Δ he) hfit
   | _, _, _, _, .resume hr hB hR he hfit => .resume hr hB hR (HasType.weaken Δ he) hfit
   | _, _, _, _, .withH hne heff hh hr hfs hb hops =>
     .withH hne heff (HasType.weaken Δ hh) hr hfs (HasType.weaken Δ hb) hops
@@ -173,9 +173,9 @@ theorem CallAllowed.of_le {fx : Effects} {σ : Row} (h : CallAllowed s fx σ) (h
 
 theorem HandlerFits.of_le {fx : Effects} {eff : EffectDecl} {fields : List (Name × Ty)}
     {c : Option Ty} (h : HandlerFits s fx eff fields c) (hs : s.Le s') :
-    HandlerFits s' fx eff fields c := fun o A B ho =>
-  let ⟨ρ, h₁, h₂, h₃⟩ := h o A B ho
-  ⟨ρ, h₁, h₂, h₃.of_le hs⟩
+    HandlerFits s' fx eff fields c := fun o A B r ho =>
+  let ⟨ρ, h₁, h₂, h₃, h₄⟩ := h o A B r ho
+  ⟨ρ, h₁, h₂, h₃, h₄.of_le hs⟩
 
 theorem Satisfies.of_le {τ : Ty} {B : Name} (h : Satisfies D s τ B) (hs : s.Le s') :
     Satisfies D s' τ B :=
@@ -184,8 +184,9 @@ theorem Satisfies.of_le {τ : Ty} {B : Name} (h : Satisfies D s τ B) (hs : s.Le
 theorem MethodAt.of_le {τ : Ty} {Tr : Name} {args : List Ty} (h : MethodAt D s τ Tr args)
     (hs : s.Le s') : MethodAt D s' τ Tr args :=
   h.imp (fun ⟨hp, q, hq, h⟩ => ⟨hp, q, hs.types q hq, h⟩)
-    fun ⟨h, i, hh, hi, ⟨hl, hv, hb⟩, ha⟩ =>
-      ⟨h, i, hh, hi, ⟨hl, hv, fun pa hpa B hB => (hb pa hpa B hB).of_le hs⟩, ha⟩
+    fun ⟨h, i, hh, hi, ⟨hl, hv, hb, ht⟩, ha⟩ =>
+      ⟨h, i, hh, hi, ⟨hl, hv, fun pa hpa B hB => (hb pa hpa B hB).of_le hs,
+        fun pa hpa => TypeParam.takes_of_types hs.types (ht pa hpa)⟩, ha⟩
 
 theorem TraitArgs.of_le {τ : Ty} {B : Name} {args : List Ty} (h : TraitArgs D s τ B args)
     (hs : s.Le s') : TraitArgs D s' τ B args :=
@@ -201,7 +202,8 @@ theorem TypeArgsFit.of_le {ps : List TypeParam} {τs : List Ty} (h : TypeArgsFit
   exact Forall₂.imp (fun hx => ⟨hx.1, hx.2.1.of_le hs, fun B hB =>
     ⟨(hx.2.2.1 B hB).1.of_le hs, fun args ha =>
       ⟨((hx.2.2.1 B hB).2 args ha).1, ((hx.2.2.1 B hB).2 args ha).2.of_le hs⟩⟩,
-    fun fT hfT => ⟨(hx.2.2.2 fT hfT).1, (hx.2.2.2 fT hfT).2.of_le hs⟩⟩) h
+    fun fT hfT => ⟨(hx.2.2.2.1 fT hfT).1, (hx.2.2.2.1 fT hfT).2.of_le hs⟩,
+    TypeParam.takes_of_types hs.types hx.2.2.2.2⟩) h
 
 /-- The scope without its type parameters grows with the scope. -/
 theorem RowScope.Le.withoutTypes (hs : s.Le s') :
@@ -265,8 +267,8 @@ theorem HasType.of_le (hs : s.Le s') :
   | _, _, _, _, .break h => .break h
   | _, _, _, _, .continue h => .continue h
   | _, _, _, _, .return he hfit => .return (HasType.of_le hs he) hfit
-  | _, _, _, _, .perform hne hop hA hB hm he hfit =>
-    .perform hne hop hA hB hm (HasType.of_le hs he) hfit
+  | _, _, _, _, .perform hne hop hA hB hr hm he hfit =>
+    .perform hne hop hA hB hr (hm.of_le hs) (HasType.of_le hs he) hfit
   | _, _, _, _, .resume hr hB hR he hfit => .resume hr hB hR (HasType.of_le hs he) hfit
   | _, _, _, _, .withH hne heff hh hr hfs hb hops =>
     .withH hne heff (HasType.of_le hs hh) hr (hfs.of_le hs) (HasType.of_le hs hb) hops

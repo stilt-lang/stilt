@@ -2,11 +2,15 @@
 //! so that the next call of an edited function runs its new code while the program keeps its state.
 //! An edit that changes which parameters a function consumes patches its callers too
 //! (values.consumed-parameters), and one that makes a function reachable patches it in, with the
-//! code it has then, however it was edited while unreached. An edit with errors patches nothing,
-//! and one that changes the layout of the program's values starts the program again. When the
-//! program ends, `run` ends with its status, 2 for a program that had errors when it started
+//! code it has then, however it was edited while unreached. An edit with errors patches nothing.
+//! One that changes what the running code relies on, as a type or a signature, starts the program
+//! again and says why (run.starting-again), and a closure takes its new code only while it captures
+//! what it did (run.closures-across-edits): the module `again` tests both. When the program ends,
+//! `run` ends with its status, 2 for a program that had errors when it started
 //! (program.programs-with-errors).
 
+#[path = "run/again.rs"]
+mod again;
 mod common;
 
 use std::fs;

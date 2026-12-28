@@ -116,9 +116,10 @@ impl<'a> Machine<'a> {
     }
 
     /// handlers.resuming: the body of the operation `name` on `args`, run with the handlers outside
-    /// its `with`. A body that never resumes drops the rest of the block, which ends before the
-    /// body's value is the `with`'s. A raise that leaves a body after its `resume` stops the run
-    /// (handlers.raise-after-resume).
+    /// its `with`. A body that raises before it resumes raises at the performance, and the `with`
+    /// gives what the block then ends with; a raise that leaves a body after its `resume` stops
+    /// the run (handlers.raise-after-resume). Another body that never resumes drops the rest of
+    /// the block, which ends before the body's value is the `with`'s.
     fn take_control(
         &mut self,
         with: &Controlled<'a>,
@@ -139,14 +140,17 @@ impl<'a> Machine<'a> {
         self.fx.resumes.push(Arc::clone(&resumption));
         let op = operation(&with.handler, name);
         let result = self.apply_value(&op, &mut args);
-        if !resumption.resumed.load(Ordering::Relaxed) {
-            self.drop_block(&resumption);
-            return result;
-        }
+        let resumed = resumption.resumed.load(Ordering::Relaxed);
         match result {
             Err(Flow::Leaving(ended)) => Err(*ended),
-            Err(Flow::Raise(_)) => Err(Flow::Stop(Stop::LateRaise)),
-            result => result,
+            Err(Flow::Raise(_)) if resumed => Err(Flow::Stop(Stop::LateRaise)),
+            Err(Flow::Raise(error)) => self.rest(&resumption, Down::Raise(error)),
+            result => {
+                if !resumed {
+                    self.drop_block(&resumption);
+                }
+                result
+            }
         }
     }
 
@@ -166,9 +170,20 @@ impl<'a> Machine<'a> {
         }
     }
 
-    /// `resume(v)` in the body of the operation that runs: the rest of its `with`'s block from
-    /// the performance, with the handlers and the `resume`s it had there, and what the block
-    /// ends with, or how it leaves the `with` (handlers.resuming).
+    /// The rest of the block of `r`'s `with` from the performance, which is told `down`, with the
+    /// handlers and the `resume`s it had there, and what the block ends with (handlers.resuming).
+    fn rest(&mut self, r: &Resumption<'a>, down: Down<'a>) -> R<'a> {
+        let mine = std::mem::replace(&mut self.fx.resumes, r.site_resumes.clone());
+        self.fx.stack.clone_from(&r.site);
+        send(&r.reply, (down, self.hand()));
+        let result = self.drive(&r.with);
+        self.fx.stack.clone_from(&r.with.outside);
+        self.fx.resumes = mine;
+        result
+    }
+
+    /// `resume(v)` in the body of the operation that runs: what the rest of the block ends with,
+    /// or how it leaves the `with` (handlers.resuming).
     pub(super) fn resume(&mut self, v: Value<'a>) -> R<'a> {
         let r = Arc::clone(
             self.fx
@@ -177,13 +192,7 @@ impl<'a> Machine<'a> {
                 .expect("a `resume` is in the body of an operation that took control"),
         );
         r.resumed.store(true, Ordering::Relaxed);
-        let mine = std::mem::replace(&mut self.fx.resumes, r.site_resumes.clone());
-        self.fx.stack = r.site.clone();
-        send(&r.reply, (Down::Resume(v), self.hand()));
-        let result = self.drive(&r.with);
-        self.fx.stack = r.with.outside.clone();
-        self.fx.resumes = mine;
-        result.map_err(|ended| match ended {
+        self.rest(&r, Down::Resume(v)).map_err(|ended| match ended {
             Flow::Stop(_) | Flow::Abandon => ended,
             _ => Flow::Leaving(Box::new(ended)),
         })
@@ -210,6 +219,7 @@ impl<'a> Machine<'a> {
                 drop(with);
                 match self.wait_reply(&answer) {
                     Down::Resume(v) => Ok(v),
+                    Down::Raise(error) => Err(Flow::Raise(error)),
                     Down::Abandon(_) => Err(Flow::Abandon),
                 }
             }

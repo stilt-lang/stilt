@@ -74,6 +74,23 @@ pub fn number_text(token: &SyntaxToken) -> String {
     token.text().replace('_', "")
 }
 
+/// The name of a member after a `.`: a field's own, or the number of a tuple's, which is the value
+/// of its literal (lexical.digits-after-dot). A number too large for any tuple stays as written.
+#[must_use]
+pub fn member_name(token: &SyntaxToken) -> String {
+    if token.kind() != INT {
+        return token.text().to_owned();
+    }
+    let digits = number_text(token);
+    let (radix, rest) = match digits.get(..2) {
+        Some("0x") => (16, &digits[2..]),
+        Some("0o") => (8, &digits[2..]),
+        Some("0b") => (2, &digits[2..]),
+        _ => (10, digits.as_str()),
+    };
+    u128::from_str_radix(rest, radix).map_or(digits.clone(), |number| number.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

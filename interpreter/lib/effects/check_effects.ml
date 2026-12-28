@@ -9,8 +9,9 @@ let perform ctx row loc = ctx.effects := (row, loc) :: !(ctx.effects)
 
 (* Reports what a row can't hold, each kind of problem once (effects.missing-effects). Each row that effects are fitted into has its own reporter. In
    [main], a test and a doc example, a user-defined effect that reaches the
-   row is [unhandled]'s code, E0512 (handlers.no-effect-reaches-main). *)
-let reporter ?(unhandled = false) st =
+   row is [unhandled]'s code, E0512 (handlers.no-effect-reaches-main). The row is
+   the function's [own], or that of a part of its body. *)
+let reporter ?(unhandled = false) ?(own = false) st =
   let reported = ref [] in
   let once key report =
     if not (List.mem key !reported) then (
@@ -27,7 +28,8 @@ let reporter ?(unhandled = false) st =
         | Missing_raise t ->
             once "raise" (fun () ->
                 error st Code.e0502 loc
-                  "this raises `%s`, which the row doesn't declare" (show t))
+                  "this raises `%s`, which the row doesn't declare" (show t);
+                if own then st.own_raise <- Some (List.hd st.errors))
         | Missing_var p ->
             once ("var " ^ p.name) (fun () ->
                 error st Code.e0502 loc
@@ -62,6 +64,6 @@ let reporter ?(unhandled = false) st =
 
 (* Fits the effects performed so far, in order, into a row (effects.missing-effects).
    Each missing effect is reported where it first occurs. *)
-let settle ?unhandled ?handled st effects row =
-  let report = reporter ?unhandled st in
+let settle ?unhandled ?own ?handled st effects row =
+  let report = reporter ?unhandled ?own st in
   List.iter (fun (r, loc) -> report loc (fit ?handled r row)) (List.rev effects)

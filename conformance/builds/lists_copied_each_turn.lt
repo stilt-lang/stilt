@@ -1,0 +1,151 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | reads: 9 3 [9, 2, 3] 14 9
+//~ | reads: 9 3 [9, 2, 3] 14 9
+//~ | kept: [[0, 2], [1, 2], [2, 2]] [1, 2]
+//~ | lengths: [7] [7, 2, 3, 4, 5, 6] [7, 2] [7, 2, 3]
+//~ | written after: [5, 2] [1, 8]
+//~ | two sources: [0, 2] [1, 4] [2, 2] [1, 2] [3, 4]
+//~ | unwritten: [1, 2] [6, 2] [1, 2] [6, 2]
+//~ | itself: [2, 2] [1, 2]
+//~ | narrow: [false, true, true] [true, true, true]
+//~ | floats: [0.5, 2.5] [1.5, 2.5]
+//~ | pairs: [(7, true), (2, false)] [(1, true), (2, false)]
+//~ | strings: ["z", "b"] ["a", "b"]
+
+// A loop that starts each turn from a list that something else holds, then writes it, copies
+// that list on each turn, wherever a build finds the memory: the list it copies never changes,
+// nor does a list of an earlier turn that something kept, whatever their lengths.
+
+// An element, the length, the whole list, a loop and a closure read the copy.
+fn reads(xs: List<i64>) / io {
+  var ys = [0]
+  for t in 0..2 {
+    ys = xs
+    ys[0] = 9
+    var sum = 0
+    for y in ys { sum += y }
+    let first = || ys[0]
+    print("reads: {ys[0]} {ys.len()} {ys} {sum} {first()}")
+  }
+}
+
+// What a turn replaces is still held, so its memory is no copy's to take.
+fn kept(xs: List<i64>) -> List<List<i64>> {
+  var ys = [0]
+  var all = []
+  for t in 0..3 {
+    ys = xs
+    ys[0] = t
+    all.push(ys)
+  }
+  all
+}
+
+// The next list is longer than the memory of the last, then shorter.
+fn lengths(lists: List<List<i64>>) -> str {
+  var ys = [0]
+  var out = ""
+  for xs in lists {
+    ys = xs
+    ys[0] = 7
+    out = "{out} {ys}"
+  }
+  out
+}
+
+// A write to the source after the copy leaves the copy as it was.
+fn written_after(from: List<i64>) -> str {
+  var xs = from
+  var ys = [0]
+  for t in 0..3 {
+    ys = xs
+    ys[0] = 5
+    xs[1] = 8
+    if t == 0 { return "{ys} {xs}" }
+  }
+  ""
+}
+
+fn two_sources(a: List<i64>, b: List<i64>) -> str {
+  var ys = [0]
+  var out = ""
+  for t in 0..3 {
+    if t == 1 { ys = b } else { ys = a }
+    ys[0] = t
+    out = "{out} {ys}"
+  }
+  "{out} {a} {b}"
+}
+
+// A turn that writes nothing leaves the list shared, for the next turn to replace.
+fn unwritten(xs: List<i64>) -> str {
+  var ys = [0]
+  var out = ""
+  for t in 0..4 {
+    ys = xs
+    if t % 2 == 1 { ys[0] = 6 }
+    out = "{out} {ys}"
+  }
+  out
+}
+
+fn itself(xs: List<i64>) -> str {
+  var ys = xs
+  for t in 0..3 {
+    ys = ys
+    ys[0] = t
+  }
+  "{ys} {xs}"
+}
+
+fn narrow(xs: List<bool>) -> str {
+  var ys = [false]
+  for t in 0..3 {
+    ys = xs
+    ys[0] = t == 1
+  }
+  "{ys} {xs}"
+}
+
+fn floats(xs: List<f64>) -> str {
+  var ys = [0.0]
+  for t in 0..3 {
+    ys = xs
+    ys[0] = 0.5
+  }
+  "{ys} {xs}"
+}
+
+fn pairs(xs: List<(i64, bool)>) -> str {
+  var ys = [(0, false)]
+  for t in 0..3 {
+    ys = xs
+    ys[0] = (7, true)
+  }
+  "{ys} {xs}"
+}
+
+fn strings(xs: List<str>) -> str {
+  var ys = [""]
+  for t in 0..3 {
+    ys = xs
+    ys[0] = "z"
+  }
+  "{ys} {xs}"
+}
+
+fn main() / io {
+  let xs = [1, 2]
+  reads([1, 2, 3])
+  print("kept: {kept(xs)} {xs}")
+  print("lengths:{lengths([[1], [1, 2, 3, 4, 5, 6], [1, 2], [1, 2, 3]])}")
+  print("written after: {written_after(xs)}")
+  print("two sources:{two_sources(xs, [3, 4])}")
+  print("unwritten:{unwritten(xs)}")
+  print("itself: {itself(xs)}")
+  print("narrow: {narrow([true, true, true])}")
+  print("floats: {floats([1.5, 2.5])}")
+  print("pairs: {pairs([(1, true), (2, false)])}")
+  print("strings: {strings(["a", "b"])}")
+}

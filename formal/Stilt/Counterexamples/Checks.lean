@@ -189,6 +189,7 @@ theorem declsWellFormed {D : Decls}
     ⟨fun r hr f hfm => effectsIn_of_check (by simpa using ((hf r hr).2 f hfm).2), by simp [hv],
       signatureEffects_of_check hsigs, by simp [he], by simp [ht]⟩,
     by simp [hconsts], by simp [hconsts], fun _ _ _ h => by simp [hconsts] at h,
+    by unfold Decls.ConstsHaveValues; rw [hconsts]; rfl,
     fun i hi d hd => ⟨by simp [hti], fun t _ hm => by
       have := List.all_eq_true.1 (List.all_eq_true.1 hclash i hi) d hd
       cases t <;> simp_all [PreludeTrait.fns]⟩,

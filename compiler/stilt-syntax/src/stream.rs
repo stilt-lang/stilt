@@ -68,14 +68,12 @@ fn word_kind(
 /// the last of them, and no end-of-input token (syntax.lexical-errors). Doc
 /// comments become tokens only with `docs`: in a file, and not in the text of a comment.
 pub(crate) fn stream(text: &str, lexed: &Lexed, before: Option<&LexError>, docs: bool) -> Vec<Sig> {
-    let counts = |i: usize, position: Position| {
-        before.is_none_or(|error| i < error.tokens_before && position < error.position)
-    };
+    let counts = |i: usize| before.is_none_or(|error| i < error.tokens_before);
     let mut code: Vec<Sig> = lexed
         .tokens
         .iter()
         .enumerate()
-        .filter(|&(i, token)| !token.kind.is_trivia() && counts(i, token.position))
+        .filter(|&(i, token)| !token.kind.is_trivia() && counts(i))
         .map(|(i, token)| {
             let raw = text_of(text, token.start, token.len);
             Sig {
@@ -115,10 +113,7 @@ pub(crate) fn stream(text: &str, lexed: &Lexed, before: Option<&LexError>, docs:
         .tokens
         .iter()
         .enumerate()
-        .filter(|&(i, token)| {
-            matches!(token.kind, COMMENT | DOC_COMMENT)
-                && before.is_none_or(|error| i < error.tokens_before)
-        })
+        .filter(|&(i, token)| matches!(token.kind, COMMENT | DOC_COMMENT) && counts(i))
         .map(|(i, token)| Comment {
             index: index(i),
             position: token.position,
@@ -223,18 +218,18 @@ fn insert_separators(lexed: &Lexed, tokens: &[Sig]) -> Vec<Sig> {
     out
 }
 
-/// lexical.separators: drops the separators that separate nothing.
+/// lexical.separators: drops the separators that separate nothing. Of several in a row, the first
+/// stays.
 fn drop_empty_separators(tokens: &[Sig]) -> Vec<Sig> {
     let mut kept: Vec<Sig> = Vec::with_capacity(tokens.len());
-    for (i, &token) in tokens.iter().enumerate() {
-        if token.kind == SEP {
-            let after_opener = kept.last().is_none_or(|k| matches!(k.kind, L_CURLY | SEP));
-            let before_closer = tokens
-                .get(i + 1)
-                .is_some_and(|next| matches!(next.kind, R_CURLY | EOF | SEP));
-            if after_opener || before_closer {
-                continue;
+    for &token in tokens {
+        let before = kept.last().map(|k| k.kind);
+        match token.kind {
+            SEP if matches!(before, None | Some(L_CURLY | SEP)) => continue,
+            R_CURLY | EOF if before == Some(SEP) => {
+                kept.pop();
             }
+            _ => {}
         }
         kept.push(token);
     }
@@ -418,6 +413,21 @@ mod tests {
         assert_eq!(sep.position, Position { line: 1, col: 1 });
     }
 
+    /// lexical.separators
+    #[test]
+    fn the_first_of_several_separators_stays() {
+        let separators = |text: &str| -> Vec<Position> {
+            stream(text, &lex(text, Position::START), None, true)
+                .iter()
+                .filter(|s| s.kind == SEP)
+                .map(|s| s.position)
+                .collect()
+        };
+        assert_eq!(separators("a;\n; b"), [Position { line: 1, col: 2 }]);
+        assert_eq!(separators("a\n;; b"), [Position { line: 1, col: 1 }]);
+        assert_eq!(separators(";; { ;; a ;; } ;;"), []);
+    }
+
     #[test]
     fn tokens_before_a_lexical_error() {
         let text = "a\nb \"c";
@@ -426,5 +436,13 @@ mod tests {
         let tokens = stream(text, &lexed, Some(&error), true);
         let kinds: Vec<_> = tokens.iter().map(|s| s.kind).collect();
         assert_eq!(kinds, [LOWER_IDENT, SEP, LOWER_IDENT]);
+        // What stands past the quote of the literal left open comes after the error.
+        let text = "a(\"{b[ /// c";
+        let lexed = lex(text, Position::START);
+        let error = lexed.error.clone().expect("an unterminated string");
+        assert_eq!(error.tokens_before, 2);
+        let tokens = stream(text, &lexed, Some(&error), true);
+        let kinds: Vec<_> = tokens.iter().map(|s| s.kind).collect();
+        assert_eq!(kinds, [LOWER_IDENT, L_PAREN]);
     }
 }

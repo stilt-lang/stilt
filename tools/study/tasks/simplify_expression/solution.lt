@@ -1,0 +1,27 @@
+pub type Formula =
+  | Constant(value: bool)
+  | Atom(name: str)
+  | Not(inner: Formula)
+  | And(left: Formula, right: Formula)
+  | Or(left: Formula, right: Formula)
+
+pub fn simplify(formula: Formula) -> Formula {
+  match formula {
+    Constant(_) | Atom(_) => formula
+    Not(inner) => match simplify(inner) {
+      Constant(value) => Constant(!value)
+      Not(x) => x
+      x => Not(x)
+    }
+    And(left, right) => match (simplify(left), simplify(right)) {
+      (Constant(false), _) | (_, Constant(false)) => Constant(false)
+      (Constant(true), x) | (x, Constant(true)) => x
+      (x, y) => if x == y { x } else { And(x, y) }
+    }
+    Or(left, right) => match (simplify(left), simplify(right)) {
+      (Constant(true), _) | (_, Constant(true)) => Constant(true)
+      (Constant(false), x) | (x, Constant(false)) => x
+      (x, y) => if x == y { x } else { Or(x, y) }
+    }
+  }
+}

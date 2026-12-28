@@ -27,3 +27,27 @@ fn size(o: Option<Shape>) -> f64 {
     Some(Circle(r)) => r
   }
 }
+
+// A pattern is written so that an arm can hold it. A tuple of one element has a comma.
+fn single(t: (bool,)) -> i64 {
+  match t { //~ E0329
+    //~ alternative: variant (false,)
+    (true,) => 1
+  }
+}
+
+// An anonymous record has no name, and names every field.
+fn anonymous(r: { x: bool, y: i64 }) -> i64 {
+  match r { //~ E0329
+    //~ alternative: variant { x: false, y: _ }
+    { x: true, .. } => 1
+  }
+}
+
+// A type parameter's bound never names every field, so its pattern ends with `..`.
+fn bounded<P: { x: bool, .. }>(p: P) -> i64 {
+  match p { //~ E0329
+    //~ alternative: variant { x: false, .. }
+    { x: true, .. } => 1
+  }
+}

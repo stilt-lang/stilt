@@ -1,0 +1,64 @@
+//~ rule: patterns.algorithm, patterns.non-exhaustive-matches, patterns.unreachable-arms
+//~ run-output: "1 44 0 -1"
+
+// Two arms for each of 22 columns, which leave few kinds of arms for the columns after them.
+// Taking a column's two values apart again for each value of those before it would take 2^22
+// steps. Every arm can match, and the last two are needed.
+fn first(t: (bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool, bool)) -> i64 {
+  match t {
+    (true, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _) => 1
+    (false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true) => 2
+    (_, true, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _) => 3
+    (_, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true) => 4
+    (_, _, true, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _) => 5
+    (_, _, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true) => 6
+    (_, _, _, true, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _) => 7
+    (_, _, _, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true) => 8
+    (_, _, _, _, true, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _) => 9
+    (_, _, _, _, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true) => 10
+    (_, _, _, _, _, true, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _) => 11
+    (_, _, _, _, _, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true) => 12
+    (_, _, _, _, _, _, true, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _) => 13
+    (_, _, _, _, _, _, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true) => 14
+    (_, _, _, _, _, _, _, true, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _) => 15
+    (_, _, _, _, _, _, _, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true) => 16
+    (_, _, _, _, _, _, _, _, true, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _) => 17
+    (_, _, _, _, _, _, _, _, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true) => 18
+    (_, _, _, _, _, _, _, _, _, true, _, _, _, _, _, _, _, _, _, _, _, _, true, _) => 19
+    (_, _, _, _, _, _, _, _, _, false, _, _, _, _, _, _, _, _, _, _, _, _, _, true) => 20
+    (_, _, _, _, _, _, _, _, _, _, true, _, _, _, _, _, _, _, _, _, _, _, true, _) => 21
+    (_, _, _, _, _, _, _, _, _, _, false, _, _, _, _, _, _, _, _, _, _, _, _, true) => 22
+    (_, _, _, _, _, _, _, _, _, _, _, true, _, _, _, _, _, _, _, _, _, _, true, _) => 23
+    (_, _, _, _, _, _, _, _, _, _, _, false, _, _, _, _, _, _, _, _, _, _, _, true) => 24
+    (_, _, _, _, _, _, _, _, _, _, _, _, true, _, _, _, _, _, _, _, _, _, true, _) => 25
+    (_, _, _, _, _, _, _, _, _, _, _, _, false, _, _, _, _, _, _, _, _, _, _, true) => 26
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, true, _, _, _, _, _, _, _, _, true, _) => 27
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, false, _, _, _, _, _, _, _, _, _, true) => 28
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _, _, _, _, _, _, _, true, _) => 29
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, false, _, _, _, _, _, _, _, _, true) => 30
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _, _, _, _, _, _, true, _) => 31
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, false, _, _, _, _, _, _, _, true) => 32
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _, _, _, _, _, true, _) => 33
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, false, _, _, _, _, _, _, true) => 34
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _, _, _, _, true, _) => 35
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, false, _, _, _, _, _, true) => 36
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _, _, _, true, _) => 37
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, false, _, _, _, _, true) => 38
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _, _, true, _) => 39
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, false, _, _, _, true) => 40
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, _, true, _) => 41
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, false, _, _, true) => 42
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, true, _) => 43
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, false, _, true) => 44
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, false, _) => 0
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, false) => -1
+  }
+}
+
+fn main() / io {
+  let one = first((true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true))
+  let last = first((true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, false, true))
+  let zero = first((true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, false))
+  let below = first((false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, false))
+  print("{one} {last} {zero} {below}")
+}

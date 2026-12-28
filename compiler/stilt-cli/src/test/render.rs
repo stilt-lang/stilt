@@ -46,7 +46,7 @@ pub(super) fn kind(case: &Case) -> &'static str {
 }
 
 /// What the case is: a test by its name, a doc example or a property by its text.
-fn label(case: &Case) -> String {
+pub(super) fn label(case: &Case) -> String {
     match case.kind {
         Kind::Test => format!("test \"{}\"", case.name),
         Kind::Example => format!("example `{}`", case.name),

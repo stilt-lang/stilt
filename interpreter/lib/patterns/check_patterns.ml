@@ -118,6 +118,14 @@ let failed st ty n (d : Diagnostic.t) =
       report_failure st n { d with message }
   | _ -> report_failure st n d
 
+(* Whether a type is the error type, or one that meeting the error type left
+   undecided. *)
+let unknown_by_error ty =
+  T.resolve ty = Error
+  || Option.fold ~none:false
+       ~some:(fun (v : T.var_info) -> v.tainted)
+       (T.unsolved ty)
+
 (* The parts of a pattern with an error, which aren't checked: their types are
    unknown, so each name in them written without a module means what it means
    in scope, and an error there is reported (patterns.variants-by-type). *)
@@ -225,6 +233,12 @@ and bare_pattern ctx (p : Hir.pattern) ty (n : Hir.name) ps fallback =
   | None, Scope_const item ->
       named Named_const;
       const_pattern st p ty item
+  (* errors.error-type: the error type has every variant. *)
+  | None, (Scope_error | Scope_failure _) when unknown_by_error ty ->
+      named Named_error;
+      st.broken <- true;
+      List.iter (fun q -> ignore (pattern ctx q T.Error)) ps;
+      P_error
   | None, (Scope_error | Scope_failure _) ->
       named Named_error;
       (match fallback with Scope_failure d -> failed st ty n d | _ -> ());

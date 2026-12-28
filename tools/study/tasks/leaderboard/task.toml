@@ -1,0 +1,14 @@
+title = "Leaderboard with shared ranks"
+kind = "data"
+difficulty = 2
+function = "leaderboard"
+params = [["players", "list<Player>"]]
+returns = "list<(int, str)>"
+statement = """
+Rank the players: a higher score comes first, and between equal scores, fewer seconds do. Players
+with the same score and the same seconds share a rank, and the rank after them counts them all: 1,
+2, 2, 4. Give each player's rank and name in the order of the ranks, with those who share a rank in
+alphabetical order.
+"""
+[types.Player]
+record = { name = "str", score = "int", seconds = "int" }

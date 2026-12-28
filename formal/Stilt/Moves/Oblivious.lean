@@ -39,7 +39,7 @@ def Outcome.erasing (f : α → α) : Outcome.Relation Copy.State Copy.State α 
   done a s b t := b = f a ∧ t = eraseState s
   raised e s e' t := e' = e.erase ∧ t = eraseState s
   jumped j s j' t := j' = j.erase ∧ t = eraseState s
-  panicked k s k' t := k' = k ∧ t = eraseState s
+  ended k s k' t := k' = k ∧ t = eraseState s
   performed op v s op' v' t := op' = op ∧ v' = v.erase ∧ t = eraseState s
   resume _ w x w' x' := w' = w.erase ∧ x' = x.erase
 

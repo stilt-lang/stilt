@@ -8,7 +8,7 @@
 //! - code generation: the rest of the time to the compiled code: lowering to MIR, reference
 //!   counting and Cranelift;
 //! - patching: making the compiled code live, its memory executable and its slots set, and
-//!   comparing the layouts of the program's values.
+//!   comparing what the program's code relies on of its declarations.
 
 use std::time::Duration;
 

@@ -1,0 +1,6 @@
+use std.meta
+
+macro two(e: meta.Expr) -> meta.Expr { quote { $e + 2 } }
+
+/// The expression plus ten.
+pub macro ten(e: meta.Expr) -> meta.Expr { quote { $e + 10 } }

@@ -1,4 +1,4 @@
-//~ rule: lexical.string-literals, errors.syntax-errors
+//~ rule: lexical.string-literals, lexical.nesting, syntax.lexical-errors, errors.syntax-errors
 fn f() -> str {
   "first line //~ ERROR E0005
   second line"

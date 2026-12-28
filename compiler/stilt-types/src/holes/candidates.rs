@@ -9,6 +9,7 @@ use stilt_db::{Db, Program, SourceFile};
 use stilt_hir::decls::{FnSig, Lookup, MemberKindInfo};
 use stilt_hir::hir::{self, DeclKind, Item, ItemHir, Mode, ModuleHir, Name};
 use stilt_hir::module_hir;
+use stilt_pkg::edition::yields;
 
 use super::Fit;
 use crate::analyses::implicit::Key;
@@ -32,6 +33,7 @@ pub(super) struct Candidate<'d> {
 pub(super) struct Sources<'a> {
     pub(super) db: &'a dyn Db,
     pub(super) program: Program,
+    pub(super) file: SourceFile,
     pub(super) decls: &'a dyn Lookup,
     pub(super) module: &'a ModuleHir,
     /// The path of the function the hole is in, which isn't its own completion.
@@ -50,6 +52,7 @@ impl<'a> Sources<'a> {
         Self {
             db,
             program,
+            file,
             decls,
             module: module_hir(db, program, file),
             enclosing: None,
@@ -140,6 +143,7 @@ impl<'a> Sources<'a> {
             .inherent_members(owner)
             .iter()
             .filter(|m| m.is_pub || own)
+            .filter(|m| !self.gives_way(owner, &m.name))
             .filter(|m| match m.kind {
                 MemberKindInfo::Method(_) => methods,
                 MemberKindInfo::Function => !methods,
@@ -156,6 +160,19 @@ impl<'a> Sources<'a> {
                 key: Some(Key::Member(owner.clone(), m.name)),
             })
             .collect()
+    }
+
+    /// Whether an inherent member of `owner` is one that a release added to `std` and that yields
+    /// in the hole's module to a trait's of its name, which the name then means
+    /// (editions.added-methods).
+    fn gives_way(&self, owner: &Item, name: &str) -> bool {
+        let edition = stilt_db::edition_of(self.db, self.program, self.file);
+        let has = |t: &Item| {
+            (self.decls.trait_info(t)).is_some_and(|i| i.methods.iter().any(|m| &*m.name == name))
+        };
+        yields(edition, (&owner.home, &owner.name), name)
+            && (self.visible_traits().iter())
+                .any(|t| has(t) && self.decls.trait_impl(t, owner).is_some())
     }
 
     /// The methods that a binding of type `receiver` may call: its inherent methods, then those
@@ -209,15 +226,22 @@ impl<'a> Sources<'a> {
         }
     }
 
-    /// The traits whose methods the hole's module may call: the prelude's, its own, and those
-    /// of the modules it imports (traits.traits-in-scope).
+    /// The traits whose methods the hole's module may call: the prelude's, its own, and the
+    /// public ones of the modules it imports (traits.traits-in-scope).
     fn visible_traits(&self) -> Vec<Item> {
         let mut traits = self.decls.module_traits("std.prelude").to_vec();
         if &*self.module.name != "std.prelude" {
             traits.extend_from_slice(self.decls.module_traits(&self.module.name));
         }
         for import in &self.module.imports {
-            traits.extend_from_slice(self.decls.module_traits(import));
+            let is_pub = |t: &&Item| self.decls.trait_info(t).is_some_and(|i| i.is_pub);
+            traits.extend(
+                self.decls
+                    .module_traits(import)
+                    .iter()
+                    .filter(is_pub)
+                    .cloned(),
+            );
         }
         traits
     }

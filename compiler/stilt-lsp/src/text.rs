@@ -6,12 +6,15 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-/// A text with the byte each of its lines starts at, so that the position of a byte is found
-/// by a search among the lines and a walk along its own, and an answer of many places in a long
-/// file reads the file once rather than once a place.
+/// A text with the byte each of its lines starts at and its characters outside ASCII, so that
+/// the position of a byte is found by a search among each, and an answer of many places in a
+/// long file, or on a long line, reads the file once rather than once a place.
 pub(crate) struct Lines {
     text: String,
     starts: Vec<usize>,
+    /// The byte that each character outside ASCII ends at, and how many more bytes than UTF-16
+    /// code units the text up to there takes.
+    wide: Vec<(usize, usize)>,
 }
 
 impl Lines {
@@ -19,7 +22,20 @@ impl Lines {
         let starts = std::iter::once(0)
             .chain(text.match_indices('\n').map(|(n, _)| n + 1))
             .collect();
-        Lines { text, starts }
+        let mut more = 0;
+        let wide = (text.char_indices().filter(|(_, c)| !c.is_ascii()))
+            .map(|(at, c)| {
+                more += c.len_utf8() - c.len_utf16();
+                (at + c.len_utf8(), more)
+            })
+            .collect();
+        Lines { text, starts, wide }
+    }
+
+    /// How many UTF-16 code units the text takes up to the character that starts at `at`.
+    fn units(&self, at: usize) -> usize {
+        let before = self.wide.partition_point(|&(end, _)| end <= at);
+        at - before.checked_sub(1).map_or(0, |last| self.wide[last].1)
     }
 
     /// The byte that line `line`, counted from 0, starts at, if the text has the line.
@@ -41,7 +57,7 @@ impl std::ops::Deref for Lines {
 pub(crate) fn position(text: &Lines, offset: usize) -> Value {
     let at = text.floor_char_boundary(offset);
     let line = text.starts.partition_point(|&start| start <= at) - 1;
-    let character = utf16_len(&text[text.starts[line]..at]);
+    let character = text.units(at) - text.units(text.starts[line]);
     json!({ "line": line, "character": character })
 }
 
@@ -162,19 +178,21 @@ mod tests {
 
     /// The places of an answer about a long file, as many as its lines, are found in a time
     /// that grows with the file, not with the file times the places: 100,000 places of a file of
-    /// 50,000 lines take milliseconds, and reading the text before each place would take tens
-    /// of seconds.
+    /// 50,000 lines, or of one line as long, take milliseconds, and reading the text before each
+    /// place would take tens of seconds.
     #[test]
     fn the_places_of_a_long_file_take_a_search_each() {
-        let text = "let x = f(a, \u{e9}) + 1\n".repeat(50_000);
-        let started = std::time::Instant::now();
-        let lines = Lines::new(text);
-        let places = 100_000;
-        for n in 0..places {
-            let _ = position(&lines, n * lines.len() / places);
+        for end in ["\n", " "] {
+            let text = format!("let x = f(a, \u{e9}) + 1{end}").repeat(50_000);
+            let started = std::time::Instant::now();
+            let lines = Lines::new(text);
+            let places = 100_000;
+            for n in 0..places {
+                let _ = position(&lines, n * lines.len() / places);
+            }
+            let took = started.elapsed();
+            assert!(took.as_secs_f64() < 2.0, "{places} places took {took:?}");
         }
-        let took = started.elapsed();
-        assert!(took.as_secs_f64() < 2.0, "{places} places took {took:?}");
     }
 
     #[test]

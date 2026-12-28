@@ -3,7 +3,8 @@
 //! dictionary and each check proved or kept, as the Reference gives them ([its
 //! README](../../../tests/costs/README.md)), and `stilt show --release --json` must report exactly
 //! those, and drop exactly the lines of the program's profile whose bodies changed. The reference
-//! counts it reports, and the loops it fuses, are the compiler's own, pinned by reviewed snapshots.
+//! counts it reports, what it allocates and the loops it fuses are the compiler's own, pinned by
+//! reviewed snapshots.
 
 mod common;
 
@@ -151,8 +152,8 @@ fn dropped(program: &Path, records: &[Value]) -> Vec<String> {
 }
 
 /// The reference counts of the records, as the snapshot holds them: for each function, its
-/// address, then for each line, its operations and its copies, then the lines of each group of
-/// loops that it fuses (builds.fusion).
+/// address, then for each line, its operations and its copies, then what it allocates, by line,
+/// then the lines of each group of loops that it fuses (builds.fusion).
 fn references(records: &[Value]) -> String {
     let mut out = String::new();
     for r in records {
@@ -172,6 +173,7 @@ fn references(records: &[Value]) -> String {
         } else {
             counts.join("; ")
         };
+        let allocated = allocated(r);
         let mut fused = String::new();
         for group in r["fused"].as_array().into_iter().flatten() {
             let lines: Vec<String> = (group["lines"].as_array().into_iter().flatten())
@@ -179,12 +181,41 @@ fn references(records: &[Value]) -> String {
                 .collect();
             let _ = write!(fused, "; fused: lines {}", lines.join(", "));
         }
-        let _ = writeln!(out, "{address}: {counted}{fused}");
+        let _ = writeln!(out, "{address}: {counted}{allocated}{fused}");
     }
     out
 }
 
-/// The approved snapshot of a program's reference counts, and its draft.
+/// What a record says that its function allocates, each line's kinds with their numbers, as in
+/// `; allocates: line 3: 1 list, 2 append; line 5: 1 native Map.new`, or nothing.
+fn allocated(record: &Value) -> String {
+    let mut out = String::new();
+    let mut last: Option<&Value> = None;
+    for a in record["allocations"].as_array().into_iter().flatten() {
+        out.push_str(match last {
+            None => "; allocates: ",
+            Some(line) if *line == a["line"] => ", ",
+            Some(_) => "; ",
+        });
+        if last != Some(&a["line"]) {
+            let _ = write!(out, "line {}: ", a["line"]);
+        }
+        let _ = write!(
+            out,
+            "{} {}",
+            a["count"],
+            a["kind"].as_str().unwrap_or_default()
+        );
+        if let Some(native) = a["of"].as_str() {
+            let _ = write!(out, " {native}");
+        }
+        last = Some(&a["line"]);
+    }
+    out
+}
+
+/// The approved snapshot of a program's reference counts, allocations and fused loops, and its
+/// draft.
 fn snapshots(program: &Path) -> (PathBuf, PathBuf) {
     let name = program.with_extension("references");
     let file = name.file_name().expect("a snapshot has a name").to_owned();
@@ -221,7 +252,11 @@ fn problems(program: &Path) -> Vec<String> {
         Err(_) => fs::read_to_string(&draft).is_ok_and(|d| d == counts),
     };
     if !current {
-        found.push("its reference counts differ from their snapshot, or it has none".to_owned());
+        found.push(
+            "its reference counts, allocations or fused loops differ from their snapshot, or it \
+             has none"
+                .to_owned(),
+        );
     }
     found
 }
@@ -241,13 +276,13 @@ fn the_costs_corpus_reports_what_the_records_give() {
         .collect();
     assert!(
         failures.is_empty(),
-        "\n{}\n\nChanged reference counts need a review: draft them with `cargo test \
+        "\n{}\n\nChanged costs need a review: draft them with `cargo test \
          -p stilt-cli --test costs -- --ignored draft`.\n",
         failures.join("\n")
     );
 }
 
-/// Drafts into `_pending/` the snapshot of each program whose reference counts have no approved
+/// Drafts into `_pending/` the snapshot of each program whose costs have no approved
 /// snapshot or differ from it. A draft is reviewed before it is moved up.
 #[test]
 #[ignore = "it writes the drafts: cargo test -p stilt-cli --test costs -- --ignored --exact draft"]
@@ -273,9 +308,10 @@ fn the_report_for_people_gives_each_cost_by_kind_and_line() {
             .output()
             .expect("stilt runs");
         let text = String::from_utf8_lossy(&output.stdout).into_owned();
-        // Where references are counted is the compiler's own, which the snapshots pin.
+        // Where references are counted and what is allocated is the compiler's own, which the
+        // snapshots pin.
         (text.lines())
-            .filter(|l| !l.starts_with("  references:"))
+            .filter(|l| !l.starts_with("  references:") && !l.starts_with("  allocations:"))
             .collect::<Vec<_>>()
             .join("\n")
     };

@@ -120,6 +120,8 @@ Every code that Stilt's diagnostics carry, each with a page that says what it me
 | [E0351](E0351.md) | value of a fresh type leaving its arm |
 | [E0352](E0352.md) | exported function C can't call |
 | [E0353](E0353.md) | type C can't take |
+| [E0354](E0354.md) | wrong C symbol |
+| [E0355](E0355.md) | constant that has no value |
 | [W0300](W0300.md) | hole |
 | [W0301](W0301.md) | unreachable arm |
 | [W0302](W0302.md) | duplicate body |

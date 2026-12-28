@@ -1,0 +1,10 @@
+//~ rule: editions.added-methods, traits.private-traits
+//~ stdout:
+//~ | geo 0
+
+use geo
+
+fn main() / io {
+  let xs = [1, 2, 3]
+  print(xs.pop_at(0))
+}

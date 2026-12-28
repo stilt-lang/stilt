@@ -1,0 +1,53 @@
+//~ rule: declarations.constant-arithmetic, generics.constant-arguments
+
+use std.array
+
+syntax top {
+  () => 127
+}
+
+syntax above {
+  ($x: expr) => $x + 1
+}
+
+const BIG: i8 = top!()
+const COPY: i8 = BIG
+
+// An operand names a constant that a macro writes as any other, whatever names it in between.
+const OVER: i8 = BIG + 1 //~ ERROR E0355
+const LATER: i8 = COPY + 1 //~ ERROR E0355
+const WITHIN: i8 = COPY - 1
+
+// An operation that a macro writes is one of the constant's operations.
+const NEXT: i8 = above!(100)
+const BEYOND: i8 = above!(127) //~ ERROR E0355
+const AFTER: i8 = NEXT + 27 //~ ERROR E0355
+
+trait Sided {
+  const SIDES: i8 = top!()
+  const CORNERS: i8
+}
+
+type Square = { width: i64 }
+
+impl Sided for Square {
+  const CORNERS: i8 = above!(3)
+}
+
+impl Square {
+  const EDGES: i8 = top!()
+  const TWICE: i8 = Self.EDGES * 2 //~ ERROR E0355
+}
+
+const ALL: i8 = Square.SIDES + 1 //~ ERROR E0355
+const SOME: i8 = Square.CORNERS * 32 //~ ERROR E0355
+
+// A type is read before the macros are expanded.
+const SIZE: i64 = 1 + above!(3)
+fn sized() -> array.Array<i64, SIZE> { array.fill(1) } //~ ERROR E0347
+
+// Constants that name one another through a macro are a cycle, and no other error.
+const FIRST: i8 = above!(SECOND)
+const SECOND: i8 = FIRST + 1 //~ ERROR E0327
+
+fn main() {}

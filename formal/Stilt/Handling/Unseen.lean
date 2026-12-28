@@ -22,7 +22,7 @@ def Outcome.atFrame (fr : Copy.Frame) : Outcome Copy.State Value → Outcome Cop
   | .raised e s => .raised e (fr, s.2)
   | .jumped (.ret v) s => .done v (fr, s.2)
   | .jumped _ _ => .stuck
-  | .panicked k s => .panicked k (fr, s.2)
+  | .ended k s => .ended k (fr, s.2)
   | .performed op v s k => .performed op v (fr, s.2) fun w x => (k w x).atFrame fr
   | .outOfFuel => .outOfFuel
   | .stuck => .stuck
@@ -66,7 +66,7 @@ theorem Outcome.leaveCall_allValues {bound : List (Name × Passed)} (h : AllValu
     cases j with
     | ret v => simp only [Outcome.leaveCall, hl, Outcome.atFrame]
     | brk | cont => rfl
-  | panicked k s => simp only [Outcome.leaveCall, hl, Outcome.atFrame]
+  | ended k s => simp only [Outcome.leaveCall, hl, Outcome.atFrame]
   | performed op v s k ih =>
     simp only [Outcome.leaveCall, hl, Outcome.atFrame]
     congr 1

@@ -2,7 +2,7 @@
 
 fn width() -> i64 { 10 }
 
-const SUM: i64 = 1 + 2 //~ ERROR E0326
+const SUM: f64 = 1.0 + 2.0 //~ ERROR E0326
 const NOT: bool = !true //~ ERROR E0326
 const NAMED: fn() -> i64 = width //~ ERROR E0326
 const CLOSURE: fn() -> i64 = || 1 //~ ERROR E0326

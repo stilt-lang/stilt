@@ -108,6 +108,7 @@ fn passing(words: u32, raised: Option<u32>, blocks: Vec<Block>) -> Function {
         locals,
         blocks: std::iter::once(block(entry, call)).chain(blocks).collect(),
         broken: false,
+        object: None,
     }
 }
 

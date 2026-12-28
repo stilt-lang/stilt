@@ -26,6 +26,7 @@
 #![warn(missing_docs)]
 
 mod assemble;
+mod c_types;
 mod cached;
 mod calls;
 mod exports;
@@ -40,9 +41,12 @@ mod names;
 mod prim;
 mod program;
 mod proved;
+mod releases;
 mod runtime;
+mod spares;
 mod stmts;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use stilt_mir::mir::{
@@ -50,6 +54,7 @@ use stilt_mir::mir::{
 };
 
 pub use assemble::Source;
+pub use c_types::{Signature, WasmType, called};
 pub use header::header;
 pub use hints::Hints;
 
@@ -83,23 +88,23 @@ pub const FLAGS: &[&str] = &[
 /// The flags of a target's builds, after [`FLAGS`]: on aarch64, no merging of neighbouring
 /// loads and stores into pairs, since a load of a pair right after a store to half of it can't
 /// take the store's value and waits for it to reach the cache, which takes nbody from 64 ms to
-/// 41 ms and changes no other program of the benchmark suite by more than 3%. On x86-64, the
-/// optimizer at `-O1`, which the last `-O` makes it: at `-O2`, clang 22's jump threading spends
-/// more than 20 minutes on some large functions for x86-64, as the nightly's generated programs
-/// found, where it takes a second for aarch64, and `-O1` runs no jump threading.
+/// 41 ms and changes no other program of the benchmark suite by more than 3%. On x86-64, no jump
+/// threading: clang 22's spends more than 20 minutes on some large functions for x86-64, as the
+/// nightly's generated programs found, where it takes a second for aarch64. Without that pass
+/// alone, `-O2` compiles each of them in at most 2 s, as `-O1` does.
 #[must_use]
 pub fn target_flags(triple: &str) -> &'static [&'static str] {
     if triple.starts_with("arm64") || triple.starts_with("aarch64") {
         &["-mllvm", "-aarch64-enable-ldst-opt=false"]
     } else if triple.starts_with("x86_64") {
-        &["-O1"]
+        &["-mllvm", "-opt-disable=jump-threading"]
     } else {
         &[]
     }
 }
 
 /// What a build asks of its C beyond the program's code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Options {
     /// Whether the checks that verification proves are dropped, as a release build drops them
     /// (builds.dropped-checks), rather than kept, as a WebAssembly build without `--release` keeps
@@ -117,14 +122,19 @@ pub struct Options {
     pub c_functions: CFunctions,
 }
 
-/// How a program reaches the foreign functions it calls (c.build-targets and c.calls).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How a program reaches the foreign functions it calls (c.build-targets, c.calls and
+/// c.linked-functions).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CFunctions {
     /// By name, at each one's first call, among the C library and the libraries the program
     /// loads when it starts: where the target's executables load shared libraries.
     Found,
-    /// Linked from the target's C library, where its executables load none.
-    Linked,
+    /// Linked from the target's C library, where its executables load none. The set holds the
+    /// functions that the program calls and that library lacks.
+    Linked(BTreeSet<String>),
+    /// Linked from WebAssembly's C library, each called with the types that it has there. The map
+    /// holds those of each function that the library defines and the program calls.
+    WebAssembly(BTreeMap<String, Signature>),
 }
 
 impl Options {
@@ -151,18 +161,18 @@ pub fn emit(
     hints: &Hints,
     options: Options,
 ) -> Result<Vec<Source>, String> {
-    let functions = prepared(functions, options);
+    let functions = prepared(functions, options.proved);
     let mut prog = program::Program::new(&functions, files, hints, options);
     assemble::assemble(&mut prog, None)
 }
 
-/// The functions as their C is written: those whose appends are in place, and with
-/// `options.proved`, those whose proved reads of elements check nothing.
-fn prepared(functions: &[Arc<Function>], options: Options) -> Vec<Arc<Function>> {
+/// The functions as their C is written: those whose appends are in place, and with `proved`, those
+/// whose proved reads of elements check nothing.
+fn prepared(functions: &[Arc<Function>], proved: bool) -> Vec<Arc<Function>> {
     functions
         .iter()
         .map(|f| {
-            if options.proved {
+            if proved {
                 in_place(&proved::unchecked_lists(f))
             } else {
                 in_place(f)
@@ -207,7 +217,7 @@ pub fn emit_library(
     exports: &[stilt_mir::Export],
     hints: &Hints,
 ) -> Result<Vec<Source>, String> {
-    let functions = prepared(functions, Options::RELEASE);
+    let functions = prepared(functions, Options::RELEASE.proved);
     let mut prog = program::Program::new(&functions, files, hints, Options::RELEASE);
     assemble::assemble(&mut prog, Some(exports))
 }

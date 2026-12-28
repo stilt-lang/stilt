@@ -39,7 +39,7 @@ def within (w : Bool) (x : Name) (r : WVal) (m : Eval WState Î±) : Eval WState Î
     | .error f => .fault f s'
   | .raised e s' => .raised e s'
   | .jumped j s' => .jumped j s'
-  | .panicked k s' => .panicked k s'
+  | .ended k s' => .ended k s'
   | .performed .. => .stuck
   | .outOfFuel => .outOfFuel
   | .stuck => .stuck
@@ -144,7 +144,7 @@ def observe (M : Model) (p : WProgram) (fuel : Nat) : Observation :=
   | .done r s => shown s.store r
   | .raised e _ => .raised e
   | .jumped j _ => .jumped j
-  | .panicked k _ => .panicked k
+  | .ended k _ => .ended k
   | .performed .. => .stuck
   | .outOfFuel => .outOfFuel
   | .stuck => .stuck

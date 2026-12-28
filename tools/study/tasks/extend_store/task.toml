@@ -1,0 +1,16 @@
+title = "Add transactions to a store"
+kind = "extend"
+difficulty = 3
+function = "run_commands"
+params = [["commands", "list<str>"]]
+returns = "list<str>"
+statement = """
+The function runs commands on an empty store of texts by name, and gives the answer to each `GET`
+and `COUNT`. Extend it with transactions, and keep what it does already:
+
+- `BEGIN` starts a transaction. Transactions nest: another `BEGIN` starts one inside it.
+- `ROLLBACK` undoes everything since the latest `BEGIN` that is still open, and ends that
+  transaction.
+- `COMMIT` ends every open transaction and keeps their changes.
+- `ROLLBACK` and `COMMIT` answer `NO TRANSACTION` when none is open. Otherwise they answer nothing.
+"""

@@ -119,7 +119,7 @@ pub(crate) struct Builder {
     /// Whether the tokens added are in the head of a control construct, and how deep in
     /// brackets of the head.
     deep: Option<usize>,
-    /// The `{` of each block that is a closure's body, by token.
+    /// The `{` of each block that is a closure's body, by token, in order.
     closure_blocks: Vec<usize>,
     /// What the last list added ends with, for the chain that it ends.
     tail: Tail,
@@ -184,7 +184,8 @@ impl Builder {
 
     /// The first `{` of a closure's block among the tokens added since token `start`.
     pub(crate) fn closure_block_since(&self, start: usize) -> Option<usize> {
-        self.closure_blocks.iter().copied().find(|&i| i >= start)
+        let next = self.closure_blocks.partition_point(|&i| i < start);
+        self.closure_blocks.get(next).copied()
     }
 
     /// How the last list added ends.
@@ -375,8 +376,9 @@ impl Builder {
             start: Start::Element,
             trailing: false,
         });
+        let sums = Sums::new(&self.toks);
         for group in &mut self.groups {
-            measure(&self.toks, group);
+            measure(&self.toks, &sums, group);
         }
         Stream {
             toks: self.toks,
@@ -390,34 +392,61 @@ pub(crate) fn width(text: &str) -> usize {
     text.chars().count()
 }
 
-/// Whether nothing forces a line break in `toks`, whose first gap is left out when `owned` is
-/// false, and their width on one line. A token whose text spans lines, a use's group, forces
-/// one, as a comment does.
-fn measure_run(toks: &[Tok], owned: bool) -> (bool, usize) {
-    let flat = toks.iter().enumerate().all(|(i, t)| {
-        ((i == 0 && !owned) || (t.brk != Break::Hard && !t.trivia.has_comment()))
-            && !t.text.contains('\n')
-    });
-    let width = toks
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| !t.trailing)
-        .map(|(i, t)| usize::from(t.space && (owned || i > 0)) + width(&t.text))
-        .sum();
-    (flat, width)
+/// Sums over the tokens before each token, which give those of any run of them at once: groups
+/// nest as deep as an expression does, so adding up each one's tokens would cost their number
+/// times its depth.
+struct Sums {
+    /// The columns of the tokens and the spaces before them, on one line.
+    widths: Vec<usize>,
+    /// The gaps that force a line break: a `Hard` one, or a comment.
+    gaps: Vec<usize>,
+    /// The tokens whose text spans lines, a use's group, which force one, as a comment does.
+    texts: Vec<usize>,
+}
+
+impl Sums {
+    fn new(toks: &[Tok]) -> Self {
+        let sums = |of: &dyn Fn(&Tok) -> usize| {
+            let mut sum = 0;
+            std::iter::once(0)
+                .chain(toks.iter().map(|t| {
+                    sum += of(t);
+                    sum
+                }))
+                .collect()
+        };
+        Self {
+            widths: sums(&|t| {
+                if t.trailing {
+                    0
+                } else {
+                    usize::from(t.space) + width(&t.text)
+                }
+            }),
+            gaps: sums(&|t| usize::from(t.brk == Break::Hard || t.trivia.has_comment())),
+            texts: sums(&|t| usize::from(t.text.contains('\n'))),
+        }
+    }
+
+    /// Whether nothing forces a line break in the tokens `first..=last`, and their width on one
+    /// line. The gap before the first is left out when `owned` is false.
+    fn run(&self, toks: &[Tok], (first, last): (usize, usize), owned: bool) -> (bool, usize) {
+        let sum = |of: &[usize], from: usize| of[last + 1] - of[from];
+        let gaps = sum(&self.gaps, if owned { first } else { first + 1 });
+        let lead = !owned && toks[first].space && !toks[first].trailing;
+        (
+            gaps + sum(&self.texts, first) == 0,
+            sum(&self.widths, first) - usize::from(lead),
+        )
+    }
 }
 
 /// Works out what the renderer needs to know of a group.
-fn measure(toks: &[Tok], group: &mut Group) {
-    let run = &toks[group.first..=group.last];
-    (group.can_flat, group.width) = measure_run(run, group.owned);
-    group.lead = if group.owned {
-        0
-    } else {
-        usize::from(run[0].space)
-    };
+fn measure(toks: &[Tok], sums: &Sums, group: &mut Group) {
+    let owned = group.owned;
+    (group.can_flat, group.width) = sums.run(toks, (group.first, group.last), owned);
+    group.lead = usize::from(!owned && toks[group.first].space);
     if let Some(hug) = group.hug {
-        let prefix = &toks[group.first..=hug];
-        (group.hug_flat, group.hug_width) = measure_run(prefix, group.owned);
+        (group.hug_flat, group.hug_width) = sums.run(toks, (group.first, hug), owned);
     }
 }

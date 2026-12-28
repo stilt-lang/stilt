@@ -1,0 +1,9 @@
+//~ tier: advanced
+//~ rule: records.anonymous-patterns
+
+type Point = { x: i64, y: i64 }
+
+fn first(p: Point) -> i64 {
+  let { x } = p //~ ERROR E0316
+  x
+}

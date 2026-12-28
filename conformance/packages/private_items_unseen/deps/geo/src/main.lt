@@ -1,0 +1,33 @@
+pub type Size = { side: i64 }
+
+impl Size {
+  pub fn doubled(self) -> i64 { self.side * 2 }
+}
+
+pub const UNIT: Size = Size { side: 3 }
+
+type UNIT = { side: i64 }
+
+impl UNIT {
+  fn one() -> i64 { 1 }
+}
+
+pub fn unit_inside() -> i64 { UNIT.one() }
+
+fn shapes() -> i64 { 5 }
+
+pub fn shapes_inside() -> i64 { shapes() }
+
+pub type Job = { size: i64, run: fn(i64) -> i64 }
+
+pub fn job() -> Job { Job { size: 1, run: |n| n + 1 } }
+
+impl Job {
+  const LIMIT: i64 = 100
+
+  fn run(self, n: i64) -> i64 { n * Job.LIMIT }
+
+  fn label(self) -> str { "geo" }
+
+  pub fn inside(self) -> i64 { self.run(4) + self.size }
+}

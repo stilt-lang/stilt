@@ -1,0 +1,451 @@
+# The tasks still to write. The first 25 are the folders beside this file, and the study needs 100.
+
+[[task]]
+name = "longest_increasing_run"
+title = "Longest increasing run of a list"
+kind = "algorithm"
+difficulty = 1
+
+[[task]]
+name = "edit_distance_words"
+title = "Edit distance of two words"
+kind = "algorithm"
+difficulty = 2
+
+[[task]]
+name = "knapsack_whole_weights"
+title = "Knapsack of whole weights"
+kind = "algorithm"
+difficulty = 3
+
+[[task]]
+name = "number_islands_grid"
+title = "Number of islands in a grid"
+kind = "algorithm"
+difficulty = 1
+
+[[task]]
+name = "cheapest_route_weighted"
+title = "Cheapest route in a weighted graph"
+kind = "algorithm"
+difficulty = 2
+
+[[task]]
+name = "next_permutation_list"
+title = "Next permutation of a list"
+kind = "algorithm"
+difficulty = 3
+
+[[task]]
+name = "largest_sum_neighbouring"
+title = "Largest sum of neighbouring elements"
+kind = "algorithm"
+difficulty = 1
+
+[[task]]
+name = "schedule_most_meetings"
+title = "Schedule with the most meetings"
+kind = "algorithm"
+difficulty = 2
+
+[[task]]
+name = "prime_factors_number"
+title = "Prime factors of a number"
+kind = "algorithm"
+difficulty = 3
+
+[[task]]
+name = "caesar_cipher_keeps"
+title = "Caesar cipher that keeps case"
+kind = "text"
+difficulty = 1
+
+[[task]]
+name = "anagrams_grouped_together"
+title = "Anagrams grouped together"
+kind = "text"
+difficulty = 2
+
+[[task]]
+name = "roman_numerals_numbers"
+title = "Roman numerals to numbers and back"
+kind = "text"
+difficulty = 3
+
+[[task]]
+name = "longest_palindrome_text"
+title = "Longest palindrome in a text"
+kind = "text"
+difficulty = 1
+
+[[task]]
+name = "comma_separated_line"
+title = "Comma-separated line with quotes"
+kind = "text"
+difficulty = 2
+
+[[task]]
+name = "template_named_holes"
+title = "Template with named holes"
+kind = "text"
+difficulty = 3
+
+[[task]]
+name = "snake_case_camel"
+title = "Snake case to camel case"
+kind = "text"
+difficulty = 1
+
+[[task]]
+name = "table_aligned_columns"
+title = "Table aligned in columns"
+kind = "text"
+difficulty = 2
+
+[[task]]
+name = "line_differences_texts"
+title = "Line differences of two texts"
+kind = "text"
+difficulty = 3
+
+[[task]]
+name = "join_tables_key"
+title = "Join of two tables on a key"
+kind = "data"
+difficulty = 1
+
+[[task]]
+name = "moving_average_series"
+title = "Moving average of a series"
+kind = "data"
+difficulty = 2
+
+[[task]]
+name = "percentiles_sample"
+title = "Percentiles of a sample"
+kind = "data"
+difficulty = 3
+
+[[task]]
+name = "pivot_table_keys"
+title = "Pivot of a table by two keys"
+kind = "data"
+difficulty = 1
+
+[[task]]
+name = "gaps_list_dates"
+title = "Gaps in a list of dates"
+kind = "data"
+difficulty = 2
+
+[[task]]
+name = "duplicates_found_several"
+title = "Duplicates found by several fields"
+kind = "data"
+difficulty = 3
+
+[[task]]
+name = "running_balance_account"
+title = "Running balance by account"
+kind = "data"
+difficulty = 1
+
+[[task]]
+name = "histogram_even_buckets"
+title = "Histogram with even buckets"
+kind = "data"
+difficulty = 2
+
+[[task]]
+name = "top_items_each"
+title = "Top items of each group"
+kind = "data"
+difficulty = 3
+
+[[task]]
+name = "areas_nested_shapes"
+title = "Areas of nested shapes"
+kind = "model"
+difficulty = 1
+
+[[task]]
+name = "moves_chess_knight"
+title = "Moves of a chess knight as a state machine"
+kind = "model"
+difficulty = 2
+
+[[task]]
+name = "file_tree_sizes"
+title = "File tree with sizes"
+kind = "model"
+difficulty = 3
+
+[[task]]
+name = "traffic_light_timed"
+title = "Traffic light with timed states"
+kind = "model"
+difficulty = 1
+
+[[task]]
+name = "card_hands_ranked"
+title = "Card hands ranked"
+kind = "model"
+difficulty = 2
+
+[[task]]
+name = "parcel_tracked_through"
+title = "Parcel tracked through its events"
+kind = "model"
+difficulty = 3
+
+[[task]]
+name = "expression_printed_fewest"
+title = "Expression printed with the fewest brackets"
+kind = "model"
+difficulty = 1
+
+[[task]]
+name = "units_converted_along"
+title = "Units converted along a chain"
+kind = "model"
+difficulty = 2
+
+[[task]]
+name = "turtle_draws_grid"
+title = "Turtle that draws on a grid"
+kind = "model"
+difficulty = 3
+
+[[task]]
+name = "date_checked_parsed"
+title = "Date checked and parsed"
+kind = "errors"
+difficulty = 1
+
+[[task]]
+name = "version_number_compared"
+title = "Version number compared"
+kind = "errors"
+difficulty = 2
+
+[[task]]
+name = "booking_refused_rooms"
+title = "Booking refused when rooms overlap"
+kind = "errors"
+difficulty = 3
+
+[[task]]
+name = "matrix_product_checked"
+title = "Matrix product with checked sizes"
+kind = "errors"
+difficulty = 1
+
+[[task]]
+name = "command_line_typed"
+title = "Command line with typed options"
+kind = "errors"
+difficulty = 2
+
+[[task]]
+name = "order_validated_error"
+title = "Order validated with every error listed"
+kind = "errors"
+difficulty = 3
+
+[[task]]
+name = "retry_limit"
+title = "Retry with a limit"
+kind = "errors"
+difficulty = 1
+
+[[task]]
+name = "money_parsed_several"
+title = "Money parsed in several currencies"
+kind = "errors"
+difficulty = 2
+
+[[task]]
+name = "import_reports_bad"
+title = "Import that reports the bad rows"
+kind = "errors"
+difficulty = 3
+
+[[task]]
+name = "word_count_several"
+title = "Word count of several files"
+kind = "program"
+difficulty = 1
+
+[[task]]
+name = "columns_selected_reordered"
+title = "Columns selected and reordered"
+kind = "program"
+difficulty = 2
+
+[[task]]
+name = "tail_file"
+title = "Tail of a file"
+kind = "program"
+difficulty = 3
+
+[[task]]
+name = "guessing_game_read"
+title = "Guessing game read from input"
+kind = "program"
+difficulty = 1
+
+[[task]]
+name = "files_merged_sorted"
+title = "Files merged in sorted order"
+kind = "program"
+difficulty = 2
+
+[[task]]
+name = "report_input_files"
+title = "Report from two input files"
+kind = "program"
+difficulty = 3
+
+[[task]]
+name = "text_replaced_across"
+title = "Text replaced across files"
+kind = "program"
+difficulty = 1
+
+[[task]]
+name = "unit_converter_arguments"
+title = "Unit converter with arguments"
+kind = "program"
+difficulty = 2
+
+[[task]]
+name = "checksum_list_verified"
+title = "Checksum list verified"
+kind = "program"
+difficulty = 3
+
+[[task]]
+name = "repair_date_difference"
+title = "Repair a date difference across years"
+kind = "repair"
+difficulty = 1
+
+[[task]]
+name = "repair_cache_keeps"
+title = "Repair a cache that keeps too much"
+kind = "repair"
+difficulty = 2
+
+[[task]]
+name = "repair_parser_nested"
+title = "Repair a parser of nested brackets"
+kind = "repair"
+difficulty = 3
+
+[[task]]
+name = "repair_merge_drops"
+title = "Repair a merge that drops elements"
+kind = "repair"
+difficulty = 1
+
+[[task]]
+name = "repair_rounding_prices"
+title = "Repair a rounding of prices"
+kind = "repair"
+difficulty = 2
+
+[[task]]
+name = "repair_graph_search"
+title = "Repair a graph search that loops"
+kind = "repair"
+difficulty = 3
+
+[[task]]
+name = "repair_counter_shared"
+title = "Repair a counter shared by two callers"
+kind = "repair"
+difficulty = 1
+
+[[task]]
+name = "repair_program_reads"
+title = "Repair a program that reads an empty file"
+kind = "repair"
+difficulty = 2
+
+[[task]]
+name = "repair_average_overflows"
+title = "Repair an average that overflows"
+kind = "repair"
+difficulty = 3
+
+[[task]]
+name = "repair_sort_keys"
+title = "Repair a sort by two keys"
+kind = "repair"
+difficulty = 1
+
+[[task]]
+name = "extend_calculator_variables"
+title = "Extend a calculator with variables"
+kind = "extend"
+difficulty = 1
+
+[[task]]
+name = "extend_router_parameters"
+title = "Extend a router with parameters"
+kind = "extend"
+difficulty = 2
+
+[[task]]
+name = "extend_queue_priorities"
+title = "Extend a queue with priorities"
+kind = "extend"
+difficulty = 3
+
+[[task]]
+name = "extend_formatter_nested"
+title = "Extend a formatter with nested lists"
+kind = "extend"
+difficulty = 1
+
+[[task]]
+name = "extend_game_board"
+title = "Extend a game board with undo"
+kind = "extend"
+difficulty = 2
+
+[[task]]
+name = "extend_report_subtotals"
+title = "Extend a report with subtotals"
+kind = "extend"
+difficulty = 3
+
+[[task]]
+name = "extend_event_log"
+title = "Extend an event log with filters"
+kind = "extend"
+difficulty = 1
+
+[[task]]
+name = "extend_matcher_character"
+title = "Extend a matcher with character sets"
+kind = "extend"
+difficulty = 2
+
+[[task]]
+name = "extend_scheduler_dependencies"
+title = "Extend a scheduler with dependencies"
+kind = "extend"
+difficulty = 3
+
+[[task]]
+name = "extend_text_store"
+title = "Extend a text store with search"
+kind = "extend"
+difficulty = 1
+
+[[task]]
+name = "extend_program_second"
+title = "Extend a program with a second command"
+kind = "extend"
+difficulty = 2

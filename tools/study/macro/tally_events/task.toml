@@ -1,0 +1,19 @@
+title = "Events counted by kind"
+kind = "reflection"
+difficulty = 2
+function = "tally_events"
+params = [["events", "list<Event>"]]
+returns = "list<(str, int)>"
+statement = """
+Count the events of each variant. Give the name of every variant of the type with its count, in the
+order of the type, also when its count is 0.
+"""
+[types.Event.variants]
+Opened = {}
+Closed = {}
+Moved = { x = "int", y = "int" }
+Resized = { width = "int", height = "int" }
+Typed = { text = "str" }
+Clicked = { button = "int" }
+Scrolled = { by = "int" }
+Failed = { reason = "str" }

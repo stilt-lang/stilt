@@ -1,7 +1,7 @@
 //! The arguments of a named type, each read by the kind of its constructor's parameter at its
 //! place (generics.value-arguments).
 
-use stilt_diag::codes;
+use stilt_diag::{Code, codes};
 use stilt_syntax::SyntaxKind;
 use stilt_syntax::TextRange;
 use stilt_syntax::ast::{self, AstNode};
@@ -10,9 +10,11 @@ use stilt_syntax::text::number_text;
 use super::super::poly::Spot;
 use super::super::{Ctx, Meaning, Resolver, bare, dotted};
 use super::{Constructor, Found};
-use crate::hir::{Ident, Name, Ty, Value};
+use crate::hir::{Ident, Item, Name, Ty, Value};
 use crate::scope::Namespace;
-use crate::values::{ConstValue, const_value, int_literal, int_range};
+use crate::values::{
+    ConstValue, Constant, Named, const_value, int_literal, int_range, member_constant,
+};
 
 impl Resolver<'_> {
     /// The argument `a` at `index` of a named type whose constructor is `ctor`, if it is a
@@ -64,8 +66,7 @@ impl Resolver<'_> {
                     // `T.Item` names a member constant only when the type declares one, and
                     // is otherwise a member type, as it always was (traits.member-types).
                     Found::Const(item, Some(member))
-                        if *const_value(self.db, self.program, item.clone(), Some(member))
-                            == ConstValue::Missing =>
+                        if self.constant_of(&item, member) == Named::Missing =>
                     {
                         None
                     }
@@ -89,6 +90,11 @@ impl Resolver<'_> {
         );
         self.error(codes::E0347, at, message);
         Ty::Error
+    }
+
+    /// What `item.member` means where the type `item` is named here.
+    fn constant_of(&self, item: &Item, member: Name) -> Named {
+        member_constant(self.db, self.program, self.module.name, item, member)
     }
 
     /// Whether a path names a type where the context is, as a type argument reads it first.
@@ -243,6 +249,48 @@ impl Resolver<'_> {
         }
     }
 
+    /// The constant that `path` names: one of a type, `T.C`, or one that a path names through
+    /// modules, which records the references and the privacy that every path does.
+    fn constant_named(&mut self, ctx: &Ctx, path: &[Ident], at: TextRange) -> Option<Constant> {
+        let Found::Const(item, Some(member)) = self.found(ctx, path) else {
+            return match self.walk_to_end(ctx, Namespace::Values, "a constant", path) {
+                (Meaning::Item(item, _), _) => Some(Constant::Global(item)),
+                _ => None,
+            };
+        };
+        let ty = &path[..path.len() - 1];
+        if ty.len() > 1
+            && let (Meaning::Broken, _) = self.walk_to_end(ctx, Namespace::Types, "a type", ty)
+        {
+            return None;
+        }
+        match self.constant_of(&item, member) {
+            Named::One(constant) => Some(constant),
+            // A template's names are its module's, private ones included (macros.hygiene).
+            Named::Private(constant) if self.at_home(path[0].at, &item.home) => Some(constant),
+            Named::Private(_) => {
+                let (name, home) = (dotted(path), &item.home);
+                let message = format!("`{name}` is private to module `{home}`");
+                self.error(codes::E0213, path[ty.len()].at, message);
+                None
+            }
+            Named::Several => {
+                let message = format!(
+                    "`{}` is a constant of several traits that `{}` implements; rename it in one \
+                     of them",
+                    dotted(path),
+                    item.name
+                );
+                self.error(codes::E0319, at, message);
+                None
+            }
+            Named::Missing => {
+                self.walk_to_end(ctx, Namespace::Values, "a constant", path);
+                None
+            }
+        }
+    }
+
     /// A constant given for a value parameter, computed while the program is checked
     /// (generics.constant-arguments): of the parameter's type (E0311), and E0347 when its
     /// computation panics.
@@ -254,43 +302,21 @@ impl Resolver<'_> {
         at: TextRange,
     ) -> Ty {
         let written = dotted(path);
-        // A member constant of a type, `T.C`, or a constant that a path names through modules,
-        // which records the references and the privacy that every path does.
-        let (item, member) = match self.found(ctx, path) {
-            Found::Const(item, Some(member)) => (item, Some(member)),
-            _ => match self.walk_to_end(ctx, Namespace::Values, "a constant", path) {
-                (Meaning::Item(item, _), _) => (item, None),
-                _ => return Ty::Error,
-            },
+        let Some(constant) = self.constant_named(ctx, path, at) else {
+            return Ty::Error;
         };
-        match const_value(self.db, self.program, item, member).clone() {
-            ConstValue::Value(ty, value) if param.is_empty() || ty == param => {
-                self.checked_size(c, index, value, &written, at)
+        let value = match const_value(self.db, self.program, constant).clone() {
+            ConstValue::Value(ty, value) if param.is_empty() || ty == param => value,
+            // The parameter's type has an error of its own.
+            _ if param.is_empty() => return Ty::Error,
+            refused => {
+                if let Some((code, message)) = refusal(c, &param, &written, &refused) {
+                    self.error(code, at, message);
+                }
+                return Ty::Error;
             }
-            ConstValue::Value(ty, _) | ConstValue::Panics(ty)
-                if ty != param && !param.is_empty() =>
-            {
-                let message = format!(
-                    "`{}` takes a value of type `{param}` here, and `{written}` is a `{ty}`",
-                    c.item.name
-                );
-                self.error(codes::E0311, at, message);
-                Ty::Error
-            }
-            ConstValue::Panics(_) => {
-                let message = format!(
-                    "computing `{written}` panics, as a unary `-` that overflows does, so it gives \
-                     no value here"
-                );
-                self.error(codes::E0347, at, message);
-                Ty::Error
-            }
-            ConstValue::Value(..) | ConstValue::Unknown => Ty::Error,
-            ConstValue::Missing => {
-                self.walk_to_end(ctx, Namespace::Values, "a constant", path);
-                Ty::Error
-            }
-        }
+        };
+        self.checked_size(c, index, value, &written, at)
     }
 }
 
@@ -299,5 +325,44 @@ fn prim_name(t: &Ty) -> Name {
     match t {
         Ty::Con(item, args) if args.is_empty() => item.name,
         _ => Name::default(),
+    }
+}
+
+/// The error of giving the constant `written` for a value parameter of the type `param`, unless
+/// the constant has an error of its own.
+fn refusal(
+    c: &Constructor,
+    param: &str,
+    written: &str,
+    value: &ConstValue,
+) -> Option<(Code, String)> {
+    let another = |what: &str| {
+        format!(
+            "`{}` takes a value of type `{param}` here, and `{written}` is {what}",
+            c.item.name
+        )
+    };
+    match value {
+        ConstValue::Value(ty, _) | ConstValue::Panics(ty) | ConstValue::Written(ty)
+            if &**ty != param =>
+        {
+            Some((codes::E0311, another(&format!("a `{ty}`"))))
+        }
+        ConstValue::OtherType(what) => Some((codes::E0311, another(what))),
+        ConstValue::Panics(_) => Some((
+            codes::E0347,
+            format!(
+                "computing `{written}` panics, as a unary `-` that overflows does, so it gives no \
+                 value here"
+            ),
+        )),
+        ConstValue::Written(_) => Some((
+            codes::E0347,
+            format!(
+                "a macro's use writes the value of `{written}`, or part of it, and a type is read \
+                 before that use is expanded"
+            ),
+        )),
+        ConstValue::Value(..) | ConstValue::Unknown => None,
     }
 }

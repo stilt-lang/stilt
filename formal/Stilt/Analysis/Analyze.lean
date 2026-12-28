@@ -1,4 +1,5 @@
-import Stilt.Analysis.Ops
+import Stilt.Analysis.Middles
+import Stilt.Analysis.Widen
 import Stilt.Analysis.Count
 
 /-!
@@ -12,13 +13,14 @@ the values its operands gave where they were evaluated, and the facts where it h
 
 Literals, bindings, conversions, `+`, `-`, `*`, `/`, `%`, `-a`, comparisons, `!`, lengths,
 `push`, list literals, indexes, field reads, `let`, `var`, assignments to a binding and stores
-through `xs[i]`, blocks, `if`, `break`, `continue`, `return` and `raise` are analysed as
-`Stilt.Analysis` states them. A `while`, a `loop` and a `for` are analysed from head facts
-found by dropping those a turn of the body doesn't give back (`loopHead`), when they check:
-the facts before the loop give them, and every turn gives them back. Every other form is analysed as code that keeps the facts on the
-bindings it doesn't write, and its parts from no fact at all, which is all a fact set can say
-of them that holds. A closure literal's body, and the body of a function it calls, are analysed
-on their own, where they are called (`Expr.verified`).
+through `xs[i]`, blocks, `if`, `match` (`anArms`), `break`, `continue`, `return` and `raise` are
+analysed as `Stilt.Analysis` states them. A `while`, a `loop` and a `for` are analysed from head
+facts reached by widening (`headOf`), when they check: the facts before the loop give them, and
+every turn gives them back. Every other form is
+analysed as code that keeps the facts on the bindings it doesn't write, and its parts from no
+fact at all, which is all a fact set can say of them that holds. A closure literal's body, and
+the body of a function it calls, are analysed on their own, where they are called
+(`Expr.verified`).
 
 A mark `Form.proved ks` says that the operation it holds can't panic with the kinds `ks`; the
 analysis proves it or doesn't (`Res.ok`).
@@ -26,20 +28,14 @@ analysis proves it or doesn't (`Res.ok`).
 
 namespace Stilt
 
-/-- The facts closed once added, and in a large body only their bounds kept (facts.large-bodies). -/
-def Facts.tidy (L : Bool) (F : Facts) : Facts := if L then F.close.onlyBounds else F.close
-
 /-- The value bound or assigned to `x`: `res` becomes `x`'s value and `reslen` its length, once
 every earlier fact on `x` is dropped (facts.bindings-and-assignments). -/
 def Facts.assignTo (F : Facts) (x : Name) : Facts :=
-  (F.restrict fun t => t.name? != some x).map fun t =>
+  (F.restrict fun t => decide (x ∉ t.reads)).map fun t =>
     match t with
     | .res => .val x
     | .reslen => .len x
     | t => t
-
-/-- The facts that every outcome of a scope keeps once its binding of `x` ends. -/
-def Facts.unbind (F : Facts) (x : Name) : Facts := F.restrict fun t => t.name? != some x
 
 /-- What the operands of an operation give, pushed one after another as values read and not yet
 used from the `d`th: the facts after the last, those at each `break` and `continue` that leaves
@@ -100,9 +96,10 @@ def indexProved (a : Expr) (d : Nat) (ri : Res) : Bool :=
   | _ => false
 
 /-- What `x[i] = v` gives once `i`'s value is pushed `d`th: `x`'s value and length are as they
-were, a store through `xs[i]` giving no new length (facts.writes-through-calls). -/
-def storeRes (d : Nat) (ri rv : Res) : Res :=
-  let H := rv.post.noRes.within d
+were, a store through `xs[i]` giving no new length (facts.writes-through-calls), and no key
+whose binding is `x` is known present. -/
+def storeRes (d : Nat) (x : Name) (ri rv : Res) : Res :=
+  let H := (rv.post.noRes.within d).restrict (Term.keyClear x)
   { post := H, tt := H, ff := H, brk := ri.brk.join (rv.brk.within d),
     cont := ri.cont.join (rv.cont.within d), ok := ri.ok && rv.ok }
 
@@ -125,19 +122,6 @@ def ifRes (c a b : Res) : Res :=
   { post := a.post.join b.post, tt := a.tt.join b.tt, ff := a.ff.join b.ff,
     brk := c.brk.join (a.brk.join b.brk), cont := c.cont.join (a.cont.join b.cont),
     ok := c.ok && a.ok && b.ok }
-
-/-- The facts of `C` that `S` gives, all of them where `S` is contradictory. -/
-def Facts.keptBy (C S : Facts) : Facts :=
-  if S.contra then C else
-    { diffs := C.diffs.filter fun d => S.entails ⟨[d], []⟩,
-      nonzero := C.nonzero.filter fun t => S.entails ⟨[], [t]⟩ }
-
-/-- A loop's candidate head facts: from `C`, the facts that a turn of the loop doesn't keep
-dropped, `k` times over, where `turn` gives the facts at the end of a turn from those at its
-head. -/
-def loopHead (turn : Facts → Facts) : Nat → Facts → Facts
-  | 0, C => C
-  | k + 1, C => loopHead turn k (C.keptBy (turn C).close)
 
 /-- A `while` whose head facts are `I`, from the facts `F` before it, its condition analysed
 from `I` and its body from the condition's facts where true: where `F` gives `I` and each turn
@@ -200,7 +184,14 @@ mutual
 
 /-- What the analysis gives `e` where the facts `F` hold, with `d` values read and not yet used
 (facts.terms, facts.linear-forms, facts.bindings-and-assignments, facts.conditions,
-facts.joins and facts.paths-that-leave). -/
+facts.joins and facts.paths-that-leave).
+
+Of facts.paths-that-leave, a `return`, a `raise`, a `break` and a `continue` join only where they
+go, and three paths are left out: a call of type `Never` is read as a call that goes on; a `try`
+with its `catch`, and a `with`, are read as code that keeps the facts on the bindings that none of
+their parts writes, so a call that goes to a `catch`, or a performance that ends a `with`, carries
+no fact there, and the parts are analysed from none. Each keeps fewer facts than the paragraph, so
+a mark that it needs isn't proved, and none is proved wrongly (`agree`). -/
 def an (L : Bool) (d : Nat) (F : Facts) : Expr → Res
   | .var x | .move x =>
     let G := ((((F.noRes.insert ⟨.res, .val x, 0⟩).insert ⟨.val x, .res, 0⟩).insert
@@ -218,7 +209,7 @@ def an (L : Bool) (d : Nat) (F : Facts) : Expr → Res
     | .not, [c] =>
       let r := an L d F c
       { r with tt := r.ff, ff := r.tt, lin := none }
-    | o, es => opRes L d o es (anOps L d F es)
+    | o, es => keyRes o es (midRes L F o es (opRes L d o es (anOps L d F es)))
   | .list _ es => listRes L d es.length (anOps L d F es)
   | .index a i =>
     let ra := an L d F a
@@ -226,17 +217,17 @@ def an (L : Bool) (d : Nat) (F : Facts) : Expr → Res
   | .field e _ =>
     let r := an L d F e
     { r with post := r.post.noRes, tt := r.post.noRes, ff := r.post.noRes, lin := none }
-  | .letIn x _ init body | .varIn x _ init body =>
+  | .letIn x τ init body | .varIn x τ init body =>
     let r := an L d F init
-    scopeRes x r (an L d (r.post.assignTo x) body)
+    scopeRes x r (an L d (aliasKeys F x τ init (r.post.assignTo x)) body)
   | .assign ⟨x, ps⟩ v =>
     match ps with
     | [] =>
       let r := an L d F v
-      { Res.pure (r.post.assignTo x) with brk := r.brk, cont := r.cont, ok := r.ok }
+      assignRes (storeKeys F x v (r.post.assignTo x)) r
     | [.index i] =>
       let ri := an L d F i
-      storeRes d ri (an L (d + 1) (ri.post.push d) v)
+      storeRes d x ri (an L (d + 1) (ri.post.push d) v)
     | ps => Res.after F (x :: (pathWrites ps ++ v.writes)) (okPath L d ps && (an L d .top v).ok)
   | .seq a b =>
     let ra := an L d F a
@@ -253,8 +244,8 @@ def an (L : Bool) (d : Nat) (F : Facts) : Expr → Res
     match f, m with
     | .proved ks, .op o es =>
       let os := anOps L d F es
-      let r := opRes L d o es os
-      { r with ok := r.ok && ks.all (verifyOp o d os.lins os.post.noRes) }
+      let r := midRes L F o es (opRes L d o es os)
+      { r with ok := r.ok && ks.all fun k => verifyOp o d os.lins os.post.noRes k || keyProved F o es k }
     | .proved ks, .index a i =>
       let ra := an L d F a
       let ri := an L (d + 1) (ra.post.push d) i
@@ -263,32 +254,42 @@ def an (L : Bool) (d : Nat) (F : Facts) : Expr → Res
     | .proved ks, .assign ⟨x, [.index i]⟩ v =>
       let ri := an L d F i
       let rv := an L (d + 1) (ri.post.push d) v
-      let r := storeRes d ri rv
+      let r := storeRes d x ri rv
       { r with ok := r.ok && ks.all (fun k => k == .bounds && rv.post.indexOk (.opnd d) (.len x)) }
     | .proved _, m => { an L d F m with ok := false }
     | _, m => an L d F m
   | .record _ _ fs => Res.after F (fieldsWrites fs) (okFields L d fs)
   | .variant _ _ _ es | .view es => Res.after F (exprsWrites es) (okExprs L d es)
   | .call f args _ => Res.after F (f.writes ++ argsWrites args) ((an L d .top f).ok && okArgs L d args)
-  | .match e _ arms => Res.after F (e.writes ++ armsWrites arms) ((an L d .top e).ok && okArms L d arms)
+  | .match e _ arms =>
+    let re := an L d F e
+    let ra := anArms L d re.lin.isSome re.post arms
+    { ra with brk := re.brk.join ra.brk, cont := re.cont.join ra.cont, ok := re.ok && ra.ok }
   | .for x _ e body =>
     let re := an L d F e
     let lo := if e.isRange then re.lo.filter (·.1.steady x body.writes body.resizes true) else none
     let hi := if e.isExclusiveRange then re.hi.filter (·.1.steady x body.writes body.resizes false)
       else none
-    let I := (loopHead (fun C => let rb := an L d (C.forRange x lo hi) body
-      (rb.post.noRes.join rb.cont).unbind x) 3 (re.post.noRes.unbind x).close).unbind x
+    let turn := fun C => let rb := an L d (C.forRange x lo hi) body
+      (rb.post.noRes.join rb.cont).unbind x
+    let I := (headOf (thresholds (.seq e body)) (re.post.noRes.unbind x).close
+      (fun J => re.post.noRes.close.entails (J.unbind x) &&
+        (turn (J.unbind x)).close.entails (J.unbind x)) turn).unbind x
     forRes x re.post.noRes I re (an L d (I.forRange x lo hi) body)
       (Res.after F (e.writes ++ body.writes) ((an L d .top e).ok && (an L d .top body).ok))
   | .while c body =>
-    let I := loopHead (fun C => let rc := an L d C c
+    let turn := fun C => let rc := an L d C c
       let rb := an L d rc.tt.noRes body
-      rb.post.noRes.join rb.cont) 3 F.noRes.close
+      rb.post.noRes.join rb.cont
+    let I := headOf (thresholds (.while c body)) F.noRes.close
+      (fun J => F.close.entails J && (turn J).close.entails J) turn
     let rc := an L d I c
     whileRes F I rc (an L d rc.tt.noRes body)
       (Res.after F (c.writes ++ body.writes) ((an L d .top c).ok && (an L d .top body).ok))
   | .loop body =>
-    let I := loopHead (fun C => let rb := an L d C body; rb.post.noRes.join rb.cont) 3 F.noRes.close
+    let turn := fun C => let rb := an L d C body; rb.post.noRes.join rb.cont
+    let I := headOf (thresholds (.loop body)) F.noRes.close
+      (fun J => F.close.entails J && (turn J).close.entails J) turn
     loopRes F I (an L d I body) (Res.after F body.writes ((an L d .top body).ok))
   | .try e => Res.after F e.writes ((an L d .top e).ok)
   | .tryCatch e _ _ h _ => Res.after F (e.writes ++ h.writes) ((an L d .top e).ok && (an L d .top h).ok)
@@ -304,6 +305,20 @@ def anOps (L : Bool) (d : Nat) (F : Facts) : List Expr → Ops
     let os := anOps L (d + 1) (r.post.push d) es
     { post := os.post, brk := r.brk.join (os.brk.within d), cont := r.cont.join (os.cont.within d),
       lins := r.lin :: os.lins, ok := r.ok && os.ok }
+
+/-- The arms of a `match`, from the facts `C` after its scrutinee, whose value stands for `res`
+and is a linear form when `lin` says so (facts.match-arms): an arm without a guard starts with
+what its pattern adds (`armStart`), and its facts, with those on the names it binds dropped, join
+those of the later arms, each of which starts with `C`. From the first arm with a guard on, the
+arms are analysed as code that keeps the facts on the bindings it doesn't write, and their parts
+from no fact. -/
+def anArms (L : Bool) (d : Nat) (lin : Bool) (C : Facts) : List Arm → Res
+  | [] => Res.never
+  | ⟨p, bs, none, body⟩ :: arms =>
+    ((an L d (armStart L lin C p bs) body).unbindAll bs).joinR (anArms L d lin C arms)
+  | ⟨p, bs, some g, body⟩ :: arms =>
+    Res.after C.noRes (armsWrites (⟨p, bs, some g, body⟩ :: arms))
+      ((an L d .top g).ok && (an L d .top body).ok && okArms L d arms)
 
 def okExprs (L : Bool) (d : Nat) : List Expr → Bool
   | [] => true

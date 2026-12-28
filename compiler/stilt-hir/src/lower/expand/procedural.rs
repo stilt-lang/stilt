@@ -20,7 +20,7 @@ use crate::macros::substitute::Tok;
 use crate::procs::{
     Call, Lexeme, Origin, OutTok, Outcome, Place, Rel, Signature, State, host, reaches,
 };
-use crate::scope::{Kind, Namespace};
+use crate::scope::{Kind, Namespace, Value};
 
 /// Where a use's group's brackets are among its tokens, and its trailing block's, if it has one.
 pub(super) type Brackets = ((usize, usize), Option<(usize, usize)>);
@@ -65,6 +65,7 @@ impl Resolver<'_> {
             .and_then(|named| named.find(Namespace::Values))
         {
             Some(e) if e.kind == Kind::Proc && e.is_pub => Ok(Some((ns, n.clone()))),
+            Some(e) if e.kind == Kind::Proc && self.named_through_use(alias, n) => Ok(None),
             Some(e) if e.kind == Kind::Proc => {
                 let message = format!("`{ns}.{}` is private to module `{ns}`", n.name);
                 self.error(codes::E0213, n.at, message);
@@ -78,6 +79,18 @@ impl Resolver<'_> {
                 Err(())
             }
         }
+    }
+
+    /// Whether the module that `use` binds to `alias` has an item `n` that the path sees, so that
+    /// `alias.n!` passes over a private procedural macro of the module that `meta use` binds to
+    /// `alias` (program.visibility).
+    fn named_through_use(&self, alias: &Ident, n: &Ident) -> bool {
+        let (_, scope) = self.home(alias.at);
+        let Some(Value::Import(ns)) = scope.values.get(&alias.name) else {
+            return false;
+        };
+        (self.find(Namespace::Values, ns, &n.name))
+            .is_some_and(|e| e.is_pub || self.at_home(alias.at, ns))
     }
 
     /// The expansion of a use whose path may name a procedural macro, standing where `form`

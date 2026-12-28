@@ -16,6 +16,7 @@ mod blocks;
 mod bodies;
 mod calls;
 mod closures;
+mod constants;
 mod control;
 mod conversions;
 mod editions;
@@ -29,6 +30,7 @@ mod foreign;
 mod fresh;
 mod handlers;
 mod input;
+mod lookup;
 mod members;
 mod operators;
 mod params;
@@ -50,7 +52,7 @@ use std::collections::HashMap;
 
 use stilt_diag::{Code, Diagnostic};
 use stilt_hir::decls::Lookup;
-use stilt_hir::hir::{GenericId, Item, LocalId, Name, SignatureSpans};
+use stilt_hir::hir::{Body, Expansion, GenericId, Item, LocalId, Name, SignatureSpans};
 use stilt_pkg::edition::Rename;
 use stilt_syntax::TextRange;
 
@@ -60,7 +62,7 @@ use crate::tast;
 use crate::ty::{Kind, Row, Table, Ty, VarId};
 use refutable::Named;
 
-pub(crate) use bodies::{BodyKind, check_body};
+pub(crate) use bodies::{BodyKind, Raised, check_body};
 pub(crate) use input::check_input;
 
 /// The types that an operator applies to (numbers.no-implicit-conversions,
@@ -139,9 +141,15 @@ pub(crate) struct Env<'a> {
     /// Whether the body is a procedural macro's, whose row is empty or `raise<meta.Error>`
     /// (macros.procedural-declarations), so that no fix declares anything else in it.
     pub(crate) procedural: bool,
+    /// The edition of the body's package, which decides whether what a release added to `std`
+    /// yields to a trait's of its name (editions.added-methods).
+    pub(crate) edition: &'static str,
     /// The renames of `std`'s methods in force in the body's package, each with the edition
     /// that made it (editions.renames).
     pub(crate) renames: &'a [(Rename, &'static str)],
+    /// The E0502 for raising of the function's own row that an earlier check of the body found,
+    /// which this one reports if it finds none (errors.rows-that-lack-a-raise).
+    pub(crate) kept: Option<&'a Diagnostic>,
 }
 
 /// What checking one body has found so far.
@@ -155,6 +163,9 @@ pub(crate) struct State<'a> {
     uses: HashMap<TextRange, LocalId>,
     /// The names of the body's locals, then of those that elaboration adds.
     local_names: Vec<Name>,
+    /// Where macros' own tokens write names, each with a module whose private items they see
+    /// (macros.hygiene).
+    written: Vec<(TextRange, Name)>,
     errors: Vec<Diagnostic>,
     /// Whether the body holds an error that resolution reported.
     broken: bool,
@@ -220,6 +231,8 @@ pub(crate) struct State<'a> {
     /// The types that C must hold, each with the call that reads, writes or lends them, checked
     /// once the body's types are known (c.element-types and c.lending-buffer).
     c_elements: Vec<(Ty, TextRange)>,
+    /// What the function's body raises into its own row, once checked.
+    raised: Raised,
 }
 
 /// Where in a body an expression is.
@@ -256,14 +269,16 @@ impl Cx {
 }
 
 impl<'a> State<'a> {
-    fn new(env: Env<'a>, local_names: Vec<Name>) -> Self {
+    fn new(env: Env<'a>, body: &Body) -> Self {
+        let homes = |e: &Expansion| e.homes.iter().map(|home| (e.at, *home)).collect::<Vec<_>>();
         Self {
             env,
             table: Table::default(),
             locals: HashMap::new(),
             bound: HashMap::new(),
             uses: HashMap::new(),
-            local_names,
+            local_names: body.locals.iter().map(|l| l.name).collect(),
+            written: body.expansions.iter().flat_map(homes).collect(),
             errors: Vec::new(),
             broken: false,
             vars: Vec::new(),
@@ -294,6 +309,7 @@ impl<'a> State<'a> {
             unmarked: Vec::new(),
             modifiable: Vec::new(),
             c_elements: Vec::new(),
+            raised: Raised::default(),
         }
     }
 

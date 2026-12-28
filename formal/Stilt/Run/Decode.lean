@@ -43,12 +43,6 @@ def str : Decoder String
   | .str s => pure s
   | j => throw s!"a string, not {j.compress}"
 
-def nat : Decoder Nat
-  | .num n => match n.mantissa.toNat, n.exponent with
-    | m, 0 => if n.mantissa ≥ 0 then pure m else throw "a natural number"
-    | _, _ => throw "a natural number"
-  | j => throw s!"a natural number, not {j.compress}"
-
 /-- An integer, written as a JSON string so that no width limits it. -/
 def int : Decoder Int
   | .str s => match s.toInt? with
@@ -445,12 +439,14 @@ partial def expr (j : Json) : Except String Expr := do
   | "lazyNew" => return .lazyNewOf lazyName (← f 0 >>= ty) (← f 1 >>= expr)
   | "lazyGet" => return .lazyGetOf lazyName (← f 0 >>= str) (← f 1 >>= ty) (← f 2 >>= expr)
   -- `std.par` (`Stilt.Typing.Par`): `["parMap", n, g, acc, x, T, U, xs, f]`, `["parEach", g, i, T,
-  -- place, f]`, `["parBoth", a, b, A, B, f, g]` and `["parFold", n, d, g, T, xs, empty, f]`, names
-  -- those of the temporaries their code binds, types those of elements and functions' results.
+  -- place, f]`, `["parBoth", a, b, A, B, f, g]` and `["parFold", F, n, d, g, T, xs, empty, f]`, `F`
+  -- the fold's function, the other names those of the temporaries, types those of elements and results.
   -- `["viewIndex", v, i]`: `v[i]` on a view of a list, the index of its `copy`; `["traitConst",
-  -- name, value]`, `Expr.traitConstOf`; `["iter", name, types, rows, args, type]`, `Expr.iterOf`.
+  -- name, value]`, `Expr.traitConstOf`; `["iter", name, types, rows, args, type]`, `Expr.iterOf`;
   | "viewIndex" => return .form .viewIndex (.index (.op .copy [← f 0 >>= expr]) (← f 1 >>= expr))
   | "traitConst" => return .traitConstOf (← f 0 >>= str) (← f 1 >>= expr)
+  -- `["iterFold", F, args, type]`, `Expr.iterFoldAtOf`.
+  | "iterFold" => return .iterFoldAtOf (← f 0 >>= str) (← f 1 >>= list arg) (← f 2 >>= ty)
   | "iter" =>
     let k ← (IterFn.named? (← f 0 >>= str)).elim (throw "no such iterator") pure
     return .iterOf k (← f 1 >>= list ty) (← f 2 >>= list row) (← f 3 >>= list arg) (← f 4 >>= ty)
@@ -464,8 +460,8 @@ partial def expr (j : Json) : Except String Expr := do
     return .parBothOf (← f 0 >>= str) (← f 1 >>= str) (← f 2 >>= ty) (← f 3 >>= ty)
       (← f 4 >>= expr) (← f 5 >>= expr)
   | "parFold" =>
-    return .parFoldOf (← f 0 >>= str) (← f 1 >>= str) (← f 2 >>= str) (← f 3 >>= ty)
-      (← f 4 >>= expr) (← f 5 >>= expr) (← f 6 >>= expr)
+    return .parFoldAtOf (← f 0 >>= str) (← f 1 >>= str) (← f 2 >>= str) (← f 3 >>= str)
+      (← f 4 >>= ty) (← f 5 >>= expr) (← f 6 >>= expr) (← f 7 >>= expr)
   | _ => throw s!"no expression is named {tag}"
 
 partial def arg (j : Json) : Except String Arg := do

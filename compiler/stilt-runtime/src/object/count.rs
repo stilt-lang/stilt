@@ -11,7 +11,7 @@
 //! collection of cycles first (`super::cycles`), which forgets it when it is freed.
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicU32, Ordering, fence};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::data_field;
 use super::{DATA, Header, LIST, MAP, SHARED, STR, data_len, data_size, for_each_heap_field};
@@ -126,8 +126,10 @@ unsafe fn release_one(object: *mut Header) -> bool {
             if count.fetch_sub(1, Ordering::Release) != 1 {
                 return false;
             }
-            // What the other threads did with the object comes before its freeing.
-            fence(Ordering::Acquire);
+            // What the other threads did with the object comes before its freeing: the load reads
+            // a count that each of their releases led to. A fence would order as much, but
+            // `ThreadSanitizer` doesn't see fences, and would report the freeing as a race.
+            count.load(Ordering::Acquire);
             return true;
         }
         match (*object).rc {

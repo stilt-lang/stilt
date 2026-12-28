@@ -1,0 +1,15 @@
+main.total: none
+main.single: none; allocates: line 24: 1 value
+main.reset: none
+main.raised: line 31: 3 operations, 0 copies; allocates: line 31: 1 value-in-place
+main.adder: none; allocates: line 39: 1 closure
+main.pair: none; allocates: line 43: 1 list, 2 append
+main.repeated: line 47: 1 operation, 0 copies; allocates: line 47: 1 list; line 48: 1 append
+main.greeting: line 53: 1 operation, 0 copies; allocates: line 53: 1 string, 1 native show
+main.first_set: none; allocates: line 57: 1 copy-if-shared
+main.ages: line 62: 1 operation, 0 copies; allocates: line 62: 1 native Map.new; line 63: 1 map-store
+main.words: none; allocates: line 68: 1 native str.split
+main.evens: line 73: 3 operations, 0 copies; allocates: line 73: 1 iterator, 1 native std.view.Iter.filter, 1 native std.view.Iter.of
+main.asked: line 78: 2 operations, 0 copies; allocates: line 78: 1 performance
+main.answered: none; allocates: line 83: 1 handler
+main.main: line 87: 1 operation, 0 copies; line 88: 1 operation, 0 copies; line 90: 1 operation, 0 copies; line 92: 4 operations, 0 copies; line 93: 1 operation, 0 copies; line 97: 6 operations, 0 copies; allocates: line 88: 1 string, 1 native print; line 92: 1 list, 3 string, 9 append, 1 native print, 2 native show; line 93: 1 list; line 97: 1 list, 3 string, 5 append, 1 native print, 1 native show

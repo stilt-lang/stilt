@@ -17,8 +17,9 @@ use stilt_diag::Diagnostic;
 use crate::SyntaxKind::*;
 use crate::grammar;
 use crate::lexer::{self, LexError, Lexed, Position, Token};
+use crate::names::Names;
 use crate::parser::{ParseError, Parser};
-use crate::report::grammar_error_within;
+use crate::report::{grammar_error_in, reported};
 use crate::stream::{self, Sig};
 
 use self::lines::{line_of, line_starts, resumption};
@@ -82,7 +83,11 @@ pub(crate) fn read(text: &str) -> Reading {
 
 /// [`read`], with each stretch's first window `first` lines long.
 fn read_in_windows(text: &str, first: usize) -> Reading {
-    let lines = line_starts(text);
+    let file = File {
+        text,
+        lines: &line_starts(text),
+        names: &Names::new(text),
+    };
     let mut reading = Reading {
         lexed: Lexed {
             tokens: Vec::new(),
@@ -97,7 +102,7 @@ fn read_in_windows(text: &str, first: usize) -> Reading {
     };
     let mut line = Some(1);
     while let Some(n) = line {
-        line = read_stretch(text, &lines, n, first, &mut reading);
+        line = read_stretch(file, n, first, &mut reading);
     }
     reading
 }
@@ -113,13 +118,8 @@ fn read_in_windows(text: &str, first: usize) -> Reading {
 /// rather than to the rest of the file, and a file in which reading resumes at every line, such
 /// as one whose lines each open a `<` that no newline closes, costs in proportion to its length
 /// rather than to its square.
-fn read_stretch(
-    text: &str,
-    lines: &[usize],
-    n: usize,
-    first: usize,
-    out: &mut Reading,
-) -> Option<usize> {
+fn read_stretch(file: File<'_>, n: usize, first: usize, out: &mut Reading) -> Option<usize> {
+    let File { text, lines, .. } = file;
     let left = lines.len() - (n - 1);
     let mut size = first;
     loop {
@@ -128,45 +128,29 @@ fn read_stretch(
         } else {
             lines[n - 1 + size]
         };
-        match Stretch::new(text, lines, n, end).read(out) {
-            Read::Resumes(line) => return Some(line),
-            Read::Ends => return None,
-            Read::Short(Short { whole }) => {
-                debug_assert!(end < text.len(), "the whole stretch decides everything");
-                size = if whole {
-                    usize::MAX
-                } else {
-                    size.saturating_mul(2)
-                };
-            }
+        if let Ok(resumes) = Stretch::new(file, n, end).read(out) {
+            return resumes;
         }
+        debug_assert!(end < text.len(), "the whole stretch decides everything");
+        size = size.saturating_mul(2);
     }
 }
 
-/// What reading a stretch in a window gives.
-enum Read {
-    /// Reading resumes at this line.
-    Resumes(usize),
-    /// The stretch is read to the end of the file.
-    Ends,
-    /// The window is too short to tell.
-    Short(Short),
-}
+/// A window too short to tell what the whole stretch gives.
+struct Short;
 
-/// A window too short to tell what the whole stretch gives, and whether only the whole stretch
-/// is likely to.
-struct Short {
-    whole: bool,
+/// The file that the stretches are of.
+#[derive(Clone, Copy)]
+struct File<'a> {
+    text: &'a str,
+    lines: &'a [usize],
+    names: &'a Names<'a>,
 }
-
-/// A window that a longer one may be long enough for.
-const SHORT: Short = Short { whole: false };
 
 /// The text from one line where reading starts or resumes, lexed alone, or the start of it, up
 /// to the start of a line.
 struct Stretch<'a> {
-    text: &'a str,
-    lines: &'a [usize],
+    file: File<'a>,
     lexed: Lexed,
     stop: Option<LexError>,
     tokens: Vec<Sig>,
@@ -174,8 +158,8 @@ struct Stretch<'a> {
     /// Where the window ends: the end of the text, or the start of a line.
     end: usize,
     /// What the window gives is what the whole stretch gives where it depends only on the
-    /// parser's tokens before this index: which parts end before it, where each breaks, what its
-    /// error says and where reading resumes.
+    /// parser's tokens before this index: which parts end before it, where each breaks and where
+    /// reading resumes, and so what its error says, which depends on the part alone.
     ///
     /// No token spans two lines or looks past the end of its own, so the window's lexer tokens
     /// are the first of the whole stretch's. Where the window's lexer finds an error, the
@@ -189,8 +173,9 @@ struct Stretch<'a> {
 }
 
 impl<'a> Stretch<'a> {
-    fn new(text: &'a str, lines: &'a [usize], line: usize, end: usize) -> Self {
-        let offset = lines[line - 1];
+    fn new(file: File<'a>, line: usize, end: usize) -> Self {
+        let text = file.text;
+        let offset = file.lines[line - 1];
         #[cfg(test)]
         LEXED.with(|n| n.set(n.get() + end - offset));
         let lexed = lex_from(&text[..end], offset, line);
@@ -217,8 +202,7 @@ impl<'a> Stretch<'a> {
                 .map_or(0, |last| last.saturating_sub(1))
         };
         Self {
-            text,
-            lines,
+            file,
             lexed,
             stop,
             tokens,
@@ -228,9 +212,9 @@ impl<'a> Stretch<'a> {
         }
     }
 
-    /// Reads the stretch's parts, up to the line where reading resumes, and adds them to `out`,
-    /// unless the window is too short to tell.
-    fn read(self, out: &mut Reading) -> Read {
+    /// Reads the stretch's parts, up to the line where reading resumes, which it gives, or to
+    /// the end of the file, and adds them to `out`, unless the window is too short to tell.
+    fn read(self, out: &mut Reading) -> Result<Option<usize>, Short> {
         let end = self
             .tokens
             .iter()
@@ -250,34 +234,37 @@ impl<'a> Stretch<'a> {
                 p.bump(SEP);
             }
             p.limit(Some(to));
-            let breaks = match self.part(&mut p, (from, to), ended) {
-                Ok(breaks) => breaks,
-                Err(short) => return Read::Short(short),
-            };
+            let breaks = self.part(&mut p, (from, to), ended)?;
             let Some((error, Some(resume))) = breaks else {
                 self.report(&mut reports, breaks.map(|(error, _)| error), from_at, next);
                 parts.push((from, to, ended));
                 continue;
             };
-            if self.lines[resume - 1] > self.end {
-                return Read::Short(SHORT);
+            let start = self.file.lines[resume - 1];
+            if start > self.end {
+                return Err(Short);
             }
-            let until = TextSize::from(u32::try_from(self.lines[resume - 1]).unwrap_or(u32::MAX));
-            let cut = (from..to)
-                .find(|&i| self.tokens[i].position.line as usize >= resume)
-                .unwrap_or(to);
+            let until = TextSize::from(u32::try_from(start).unwrap_or(u32::MAX));
+            let cut = self.cut((from, to), resume);
             self.report(&mut reports, Some(error), from_at, Some(until));
             parts.push((from, cut, ended && cut == to));
             out.reports.append(&mut reports);
             self.keep(out, &parts, cut, Some(until));
-            return Read::Resumes(resume);
+            return Ok(Some(resume));
         }
-        if self.end < self.text.len() {
-            return Read::Short(SHORT);
+        if self.end < self.file.text.len() {
+            return Err(Short);
         }
         out.reports.append(&mut reports);
         self.keep(out, &parts, end, None);
-        Read::Ends
+        Ok(None)
+    }
+
+    /// Where the part `from..to` ends when reading resumes at `line` (errors.resuming).
+    fn cut(&self, (from, to): (usize, usize), line: usize) -> usize {
+        (from..to)
+            .find(|&i| self.tokens[i].position.line as usize >= line)
+            .unwrap_or(to)
     }
 
     fn starts(&self, i: usize) -> TextSize {
@@ -298,60 +285,61 @@ impl<'a> Stretch<'a> {
             return if to < self.bound {
                 Ok(None)
             } else {
-                Err(SHORT)
+                Err(Short)
             };
         };
-        let lexical = ended && at == to;
-        let error = if lexical {
-            crate::lexical_error(self.text, self.stop.as_ref().expect("a lexical error"))
-        } else {
-            let error = found.unwrap_or(ParseError {
-                token: at,
-                expected: None,
-            });
-            let (error, past) =
-                grammar_error_within(self.text, &self.lexed, &self.tokens, error, self.bound);
-            // The part breaks there in the whole stretch too, with the same error, if the parser
-            // found it, and the error was said, from the tokens before the bound alone.
-            if looked_past || past.is_some() {
-                // An error explained from tokens as far as the window's last token of code, as
-                // one that edits each `::` is, is likely explained from every token of the whole
-                // stretch: that is read at once rather than after every window up to it.
-                return Err(Short {
-                    whole: past.is_some_and(|past| past > self.bound),
-                });
-            }
-            error
+        if looked_past {
+            return Err(Short);
+        }
+        if ended && at == to {
+            let stop = self.stop.as_ref().expect("a lexical error");
+            let resume = self.resumption(stop.range.start(), (from, to), (true, ended))?;
+            return Ok(Some((crate::lexical_error(self.file.text, stop), resume)));
+        }
+        let error = found.unwrap_or(ParseError {
+            token: at,
+            expected: None,
+        });
+        let start = self.starts(reported(&self.tokens, error));
+        let resume = self.resumption(start, (from, to), (false, ended))?;
+        // The error is about the part alone: with the separator or the end of the input after
+        // it, or where reading resumes, up to the token there if the part breaks at it.
+        let end = match resume.map(|line| self.cut((from, to), line)) {
+            Some(cut) if cut < to => cut.max(at + 1),
+            _ => to + 1,
         };
-        let resume = self.resumption(&error, (from, to), lexical)?;
+        let File { text, names, .. } = self.file;
+        let error = grammar_error_in(text, &self.lexed, &self.tokens, from..end, error, names);
         Ok(Some((error, resume)))
     }
 
-    /// The line where reading resumes after the part `from..to`, which breaks at `error`.
+    /// The line where reading resumes after the part `from..to`, whose error starts at `error` and
+    /// is a lexical one if `lexical`. A lexical error ends the part if `ended`, and then reading
+    /// may resume anywhere after it.
     fn resumption(
         &self,
-        error: &Diagnostic,
+        error: TextSize,
         (from, to): (usize, usize),
-        lexical: bool,
+        (lexical, ended): (bool, bool),
     ) -> Result<Option<usize>, Short> {
         let first = (from..to)
             .find(|&i| !matches!(self.tokens[i].kind, DOC | MISPLACED_DOC))
             .unwrap_or(from);
         if first >= self.bound {
-            return Err(SHORT);
+            return Err(Short);
         }
         let start = self.tokens[first].position.line as usize;
-        let line = line_of(self.lines, error.range.start());
+        let line = line_of(self.file.lines, error);
         let low = (start + 1).max(if lexical { line + 1 } else { line });
         // A part that runs past the bound may run further in the whole stretch, whose lines
         // the window can't tell.
-        let high = if lexical {
-            self.lines.len()
+        let high = if ended {
+            self.file.lines.len()
         } else {
             self.tokens[to.min(self.bound) - 1].position.line as usize
         };
-        match resumption(self.text, self.lines, low, high) {
-            None if to >= self.bound => Err(SHORT),
+        match resumption(self.file.text, self.file.lines, low, high) {
+            None if to >= self.bound => Err(Short),
             found => Ok(found),
         }
     }
@@ -365,11 +353,13 @@ impl<'a> Stretch<'a> {
         from: TextSize,
         until: Option<TextSize>,
     ) {
-        let end = until.unwrap_or_else(|| TextSize::of(self.text));
-        let within = |d: &&Diagnostic| from <= d.range.start() && d.range.start() < end;
+        let end = until.unwrap_or_else(|| TextSize::of(self.file.text));
+        // The examples' errors are in order, so the first from `from` on is the part's first.
+        let next = (self.examples).partition_point(|d| d.range.start() < from);
+        let example = (self.examples.get(next)).filter(|d| d.range.start() < end);
         let first = breaks
             .into_iter()
-            .chain(self.examples.iter().filter(within).cloned())
+            .chain(example.cloned())
             .min_by_key(|d| d.range.start());
         if let Some(error) = first {
             reports.push((error, TextRange::new(from, end)));

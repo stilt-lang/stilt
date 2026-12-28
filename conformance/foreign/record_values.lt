@@ -1,0 +1,35 @@
+//~ tier: systems
+//~ rule: c.records, traits.structural-impls, c.both-implementations
+//~ stdout:
+//~ | true false true
+//~ | [1, 2, 3]
+//~ | 1 5
+//~ | found
+//~ | Point { x: 1, y: 2 }
+//~ | 2 1
+
+// A C record is a record like any other wherever C doesn't read it: copied, compared, sorted, shown,
+// held in a map and changed field by field, before and after C is lent one.
+
+use std.c
+
+type Point = { x: i32, y: i64 }
+
+fn main() / io {
+  let a = Point { x: 1, y: 2 }
+  let b = Point { x: 1, y: 3 }
+  print("{a == a} {a == b} {a < b}")
+  let sorted = [Point { x: 3, y: 0 }, a, Point { x: 2, y: 9 }].sorted()
+  print("{sorted.map(.x)}")
+  var copy = a
+  copy.y = 5
+  var lent = [a]
+  lent.with_mut_ptr(|p| unsafe because "p holds a point" { p.write(copy) })
+  print("{a.x} {lent[0].y}")
+  let names = Map.from_entries([(a, "found")])
+  let read = [a].with_ptr(|p| unsafe because "p holds a point" { p.read() })
+  print(names.get(read).unwrap_or("missing"))
+  print("{read}")
+  lent[0].x = 2
+  print("{lent[0].x} {a.x}")
+}

@@ -23,9 +23,9 @@ theorem Facts.restrict_idem (F : Facts) (k : Term → Bool) :
 theorem Facts.Holds.bindUnbound {J : Facts} {x : Name} {fr : Copy.Frame} {u v : Value}
     {st : List Value} (h : (J.unbind x).Holds (fr.nu st v)) :
     (J.unbind x).Holds (Copy.Frame.nu ((x, u) :: fr) st v) := by
-  have := h.restrict (keep := fun t => t.name? != some x) (ν' := Copy.Frame.nu ((x, u) :: fr) st v)
-    fun t ht => by
-      simp only [bne_iff_ne, ne_eq] at ht
+  have := h.restrict (keep := fun t => decide (x ∉ t.reads))
+    (ν' := Copy.Frame.nu ((x, u) :: fr) st v) fun t ht => by
+      simp only [decide_eq_true_eq] at ht
       exact Copy.Frame.nu_bind ht
   unfold Facts.unbind at this ⊢
   rwa [Facts.restrict_idem] at this
@@ -60,7 +60,7 @@ theorem Outcome.sat_turnUnbind (w : WriteBack) {x : Name} {v : Value} {fr : Copy
     exact ⟨fun _ => ⟨(Facts.holds_join (.inr h)).unbind, hQ u rest k⟩, fun e => nomatch e⟩
   | .jumped (.ret _) _, _, _ => trivial
   | .performed _ _ _ _, ⟨_, hk⟩, h => fun w' x' => Outcome.sat_turnUnbind w hQ (hk w' x') (h w' x')
-  | .raised _ _, _, _ | .panicked _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
+  | .raised _ _, _, _ | .ended _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
 
 variable {runR run : Expr → Eval Copy.State Value}
 

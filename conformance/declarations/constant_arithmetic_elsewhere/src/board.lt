@@ -1,0 +1,5 @@
+const ROWS: i64 = 3
+const COLS: i64 = 4
+
+pub const CELLS: i64 = ROWS * COLS
+pub const HALF: i64 = CELLS / 2

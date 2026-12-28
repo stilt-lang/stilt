@@ -26,7 +26,7 @@ const hrefs = Object.fromEntries(
 </div>
 
 <script>
-  interface D { n: string; k: string; m: string; f: string; l: number; s: number[]; b: number[]; c: string[]; r: boolean; d?: string; t?: string }
+  interface D { n: string; k: string; m: string; f: string; l: number; s: number[]; b: number[]; c: string[]; r: boolean; w?: boolean; d?: string; t?: string }
 
   const root = document.querySelector<HTMLElement>(".explorer")!;
   const panel = root.querySelector<HTMLElement>(".panel")!;
@@ -49,8 +49,9 @@ const hrefs = Object.fromEntries(
     const usedBy: number[][] = decls.map(() => []);
     decls.forEach((d, i) => { for (const j of new Set([...d.s, ...d.b])) usedBy[j].push(i); });
 
+    const place = (d: D) => (d.r ? "behind soundness" : d.w ? "behind a check with no promise" : "apart from soundness");
     const item = (i: number, note = "") =>
-      `<li><a href="#decl=${encodeURIComponent(decls[i].n)}"><span class="k">${decls[i].k}</span><code>${esc(decls[i].n)}</code></a>${note}${decls[i].r ? "" : '<span class="out" title="outside the theorem">apart</span>'}</li>`;
+      `<li><a href="#decl=${encodeURIComponent(decls[i].n)}"><span class="k">${decls[i].k}</span><code>${esc(decls[i].n)}</code></a>${note}${decls[i].r ? "" : '<span class="out" title="${place(decls[i])}">${decls[i].w ? "no promise" : "apart"}</span>'}</li>`;
     const list = (title: string, items: number[], note: (i: number) => string = () => "") => {
       const shown = items.slice(0, LISTED).map((i) => item(i, note(i))).join("");
       const more = items.length > LISTED ? `<li class="muted">and ${items.length - LISTED} more</li>` : "";
@@ -94,7 +95,7 @@ const hrefs = Object.fromEntries(
         <header>
           <span class="kind">${d.k}</span>
           <h3><code>${esc(d.n)}</code></h3>
-          <span class="${d.r ? "in" : "out"}">${d.r ? "behind soundness" : "apart from soundness"}</span>
+          <span class="${d.r ? "in" : "out"}">${place(d)}</span>
         </header>
         <p class="where"><a href="/source/${d.f}/#L${d.l}">${esc(d.m)}, line ${d.l}</a></p>
         ${d.d ? `<div class="doc">${prose(d.d)}</div>` : ""}

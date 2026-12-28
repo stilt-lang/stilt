@@ -1,0 +1,54 @@
+//~ tier: advanced
+//~ rule: macros.errors-in-expansions
+
+// Each error is in what `size!`'s template writes, so it is reported at a use. A use that another
+// expansion writes stands where that expansion does, and one that the user writes in a fragment
+// stands at its own path.
+
+syntax size { ($n: expr) => { $n + "wide" } }
+
+syntax same { ($e: expr) => { $e } }
+
+syntax sized { ($e: expr) => { size!($e) } }
+
+syntax passed { ($e: expr) => { same!($e) } }
+
+fn alone() -> i64 {
+  size!(2) //~ ERROR E0311
+}
+
+fn in_a_fragment() -> i64 {
+  same!(
+    size!(2) //~ ERROR E0311
+  )
+}
+
+fn in_a_fragment_of_a_fragment() -> i64 {
+  same!(
+    same!(
+      size!(2) //~ ERROR E0311
+    )
+  )
+}
+
+fn written_by_an_expansion() -> i64 {
+  sized!( //~ ERROR E0311
+    2
+  )
+}
+
+// `sized!` is in a fragment, and its expansion writes `size!`, which stands where `sized!` does.
+fn written_by_one_in_a_fragment() -> i64 {
+  same!(
+    sized!( //~ ERROR E0311
+      2
+    )
+  )
+}
+
+// `passed!` gives its fragment to a use that it writes. The user wrote the fragment all the same.
+fn in_a_fragment_passed_on() -> i64 {
+  passed!(
+    size!(2) //~ ERROR E0311
+  )
+}

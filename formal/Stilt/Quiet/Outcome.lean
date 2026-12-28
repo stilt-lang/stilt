@@ -5,8 +5,9 @@ import Stilt.Handling.Sound
 # Outcomes that keep the world's output and input
 
 `Outcome.KeepsIo D X c o`: every state that `o` carries has the output, the standard error and
-the input `c`, and the rest of each performance, resumed in a typed world with a value of
-each type its operation may give, keeps that world's. What the code around a performance runs
+the input `c`, each operation that `o` performs has no `io` in its row, and the rest of each
+performance, answered in a typed world with a value of each type its operation may give or an
+error that it raises, keeps that world's. What the code around a performance runs
 before resuming it, the handler's body, is not the code's own. `Eval.KeepsIo` asks it of a step
 from every typed state of its context, from the world it starts in.
 
@@ -17,25 +18,34 @@ they run keeps it: a step after another runs from a state that type soundness ty
 
 namespace Stilt
 
+/-- What `World.io` gives. -/
+abbrev World.Io := String × String × String × List (Cap × String) × List String
+
 /-- The parts of a world that `io` reads and writes: its output, its standard error and the
-input not read yet (std.io). -/
-def World.io (w : World) : String × String × String := (w.out, w.err, w.input)
+input not read yet (std.io), and what has been asked of the outside through a capability's natives
+with the answers to come (facts.io-and-capabilities). -/
+def World.io (w : World) : World.Io := (w.out, w.err, w.input, w.asked, w.answers)
 
 section
 
 variable {D : Decls} {α β : Type}
 
-/-- Every state `o` carries has the output, standard error and input `c`; a performance's
-rest, resumed in a typed world with a value of each type its operation may give at `X`, keeps
-that world's. -/
-def Outcome.KeepsIo (D : Decls) (X : Exits) (c : String × String × String) :
+/-- An operation whose row holds no `io`, as `resume`'s holds none: its handler's body, but for
+the `with`'s own row, neither reads nor writes the world (handlers.performing-operation). -/
+def Decls.Silent (D : Decls) (op : Operation) : Prop :=
+  op ≠ .resume → ∀ A B r, D.operation? op = some (A, B, r) → r.io = false
+
+/-- Every state `o` carries has the output, standard error, input and requests `c`; an operation
+performed holds no `io`, and its rest, answered in a typed world with a value of each type it
+may give at `X` or an error that it raises, keeps that world's. -/
+def Outcome.KeepsIo (D : Decls) (X : Exits) (c : World.Io) :
     Outcome Copy.State α → Prop
   | .done _ s => s.2.io = c
   | .raised _ s => s.2.io = c
   | .jumped _ s => s.2.io = c
-  | .panicked _ s => s.2.io = c
-  | .performed op v s k => s.2.io = c ∧ ∀ w x, World.Typed D x →
-      (∀ τ ρ, X.performs op τ ρ → Value.Typed D v τ → Value.Typed D w ρ) →
+  | .ended _ s => s.2.io = c
+  | .performed op v s k => s.2.io = c ∧ D.Silent op ∧ ∀ w x, World.Typed D x →
+      (∀ τ ρ, X.performs op τ ρ → Value.Typed D v τ → w.Typed D op ρ) →
       Outcome.KeepsIo D X x.io (k w x)
   | .outOfFuel => True
   | .stuck => True
@@ -57,9 +67,9 @@ theorem bind {f : α → Copy.State → Outcome Copy.State β}
   | .done a γ, _, ⟨ha, hγ⟩, hk => hk ▸ hf a γ ha hγ
   | .raised _ _, _, _, hk => hk
   | .jumped _ _, _, _, hk => hk
-  | .panicked _ _, _, _, hk => hk
-  | .performed _ _ _ _, _, ⟨⟨τ, ρ, hop, hv, hok⟩, _⟩, ⟨hc, hk⟩ =>
-    ⟨hc, fun w x hx hw => Outcome.KeepsIo.bind hf (hok w x (hw τ ρ hop hv) hx) (hk w x hx hw)⟩
+  | .ended _ _, _, _, hk => hk
+  | .performed _ _ _ _, _, ⟨⟨τ, ρ, hop, hv, hok⟩, _⟩, ⟨hc, hq, hk⟩ =>
+    ⟨hc, hq, fun w x hx hw => Outcome.KeepsIo.bind hf (hok w x (hw τ ρ hop hv) hx) (hk w x hx hw)⟩
   | .outOfFuel, _, _, _ => trivial
   | .stuck, _, _, _ => trivial
 
@@ -68,24 +78,24 @@ every state. -/
 theorem bindAny {f : α → Copy.State → Outcome Copy.State β} (hf : ∀ a γ, (f a γ).KeepsIo D X γ.2.io) :
     ∀ {o : Outcome Copy.State α} {c}, o.KeepsIo D X c → (o.bind f).KeepsIo D X c
   | .done a γ, _, hk => hk ▸ hf a γ
-  | .raised _ _, _, hk | .jumped _ _, _, hk | .panicked _ _, _, hk => hk
-  | .performed _ _ _ _, _, ⟨hc, hk⟩ =>
-    ⟨hc, fun w x hx hw => Outcome.KeepsIo.bindAny hf (hk w x hx hw)⟩
+  | .raised _ _, _, hk | .jumped _ _, _, hk | .ended _ _, _, hk => hk
+  | .performed _ _ _ _, _, ⟨hc, hq, hk⟩ =>
+    ⟨hc, hq, fun w x hx hw => Outcome.KeepsIo.bindAny hf (hk w x hx hw)⟩
   | .outOfFuel, _, _ | .stuck, _, _ => trivial
 
 /-- Exits that perform more ask more of the values that resume a rest. -/
 theorem mono {X' : Exits} (hO : X.Performs X') :
     ∀ {o : Outcome Copy.State α} {c}, o.KeepsIo D X c → o.KeepsIo D X' c
-  | .done _ _, _, h | .raised _ _, _, h | .jumped _ _, _, h | .panicked _ _, _, h => h
-  | .performed _ _ _ _, _, ⟨hc, hk⟩ =>
-    ⟨hc, fun w x hx hw => Outcome.KeepsIo.mono hO (hk w x hx fun τ ρ h hv => hw τ ρ (hO _ _ _ h) hv)⟩
+  | .done _ _, _, h | .raised _ _, _, h | .jumped _ _, _, h | .ended _ _, _, h => h
+  | .performed _ _ _ _, _, ⟨hc, hq, hk⟩ =>
+    ⟨hc, hq, fun w x hx hw => Outcome.KeepsIo.mono hO (hk w x hx fun τ ρ h hv => hw τ ρ (hO _ _ _ h) hv)⟩
   | .outOfFuel, _, h | .stuck, _, h => h
 
 /-- A loop body's outcome as its turn's keeps what the body kept. -/
 theorem turn : ∀ {o : Outcome Copy.State Value} {c}, o.KeepsIo D X c → o.turn.KeepsIo D X c
-  | .done _ _, _, h | .raised _ _, _, h | .panicked _ _, _, h => h
+  | .done _ _, _, h | .raised _ _, _, h | .ended _ _, _, h => h
   | .jumped .brk _, _, h | .jumped .cont _, _, h | .jumped (.ret _) _, _, h => h
-  | .performed _ _ _ _, _, ⟨hc, hk⟩ => ⟨hc, fun w x hx hw => Outcome.KeepsIo.turn (hk w x hx hw)⟩
+  | .performed _ _ _ _, _, ⟨hc, hq, hk⟩ => ⟨hc, hq, fun w x hx hw => Outcome.KeepsIo.turn (hk w x hx hw)⟩
   | .outOfFuel, _, h | .stuck, _, h => h
 
 /-- An outcome with its raise handed to a handler keeps the world when the handler does,
@@ -95,10 +105,10 @@ theorem handle {h : Value → Copy.State → Outcome Copy.State α} {X₀ : Exit
       (h e γ).KeepsIo D X γ.2.io) (hO : X₀.Performs X) :
     ∀ {o : Outcome Copy.State α} {c}, o.Ok D Γ η X₀ P → o.KeepsIo D X₀ c →
       (o.handle h).KeepsIo D X c
-  | .done _ _, _, _, hk | .jumped _ _, _, _, hk | .panicked _ _, _, _, hk => hk
+  | .done _ _, _, _, hk | .jumped _ _, _, _, hk | .ended _ _, _, _, hk => hk
   | .raised e γ, _, ⟨⟨F, hF, he⟩, hγ⟩, hk => hk ▸ hh e γ F hF he hγ
-  | .performed _ _ _ _, _, ⟨⟨τ, ρ, hop, hv, hok⟩, _⟩, ⟨hc, hk⟩ =>
-    ⟨hc, fun w x hx hw => Outcome.KeepsIo.handle hh hO (hok w x (hw τ ρ (hO _ _ _ hop) hv) hx)
+  | .performed _ _ _ _, _, ⟨⟨τ, ρ, hop, hv, hok⟩, _⟩, ⟨hc, hq, hk⟩ =>
+    ⟨hc, hq, fun w x hx hw => Outcome.KeepsIo.handle hh hO (hok w x (hw τ ρ (hO _ _ _ hop) hv) hx)
       (hk w x hx fun τ' ρ' h hv' => hw τ' ρ' (hO _ _ _ h) hv')⟩
   | .outOfFuel, _, _, hk | .stuck, _, _, hk => hk
 
@@ -106,10 +116,18 @@ theorem handle {h : Value → Copy.State → Outcome Copy.State α} {X₀ : Exit
 frame alone. -/
 theorem unbind : ∀ {o : Outcome Copy.State α} {c}, o.KeepsIo D X c → (o.unbind Copy.memory).KeepsIo D X c
   | .done _ (_, _), _, h | .raised _ (_, _), _, h | .jumped _ (_, _), _, h
-  | .panicked _ (_, _), _, h => h
-  | .performed _ _ (_, _) _, _, ⟨hc, hk⟩ =>
-    ⟨hc, fun w x hx hw => Outcome.KeepsIo.unbind (hk w x hx hw)⟩
+  | .ended _ (_, _), _, h => h
+  | .performed _ _ (_, _) _, _, ⟨hc, hq, hk⟩ =>
+    ⟨hc, hq, fun w x hx hw => Outcome.KeepsIo.unbind (hk w x hx hw)⟩
   | .outOfFuel, _, h | .stuck, _, h => h
+
+/-- A performance of an operation without `io` keeps the world it leaves, and its rest the world
+it is answered in. -/
+theorem perform {X : Exits} {op : Operation} {v : Value} (hq : D.Silent op) (γ : Copy.State) :
+    (Eval.perform Copy.memory op v γ).KeepsIo D X γ.2.io :=
+  ⟨rfl, hq, fun
+    | .value _, _, _, _ => rfl
+    | .error _, _, _, _ => rfl⟩
 
 end Outcome.KeepsIo
 
@@ -200,9 +218,8 @@ theorem inspect_bind {f : Copy.State → Except Fault α} {g : α → Eval Copy.
   | error e => cases e <;> first | rfl | trivial
 
 /-- A performance keeps the world it leaves, and its rest the world it resumes in. -/
-theorem perform {op : Operation} {v : Value} :
-    Eval.KeepsIo D Γ η X (Eval.perform Copy.memory op v) := fun ⟨_, _⟩ _ =>
-  ⟨rfl, fun _ _ _ _ => rfl⟩
+theorem perform {op : Operation} {v : Value} (hq : D.Silent op) :
+    Eval.KeepsIo D Γ η X (Eval.perform Copy.memory op v) := fun γ _ => Outcome.KeepsIo.perform hq γ
 
 end Eval.KeepsIo
 

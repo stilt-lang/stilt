@@ -1,12 +1,15 @@
 //! The diagnostics of syntax errors: what was found and what was expected, in words, and for
 //! another language's syntax, the Stilt form (reference/messages.md).
 
+use std::ops::Range;
+
 use stilt_diag::{Diagnostic, codes};
 
 use crate::SyntaxKind::{self, *};
 use crate::fixes;
 use crate::foreign::{self, Cx};
 use crate::lexer::{LexError, Lexed, lexicon};
+use crate::names::Names;
 use crate::parser::{Expected, ParseError};
 use crate::stream::Sig;
 
@@ -28,36 +31,40 @@ pub(crate) fn lexical_error(text: &str, error: &LexError) -> Diagnostic {
     }
 }
 
-/// The diagnostic of a syntax error found at a token. A doc comment that nothing documents is
-/// the error, rather than the token after it.
+/// The diagnostic of the first syntax error of a text that is read whole, found at one of
+/// `tokens`.
 pub(crate) fn grammar_error(
     text: &str,
     lexed: &Lexed,
     tokens: &[Sig],
     error: ParseError,
 ) -> Diagnostic {
-    grammar_error_within(text, lexed, tokens, error, usize::MAX).0
+    let part = 0..tokens.len();
+    grammar_error_in(text, lexed, tokens, part, error, &Names::new(text))
 }
 
-/// [`grammar_error`], and the furthest of `tokens` from `bound` on that the diagnostic depends
-/// on, if it depends on any.
-pub(crate) fn grammar_error_within(
-    text: &str,
+/// The diagnostic of the syntax error at which the part of a file that holds `tokens[part]`
+/// breaks, where `names` are the file's.
+pub(crate) fn grammar_error_in<'t>(
+    text: &'t str,
     lexed: &Lexed,
-    tokens: &[Sig],
+    tokens: &'t [Sig],
+    part: Range<usize>,
     error: ParseError,
-    bound: usize,
-) -> (Diagnostic, Option<usize>) {
-    let index = if error.token > 0 && tokens[error.token - 1].kind == DOC {
-        error.token - 1
-    } else {
-        error.token
-    };
-    let token = tokens[index];
-    let cx = Cx::new(text, tokens, index, bound);
-    let d = diagnostic(&cx, lexed, token, error);
-    let past = (error.token >= bound).then_some(error.token);
-    (d, cx.past().max(past))
+    names: &'t Names<'t>,
+) -> Diagnostic {
+    let index = reported(tokens, error);
+    let cx = Cx::new(text, &tokens[part.clone()], index - part.start, names);
+    diagnostic(&cx, lexed, tokens[index], error)
+}
+
+/// The index of the token that a syntax error is reported at. A doc comment that nothing
+/// documents is the error, rather than the token after it.
+pub(crate) fn reported(tokens: &[Sig], error: ParseError) -> usize {
+    match error.token.checked_sub(1) {
+        Some(before) if tokens[before].kind == DOC => before,
+        _ => error.token,
+    }
 }
 
 fn diagnostic(cx: &Cx<'_>, lexed: &Lexed, token: Sig, error: ParseError) -> Diagnostic {

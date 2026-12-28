@@ -22,29 +22,43 @@ namespace Stilt
 variable {σ τ α β γ δ : Type}
 
 /-- What two related outcomes relate, one relation for each way an evaluation
-ends: on values with their states, on raised errors, on jumps, on panics and on
+ends: on values with their states, on raised errors, on jumps, on the ends of programs and on
 performances, each with its states; and `resume`, of an operation, on the
-values and the worlds that may resume two performances of it. -/
+values, or on the errors, and on the worlds that may answer two performances of it. -/
 structure Outcome.Relation (σ τ α β : Type) where
   done : α → σ → β → τ → Prop
   raised : Value → σ → Value → τ → Prop
   jumped : Jump → σ → Jump → τ → Prop
-  panicked : PanicKind → σ → PanicKind → τ → Prop
+  ended : Ending → σ → Ending → τ → Prop
   performed : Operation → Value → σ → Operation → Value → τ → Prop
   resume : Operation → Value → World → Value → World → Prop
 
+/-- Two answers alike: values that `P` relates, or errors that it relates. -/
+def Answer.Rel (P : Value → Value → Prop) : Answer → Answer → Prop
+  | .value v, .value v' => P v v'
+  | .error e, .error e' => P e e'
+  | _, _ => False
+
+theorem Answer.Rel.imp {P Q : Value → Value → Prop} (h : ∀ v v', P v v' → Q v v') :
+    ∀ {a a' : Answer}, a.Rel P a' → a.Rel Q a'
+  | .value v, .value v', ha => h v v' ha
+  | .error e, .error e', ha => h e e' ha
+
+theorem Answer.rel_eq_iff {a a' : Answer} : a.Rel (· = ·) a' ↔ a = a' := by
+  cases a <;> cases a' <;> simp [Answer.Rel]
+
 /-- Two outcomes that end the same way, with what they carry related by `R`:
-values, raises, jumps and panics, each with its state; performances, whose
-rests are related once resumed with values that `R` relates; or both out of
+values, raises, jumps and ends, each with its state; performances, whose
+rests are related once answered with values or errors that `R` relates; or both out of
 fuel, or both stuck. -/
 def Outcome.Rel (R : Outcome.Relation σ τ α β) : Outcome σ α → Outcome τ β → Prop
   | .done a s, .done b t => R.done a s b t
   | .raised e s, .raised e' t => R.raised e s e' t
   | .jumped j s, .jumped j' t => R.jumped j s j' t
-  | .panicked k s, .panicked k' t => R.panicked k s k' t
+  | .ended k s, .ended k' t => R.ended k s k' t
   | .performed op v s k, .performed op' v' t k' =>
     R.performed op v s op' v' t ∧
-      ∀ w x w' x', R.resume op w x w' x' → Outcome.Rel R (k w x) (k' w' x')
+      ∀ w x w' x', w.Rel (R.resume op · x · x') w' → Outcome.Rel R (k w x) (k' w' x')
   | .outOfFuel, .outOfFuel => True
   | .stuck, .stuck => True
   | _, _ => False
@@ -56,7 +70,7 @@ def eq : Relation σ σ α α where
   done a s b t := a = b ∧ s = t
   raised e s e' t := e = e' ∧ s = t
   jumped j s j' t := j = j' ∧ s = t
-  panicked k s k' t := k = k' ∧ s = t
+  ended k s k' t := k = k' ∧ s = t
   performed op v s op' v' t := op = op' ∧ v = v' ∧ s = t
   resume _ w x w' x' := w = w' ∧ x = x'
 
@@ -66,7 +80,7 @@ that runs after a value leaves as it is. -/
 def Escapes (R : Relation σ τ α β) (R' : Relation σ τ γ δ) : Prop :=
   (∀ e s e' t, R.raised e s e' t → R'.raised e s e' t) ∧
     (∀ j s j' t, R.jumped j s j' t → R'.jumped j s j' t) ∧
-    (∀ k s k' t, R.panicked k s k' t → R'.panicked k s k' t) ∧
+    (∀ k s k' t, R.ended k s k' t → R'.ended k s k' t) ∧
     (∀ op v s op' v' t, R.performed op v s op' v' t → R'.performed op v s op' v' t) ∧
     (∀ op w x w' x', R'.resume op w x w' x' → R.resume op w x w' x')
 
@@ -101,7 +115,8 @@ theorem rel_eq_iff {o o' : Outcome σ α} : o.Rel Relation.eq o' ↔ o = o' := b
       cases o' with
       | performed op' v' t k' =>
         obtain ⟨⟨rfl, rfl, rfl⟩, hk⟩ := h
-        have : k = k' := funext fun w => funext fun x => ih w x (hk w x w x ⟨rfl, rfl⟩)
+        have : k = k' := funext fun w => funext fun x =>
+          ih w x (hk w x w x ((Answer.rel_eq_iff.2 rfl).imp fun _ _ h => ⟨h, rfl⟩))
         rw [this]
       | _ => exact absurd h id
     | _ =>
@@ -110,15 +125,17 @@ theorem rel_eq_iff {o o' : Outcome σ α} : o.Rel Relation.eq o' ↔ o = o' := b
   · rintro rfl
     induction o with
     | performed op v s k ih =>
-      exact ⟨⟨rfl, rfl, rfl⟩, fun w x w' x' ⟨hw, hx⟩ => hw ▸ hx ▸ ih w x⟩
+      refine ⟨⟨rfl, rfl, rfl⟩, fun w x w' x' hw => ?_⟩
+      obtain rfl : x = x' := by cases w <;> cases w' <;> first | exact hw.2 | exact hw.elim
+      exact Answer.rel_eq_iff.1 (hw.imp fun _ _ h => h.1) ▸ ih w x
     | _ => simp [Rel, Relation.eq]
 
 /-- Two related performances, by what their rests do once resumed. -/
 theorem Rel.performed {R : Relation σ τ α β} {op op' : Operation} {v v' : Value} {s : σ} {t : τ}
-    {k : Value → World → Outcome σ α} {k' : Value → World → Outcome τ β} :
+    {k : Answer → World → Outcome σ α} {k' : Answer → World → Outcome τ β} :
     (Outcome.performed op v s k).Rel R (.performed op' v' t k') ↔
       R.performed op v s op' v' t ∧
-        ∀ w x w' x', R.resume op w x w' x' → (k w x).Rel R (k' w' x') :=
+        ∀ w x w' x', w.Rel (R.resume op · x · x') w' → (k w x).Rel R (k' w' x') :=
   Iff.rfl
 
 theorem Rel.mono {R R' : Relation σ τ α β} {o : Outcome σ α} {o' : Outcome τ β} (h : o.Rel R o')
@@ -128,7 +145,7 @@ theorem Rel.mono {R R' : Relation σ τ α β} {o : Outcome σ α} {o' : Outcome
   | performed op v s k ih =>
     cases o' with
     | performed op' v' t k' =>
-      exact ⟨hP _ _ _ _ _ _ h.1, fun w x w' x' hw => ih w x (h.2 w x w' x' (hres _ _ _ _ _ hw))⟩
+      exact ⟨hP _ _ _ _ _ _ h.1, fun w x w' x' hw => ih w x (h.2 w x w' x' (hw.imp fun _ _ => hres _ _ _ _ _))⟩
     | _ => exact absurd h id
   | _ =>
     cases o' <;> first | exact absurd h id | trivial | skip
@@ -136,7 +153,7 @@ theorem Rel.mono {R R' : Relation σ τ α β} {o : Outcome σ α} {o' : Outcome
       exact hp _ _ _ _ h
 
 /-- A fault at related states, whose panics `R` relates. -/
-theorem Rel.fault {R : Relation σ τ α β} {s : σ} {t : τ} (h : ∀ k, R.panicked k s k t)
+theorem Rel.fault {R : Relation σ τ α β} {s : σ} {t : τ} (h : ∀ k, R.ended (.panic k) s (.panic k) t)
     (f : Fault) : (Outcome.fault f s : Outcome σ α).Rel R (Outcome.fault f t) := by
   cases f
   · exact h _
@@ -153,7 +170,7 @@ theorem Rel.bind {R : Relation σ τ α β} {R' : Relation σ τ γ δ} {o : Out
   | performed op v s k ih =>
     cases o' with
     | performed op' v' t k' =>
-      exact ⟨hP _ _ _ _ _ _ h.1, fun w x w' x' hw => ih w x (h.2 w x w' x' (hres _ _ _ _ _ hw))⟩
+      exact ⟨hP _ _ _ _ _ _ h.1, fun w x w' x' hw => ih w x (h.2 w x w' x' (hw.imp fun _ _ => hres _ _ _ _ _))⟩
     | _ => exact absurd h id
   | _ =>
     cases o' <;> first | exact absurd h id | trivial | skip
@@ -165,7 +182,7 @@ theorem Rel.handle {R R' : Relation σ τ α β} {o : Outcome σ α} {o' : Outco
     {g : Value → σ → Outcome σ α} {g' : Value → τ → Outcome τ β} (h : o.Rel R o')
     (hd : ∀ a s b t, R.done a s b t → R'.done a s b t)
     (hj : ∀ j s j' t, R.jumped j s j' t → R'.jumped j s j' t)
-    (hp : ∀ k s k' t, R.panicked k s k' t → R'.panicked k s k' t) (hP : R.Performs R')
+    (hp : ∀ k s k' t, R.ended k s k' t → R'.ended k s k' t) (hP : R.Performs R')
     (hg : ∀ e s e' t, R.raised e s e' t → (g e s).Rel R' (g' e' t)) :
     (o.handle g).Rel R' (o'.handle g') := by
   obtain ⟨hP, hres⟩ := hP
@@ -173,7 +190,7 @@ theorem Rel.handle {R R' : Relation σ τ α β} {o : Outcome σ α} {o' : Outco
   | performed op v s k ih =>
     cases o' with
     | performed op' v' t k' =>
-      exact ⟨hP _ _ _ _ _ _ h.1, fun w x w' x' hw => ih w x (h.2 w x w' x' (hres _ _ _ _ _ hw))⟩
+      exact ⟨hP _ _ _ _ _ _ h.1, fun w x w' x' hw => ih w x (h.2 w x w' x' (hw.imp fun _ _ => hres _ _ _ _ _))⟩
     | _ => exact absurd h id
   | _ =>
     cases o' <;> first | exact absurd h id | trivial | skip
@@ -189,14 +206,14 @@ theorem Rel.turn {R : Relation σ τ Value Value} {R' : Relation σ τ Bool Bool
     (hj : ∀ j s j' t, R.jumped j s j' t →
       (Outcome.jumped j s : Outcome σ Value).turn.Rel R'
         (Outcome.jumped j' t : Outcome τ Value).turn)
-    (hp : ∀ k s k' t, R.panicked k s k' t → R'.panicked k s k' t) (hP : R.Performs R') :
+    (hp : ∀ k s k' t, R.ended k s k' t → R'.ended k s k' t) (hP : R.Performs R') :
     o.turn.Rel R' o'.turn := by
   obtain ⟨hP, hres⟩ := hP
   induction o generalizing o' with
   | performed op v s k ih =>
     cases o' with
     | performed op' v' t k' =>
-      exact ⟨hP _ _ _ _ _ _ h.1, fun w x w' x' hw => ih w x (h.2 w x w' x' (hres _ _ _ _ _ hw))⟩
+      exact ⟨hP _ _ _ _ _ _ h.1, fun w x w' x' hw => ih w x (h.2 w x w' x' (hw.imp fun _ _ => hres _ _ _ _ _))⟩
     | _ => exact absurd h id
   | jumped j s => cases o' <;> first | exact absurd h id | exact hj _ _ _ _ h
   | _ =>
@@ -210,7 +227,7 @@ theorem Rel.unbind {R : Relation σ τ α β} {R' : Relation σ τ α β} (M : M
     (hd : ∀ a s b t, R.done a s b t → R'.done a (M.unbind s) b (M'.unbind t))
     (hr : ∀ e s e' t, R.raised e s e' t → R'.raised e (M.unbind s) e' (M'.unbind t))
     (hj : ∀ j s j' t, R.jumped j s j' t → R'.jumped j (M.unbind s) j' (M'.unbind t))
-    (hp : ∀ k s k' t, R.panicked k s k' t → R'.panicked k (M.unbind s) k' (M'.unbind t))
+    (hp : ∀ k s k' t, R.ended k s k' t → R'.ended k (M.unbind s) k' (M'.unbind t))
     (hP : ∀ op v s op' v' t, R.performed op v s op' v' t →
       R'.performed op v (M.unbind s) op' v' (M'.unbind t))
     (hres : ∀ op w x w' x', R'.resume op w x w' x' → R.resume op w x w' x') :
@@ -219,7 +236,7 @@ theorem Rel.unbind {R : Relation σ τ α β} {R' : Relation σ τ α β} (M : M
   | performed op v s k ih =>
     cases o' with
     | performed op' v' t k' =>
-      exact ⟨hP _ _ _ _ _ _ h.1, fun w x w' x' hw => ih w x (h.2 w x w' x' (hres _ _ _ _ _ hw))⟩
+      exact ⟨hP _ _ _ _ _ _ h.1, fun w x w' x' hw => ih w x (h.2 w x w' x' (hw.imp fun _ _ => hres _ _ _ _ _))⟩
     | _ => exact absurd h id
   | _ =>
     cases o' <;> first | exact absurd h id | trivial | skip

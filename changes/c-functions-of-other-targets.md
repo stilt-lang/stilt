@@ -1,0 +1,3 @@
+kind: fix
+
+A program that calls a C function which the target's C library lacks builds for Linux and WebAssembly. The build names the function, and the program ends with `fatal: no C function NAME` if it calls it. A call of a C function on WebAssembly passes what the declaration and the function both have, and `0` for a parameter that the declaration leaves out. When a type differs, as for a `strlen` declared with a `u64` result, the build names both types, and the call ends the program with `fatal: the C function strlen has other types`. These builds failed with the linker's words or an internal error, or made a module that trapped.

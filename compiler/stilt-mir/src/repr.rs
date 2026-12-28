@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use stilt_hir::foreign::is_c;
 use stilt_types::ty::{FLOAT_TYPES, INTEGER_TYPES, Ty};
 
 use crate::mir::{NumKind, Shown, ShownKind};
@@ -93,13 +94,17 @@ impl NumKind {
     }
 }
 
+/// Whether a type is an address that C reads or writes, or a string C ends with a NUL, each held
+/// as one word (c.module-std-c).
+pub(crate) fn is_address(ty: &Ty) -> bool {
+    matches!(ty, Ty::Con(item, _) if is_c(item, "Ptr") || is_c(item, "Str"))
+}
+
 /// Whether a type's values are scalars: numbers, `bool`, `()`, `Never`, and `std.c`'s addresses.
 pub(crate) fn is_scalar(ty: &Ty) -> bool {
     match ty {
         Ty::Tuple(ts) => ts.is_empty(),
-        // An address that C reads or writes, and a string C ends with a NUL, each one word
-        // (c.module-std-c).
-        Ty::Con(item, _) if &*item.home == "std.c" => matches!(&*item.name, "Ptr" | "Str"),
+        _ if is_address(ty) => true,
         Ty::Con(item, args) if args.is_empty() && &*item.home == "std.prelude" => {
             let name = &*item.name;
             INTEGER_TYPES.contains(&name)

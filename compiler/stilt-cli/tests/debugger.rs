@@ -13,6 +13,9 @@
 //! test therefore works in the system's temporary directory, which no such rule protects, and
 //! runs a copy of `stilt` made there, and removes what it made there when it ends.
 
+#[path = "debugger/programs.rs"]
+mod programs;
+
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,78 +23,10 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use programs::{ARRAYS, GENERIC, INLINED, PROGRAM};
+
 /// How long a debugging session may take.
 const PATIENCE: Duration = Duration::from_secs(120);
-
-/// A program with a recursive function, whose locals a debugger shows at line 5, and a `main`
-/// whose locals of each kind it shows at line 17: a computed `f64` among them, which lives in a
-/// float register from its first use on line 16, and a record and an option, each held inline in a
-/// local per word (facts.native-allocation), which shows a variant's tag by the variant's name.
-const PROGRAM: &str = "fn fib(n: i64) -> i64 {
-  if n < 2 { return n }
-  let a = fib(n - 1)
-  let b = fib(n - 2)
-  a + b
-}
-
-fn main() / io {
-  let name = \"fib\"
-  let ratio = 1.5
-  let big = true
-  let r = fib(10)
-  let half = r.to_f64() / 110.0
-  let point = Point { x: r, y: 2 }
-  let found = [r].get(0)
-  print(\"{half}\")
-  print(\"{name} {r} {ratio} {big} {half} {point.y} {found else 0}\")
-}
-
-type Point = { x: i64, y: i64 }
-";
-
-/// A program whose `offset` is small and not recursive, so that a build runs its body in
-/// `main`: a debugger stops at line 3 in `main`'s code, on the line of `offset`'s source, and
-/// shows `offset`'s local there, since lowering gives each local its name and the line table
-/// maps the inlined code to its own lines (goals debug-speed and debuggable-builds).
-const INLINED: &str = "fn offset(x: i64) -> i64 {
-  let doubled = x * 2
-  doubled + 1
-}
-
-fn main() / io {
-  let a = offset(20)
-  let b = offset(a)
-  print(\"{a} {b}\")
-}
-";
-
-/// A program whose generic `pick` is compiled for the layout of a `Point`, two words: a debugger
-/// stops at line 3 in that instance and shows its local of the type parameter by the positions
-/// of its words (goal inline-values).
-const GENERIC: &str = "fn pick<T>(first: bool, a: T, b: T) -> T {
-  let chosen = if first { a } else { b }
-  chosen
-}
-
-fn main() / io {
-  let p = pick(false, Point { x: 1, y: 2 }, Point { x: 3, y: 4 })
-  print(\"{p.x}\")
-}
-
-type Point = { x: i64, y: i64 }
-";
-
-/// A program whose arrays are held in memory, one local each (generics.large-arrays): a debugger
-/// stops at line 7 and shows an element of each, by its index, and an element's parts.
-const ARRAYS: &str = "use std.array
-
-fn main() / io {
-  var big: array.Array<i64, 65536> = array.fill(3)
-  big[65535] = 9
-  let pairs: array.Array<(i64, bool), 10> = array.fill((4, true))
-  print(\"{big[65535]} {pairs[2].0}\")
-}
-";
 
 /// The debugger of the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -383,17 +318,27 @@ fn a_built_program_stops_at_the_lines_of_a_function_it_inlined() {
         Debugger::Lldb => (
             "lldb",
             &[
-                "breakpoint set --file main.lt --line 3",
+                "breakpoint set --file main.lt --line 4",
                 "run",
                 "frame variable",
                 "kill",
             ],
-            &["at main.lt:3", "(i64) doubled = 40"],
+            &[
+                "at main.lt:4",
+                "(i64) doubled.n = 40",
+                "(i64) end.at.n = 40",
+                "(Side) end.side = Right",
+            ],
         ),
         Debugger::Gdb => (
             "gdb",
-            &["break main.lt:3", "run", "info locals", "kill"],
-            &["main.lt:3", "doubled = 40"],
+            &["break main.lt:4", "run", "info locals", "kill"],
+            &[
+                "main.lt:4",
+                "doubled.n = 40",
+                "end.at.n = 40",
+                "end.side = Right",
+            ],
         ),
     };
     let mut command = Command::new(tool);

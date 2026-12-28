@@ -1,0 +1,9 @@
+── USE THAT NO ARM MATCHES ──────────────── E0222_another_round.lt:8:31  [E0222]
+
+No arm of `total!` matches this use: the closest expects a name here:
+
+  8 │   print("{total!(width height 2)}")
+    │                               ^
+
+A use matches one of the macro's arms token for token. Compare it with the arm
+that the message names.

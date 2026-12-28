@@ -32,7 +32,7 @@ pub(super) fn file_in_parts(p: &mut Parser<'_>, lexical: bool) {
         .iter()
         .position(|t| t.kind == EOF)
         .unwrap_or(tokens.len());
-    let parts = parts(tokens, (0, end), 0, begins_item);
+    let parts = parts(tokens, (0, end), begins_item);
     let last = parts.len() - 1;
     for (k, &(from, to)) in parts.iter().enumerate() {
         p.limit(None);
@@ -286,8 +286,8 @@ fn dropped(p: &mut Parser<'_>, to: usize) {
 }
 
 /// A trait or impl whose error comes after the `{` at `open`: its header, then its block a
-/// member at a time, read as a file is, so that a lexical error that ends the part before the
-/// block closes ends its last member too (errors.broken-parts).
+/// member at a time (errors.broken-blocks). A lexical error that ends the part before the block
+/// closes ends its last member too (errors.broken-parts).
 fn block(
     p: &mut Parser<'_>,
     (open, to): (usize, usize),
@@ -295,7 +295,8 @@ fn block(
     (named_trait, ended): (bool, Option<usize>),
 ) {
     let tokens = p.all();
-    let of_trait = tokens[..open].iter().any(|t| t.kind == FOR_KW);
+    // The header's own `for`: those of the parts before it are no part of it.
+    let of_trait = (tokens[p.pos()..open].iter()).any(|t| t.kind == FOR_KW);
     p.limit(Some(open));
     let at = p.checkpoint();
     item(p);
@@ -310,24 +311,15 @@ fn block(
     p.drop_errors(at);
     p.reopen();
     p.bump(L_CURLY);
-    let mut depth = 1_usize;
-    let mut close = to;
-    for (i, t) in tokens.iter().enumerate().take(to).skip(open + 1) {
-        depth = step(depth, t.kind);
-        if depth == 0 {
-            close = i;
-            break;
-        }
-    }
     let level = if keyword == TRAIT_KW {
         Level::Trait
     } else {
         Level::Impl { of_trait }
     };
-    let members = parts(tokens, (open + 1, close), 1, begins_member);
+    let (members, close) = members(tokens, (open + 1, to));
     let last = members.len().saturating_sub(1);
     for (k, &range) in members.iter().enumerate() {
-        if k > 0 {
+        if k > 0 && p.at(SEP) {
             p.bump(SEP);
         }
         let ends = ended.filter(|_| k == last && close == to);
@@ -344,21 +336,62 @@ fn block(
     p.close();
 }
 
-/// The parts of the tokens `from..to`, which start at bracket depth `level`: cut before each
-/// token that `begins` accepts and that follows a separator at that depth. The separator
-/// between two parts is in neither.
+/// The members of the block whose tokens are `from..to`, up to the bracket that closes it, whose
+/// index comes with them, or up to `to` (errors.broken-blocks). The block is cut as a file is.
+/// Inside a bracket that a member leaves open, and after it, it is also cut before each line that
+/// starts in the members' column with a word that begins a member, or before the doc comments just
+/// above it. What follows such a cut is directly inside the block.
+fn members(tokens: &[Sig], (from, to): (usize, usize)) -> (Vec<(usize, usize)>, usize) {
+    let column = (from..to)
+        .find(|&i| starts_member_line(tokens, i))
+        .map(|i| tokens[i].position.col);
+    let starts = |i: usize| {
+        i < to && starts_member_line(tokens, i) && Some(tokens[i].position.col) == column
+    };
+    let resumes = |i: usize| match tokens[i].kind {
+        DOC => starts(i + 1),
+        _ => starts(i) && tokens[i - 1].kind != DOC,
+    };
+    let mut found = Vec::new();
+    let (mut start, mut depth, mut left_open) = (from, 1_usize, false);
+    let mut i = from;
+    while i < to {
+        let separated = i > from && tokens[i - 1].kind == SEP;
+        let listed = depth == 1 && separated && begins_member(&tokens[..to], i);
+        if listed || ((depth > 1 || left_open) && resumes(i)) {
+            found.push((start, if separated { i - 1 } else { i }));
+            left_open |= depth > 1;
+            (start, depth) = (i, 1);
+        }
+        depth = step(depth, tokens[i].kind);
+        if depth == 0 {
+            break;
+        }
+        i += 1;
+    }
+    found.push((start, i));
+    (found, i)
+}
+
+/// Whether the token at `i` starts its line and is a word of Stilt that begins a member.
+fn starts_member_line(tokens: &[Sig], i: usize) -> bool {
+    matches!(tokens[i].kind, FN_KW | CONST_KW | PUB_KW)
+        && (i == 0 || tokens[i - 1].position.line < tokens[i].position.line)
+}
+
+/// The parts of the tokens `from..to`: cut before each token that `begins` accepts and that
+/// follows a separator outside brackets. The separator between two parts is in neither.
 pub(super) fn parts(
     tokens: &[Sig],
     (from, to): (usize, usize),
-    level: usize,
     begins: fn(&[Sig], usize) -> bool,
 ) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
     let mut start = from;
-    let mut depth = level;
+    let mut depth = 0;
     for i in from..to {
         let kind = tokens[i].kind;
-        if i > from && depth == level && tokens[i - 1].kind == SEP && begins(&tokens[..to], i) {
+        if i > from && depth == 0 && tokens[i - 1].kind == SEP && begins(&tokens[..to], i) {
             found.push((start, i - 1));
             start = i;
         }

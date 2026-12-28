@@ -1,0 +1,5 @@
+use std.c
+
+type Point = { x: f64, y: f64 }
+
+extern fn length(point: Point) -> f64

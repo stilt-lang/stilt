@@ -54,19 +54,12 @@ pub(crate) fn bridge(target: &Function, owned: &[usize]) -> Function {
         next: BlockId(1),
         raised: Some((error.clone(), BlockId(2))),
     };
+    let block = |stmts, term| Block { stmts, term };
+    let all = |held: Vec<Local>| held.into_iter().map(Operand::Local).collect();
     let blocks = vec![
-        Block {
-            stmts: copies,
-            term: call,
-        },
-        Block {
-            stmts: releases.clone(),
-            term: Terminator::Return(dest.into_iter().map(Operand::Local).collect()),
-        },
-        Block {
-            stmts: releases,
-            term: Terminator::Raise(error.into_iter().map(Operand::Local).collect()),
-        },
+        block(copies, call),
+        block(releases.clone(), Terminator::Return(all(dest))),
+        block(releases, Terminator::Raise(all(error))),
     ];
     Function {
         name: target.name.clone(),
@@ -76,6 +69,7 @@ pub(crate) fn bridge(target: &Function, owned: &[usize]) -> Function {
         locals,
         blocks,
         broken: false,
+        object: None,
     }
 }
 

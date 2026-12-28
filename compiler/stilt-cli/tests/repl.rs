@@ -3,6 +3,8 @@
 //! the program's files between inputs where the record's rules need it.
 
 mod common;
+#[path = "repl/nested.rs"]
+mod nested;
 
 use std::fs;
 use std::io::Write as _;
@@ -249,11 +251,12 @@ fn inputs_it_refuses() {
     assert_eq!(s.end(), 0);
 }
 
-/// repl.running-inputs: a raise or a panic ends only its input, which binds nothing; a panic in the
-/// program's code keeps its place; `exit` ends the session with its status.
+/// repl.running-inputs: a raise or a panic ends only its input, which binds nothing, and is
+/// reported on a line of its own; a panic in the program's code keeps its place; `exit` ends the
+/// session with its status.
 #[test]
 fn raises_and_panics_end_only_their_input() {
-    let main = "fn check(n: i64) -> i64 / raise<str> {\n  if n < 0 { raise \"negative\" }\n  n\n}\n\nfn main() {}\n";
+    let main = "use std.io\n\nfn check(n: i64) -> i64 / raise<str> {\n  if n < 0 { raise \"negative\" }\n  n\n}\n\nfn main() {}\n";
     let mut s = Session::start("ended", &[("main.lt", main), ("orders.lt", ORDERS)]);
     s.reports("try check(-1)", "error: negative\n");
     s.answers("try check(4)", "4: i64");
@@ -263,6 +266,10 @@ fn raises_and_panics_end_only_their_input() {
     s.reports("let n = try check(-2)", "error: negative\n");
     s.reports("let n: i64 = [][0]", "panic: bounds:");
     s.answers("n + 1", "6: i64");
+    s.reports(
+        "{ io.ewrite(\"half\"); try check(-3) }",
+        "half\nerror: negative\n",
+    );
     s.input(":module orders");
     s.reports("first([])", "  at orders.lt:8:3\n");
     s.input("exit(3)");
@@ -290,7 +297,9 @@ fn bindings_across_edits() {
     // The answer goes to stdout and the notes to stderr, so either may be seen first.
     s.wait("\"7: i64\" after \"k\"", |out, _| out.ends_with("7: i64\n"));
     s.wait("the note that drops `add`", |_, err| {
-        err.contains("note: `add` is dropped")
+        err.contains(
+            "note: `add` is dropped, since its type, `fn(i64) -> i64`, holds code, and the edit changed the type `Order`\n",
+        )
     });
     s.reports("orders", "Unknown name `orders`");
     s.edit("acc + o.qty)", "acc + o.qtyy)");
@@ -299,6 +308,161 @@ fn bindings_across_edits() {
     s.edit("acc + o.qtyy)", "acc + o.qty)");
     s.answers("total([])", "0: i64");
     assert_eq!(s.stderr().matches("[E0313]").count(), 1, "{}", s.stderr());
+    assert_eq!(s.end(), 0);
+}
+
+/// repl.bindings-across-edits: an edit of a function's signature drops each binding whose type
+/// holds code, at any depth, with a note that names the function, and no other binding.
+#[test]
+fn a_changed_signature_drops_what_holds_code() {
+    let main = "type Rule = { name: str, run: fn(i64) -> i64 }\n\nfn f(x: i64) -> i64 { x + 1 }\n\nfn main() {}\n";
+    let mut s = Session::start("signature", &[("main.lt", main)]);
+    s.answers("let g = f", "g: fn(i64) -> i64");
+    s.answers("g(1)", "2: i64");
+    s.answers(
+        "let rules = [Rule { name: \"r\", run: |x| f(x) }]",
+        "rules: List<Rule>",
+    );
+    s.answers("let n = g(2)", "n: i64");
+    s.answers("let names = rules.map(|r| r.name)", "names: List<str>");
+    // A body's edit changes no signature, and the function's new code runs.
+    s.edit("{ x + 1 }", "{ x + 10 }");
+    s.answers("(g(1), (rules[0].run)(2))", "(11, 12): (i64, i64)");
+    assert_eq!(s.stderr(), "");
+    s.edit(
+        "fn f(x: i64) -> i64 { x + 10 }",
+        "fn f(x: str) -> str { \"<{x}>\" }",
+    );
+    s.reports("g(1)", "Unknown name `g`");
+    let why = "holds code, and the edit changed the signature of `f`\n";
+    for (name, ty) in [("g", "fn(i64) -> i64"), ("rules", "List<Rule>")] {
+        let note = format!("note: `{name}` is dropped, since its type, `{ty}`, {why}");
+        assert!(s.stderr().contains(&note), "{}", s.stderr());
+    }
+    s.answers(
+        "(n, names, f(\"a\"))",
+        "(3, [\"r\"], \"<a>\"): (i64, List<str>, str)",
+    );
+    assert_eq!(s.stderr().matches("note:").count(), 2, "{}", s.stderr());
+    assert_eq!(s.end(), 0);
+}
+
+/// repl.bindings-across-edits: an edit of what `Hash` or `Ord` answers for a type drops the maps, the
+/// sets and the heaps with keys of it, with a note that names the trait and the type, and no list of
+/// them, nor a map with other keys.
+#[test]
+fn a_changed_answer_drops_what_was_built_with_it() {
+    let main = "use std.collections\n\ntype Key = { id: i64 }\n\nfn mixed(n: i64) -> u64 { n.hash() }\n\nimpl Eq for Key {\n  fn eq(self, other: Key) -> bool { self.id == other.id }\n}\n\nimpl Hash for Key {\n  fn hash(self) -> u64 { mixed(self.id) }\n}\n\ntype Task = { p: i64 }\n\nfn key() -> Key { Key { id: 3 } }\n\nfn tasks() -> collections.Heap<Task> { collections.Heap.from_list([Task { p: 2 }]) }\n\nfn main() {}\n";
+    let mut s = Session::start("answers_of_keys", &[("main.lt", main)]);
+    s.answers("let m = Map.from_entries([(key(), 1)])", "m: Map<Key, i64>");
+    s.answers("let p = Set.from_list([(key(), 1)])", "p: Set<(Key, i64)>");
+    s.answers("let keys = [key()]", "keys: List<Key>");
+    s.answers(
+        "let words = Map.from_entries([(\"a\", 1)])",
+        "words: Map<str, i64>",
+    );
+    s.answers("let h = tasks()", "h: Heap<Task>");
+    s.edit("{ n.hash() }", "{ (n * 31 + 5).hash() }");
+    s.reports("m", "Unknown name `m`");
+    for (name, ty) in [("m", "Map<Key, i64>"), ("p", "Set<(Key, i64)>")] {
+        let note = format!(
+            "note: `{name}` is dropped, since its type, `{ty}`, relies on what `Hash` answers for `Key`, which the edit changed\n"
+        );
+        assert!(s.stderr().contains(&note), "{}", s.stderr());
+    }
+    s.answers("keys.len() + words.len() + h.len()", "3: i64");
+    s.edit(
+        "fn main()",
+        "impl Ord for Task {\n  fn compare(self, other: Task) -> Ordering { Ord.compare(other.p, self.p) }\n}\n\nfn main()",
+    );
+    s.reports("h", "Unknown name `h`");
+    let note = "note: `h` is dropped, since its type, `Heap<Task>`, relies on what `Ord` answers for `Task`, which the edit changed\n";
+    assert!(s.stderr().contains(note), "{}", s.stderr());
+    s.answers("keys.len() + words.len()", "2: i64");
+    assert_eq!(s.stderr().matches("note:").count(), 3, "{}", s.stderr());
+    assert_eq!(s.end(), 0);
+}
+
+/// An input that binds `b` to a value that holds code, its answer, an edit of the program, as the
+/// text it replaces and the text it writes, and what the edit is said to have done.
+type Relied = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+);
+
+const RELIED: [Relied; 5] = [
+    (
+        "let b = || C + 1",
+        "b: fn() -> i64",
+        "C: i64 = 41",
+        "C: str = \"a\"",
+        "changed the type of the constant `C`",
+    ),
+    (
+        "let b = |k: i64| P { x: 1 }.plus(k)",
+        "b: fn(i64) -> i64",
+        "plus(self, k: i64) -> i64 { self.x + k }",
+        "plus(self, k: str) -> str { k }",
+        "changed the signature of `P.plus`",
+    ),
+    (
+        "let b = handler Ask { fn ask() -> i64 { 7 } }",
+        "b: handler Ask",
+        "fn ask() -> i64",
+        "fn ask() -> str",
+        "changed the effect `Ask`",
+    ),
+    (
+        "let b = lazy.Lazy.new(|| two())",
+        "b: Lazy<i64>",
+        "fn two() -> i64 { 2 }",
+        "fn two(n: i64) -> i64 { n }",
+        "changed the signature of `two`",
+    ),
+    // The iterator's source outlives it (views.escaping), so it is a binding of its own.
+    (
+        "let b = view.Iter.of(xs).map(|x| two(x))",
+        "b: Iter<i64>",
+        "fn two(n: i64)",
+        "fn three(n: i64)",
+        "removed the function `two`",
+    ),
+];
+
+/// repl.bindings-across-edits: the code that a value holds relies on constants, members and
+/// effects as on functions, and a lazy value, an iterator and a handler hold code.
+#[test]
+fn what_code_relies_on_drops_it() {
+    let main = "use std.lazy\nuse std.view\n\nconst C: i64 = 41\n\neffect Ask {\n  fn ask() -> i64\n}\n\ntype P = { x: i64 }\n\nimpl P {\n  fn plus(self, k: i64) -> i64 { self.x + k }\n}\n\nfn two() -> i64 { 2 }\n\nfn main() {}\n";
+    let mut s = Session::start("relies", &[("main.lt", main)]);
+    s.answers("let xs = [1]", "xs: List<i64>");
+    for (input, answer, from, to, change) in RELIED {
+        s.answers(input, answer);
+        s.edit(from, to);
+        s.reports("b", "Unknown name `b`");
+        let note = format!("holds code, and the edit {change}\n");
+        assert!(s.stderr().contains(&note), "{note:?} in {}", s.stderr());
+        s.answers("let b = 0", "b: i64");
+    }
+    assert_eq!(s.end(), 0);
+}
+
+/// repl.program-edits: a closure that a program's function made keeps the code it was made with
+/// when an edit changes what it captures, while the function makes the new one.
+#[test]
+fn a_closure_keeps_its_code() {
+    let main = "fn shown(n: i64) -> str { \"{n}\" }\n\nfn make(n: i64) -> fn() -> str {\n  let all = [n, n]\n  || shown(n)\n}\n\nfn main() {}\n";
+    let mut s = Session::start("closure", &[("main.lt", main)]);
+    s.answers("let old = make(5)", "old: fn() -> str");
+    s.answers("old()", "\"5\": str");
+    s.edit("|| shown(n)", "|| shown(all.len() + all[0])");
+    s.answers("(old(), make(5)())", "(\"5\", \"7\"): (str, str)");
+    s.edit("{ \"{n}\" }", "{ \"<{n}>\" }");
+    s.answers("(old(), make(5)())", "(\"<5>\", \"<7>\"): (str, str)");
+    assert_eq!(s.stderr(), "");
     assert_eq!(s.end(), 0);
 }
 

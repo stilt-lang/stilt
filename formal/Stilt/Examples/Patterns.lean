@@ -1,7 +1,7 @@
 import Stilt.Exclusivity
 import Stilt.Semantics
 import Stilt.WellTyped
-import Stilt.Exhaustive.Decide
+import Stilt.Unreachable.Arms
 
 /-!
 # Patterns
@@ -20,13 +20,13 @@ namespace Stilt.Examples.Patterns
 
 /-- `type Shape = | Circle(i64) | Rect(i64, i64) | Empty`. -/
 private def shape : VariantDecl :=
-  ⟨"Shape", [("Circle", [.i64]), ("Rect", [.i64, .i64]), ("Empty", [])], []⟩
+  ⟨"Shape", [("Circle", [.i64]), ("Rect", [.i64, .i64]), ("Empty", [])], [], []⟩
 
 /-- `type Opt = | Some(Shape) | None`. -/
-private def opt : VariantDecl := ⟨"Opt", [("Some", [.variant "Shape" []]), ("None", [])], []⟩
+private def opt : VariantDecl := ⟨"Opt", [("Some", [.variant "Shape" []]), ("None", [])], [], []⟩
 
 /-- `type P = { x: i64, y: i64 }`. -/
-private def point : RecordDecl := ⟨"P", [("x", .i64), ("y", .i64)], []⟩
+private def point : RecordDecl := ⟨"P", [("x", .i64), ("y", .i64)], [], []⟩
 
 private def decls : Decls := ⟨[point], [shape, opt], [], [], [], [], [], []⟩
 
@@ -95,18 +95,14 @@ example : agree (program .i64
 
 /-! ## expressions.if-let -/
 
-/-- `if let p = e { a } else { b }`, the `match` that writes it. -/
-private def ifLet (p : Pattern) (e : Expr) (τ : Ty) (a b : Expr) : Expr :=
-  .match e τ [arm p a, arm .wild b]
-
 /-- `if let Circle(r) = Empty { r } else { 7 }` raises `7`, and on `Circle(2)`
 raises `2`. -/
 example : agree (program .i64
-    (.raise (ifLet (circle (.bind "r")) (.variant "Shape" [] "Empty" []) .i64 (.var "r") (.int 7))))
+    (.raise (.ifLet (.variant "Shape" [] "Empty" []) .i64 (circle (.bind "r")) (.var "r") (.int 7))))
     (.raised (.int 7)) := ⟨rfl, rfl⟩
 
 example : agree (program .i64
-    (.raise (ifLet (circle (.bind "r")) (.variant "Shape" [] "Circle" [.int 2]) .i64 (.var "r")
+    (.raise (.ifLet (.variant "Shape" [] "Circle" [.int 2]) .i64 (circle (.bind "r")) (.var "r")
       (.int 7))))
     (.raised (.int 2)) := ⟨rfl, rfl⟩
 
@@ -143,25 +139,17 @@ example : Exhaustive decls [[.tuple [.bool true, .wild]], [.tuple [.bool false, 
 example : exhaustive decls 16 [[.or (circle .wild) (rect .wild .wild)]] [.variant "Shape" []] = false :=
   rfl
 
-/-- An `if let` is exhaustive whatever its pattern: its `else` is `_`. -/
-theorem ifLet_exhaustive (D : Decls) (p : Pattern) (σ : Ty) (a b : Expr) :
-    Exhaustive D (armRows [arm p a, arm .wild b]) [σ] :=
-  .default (.done (by
-    simp only [specialize, armRows, arm, List.mem_map, List.mem_filter, List.mem_cons,
-      List.not_mem_nil, or_false, List.mem_flatMap]
-    exact ⟨_, ⟨_, ⟨Or.inr rfl, rfl⟩, rfl⟩, by simp [defaultRow]⟩))
-
 /-- `if let Circle(r) = Circle(2) { r } else { 7 }` has the type `i64`: its
 pattern fits `Shape`, binding `r: i64`, and its arms are exhaustive. -/
 example : HasType decls RowScope.closed [] ⟨Row.pure, false, false, .never, false, false⟩
-    (ifLet (circle (.bind "r")) (.variant "Shape" [] "Circle" [.int 2]) .i64 (.var "r") (.int 7))
+    (.ifLet (.variant "Shape" [] "Circle" [.int 2]) .i64 (circle (.bind "r")) (.var "r") (.int 7))
     .i64 := by
   have hwf : Ty.i64.WellFormed RowScope.closed :=
     ⟨fun _ h => by simp [Ty.rows] at h, fun _ h => by simp [Ty.params] at h,
       fun _ h => by simp [Ty.rows] at h, fun _ h => by simp [Ty.views] at h⟩
   refine .match hwf
     (.variant rfl rfl (fun _ h => nomatch h) rfl (.cons (.int (by decide)) (.refl _) .nil))
-    (ifLet_exhaustive _ _ _ _ _) ?_
+    (ifLet_exhaustive decls _ _ _ _) ?_
   refine .cons (.variant rfl rfl rfl (.cons .bind .nil)) rfl (by decide) .none (.var rfl) (.refl _) ?_
   exact .cons .wild rfl (by decide) .none (.int (by decide)) (.refl _) .nil
 
@@ -220,9 +208,9 @@ example : Exhaustive decls [[lst [] .exact], [lst [.bool true] .any], [lst [.boo
 
 /-- `type OptNever = | Some(Never) | None`, `type Loop = | Loop(Loop)`, and
 `type Holds = { n: i64, loop: Loop }`. -/
-private def optNever : VariantDecl := ⟨"OptNever", [("Some", [.never]), ("None", [])], []⟩
-private def loopTy : VariantDecl := ⟨"Loop", [("Loop", [.variant "Loop" []])], []⟩
-private def holds : RecordDecl := ⟨"Holds", [("n", .i64), ("loop", .variant "Loop" [])], []⟩
+private def optNever : VariantDecl := ⟨"OptNever", [("Some", [.never]), ("None", [])], [], []⟩
+private def loopTy : VariantDecl := ⟨"Loop", [("Loop", [.variant "Loop" []])], [], []⟩
+private def holds : RecordDecl := ⟨"Holds", [("n", .i64), ("loop", .variant "Loop" [])], [], []⟩
 private def empties : Decls := ⟨[holds], [optNever, loopTy], [], [], [], [], [], []⟩
 
 /-- A match on an `Option<Never>` is exhaustive with `None` alone: `Some`'s payload

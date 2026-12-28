@@ -1,0 +1,44 @@
+//~ rule: std.lists, std.list-functions, std.list-slicing, std.list-changes, std.maps
+//~ stdout:
+//~ | Some(Mark {}) None Some(Mark {}) Some(Mark {}) Mark {}
+//~ | Some(Mark {}) Mark {} Some(Mark {}) None None []
+//~ | Some((Mark {}, Mark {})) Some(Wrap { it: Mark {} }) Mark {}
+//~ | Some((Mark {}, 2)) (Mark {}, 1) Some(Tagged { mark: Mark {}, n: 4 }) 3
+//~ | Some(Some(Mark {})) Some(None) None Some(Ok(Mark {})) Some(Err(5))
+//~ | [(Mark {}, 1), (Mark {}, 2)] [(0, Mark {}), (1, Mark {})] 7
+//~ | Some(Mark {}) {Mark {}: Mark {}} Some(Mark {}) None
+//~ | Some((Mark {}, 6)) None Some((Mark {}, 6)) {}
+
+// A value without fields, or whose other parts are all without, is held in a list or a map as
+// any other is, and the functions that give an element back give it whole.
+
+type Mark = {}
+
+type Wrap<T> = { it: T }
+
+type Tagged = { mark: Mark, n: i64 }
+
+fn main() / io {
+  var marks = [Mark {}, Mark {}, Mark {}]
+  print("{marks.get(1)} {marks.get(3)} {marks.first()} {marks.last()} {marks[2]}")
+  print("{marks.pop()} {marks.remove(0)} {marks.pop_at(0)} {marks.pop_at(0)} {marks.pop()} {marks}")
+  let pairs = [(Mark {}, Mark {}), (Mark {}, Mark {})]
+  let wraps = [Wrap { it: Mark {} }]
+  print("{pairs.get(0)} {wraps.first()} {wraps[0].it}")
+  var counted = [(Mark {}, 1), (Mark {}, 2)]
+  let tagged = [Tagged { mark: Mark {}, n: 3 }, Tagged { mark: Mark {}, n: 4 }]
+  print("{counted.pop()} {counted.remove(0)} {tagged.get(1)} {tagged[0].n}")
+  let maybe = [Some(Mark {}), None]
+  let results: List<Result<Mark, i64>> = [Ok(Mark {}), Err(5)]
+  print("{maybe.get(0)} {maybe.get(1)} {maybe.get(2)} {results.get(0)} {results.get(1)}")
+  let two = [Mark {}, Mark {}]
+  let sum = two.zip([3, 4]).fold(0, |total, p| total + p.1)
+  print("{two.zip([1, 2, 3])} {two.enumerate(0)} {sum}")
+  var seen: Map<Mark, Mark> = Map.new()
+  seen[Mark {}] = Mark {}
+  seen[Mark {}] = Mark {}
+  print("{seen.get(Mark {})} {seen} {seen.remove(Mark {})} {seen.get(Mark {})}")
+  var counts: Map<str, (Mark, i64)> = Map.new()
+  counts["a"] = (Mark {}, 6)
+  print("{counts.get("a")} {counts.get("b")} {counts.remove("a")} {counts}")
+}

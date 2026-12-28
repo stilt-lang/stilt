@@ -23,6 +23,7 @@ type program = {
   fault_variants : (string * t list) list;  (** Its variants. *)
   panics : bool;  (** Whether its arithmetic may panic. *)
   capped : bool;  (** Whether its strings and lists are capped. *)
+  marks : (unit -> int) option;  (** What gives its bodies their marks. *)
 }
 
 let fresh p prefix =
@@ -47,6 +48,18 @@ let cap_list p c =
 let cap_decl =
   Printf.sprintf "fn cap(s: str) -> str { s.slice(0, s.len().min(%d)) }"
     longest_str
+
+(* A function's body, with the program's next mark bound at its top. Two
+   functions, of one program or of two of the ten that [just differential] runs
+   as one, may draw the same body, which W0302 would report
+   (docs.duplicate-bodies); no two hold the same mark. A body that W0302 is
+   sure not to compare, of fewer than 20 tokens with its braces, is left short
+   (docs.body-size). *)
+let unlike p body =
+  match p.marks with
+  | Some next when tokens (render body) + 2 >= 20 ->
+      line (Printf.sprintf "let %s = %d" (fresh p "m") (next ())) @ body
+  | _ -> body
 
 (* Whether [text] holds [word]. *)
 let mentions word text =

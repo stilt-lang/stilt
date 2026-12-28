@@ -6,6 +6,7 @@
 use stilt_db::{Database, Program, SourceFile};
 use stilt_edit::{Kind, Place};
 use stilt_lsp::{Completion, Sort};
+use stilt_pkg::edition::yields;
 use stilt_syntax::SyntaxKind::*;
 use stilt_syntax::SyntaxNode;
 
@@ -16,7 +17,11 @@ use crate::show::parts::FileParts;
 /// What a `.` follows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Receiver {
-    /// A value, whose fields and methods it may name.
+    /// A place that the code may modify, or a value of which that isn't known: its fields and
+    /// methods.
+    Place,
+    /// Any other value: its fields, and its methods but for those that take `inout self`
+    /// (modes.what-can-be-modified).
     Value,
     /// A type, whose variants and functions without `self` it may name.
     Type,
@@ -38,6 +43,10 @@ pub(super) fn of_type(
         None => Vec::new(),
     };
     let mut traits: Vec<String> = Vec::new();
+    // What a release added to `std` yields to a trait's of its name, so it comes last
+    // (editions.added-methods).
+    let edition = stilt_db::edition_of(db, program, file);
+    let mut added = Vec::new();
     let files = searched(db, program, file, home);
     for of in &files {
         for (i, part) in of.parts.iter().enumerate() {
@@ -46,23 +55,30 @@ pub(super) fn of_type(
             }
             let shown = match &part.place {
                 Place::Inherent(t) if t == name => completion(of, i),
-                Place::TraitImpl { tr, ty } if ty == name && receiver == Receiver::Value => {
+                Place::TraitImpl { tr, ty } if ty == name && receiver != Receiver::Type => {
                     traits.push(last(tr).to_owned());
                     completion(of, i)
                 }
                 _ => continue,
             };
             let wanted = match receiver {
-                Receiver::Value => shown.sort == Sort::Method,
+                Receiver::Place | Receiver::Value => shown.sort == Sort::Method,
                 Receiver::Type => shown.sort == Sort::Function,
             };
-            if wanted {
+            let own = matches!(part.place, Place::Inherent(_));
+            if wanted && own && yields(edition, (home, name), &shown.label) {
+                added.push(shown);
+            } else if wanted {
                 found.push(shown);
             }
         }
     }
     if !traits.is_empty() {
         found.extend(trait_methods(&files, &traits));
+    }
+    found.extend(added);
+    if receiver == Receiver::Value {
+        found.retain(|c| c.sort != Sort::Method || !changes_receiver(c));
     }
     let mut seen = Vec::new();
     found.retain(|c| {
@@ -71,6 +87,11 @@ pub(super) fn of_type(
         first
     });
     found
+}
+
+/// Whether a method takes `inout self`.
+fn changes_receiver(method: &Completion) -> bool {
+    (method.detail.as_ref()).is_some_and(|header| header.contains("(inout self"))
 }
 
 /// The files whose impls may hold a type's members: the standard library's, the type's home
@@ -121,7 +142,7 @@ fn insides(db: &Database, of: &FileParts, i: usize, receiver: Receiver) -> Vec<C
         return Vec::new();
     };
     let wanted = match receiver {
-        Receiver::Value => FIELD_DEF,
+        Receiver::Place | Receiver::Value => FIELD_DEF,
         Receiver::Type => VARIANT,
     };
     decl.descendants()

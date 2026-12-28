@@ -17,16 +17,18 @@ import Stilt.Quiet.Theorem
 import Stilt.Writable
 import Stilt.Modes.Demands
 import Stilt.Modes.ParDemands
-import Stilt.Capabilities
 import Stilt.Tasks.Scopes
+import Stilt.Tasks.Starts
 import Stilt.Tasks.Lazy
 import Stilt.Tasks.Unobservable
 import Stilt.Anonymous
-import Stilt.Arrays
+import Stilt.Arrays.Sizes
 import Stilt.Handling.WithPaired
 import Stilt.Natives.Theorem
 import Stilt.Analysis.Agree.Theorem
 import Stilt.Kinds
+import Stilt.Unreachable.Arms
+import Stilt.ValueParams.Theorem
 
 /-!
 # Accepted programs and their soundness
@@ -51,8 +53,9 @@ capabilities (facts.capabilities), declares each anonymous record type once, wit
 array's size (`Decls.Arrays`), and lets no `with` take a performance that belongs to a caller.
 `soundness` says what that gives every run, at every fuel and on every input:
 
-* the run of the reference interpreter's model gets stuck nowhere, and raises
-  only an error of the type its row allows (`typeSoundness`);
+* the run of the reference interpreter's model gets stuck nowhere, raises only an error of the
+  type its row allows, and ends by a raise after a `resume` only with a handler that takes control
+  of an operation that raises (`typeSoundness`, handlers.raise-after-resume);
 * no access to a place is ever reached by another that the law forbids, which
   the model states by what such an access would change: copy-in, copy-out,
   where each body works on copies, and in-place mutation, where every `inout`
@@ -110,10 +113,14 @@ array's size (`Decls.Arrays`), and lets no `with` take a performance that belong
   called, and a run whose `main` is limited, count no allocation: the counting evaluator runs them
   as the reference interpreter does, with the count where it started (`Program.AllocLimited.kept`,
   facts.without-alloc). `without copy` is checked, and its promise left out;
+* a call of a function limited by `without` a capability, given function values made of code that
+  has none of it, and a run whose `main` is limited, ask the outside nothing through its natives,
+  and start no task for `spawn` (`Program.CapLimited.kept` and `Program.CapLimited.startsNone`,
+  facts.capabilities);
 * a call of a function value whose type's row holds no `io`, on arguments of its parameter
   types, from any typed state, leaves the world's output, standard error and input as they
   were, and so does the rest of each of its performances, from the world it is resumed in; so
-  a run whose `main`'s row holds no `io` writes nothing and reads nothing (`call_keeps`,
+  a run whose `main`'s row holds no `io` writes, reads and asks nothing (`call_keeps`,
   `Program.WellTyped.quiet`, facts.io-and-capabilities);
 * every native of the calculus panics only with the kinds its paragraph names, the native sort
   gives the elements again, in order of their keys and stably, and `clamp`'s natives keep a NaN
@@ -123,7 +130,21 @@ array's size (`Decls.Arrays`), and lets no `with` take a performance that belong
   facts.what-proofs-change);
 * each use of a function with constructor parameters, which runs as an instance, is made of
   types, and finds for each method of its bounds the member of its constructor's one impl, of the
-  trait's signature at the constructor (`Kinds.Checked.kept`).
+  trait's signature at the constructor (`Kinds.Checked.kept`);
+* a value parameter reads as the constant that the use gives it, of its type and in its range, in
+  every function value of a run and from every state; every instance that the program reaches is
+  made of types, each argument of the kind that its parameter takes; a function's type at a use
+  determines its value arguments; types over value parameters that every choice of values makes
+  equal are the same; and a constant given as an argument is the value it runs to
+  (`Program.ValueParams.kept`, generics.value-parameters-in-body, generics.value-arguments,
+  generics.value-parameters-determined, generics.equal-types and generics.constant-arguments);
+* an arm of a `match` found never to match never runs, an `if let` covers every value, and one
+  whose pattern is found to cover its type never runs its `else` (`Decls.ArmsKept`);
+* two anonymous record types of the same fields are one, their values hold their fields in
+  alphabetical order, and a literal of an array gives as many elements as its type's size
+  (`Decls.AnonymousKept`, `Program.ArraysKept`).
+
+`Program.check` derives `Program.Accepted` for an exported program, or says why it doesn't.
 -/
 
 namespace Stilt
@@ -166,11 +187,13 @@ structure Program.Accepted (p : Program) : Prop where
   projections : p.Projections
   /-- Each function and `main` limited by `without alloc` keeps the limit (E0204). -/
   allocLimits : p.AllocLimited
-  /-- Each function and `main` limited by `without copy` keeps the limit (E0204). -/
+  /-- Each function and `main` limited by `without copy` keeps the limit (E0204). No promise rests
+  on it: the values of the calculus share no storage, so no step of a run is a copy of what is
+  shared. -/
   copyLimits : p.CopyLimited
   /-- Each function and `main` limited by `without` a capability keeps the limit: its body holds
   no native of the capability, no function that has it and no closure literal whose body does
-  (facts.capabilities, E0204). No promise rests on it. -/
+  (facts.capabilities, E0204). -/
   capLimits : p.CapLimited
   /-- The rules of writable bindings: while one writes a source, nothing else reaches it
   (projections.reaching-written-source, E0429), and a view given to a `var` writes every source
@@ -182,23 +205,29 @@ structure Program.Accepted (p : Program) : Prop where
   viewsWrite : p.ViewsWrite
   /-- The demands the calculus writes: no value that `Shared.new` takes is `fixed`, by its type
   or, for a closure literal or a binding of one, by what it captures (modes.demands and
-  shared.tasks-and-modes, E0432). -/
+  shared.tasks-and-modes, E0432). No promise rests on it: the calculus runs one task at a time, so
+  no value is read by one task while another writes it. -/
   demands : p.Demands
   /-- The demands of `std.par`: every function given to `par.map`, `par.each`, `par.both` or
   `par.fold` is `portable` and `calm`, by its type or, for a closure literal or a binding of one,
-  by what it captures (par.what-runs-in-parallel, E0431). -/
+  by what it captures (par.what-runs-in-parallel, E0431). No promise rests on it: that the calls
+  end as one after another rests on their rows, and on the world passing from each to the next
+  (`Program.Promises.parallel`). -/
   parDemands : p.ParDemands
   /-- Each form is what the written body's own types make it: a field read through an `Option`
-  adds a level only at a field whose type is no `Option` (types.option-field-known). -/
+  adds a level only at a field whose type is no `Option` (types.option-field-known). No promise
+  rests on it: it says which of two well-typed bodies the source means. -/
   formsKnown : p.FormsKnown
   /-- No scope escapes: a binding of a scope's type is used only as the receiver of `spawn` or
-  given to a parameter of a scope's type (tasks.scope-that-escapes, E0434). -/
+  given to a parameter of a scope's type (tasks.scope-that-escapes, E0434). No promise rests on
+  it: a scope holds nothing that a run reads. -/
   scopes : p.ScopesKept
   /-- No function given to `Lazy.new` holds a site of `locks`
   (polymorphism.lazy-waits-for-nothing, E0435). -/
   lazyLocks : p.LazyLocks
-  /-- Anonymous record types are records named by their own text, of one field or more, one
-  declaration for one set of fields, with no home module (`Decls.AnonymousRecords`). -/
+  /-- Anonymous record types are records named by their own text, of one field or more in the
+  alphabetical order of their names, one declaration for one set of fields, with no home module
+  (`Decls.AnonymousRecords`). -/
   anonymous : p.decls.AnonymousRecords
   /-- An array type is the record of its elements' list, with no home (`Decls.Arrays`). -/
   arrays : p.decls.Arrays
@@ -207,16 +236,22 @@ structure Program.Accepted (p : Program) : Prop where
   arrayLiterals : p.ArrayLiterals
   /-- No call in a `with`'s block passes the handler a performance through a row variable of the
   enclosing function that its signature doesn't pair with the handler's effect
-  (handlers.with-pairing, E0516). No promise rests on it. -/
+  (handlers.with-pairing, E0516). No promise rests on it: which performances belong to a caller is
+  read off signatures, and a run doesn't keep it. -/
   withPaired : p.WithPaired
   /-- The kinds of the traits over type constructors, their impls and the functions they bound,
   as the program writes them (`Kinds.Checked`, E0337, E0338, E0304, E0311 and E0318). -/
   kinds : p.kinds.Checked
+  /-- Value parameters: their types (E0345) and names (E0208, E0348), that a signature determines
+  them (E0346), and that each type the program writes is one, with as many arguments as its
+  constructor has parameters (E0300), each of the kind that its parameter takes (E0311, E0320 and
+  E0347, `Program.ValueParams`). -/
+  valueParams : p.ValueParams
 
 /-- What an accepted program's run at a fuel, on an input, keeps of the Reference's promises. -/
 structure Program.Promises (p : Program) (fuel : Nat) (input : String) : Prop where
-  /-- Finishing with `()`, a raise of the type the row allows, a panic or out
-  of fuel; never stuck (`TypeSoundness`). -/
+  /-- Finishing with `()`, a raise of the type the row allows, a panic, a raise after a `resume`
+  or out of fuel; never stuck (`TypeSoundness`). -/
   typed : (p.runCopy fuel input).Sound p.decls p.row
   /-- No access breaks exclusivity: in place shows and writes what copies do
   (`InPlaceAgreement`). -/
@@ -268,16 +303,20 @@ structure Program.Promises (p : Program) (fuel : Nat) (input : String) : Prop wh
   whose row is a task's, called with no arguments from any typed state, run beside the code after
   its `spawn` as `task.threads()` runs it, from the frames where it starts, the world in the order
   the sequential run gives, ends as the sequential run does, whatever that code is
-  (`task_aside`). -/
+  (`task_aside`). The world passes from the task to the code after it, so what this states is that
+  neither reads or writes the other's frames. That steps taken in any other order show the same
+  output is `Order.same`, of code whose steps are the ones there: that the calculus's
+  evaluator is such code isn't proved. -/
   threads : ∀ (n : Nat) {Γ : Ctx} {η : REnv} {f : Value} {result : Ty} {ρ : Row}
       {γ : Copy.State}, ρ.OfTask → Value.Typed p.decls f ((Ty.fn [] result ρ).close η) →
       State.Typed p.decls γ Γ η → ∀ rest : Value → Eval Copy.State Value,
       Eval.aside (Eval.call p.decls Copy.memory (eval p.decls Copy.memory n) f []) rest γ =
         Eval.bind (Eval.call p.decls Copy.memory (eval p.decls Copy.memory n) f []) rest γ
   /-- par.sequential-meaning and par.panics: calls of function values whose types have empty
-  rows, on arguments of their parameter types, run at the same time from one typed frame,
-  end as they do run one after another, from the first to the last, in every typed world
-  (`parallel_eq_sequential`). -/
+  rows, on arguments of their parameter types, each run from the frame where all start, end as
+  they do run one after another, from the first to the last, in every typed world
+  (`parallel_eq_sequential`). Each call starts in the world that the one before it left, so this
+  says that no call sees another's frame, and models no interleaving of two calls' steps. -/
   parallel : ∀ (n : Nat) {Γ : Ctx} {η : REnv} {γ : Copy.Frame}, Frame.Typed p.decls γ Γ η →
       ∀ {x : World}, World.Typed p.decls x → ∀ calls : List (Value × List Value),
       (∀ c ∈ calls, ∃ ps result, Value.Typed p.decls c.1 ((Ty.fn ps result Row.pure).close η) ∧
@@ -297,23 +336,23 @@ structure Program.Promises (p : Program) (fuel : Nat) (input : String) : Prop wh
       (eval p.decls (Copy.memoryWith w) fuel p.main ([], {})).OneShot Value.OneShot 0
   /-- shared.locks and shared.when-order: whatever the order of write-back, the block of every
   `when` of the program, as written or instantiated, run from a frame whose function values
-  are lock-free, holds no cell in any state it reaches that the world it started in didn't, and
-  neither does the rest of a performance, from the world it is resumed in
+  are clear of `locks`, holds no cell in any state it reaches that the world it started in
+  didn't, and neither does the rest of a performance, from the world it is resumed in
   (`Program.Locks.block`). So a task inside a `when` takes no other value before it releases
   its own, the premise of `Shared.Deadlock.Step`. A call through a function value made by code
   that locks may still lock (facts.calls-through-function-values). -/
   locks : ∀ (w : WriteBack) (n : Nat), ∀ b ∈ p.whenBlocks, ∀ (ts : TySubst) (rs : RowSubst)
-      (s : Copy.State), Frame.LockFree p.decls p.decls.locks s.1 →
-      (eval p.decls (Copy.memoryWith w) n ((b.substTys ts).substRows rs) s).TakesNone p.decls
-        p.decls.locks (Value.LockFree p.decls p.decls.locks) s.2
+      (s : Copy.State), Frame.Clear .locks p.decls p.decls.locks s.1 →
+      (eval p.decls (Copy.memoryWith w) n ((b.substTys ts).substRows rs) s).Clear Site.locksKept
+        p.decls p.decls.locks (Value.Clear .locks p.decls p.decls.locks) s.2
   /-- polymorphism.lazy-waits-for-nothing: whatever the order of write-back, the call of every
   function given to `Lazy.new`, as written or instantiated, from a frame whose function values
-  are lock-free, holds no cell in any state it reaches that its world didn't, and neither does
-  the rest of a performance (`Program.LazyLocks.call`). -/
+  are clear of `locks`, holds no cell in any state it reaches that its world didn't, and neither
+  does the rest of a performance (`Program.LazyLocks.call`). -/
   lazy : ∀ (w : WriteBack) (n : Nat), ∀ f ∈ p.lazyFns, ∀ (τ : Ty) (ts : TySubst) (rs : RowSubst)
-      (s : Copy.State), Frame.LockFree p.decls p.decls.locks s.1 →
-      (eval p.decls (Copy.memoryWith w) n (((Expr.call f [] τ).substTys ts).substRows rs) s).TakesNone
-        p.decls p.decls.locks (Value.LockFree p.decls p.decls.locks) s.2
+      (s : Copy.State), Frame.Clear .locks p.decls p.decls.locks s.1 →
+      (eval p.decls (Copy.memoryWith w) n (((Expr.call f [] τ).substTys ts).substRows rs) s).Clear
+        Site.locksKept p.decls p.decls.locks (Value.Clear .locks p.decls p.decls.locks) s.2
   /-- polymorphism.lazy-unobservable: a call of a function value of the type a lazy value's
   function has, which takes nothing and whose row is empty, from any typed state, is one outcome
   from whatever frames it is called from, with them given back, ends as no performance and no
@@ -364,6 +403,12 @@ structure Program.Promises (p : Program) (fuel : Nat) (input : String) : Prop wh
   allocate nothing when called, and a run whose `main` is limited, run in the counting evaluator
   as the reference interpreter runs them, with no allocation counted (`Program.AllocsKept`). -/
   allocs : p.AllocsKept fuel input
+  /-- facts.capabilities and facts.without: a call of a function limited by `without` a
+  capability, on arguments and from a state whose function values are clear of it, and a run whose
+  `main` is limited, ask the outside nothing through a native of the capability, whatever its
+  answers, and for `console` write nothing and leave the input unread (`Program.CapsKept`). For
+  `spawn`, they start no task (`Program.StartsNone`). -/
+  caps : p.CapsKept fuel input ∧ p.StartsNone fuel input
   /-- facts.io-and-capabilities: a call of a function value whose type's row reads as no `io`,
   on arguments of its parameter types, from any typed state, keeps the world's output, standard
   error and input, and so does the rest of each performance it makes, resumed in a typed world
@@ -375,10 +420,10 @@ structure Program.Promises (p : Program) (fuel : Nat) (input : String) : Prop wh
       (Eval.call p.decls Copy.memory (eval p.decls Copy.memory n) f passed γ).KeepsIo p.decls
         ⟨ρ.close η, fun _ => False, performsOf p.decls (ρ.close η)⟩ γ.2.io
   /-- facts.io-and-capabilities: a run whose `main`'s row holds no `io` ends with nothing
-  written to its output or its standard error, and its whole input unread
-  (`Program.WellTyped.quiet`). -/
-  quiet : p.row.io = false →
-    ∀ w ∈ (p.runCopy fuel input).world, w.out = "" ∧ w.err = "" ∧ w.input = input
+  written to its output or its standard error, its whole input unread, and nothing asked of the
+  outside through a capability (`Program.WellTyped.quiet`). -/
+  quiet : p.row.io = false → ∀ w ∈ (p.runCopy fuel input).world,
+    w.out = "" ∧ w.err = "" ∧ w.input = input ∧ w.asked = []
   /-- std.no-panics-by-default, std.list-sorting and std.clamp-and-sum: the natives of the
   calculus panic only with the kinds their paragraphs name; the native sort gives the elements
   again, in order of their keys and stably; `clamp`'s natives keep a NaN, and on integers let
@@ -389,18 +434,40 @@ structure Program.Promises (p : Program) (fuel : Nat) (input : String) : Prop wh
   /-- facts.what-proofs-change: a release build, which drops the checks that the marks of a body
   name wherever the analysis proves every mark of the body (`Expr.verified`), runs `main` as the
   reference interpreter does, to the same outcome (`Program.runRelease_eq`): no check it drops
-  fails. A property of the evaluator and the analysis, whether the program is accepted or not. -/
+  fails. A property of the evaluator and the analysis, whether the program is accepted or not. It is
+  about the analysis of this model (`Stilt.Analysis`), and not about the compiler's. The export
+  writes no mark, so for an exported program the two runs are the same by definition. -/
   release : p.runRelease fuel input = p.runCopy fuel input
   /-- Each use of a function with constructor parameters, an instance, is made of types, and
   each constructor parameter's constructor has one impl of each trait of its bounds, which holds
-  the trait's members at the constructor (`Kinds.Checked.kept`). -/
+  the trait's members at the constructor (`Kinds.Checked.kept`). It is about `Program.kinds`, what
+  the program writes of its constructor traits, which nothing here relates to `Program.decls`, the
+  instances that run. -/
   kinds : p.kinds.Kept
+  /-- Each value parameter reads as the constant that the use gives it, instances are made of
+  types, types determine value arguments and are equal only where they are the same at every
+  choice, and a constant argument is the value its expression runs to
+  (`Program.ValueParams.kept`). -/
+  valueParams : p.ValueParamsKept
+  /-- What the checks of a `match`'s arms say is so (`Decls.ArmsKept`): an arm found never to match
+  is never the one that runs (patterns.unreachable-arms), an `if let` covers every value
+  (expressions.if-let-matching), and one whose pattern is found to cover its type never runs its
+  `else` (expressions.if-let-always). -/
+  arms : p.decls.ArmsKept
+  /-- Anonymous record types of the same fields are one type (records.anonymous-types), and their
+  values hold their fields in the alphabetical order of their names (records.field-order,
+  `Decls.AnonymousRecords.kept`). -/
+  anonymous : p.decls.AnonymousKept
+  /-- Each literal of an array gives an array of its type's size (generics.array-literals), and a
+  write to an element keeps the number of elements (`Program.ArrayLiterals.kept`). -/
+  arrays : p.ArraysKept
 
 /-- **Soundness**: every run of an accepted program, on every input, keeps the promises. -/
 def Soundness : Prop :=
   ∀ (p : Program) (fuel : Nat) (input : String), p.Accepted → p.Promises fuel input
 
-/-- **Soundness**, proved. -/
+/-- **Soundness**, proved. A run's `ended` is a panic, or a raise after a `resume`. 2027.1.0, and the
+compiler before its fix, let that raise leave the `with`, and so break `typed` (handlers.with). -/
 theorem soundness : Soundness := fun p fuel input h =>
   ⟨typeSoundness p fuel input h.wellTyped, inPlaceAgreement p fuel input h.wellTyped h.exclusive,
     fun _ hw _ hf hb => h.heldNames.aliased hw hf hb,
@@ -423,9 +490,11 @@ theorem soundness : Soundness := fun p fuel input h =>
     Program.PanicKeptBy.kept h.overflowLimits h.wellTyped h.exclusive fuel input,
     Program.PanicKeptBy.kept h.overflowAloneLimits h.wellTyped h.exclusive fuel input,
     h.divLimits.kept h.wellTyped h.exclusive input, h.allocLimits.kept fuel input,
+    ⟨h.capLimits.kept fuel input, h.capLimits.startsNone fuel input⟩,
     fun n _ _ _ _ _ _ _ _ hf hio hp hγ =>
       call_keeps (h.wellTyped.typedDecls.quiet n) h.wellTyped.typedDecls hf hp hio _ hγ,
     fun hio => h.wellTyped.quiet hio fuel input, Natives.kept,
-    Program.runRelease_eq p fuel input, h.kinds.kept⟩
+    Program.runRelease_eq p fuel input, h.kinds.kept, h.valueParams.kept h.wellTyped.decls,
+    h.wellTyped.decls.armsKept, h.anonymous.kept, h.arrayLiterals.kept h.arrays⟩
 
 end Stilt

@@ -1,0 +1,29 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | copy 0: [5, 6]
+//~ | copy 1: [5, 6]
+//~ | left: [5, 7]
+//~ | copy 0: [5, 6]
+//~ | copy 1: [5, 6]
+//~ | copy 2: [5, 6]
+//~ panic: bounds
+//~ panic-at: list_copy_panics_in_loop.lt:20:5
+
+// Each turn starts from a list that something else holds, whatever the turn before wrote, and
+// the write past the end panics in its own turn, after what that turn prints.
+
+fn marked(xs: List<i64>, n: i64) / io {
+  var ys = [0]
+  for i in 0..n {
+    ys = xs
+    print("copy {i}: {ys}")
+    ys[i] = 7
+  }
+  print("left: {ys}")
+}
+
+fn main() / io {
+  let xs = [5, 6]
+  marked(xs, xs.len())
+  marked(xs, xs.len() + 1)
+}

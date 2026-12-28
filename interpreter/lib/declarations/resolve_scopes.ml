@@ -10,6 +10,7 @@ type unit_ = {
   local : string;
   valid : bool;
   std : bool;
+  edition : string;
   source : Program.source;
   tree : Ast.module_;
 }
@@ -172,20 +173,35 @@ let value_positions (params : Ast.type_param list) =
          | None -> [])
        params)
 
+(* The constants among the members of a block that have a value. *)
+let valued members =
+  List.filter_map
+    (fun (d : Ast.decl Ast.node) ->
+      match d.desc.kind with
+      | Const c when c.value <> None -> Some c
+      | _ -> None)
+    members
+
 (* generics.value-argument-names: records the constants that a value argument may name, a
    module's own by their items, and an inherent impl's by [Type.NAME], each
    with the module whose scope reads its value. The first of two that share
-   a name is the one that names refer to (declarations.unique-names). *)
+   a name is the one that names refer to (declarations.unique-names). Those of
+   a trait and of its impls wait until every scope is built. *)
 let record_constants st (u : unit_) =
-  let add name (c : Ast.const_decl) =
-    let item = { home = u.name; name } in
-    if not (Hashtbl.mem st.constants item) then
-      Hashtbl.replace st.constants item (c, u.name)
+  let add ?self ~public name (c : Ast.const_decl) =
+    let key = Own { home = u.name; name } in
+    if not (Hashtbl.mem st.constants key) then
+      Hashtbl.replace st.constants key
+        { decl = c; read_in = u.name; self; public }
   in
   List.iter
     (fun (item : Ast.item) ->
       match item.desc with
-      | Decl { kind = Const c; _ } -> add c.name.desc c
+      | Decl { kind = Const c; pub = public; _ } -> add ~public c.name.desc c
+      | Decl { kind = Trait t; _ } ->
+          let trait = { home = u.name; name = t.name.desc } in
+          if not (Hashtbl.mem st.trait_defaults trait) then
+            Hashtbl.replace st.trait_defaults trait (valued t.members)
       | Impl
           {
             trait_ = None;
@@ -196,9 +212,24 @@ let record_constants st (u : unit_) =
           List.iter
             (fun (d : Ast.decl Ast.node) ->
               match d.desc.kind with
-              | Const c -> add (owner.desc ^ "." ^ c.name.desc) c
+              | Const c ->
+                  add
+                    ~self:{ home = u.name; name = owner.desc }
+                    ~public:d.desc.pub
+                    (owner.desc ^ "." ^ c.name.desc)
+                    c
               | _ -> ())
             members
+      | Impl
+          {
+            trait_ = Some (Trait_bound { trait = of_trait; _ });
+            self_ty = { desc = Ty_named (for_type, _); _ };
+            members;
+            _;
+          } ->
+          let given = valued members in
+          st.trait_impls <-
+            { impl_home = u.name; of_trait; for_type; given } :: st.trait_impls
       | _ -> ())
     u.tree.items
 

@@ -42,6 +42,10 @@ const ASSUMED: &[(&str, &str)] = &[
         "a tag is an aligned u16 of the first word",
     ),
     (
+        "LT_TAG == 6 && LT_KIND % 2 == 0 && (LT_SHARED_BIT >> (8 * LT_KIND)) <= 0xffff",
+        "a tag is the high u16 of the first word, and the kind and the flags are the u16 before it",
+    ),
+    (
         "LT_ALIGN_BITS == 7",
         "objects are aligned to 8, so a pointer's low bits are 0",
     ),
@@ -100,6 +104,7 @@ pub fn header() -> String {
         let _ = writeln!(out, "#define {name} {value}");
     }
     out.push_str(FAST_PATHS);
+    out.push_str(crate::spares::FAST_PATHS);
     for (condition, reason) in ASSUMED {
         let _ = writeln!(out, "_Static_assert({condition}, \"{reason}\");");
     }

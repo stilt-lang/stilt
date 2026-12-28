@@ -31,6 +31,16 @@ def Place.read (P : Place) : Expr := Expr.readPath (.var P.root) P.path
 def Projection.IndexedBy (ts : List Name) (q : Projection) : Prop :=
   (∃ f, q = .field f) ∨ ∃ t ∈ ts, q = .index (.var t)
 
+/-- Whether an operation is the `op` of a compound assignment `op=` (syntax.blocks): `+`, `-`, `*`,
+`/` and `%`, the wrapping `+%`, `-%` and `*%`, `&`, `|` and `^`, and the shifts. -/
+def Op.isAssignOp : Op → Bool
+  | .arith .. | .farith .. | .wrapping .. | .bitwise .. | .shift .. => true
+  | _ => false
+
+theorem Op.isAssignOp_substTys (s : TySubst) {o : Op} (h : o.isAssignOp = true) :
+    (o.substTys s).isAssignOp = true := by
+  cases o <;> first | exact h | cases h
+
 /-- `place op= e` as it runs (values.compound-assignment-order): the place's index expressions,
 and a map's key, are each evaluated once, in order, into the temporaries `ts`, whose variables
 are the place's indexes; then `e`, into `v`; then the place is read, `op` applied to its value
@@ -38,13 +48,13 @@ and `e`'s, and the result written back. -/
 inductive Expr.Compound : Expr → Prop
   /-- A place of fields, tuple fields and list indexes, written back by `place = …`. -/
   | path {ts : List (Name × Ty × Expr)} {v : Name} {σ : Ty} {e : Expr} {o : Op} {P : Place} :
-      (∀ q ∈ P.path, q.IndexedBy (ts.map (·.1))) →
+      (∀ q ∈ P.path, q.IndexedBy (ts.map (·.1))) → o.isAssignOp = true →
       Expr.Compound (Expr.lets ts (.letIn v σ e (.assign P (.op o [P.read, .var v]))))
   /-- An element of the map at such a place, at the key `k`: it is read as `m[k]` reads it, so
   a map without a default panics with `missing-key` only after `e` has been evaluated, and the
   map with the result at `k` is written back. -/
   | entry {ts : List (Name × Ty × Expr)} {v k : Name} {σ : Ty} {e : Expr} {o : Op} {P : Place} :
-      (∀ q ∈ P.path, q.IndexedBy (ts.map (·.1))) → k ∈ ts.map (·.1) →
+      (∀ q ∈ P.path, q.IndexedBy (ts.map (·.1))) → k ∈ ts.map (·.1) → o.isAssignOp = true →
       Expr.Compound (Expr.lets ts (.letIn v σ e (.assign P (.op (.map .insert)
         [P.read, .var k, .op o [.op (.map .index) [P.read, .var k], .var v]]))))
 
@@ -120,15 +130,17 @@ facts.map-element-places): the place's indexes and the map's key are evaluated o
 into the temporaries `ts`, then the value, into `v`; the element is read as `m[k]` reads it, the
 part changed in a copy, and the copy stored back with `insert`. So the assignment adds `panic` as
 the read of `m[k]` does, which `without panic` counts as indexing, and `alloc`, as the `insert`
-that stores it back does. -/
+that stores it back does. A plain `m[k] = v` has this shape too, of no part after the element: the
+export writes it without the form, as the `insert` it is, and it doesn't read the element. -/
 inductive Expr.ThroughElement : Expr → Prop
   | assign {ts : List (Name × Ty × Expr)} {T : Expr → Expr} {r : Expr} {v : Name} {σ : Ty}
       {e : Expr} :
       Expr.ThroughEntry (ts.map (·.1)) T r →
       Expr.ThroughElement (Expr.lets ts (.letIn v σ e (T (.var v))))
+  /-- Its `op` is one that a compound assignment has (syntax.blocks). -/
   | compound {ts : List (Name × Ty × Expr)} {T : Expr → Expr} {r : Expr} {v : Name} {σ : Ty}
       {e : Expr} {o : Op} :
-      Expr.ThroughEntry (ts.map (·.1)) T r →
+      Expr.ThroughEntry (ts.map (·.1)) T r → o.isAssignOp = true →
       Expr.ThroughElement (Expr.lets ts (.letIn v σ e (T (.op o [r, .var v]))))
 
 /-- The meaning that each form typed by `HasType.shaped` must have. A compound assignment is
@@ -147,11 +159,15 @@ accepts. -/
 def Form.Shaped : Form → Expr → Prop
   | .compound, m => m.Compound
   | .intFloat, m => ∃ k n, m = .op (.float k n false 0) [] ∧ k.Represents n
-  | .optionField, m => ∃ f e, m.ThroughOption f e
+  | .optionField, m => ∃ f e, Expr.ThroughOption f e m
   | .update, m => m.Update
   | .element, m => m.ThroughElement
   | .viewIndex, m => ∃ v i, m = .index (.op .copy [v]) i
   | _, _ => False
+
+/-- A literal is no field read through an `Option`: the shape is of the whole expression, not of
+its scrutinee, which may be any expression. -/
+example : ¬ Form.optionField.Shaped (.int 3) := fun ⟨_, _, h⟩ => nomatch h
 
 /-- What a form of a written body, before any instance replaces its type parameters, asks of
 its parts: a read through an `Option` adds a level of `Option` only at a field whose type,
@@ -199,15 +215,15 @@ private theorem names_map (s : TySubst) (ts : List (Name × Ty × Expr)) :
 theorem Expr.Compound.substTys (s : TySubst) {m : Expr} (h : m.Compound) :
     (m.substTys s).Compound := by
   cases h with
-  | @path ts v σ e o P h =>
+  | @path ts v σ e o P h ho =>
     obtain ⟨x, path⟩ := P
     have hr := Expr.readPath_substTys s _ path (.var x) h
     have hp := substPathTys_indexed s _ path h
     rw [Expr.lets_substTys]
     simp only [Expr.substTys, substExprTys, Place.read] at hr ⊢
     rw [hp, hr]
-    exact .path (by rw [names_map]; exact h)
-  | @entry ts v k σ e o P h hk =>
+    exact .path (by rw [names_map]; exact h) (o.isAssignOp_substTys s ho)
+  | @entry ts v k σ e o P h hk ho =>
     obtain ⟨x, path⟩ := P
     have hr := Expr.readPath_substTys s _ path (.var x) h
     have hp := substPathTys_indexed s _ path h
@@ -215,6 +231,7 @@ theorem Expr.Compound.substTys (s : TySubst) {m : Expr} (h : m.Compound) :
     simp only [Expr.substTys, substExprTys, Place.read] at hr ⊢
     rw [hp, hr]
     exact .entry (by rw [names_map]; exact h) (by rw [names_map]; exact hk)
+      (o.isAssignOp_substTys s ho)
 
 theorem Expr.ThroughOption.substTys (s : TySubst) {f : Name} :
     ∀ {e m : Expr}, m.ThroughOption f e → (m.substTys s).ThroughOption f (e.substTys s)
@@ -292,13 +309,13 @@ theorem Expr.ThroughElement.substTys (s : TySubst) {m : Expr} (h : m.ThroughElem
     simp only [Expr.substTys]
     rw [hw]
     exact .assign (by rw [names_map]; exact hT')
-  | @compound ts T r v σ e o hT =>
+  | @compound ts T r v σ e o hT ho =>
     obtain ⟨T', hT', hw⟩ := hT.substTys s
     rw [Expr.lets_substTys]
     simp only [Expr.substTys]
     rw [hw]
     simp only [Expr.substTys, substExprTys]
-    exact .compound (by rw [names_map]; exact hT')
+    exact .compound (by rw [names_map]; exact hT') (o.isAssignOp_substTys s ho)
 
 theorem Form.Shaped.substTys (s : TySubst) : ∀ {k : Form} {m : Expr},
     k.Shaped m → k.Shaped (m.substTys s)

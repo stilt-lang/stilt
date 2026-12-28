@@ -1,0 +1,24 @@
+fn spread(line: List<str>, width: i64) -> str {
+  let gaps = line.len() - 1
+  if gaps == 0 { return line[0] }
+  let spaces = width - i64.sum(line.map(|w| w.char_count()))
+  let words = line.enumerate(0).map(|(i, word)| {
+    let extra = if i < spaces % gaps { 1 } else { 0 }
+    if i == gaps { word } else { "{word}{" ".repeat(spaces / gaps + extra)}" }
+  })
+  "".join(words)
+}
+
+pub fn justify(text: str, width: i64) -> List<str> {
+  var lines = []
+  var line = []
+  for word in text.split_whitespace() {
+    if " ".join(line.concat([word])).char_count() > width {
+      lines.push(spread(line, width))
+      line = []
+    }
+    line.push(word)
+  }
+  if !line.is_empty() { lines.push(" ".join(line)) }
+  lines
+}

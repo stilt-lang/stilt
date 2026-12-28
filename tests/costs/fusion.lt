@@ -48,9 +48,22 @@ fn stops_early_safely(xs: List<i64>) -> bool { //~ ONCE
   xs.filter(|x| x % 2 == 0).any(|y| y > 10) //~ PROVED divide-by-zero PROVED overflow
 }
 
+// The inner loop never ends for a negative element and an `n` of 0: fused, the sum's overflow would
+// end the program first.
+fn holds_a_loop(xs: List<i64>, n: i64) -> i64 { //~ ONCE
+  var out = []
+  for x in xs {
+    var s = x
+    while s < 0 { s = s +% n }
+    out.push(s)
+  }
+  out.fold(0, |a, x| a + x) //~ KEPT overflow
+}
+
 fn main() / io { //~ ONCE
   let xs = [1, 2, 3, 4, 5, 6]
   let a = tripled_evens(xs).len()
   let b = both_overflow(xs).len()
-  print("{a} {b} {read_twice(xs)} {counted(4)} {spinning(0)} {stops_early(xs)} {stops_early_safely(xs)}")
+  let c = holds_a_loop(xs, 1)
+  print("{a} {b} {c} {read_twice(xs)} {counted(4)} {spinning(0)} {stops_early(xs)} {stops_early_safely(xs)}")
 }

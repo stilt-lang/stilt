@@ -1,0 +1,46 @@
+//~ tier: systems
+//~ rule: c.element-types, c.lending-buffer, c.both-implementations
+//~ stdout:
+//~ | true
+//~ | [true, true, false]
+//~ | [true, true, true]
+//~ | yes true
+//~ | 1 true
+//~ | [1, 0, 1]
+
+// C holds a `bool` in one byte, 0 or 1, and any other byte that C wrote is read as `true`: by `read`,
+// by `read_list`, by a list that `with_mut_ptr` lent, and in a field of a C record. The value is
+// `true` like any other, which C is given back as 1.
+
+use std.c
+
+type Flags = { count: u8, on: bool }
+
+extern fn memset(dest: c.Ptr<bool>, byte: i32, n: u64) -> c.Ptr<bool>
+
+extern fn memcpy(dest: c.Ptr<u8>, src: c.Ptr<bool>, n: u64) -> c.Ptr<u8>
+
+extern fn memmove(dest: c.Ptr<Flags>, src: c.Ptr<u8>, n: u64) -> c.Ptr<Flags>
+
+fn main() / io {
+  var flags = [false, false, false]
+  let (one, all) = flags.with_mut_ptr(|p| unsafe because "p holds three bools" {
+    let _ = memset(p, 2, 2)
+    (p.read(), p.read_list(3))
+  })
+  print("{one == true}")
+  print("{all}")
+  flags.with_mut_ptr(|p| unsafe because "p holds three bools" { let _ = memset(p, 255, 3) })
+  print("{flags}")
+  print("{if flags[1] { "yes" } else { "no" }} {flags[0] == flags[2]}")
+  var held = [Flags { count: 0, on: false }]
+  let bytes: List<u8> = [1, 128]
+  held.with_mut_ptr(|p| bytes.with_ptr(|q| unsafe because "both hold two bytes" {
+    let _ = memmove(p, q, 2)
+  }))
+  print("{held[0].count} {held[0].on == true}")
+  flags[1] = false
+  var given: List<u8> = [9, 9, 9]
+  given.with_mut_ptr(|p| flags.with_ptr(|q| unsafe because "both hold three bytes" { let _ = memcpy(p, q, 3) }))
+  print("{given}")
+}

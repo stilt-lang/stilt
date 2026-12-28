@@ -1,0 +1,57 @@
+//~ rule: errors.rows-that-lack-a-raise, errors.root-causes, effects.missing-effects, effects.error-type-raises
+
+type Problem = | Odd(i64) | Huge
+
+type Place = { line: i64, text: str }
+
+// The one mistake: the row names no `raise`. No caller below has one.
+fn half(n: i64) -> i64 {
+  if n % 2 != 0 { raise Odd(n) } //~ ERROR E0502
+  if n > 1000 { raise Huge }
+  n / 2
+}
+
+fn field(text: str) -> i64 {
+  text.to_i64() else raise Place { line: 1, text } //~ ERROR E0502
+}
+
+fn passed_on(n: i64) -> i64 / raise<Problem> { try half(try half(n)) }
+
+fn by_variant(n: i64) -> i64 {
+  try half(n) catch {
+    Odd(m) => m
+    Huge => 0
+  }
+}
+
+fn by_field(text: str) -> str {
+  let n = try field(text) catch e => return "{e.line}: {e.text}"
+  "{n}"
+}
+
+fn by_pattern(text: str) -> i64 {
+  try field(text) catch {
+    { line: 1, .. } => 0
+    { line, .. } => line
+  }
+}
+
+fn as_a_value(ns: List<i64>) -> List<i64> / raise<Problem> { try ns.map(half) }
+
+fn in_a_closure(ns: List<i64>) -> List<i64> / raise<Problem> { try ns.map(|n| half(n) + 1) }
+
+fn kept(n: i64) -> i64 {
+  match Result.of(|| try half(n)) {
+    Ok(m) => m
+    Err(Odd(m)) => m
+    Err(Huge) => 0
+  }
+}
+
+test "even" { assert Result.of(|| try half(4)) == Ok(2) }
+
+test "odd" { assert Result.of(|| try half(3)) == Err(Odd(3)) }
+
+test "raised" { assert try half(4) == 2 }
+
+fn main() {}

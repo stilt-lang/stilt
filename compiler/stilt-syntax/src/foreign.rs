@@ -3,27 +3,28 @@
 //! a help that says why, and, where the edit is plain, a fix that writes the Stilt form
 //! (reference/messages.md, "Teach the Stilt form").
 
-use std::cell::Cell;
+use std::borrow::Cow;
 
 use rowan::TextRange;
 use stilt_diag::{Edit, Fix};
 
 use crate::SyntaxKind::{self, *};
+use crate::names::Names;
 use crate::stream::Sig;
 
 /// What a syntax error that comes from another language says.
 #[derive(Debug)]
 pub(crate) struct Foreign {
     pub(crate) message: String,
-    pub(crate) help: &'static str,
+    pub(crate) help: Cow<'static, str>,
     pub(crate) fix: Option<Fix>,
 }
 
 impl Foreign {
-    pub(crate) fn new(message: impl Into<String>, help: &'static str) -> Self {
+    pub(crate) fn new(message: impl Into<String>, help: impl Into<Cow<'static, str>>) -> Self {
         Self {
             message: message.into(),
-            help,
+            help: help.into(),
             fix: None,
         }
     }
@@ -39,67 +40,49 @@ impl Foreign {
 #[cfg(test)]
 thread_local! {
     /// How many times explanations have looked at a token, which tests bound.
-    pub(crate) static LOOKS: Cell<usize> = const { Cell::new(0) };
+    pub(crate) static LOOKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// The tokens of a part around its syntax error.
+/// The tokens of a part around its syntax error. What an error says depends on its part alone
+/// (errors.parts), so that no scan for it reads the rest of the file, and no fix edits another
+/// part, but for the one that renames a declaration ([`Names`]).
 pub(crate) struct Cx<'t> {
     pub(crate) text: &'t str,
+    /// The part's tokens, with the separator or the end of the input that ends it.
     tokens: &'t [Sig],
-    /// The tokens before the bound, from which on the tokens looked at are noted.
-    within: &'t [Sig],
     /// The index of the token at which the part breaks.
     pub(crate) at: usize,
-    bound: usize,
-    /// The furthest token looked at from the bound on, which what is said about the error
-    /// depends on.
-    past: Cell<Option<usize>>,
+    pub(crate) names: &'t Names<'t>,
 }
 
 impl<'t> Cx<'t> {
-    /// The context of the error at token `at`, which notes the tokens looked at from `bound` on.
-    pub(crate) fn new(text: &'t str, tokens: &'t [Sig], at: usize, bound: usize) -> Self {
-        let cx = Self {
+    /// The context of the error at token `at` of a part of `text`, whose names are `names`.
+    pub(crate) fn new(text: &'t str, tokens: &'t [Sig], at: usize, names: &'t Names<'t>) -> Self {
+        Self {
             text,
             tokens,
-            within: &tokens[..bound.min(tokens.len())],
             at,
-            bound,
-            past: Cell::new(None),
-        };
-        cx.token(at);
-        cx
+            names,
+        }
     }
 
-    /// The furthest token looked at so far from the bound on, if any. Every token is looked at
-    /// through [`Cx::token`].
-    pub(crate) fn past(&self) -> Option<usize> {
-        self.past.get()
-    }
-
-    /// How many tokens there are, where a scan to the end stops.
+    /// How many tokens the part has, where a scan to its end stops.
     pub(crate) fn token_count(&self) -> usize {
         self.tokens.len()
     }
 
-    /// Token `i`, if there is one, looked at. A token before the bound is found as cheaply as
-    /// in a slice, since scans of every token look at each.
-    #[inline]
+    /// The first token from `from` on whose kind `is` accepts, or the part's end, which reads as
+    /// the end of the input, as where reading resumes inside a bracket (errors.resuming).
+    pub(crate) fn find(&self, from: usize, is: impl Fn(SyntaxKind) -> bool) -> usize {
+        (from..self.token_count())
+            .find(|&i| is(self.kind(i)))
+            .unwrap_or(self.token_count())
+    }
+
+    /// Token `i`, if there is one.
     fn token(&self, i: usize) -> Option<&'t Sig> {
         #[cfg(test)]
         LOOKS.with(|n| n.set(n.get() + 1));
-        match self.within.get(i) {
-            Some(token) => Some(token),
-            None => self.token_past(i),
-        }
-    }
-
-    /// Token `i`, which is past the tokens before the bound, noted if it is from the bound on.
-    #[cold]
-    fn token_past(&self, i: usize) -> Option<&'t Sig> {
-        if i >= self.bound {
-            self.past.set(Some(self.past.get().map_or(i, |p| p.max(i))));
-        }
         self.tokens.get(i)
     }
 
@@ -114,11 +97,6 @@ impl<'t> Cx<'t> {
 
     pub(crate) fn kind_before(&self, n: usize) -> SyntaxKind {
         self.before(n).map_or(EOF, |i| self.kind(i))
-    }
-
-    /// The kind of the token before token `i`, or the end for the first.
-    pub(crate) fn kind_before_token(&self, i: usize) -> SyntaxKind {
-        i.checked_sub(1).map_or(EOF, |j| self.kind(j))
     }
 
     /// The text of token `i`: none for a separator that a newline makes, or the end.

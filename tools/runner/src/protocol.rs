@@ -167,8 +167,8 @@ impl Implementation {
         self
     }
 
-    /// Asks no `panic-at` of this implementation when `unlocated`, as one whose panic reports
-    /// name no place.
+    /// Asks neither `panic-at` nor a panic's detail of this implementation when `unlocated`, as
+    /// one whose panic reports keep neither.
     pub(crate) fn locating(mut self, unlocated: bool) -> Self {
         self.locates = !unlocated;
         self

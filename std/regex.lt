@@ -4,7 +4,7 @@ module std.regex
 // pattern is compiled once into a program that a Pike machine runs over the
 // text's scalar values, keeping at most one thread per instruction, so a
 // search takes time proportional to the text's length times the program's,
-// whatever either holds. Everything here is written in Stilt.
+// whatever the text holds. Everything here is written in Stilt.
 
 /// A compiled pattern: its source, the number of its capturing groups, and the
 /// program that matches it.
@@ -13,8 +13,8 @@ pub type Regex = { source: str, groups: i64, program: List<Op> }
 /// Why a pattern isn't one, at the byte offset of the character where it goes
 /// wrong: a character that can't stand where it is, a group or a class that
 /// isn't closed, an escape that means nothing, a range or a count out of order
-/// or above 1,000, or a pattern whose program would exceed 100,000
-/// instructions or whose groups nest deeper than 250.
+/// or above 1,000, or a pattern whose size would exceed 100,000 or whose groups
+/// nest deeper than 250.
 pub type Error = | Unexpected(offset: i64) | Unclosed(offset: i64) | Escape(offset: i64) | Order(offset: i64) | TooLarge
 
 /// A match: the byte offsets where it starts and ends in the text, and its
@@ -211,11 +211,12 @@ type Thread = { pc: i64, slots: List<i64> }
 // Only slots 0 and 1 are kept unless `groups`.
 fn search(re: Regex, points: List<u32>, from: i64, groups: bool) -> Option<List<i64>> {
   let empty = List.repeat(-1, if groups { 2 * re.groups + 2 } else { 2 })
-  var marks = List.repeat(-1, re.program.len())
+  let levels = nesting(re.program) + 1
+  var marks = List.repeat(-1, re.program.len() * levels)
   var now: List<Thread> = []
   var found: Option<List<i64>> = None
   var i = from
-  add(re.program, inout now, inout marks, Thread { pc: 0, slots: empty }, points, i)
+  add(re.program, levels, inout now, inout marks, Thread { pc: 0, slots: empty }, 0, points, i)
   while i <= points.len() && (now.len() > 0 || found.is_none()) {
     var next: List<Thread> = []
     let c = points.get(i)
@@ -225,38 +226,64 @@ fn search(re: Regex, points: List<u32>, from: i64, groups: bool) -> Option<List<
           found = Some(t.slots)
           break
         }
-        Some(Class(ranges)) => if c.is_some_and(|x| within(ranges, x)) { add(re.program, inout next, inout marks, Thread { pc: t.pc + 1, slots: t.slots }, points, i + 1) },
+        Some(Class(ranges)) => if c.is_some_and(|x| within(ranges, x)) { add(re.program, levels, inout next, inout marks, Thread { pc: t.pc + 1, slots: t.slots }, 0, points, i + 1) },
         _ => {}
       }
     }
-    if found.is_none() && i < points.len() { add(re.program, inout next, inout marks, Thread { pc: 0, slots: empty }, points, i + 1) }
+    if found.is_none() && i < points.len() { add(re.program, levels, inout next, inout marks, Thread { pc: 0, slots: empty }, 0, points, i + 1) }
     now = next
     i += 1
   }
   found
 }
 
+// The most repetitions, one inside another, whose start and end `program`
+// marks.
+fn nesting(program: List<Op>) -> i64 {
+  var open = 0
+  var most = 0
+  for op in program {
+    match op {
+      Jump(to) if to < 0 => {
+        open += 1
+        most = most.max(open)
+      }
+      Split(first, _) if first < 0 => { open -= 1 }
+      _ => {}
+    }
+  }
+  most
+}
+
 // Adds thread `t` at position `i` to `list`, following its jumps, forks,
 // saves and assertions to the instructions that read a scalar value or end a
-// match. `marks` holds, for each instruction, the last position whose list it
-// joined, so that no instruction joins a list twice.
-fn add(program: List<Op>, inout list: List<Thread>, inout marks: List<i64>, t: Thread, points: List<u32>, i: i64) {
+// match. Of the repetitions around the thread, the innermost `fresh` started
+// at `i`, so they have matched nothing yet. `marks` holds, for each
+// instruction and each number of them, the last position whose list it
+// joined, so that none joins a list twice. An instruction where a thread waits
+// has one mark, since each repetition around it has matched something once the
+// thread goes on.
+fn add(program: List<Op>, levels: i64, inout list: List<Thread>, inout marks: List<i64>, t: Thread, fresh: i64, points: List<u32>, i: i64) {
   let pc = t.pc
-  if pc < 0 || pc >= marks.len() || marks[pc] == i { return }
-  marks[pc] = i
-  match program.get(t.pc) {
-    Some(Jump(to)) => add(program, inout list, inout marks, Thread { pc: to, slots: t.slots }, points, i),
-    Some(Split(first, second)) => {
-      add(program, inout list, inout marks, Thread { pc: first, slots: t.slots }, points, i)
-      add(program, inout list, inout marks, Thread { pc: second, slots: t.slots }, points, i)
+  let op = program.get(pc) else return
+  let mark = pc * levels + (match op { Class(_) | Done => 0, _ => fresh })
+  if mark < 0 || mark >= marks.len() || marks[mark] == i { return }
+  marks[mark] = i
+  match op {
+    Jump(to) if to < 0 => add(program, levels, inout list, inout marks, Thread { pc: pc + 1, slots: t.slots }, fresh + 1, points, i),
+    Jump(to) => add(program, levels, inout list, inout marks, Thread { pc: to, slots: t.slots }, fresh, points, i),
+    Split(first, end) if first < 0 => add(program, levels, inout list, inout marks, Thread { pc: if fresh > 0 { end } else { pc + 1 }, slots: t.slots }, (fresh - 1).max(0), points, i),
+    Split(first, second) => {
+      add(program, levels, inout list, inout marks, Thread { pc: first, slots: t.slots }, fresh, points, i)
+      add(program, levels, inout list, inout marks, Thread { pc: second, slots: t.slots }, fresh, points, i)
     }
-    Some(Save(slot)) => {
+    Save(slot) => {
       var slots = t.slots
       if slot >= 0 && slot < slots.len() { slots[slot] = i }
-      add(program, inout list, inout marks, Thread { pc: t.pc + 1, slots }, points, i)
+      add(program, levels, inout list, inout marks, Thread { pc: pc + 1, slots }, fresh, points, i)
     }
-    Some(Assert(which)) => if holds(which, points, i) { add(program, inout list, inout marks, Thread { pc: t.pc + 1, slots: t.slots }, points, i) },
-    _ => list.push(t),
+    Assert(which) => if holds(which, points, i) { add(program, levels, inout list, inout marks, Thread { pc: pc + 1, slots: t.slots }, fresh, points, i) },
+    Class(_) | Done => list.push(t),
   }
 }
 
@@ -268,8 +295,13 @@ fn holds(which: i64, points: List<u32>, i: i64) -> bool {
 
 fn is_word(c: Option<u32>) -> bool { within(WORD, c else SPACE) }
 
-// Whether `x` lies in one of `ranges`.
-fn within(ranges: List<(u32, u32)>, x: u32) -> bool { ranges.any(|r| r.0 <= x && x <= r.1) }
+// Whether `x` lies in one of `ranges`, which are sorted and disjoint: the first
+// that doesn't end before `x` is the only one that can hold it. Looking at each
+// of a few is faster than looking by halves.
+fn within(ranges: List<(u32, u32)>, x: u32) -> bool {
+  if ranges.len() <= 8 { return ranges.any(|r| r.0 <= x && x <= r.1) }
+  ranges.get(ranges.partition_point(|r| r.1 < x)).is_some_and(|r| r.0 <= x)
+}
 
 // The assertions.
 const START: i64 = 0
@@ -506,7 +538,8 @@ fn negated(ranges: List<(u32, u32)>) -> List<(u32, u32)> {
   out
 }
 
-// The number of instructions that `emit` writes for `node`, saturating.
+// The size of `node`, as std.regex-syntax counts it, saturating. `emit` writes
+// at most three times as many instructions.
 fn size(node: Node) -> i64 {
   match node {
     Empty => 0,
@@ -555,25 +588,56 @@ fn either(options: List<Node>, inout program: List<Op>) {
 }
 
 // `inner` from `min` to `max` times: `min` copies, then a loop, or `max - min`
-// copies that each fork to the end.
+// copies that each fork to the end. From the last of the `min` copies on, a
+// repetition that matched nothing goes to the end too, unless the end is all
+// that is after it. `open` holds the addresses of the forks, with `true`, and
+// of the ends of such repetitions, until the end is known.
 fn repeated(inner: Node, min: i64, max: i64, greedy: bool, inout program: List<Op>) {
-  for _ in 0..min { emit(inner, inout program) }
-  var forks: List<i64> = []
+  let ends = max != min && max != 1 && nullable(inner)
+  var open: List<(i64, bool)> = []
+  for k in 1..=min { once(inner, ends && k == min, inout program, inout open) }
   if max < 0 {
     let top = program.len()
-    program.push(Split(-1, -1))
-    emit(inner, inout program)
+    fork(inout program, inout open)
+    once(inner, ends, inout program, inout open)
     program.push(Jump(top))
-    patch(inout program, top, choice(top + 1, program.len(), greedy))
-    return
   }
   for _ in min..max {
-    forks.push(program.len())
-    program.push(Split(-1, -1))
-    emit(inner, inout program)
+    fork(inout program, inout open)
+    once(inner, ends, inout program, inout open)
   }
   let end = program.len()
-  for f in forks { patch(inout program, f, choice(f + 1, end, greedy)) }
+  for (at, forks) in open { patch(inout program, at, if forks { choice(at + 1, end, greedy) } else { Split(-1, end) }) }
+}
+
+// A fork to the next instruction and to the end of the quantifier.
+fn fork(inout program: List<Op>, inout open: List<(i64, bool)>) {
+  open.push((program.len(), true))
+  program.push(Split(-1, -1))
+}
+
+// One repetition of `inner`. When it `ends` its quantifier by matching nothing,
+// `Jump(-1)` marks its start and `Split(-1, end)` its end, which goes to `end`
+// if the repetition matched nothing and to the next instruction otherwise.
+fn once(inner: Node, ends: bool, inout program: List<Op>, inout open: List<(i64, bool)>) {
+  if ends { program.push(Jump(-1)) }
+  emit(inner, inout program)
+  if ends {
+    open.push((program.len(), false))
+    program.push(Split(-1, -1))
+  }
+}
+
+// Whether `node` may match nothing, its assertions holding or not.
+fn nullable(node: Node) -> bool {
+  match node {
+    Empty | Test(_) => true
+    Chars(_) => false
+    Seq(items) => items.all(nullable)
+    Either(options) => options.any(nullable)
+    Group(_, inner) => nullable(inner)
+    Repeat(inner, min, _, _) => min == 0 || nullable(inner)
+  }
 }
 
 // A fork that takes `take` first when `greedy`, and `skip` first when not.

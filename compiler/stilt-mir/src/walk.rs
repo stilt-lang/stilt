@@ -396,7 +396,7 @@ fn visit(db: &dyn Db, program: Program, f: FnRef, errors: &CheckErrors) -> Node 
 // Salsa takes a query's key by value.
 #[allow(clippy::needless_pass_by_value)]
 #[salsa::tracked(returns(clone))]
-fn references(db: &dyn Db, program: Program, f: FnRef) -> Arc<[FnRef]> {
+pub(crate) fn references(db: &dyn Db, program: Program, f: FnRef) -> Arc<[FnRef]> {
     named_by(functions(db, program, f))
 }
 

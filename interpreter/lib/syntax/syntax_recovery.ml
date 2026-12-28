@@ -153,11 +153,13 @@ let bounds ts (error : Diagnostic.t option) (lo, hi) rest =
 
 (* The lines where reading may resume after the part [lo, hi), which breaks at
    [d]: after the line its declaration starts on, and after a lexical error's
-   own line, up to the part's last line. *)
-let resumable t (ts : Lexer.token array) r (lo, hi) (d : Diagnostic.t) lexical =
+   own line, up to the part's last line, or the file's when a lexical error
+   ends the part, which is [ended]. *)
+let resumable t (ts : Lexer.token array) r (lo, hi) (d : Diagnostic.t) ~ended
+    lexical =
   let start = if lo < hi then (P.declared_at r lo hi).line else d.line in
   let low = max (start + 1) (if lexical then d.line + 1 else d.line) in
-  let high = if lexical then Array.length t.lines else ts.(hi - 1).line in
+  let high = if ended then Array.length t.lines else ts.(hi - 1).line in
   (low, high)
 
 let rec section ~file t acc line =
@@ -183,10 +185,12 @@ let rec section ~file t acc line =
     | [] -> keep_until None
     | (lo, hi) :: rest -> (
         let from, until = bounds ts lexed.error (lo, hi) rest in
-        let declared items (lo, hi) =
+        let declared ?broken items (lo, hi) =
           acc.items <- items :: acc.items;
-          if lo < hi then acc.extents <- P.extent ts (lo, hi) :: acc.extents
+          if lo < hi then
+            acc.extents <- P.extent ?broken ts (lo, hi) :: acc.extents
         in
+        let ended = rest = [] && Option.is_some lexed.error in
         match P.parse_alone r (lo, hi) with
         | Parsed m ->
             if first && line = 1 then acc.header <- m.header;
@@ -194,22 +198,22 @@ let rec section ~file t acc line =
             report acc examples ~from ~until None;
             walk false rest
         | Breaks (d, lexical) -> (
-            let low, high = resumable t ts r (lo, hi) d lexical in
+            let low, high = resumable t ts r (lo, hi) d ~ended lexical in
             match resumption t ~low ~high with
             | Some resume ->
                 let cut = cut_at ts lo hi resume in
                 let until = Some { line = resume; col = 1 } in
-                declared (P.declare_broken r (lo, cut) d) (lo, cut);
+                declared ~broken:true (P.declare_broken r (lo, cut) d) (lo, cut);
                 report acc examples ~from ~until (Some d);
                 keep_until until;
                 section ~file t acc resume
             | None ->
-                declared (P.declare_broken r (lo, hi) d) (lo, hi);
+                declared ~broken:true (P.declare_broken r (lo, hi) d) (lo, hi);
                 report acc examples ~from ~until (Some d);
                 walk false rest))
   in
   let parts =
-    match P.cut ~starts:P.item_start ts 0 hi with
+    match Syntax_cuts.(cut ~starts:item_start) ts 0 hi with
     | [] when Option.is_some lexed.error -> [ (0, 0) ]
     | parts -> parts
   in

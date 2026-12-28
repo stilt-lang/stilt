@@ -19,7 +19,10 @@ pub(super) fn render(n: usize, raws: &[Raw], r: &Refusal, loaded: &Loaded) -> St
         Why::Malformed(reason, at) => malformed(raw, reason, at),
         Why::Missing => missing(raw, loaded),
         Why::Ambiguous(a, b) => ambiguous(loaded, *a, *b),
-        Why::Stale { given, target } => stale(loaded, given, *target),
+        Why::Stale { given, targets } => match targets.as_slice() {
+            [target] => stale(loaded, given, *target),
+            _ => stale_among(loaded, given, targets),
+        },
         Why::Text(syntax) => text(n, raw, syntax.as_ref(), loaded),
         Why::Overlap(other) => overlap(raws, n - 1, *other),
     }
@@ -193,6 +196,46 @@ fn stale(loaded: &Loaded, given: &str, t: Target) -> String {
         out,
         "\nTo fix it, read the {what} again, and write the edit against what it is now:\n\n  stilt show {} --json\n",
         part.address()
+    );
+    out
+}
+
+/// The refusal of a stale address whose path names several parts, each shown with its hash
+/// (edits.one-part-per-path).
+fn stale_among(loaded: &Loaded, given: &str, targets: &[Target]) -> String {
+    let part = |t: Target| &loaded.files[t.file].parts[t.part];
+    let first = targets[0];
+    let name = part(first).address();
+    let same = targets.iter().all(|&t| part(t).kind == part(first).kind);
+    let parts = match targets {
+        [_, _] if same => format!("two {}s", kind_name(part(first).kind)),
+        [a, b] => format!(
+            "a {} and a {}",
+            kind_name(part(*a).kind),
+            kind_name(part(*b).kind)
+        ),
+        _ => format!("{} declarations", targets.len()),
+    };
+    let none = if targets.len() == 2 {
+        "neither"
+    } else {
+        "none"
+    };
+    let message = format!("`{name}` names {parts}, and {none} has the hash #{given}");
+    let label = |t: Target| {
+        let hash = loaded.files[t.file].hash(t.part);
+        format!("the {}, now #{hash}", kind_name(part(t).kind))
+    };
+    let mut d =
+        Diagnostic::new(codes::E0703, range(&part(first).extent), message).with_label(label(first));
+    let file = &loaded.files[first.file];
+    for &t in targets[1..].iter().filter(|t| t.file == first.file) {
+        d = d.with_note(range(&part(t).extent), label(t));
+    }
+    let mut out = File::new(&file.path, &file.text).render(&d);
+    let _ = write!(
+        out,
+        "\nTo fix it, read them again, and write the edit against the one you mean, with its hash:\n\n  stilt show {name} --json\n",
     );
     out
 }

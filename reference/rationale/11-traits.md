@@ -26,9 +26,11 @@ In a generic body, the bounds are all that is known of a type parameter ([traits
 
 A call is resolved from the type of its receiver alone ([traits.method-resolution](../11-traits.md#traits.method-resolution), [traits.no-overloading](../11-traits.md#traits.no-overloading)). Each method has one home for each type, inherent or a trait's, and the steps of resolution find it. A call never chooses among candidates by the types of its arguments, as overloading in Java and C++ does. The receiver's type must therefore be known where the call stands, which inference in evaluation order gives ([types.known-types](../07-types.md#types.known-types)).
 
-Where two traits give one name, the call says which, as `Labeled.name(r)` ([traits.ambiguous-methods](../11-traits.md#traits.ambiguous-methods)). An inherent method can't hide a trait's ([traits.name-clashes](../11-traits.md#traits.name-clashes)), because the inherent one would win without a word, as it does in Rust.
+Where two traits give one name, the call says which, as `Labeled.name(r)` ([traits.ambiguous-methods](../11-traits.md#traits.ambiguous-methods)). An inherent method can't hide a trait's ([traits.name-clashes](../11-traits.md#traits.name-clashes)), because the inherent one would win without a word, as it does in Rust. A method that a release adds to a type of `std` is the exception: it loses to the trait's until the package moves to the method's first edition ([editions.added-methods](../04-programs.md#editions.added-methods)), so an upgrade of the toolchain breaks nothing.
 
 A trait is in scope through the current module's own `use` declarations ([traits.traits-in-scope](../11-traits.md#traits.traits-in-scope)), not through a parent module. So the imports of a module list every module whose traits its calls rely on.
+
+A call finds a method of another module's private trait only when it finds nothing else ([traits.private-traits](../11-traits.md#traits.private-traits)). Refusing every such call would be the simpler rule, and it would reject programs that a release of this edition accepts, which only an edition may do ([editions.only-editions-break](../04-programs.md#editions.only-editions-break)). Coming last, a private trait added to a package changes the meaning of no call.
 
 ## The prelude traits
 

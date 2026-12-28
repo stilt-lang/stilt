@@ -113,7 +113,7 @@ reference = "lexical.string-literals"
 tier = "core"
 phase = "syntax"
 help = "A string closes on the line where it opens. For text over several lines, write `\\n` inside it."
-span = "The string literal's opening quote."
+span = "The string literal's opening quote, and that of the outermost when its line leaves open several, one inside the interpolation of another."
 
 [[E0005.examples]]
 wrong = '''
@@ -1521,16 +1521,18 @@ title = "constant's value isn't a constant expression"
 reference = "declarations.constant-expressions"
 tier = "core"
 phase = "types"
-help = "A constant is built from literals and other constants, with no arithmetic and no calls. Write the value itself, as `600`, or compute it in a function."
+help = "A constant is built from literals, other constants and integer operators. Write the value with those, as `SIDE * SIDE`, or compute it in a function."
 span = "The first part of the value, in evaluation order, that a constant expression can't hold."
 
 [[E0326.examples]]
 wrong = '''
-const TIMEOUT: i64 = 10 * 60
+const SIDE: i64 = 12
+const AREA: i64 = SIDE.pow(2)
 '''
-line = 1
+line = 2
 right = '''
-const TIMEOUT: i64 = 600
+const SIDE: i64 = 12
+const AREA: i64 = SIDE * SIDE
 '''
 
 [E0327]
@@ -2175,7 +2177,7 @@ title = "type C can't take"
 reference = "c.types-c-takes"
 tier = "systems"
 phase = "types"
-help = "A foreign function takes what C passes: numbers, `bool`, a `c.Ptr<T>` of them and a `c.Str`. Lend a list's elements with `with_ptr`, as a `c.Ptr<u8>`."
+help = "A foreign function takes what C passes: numbers, `bool`, a `c.Str`, and a `c.Ptr<T>` of them or of a record of them. Lend a list's elements with `with_ptr`, as a `c.Ptr<u8>`."
 span = "The part of the signature that C can't take: the type, the generic's name, `self`, the parameter's name or the row's element; or the call whose `T` C can't hold."
 
 [[E0353.examples]]
@@ -2191,6 +2193,42 @@ use std.c
 
 /// zlib's CRC-32 of `len` bytes from `buf`, continuing `crc`.
 pub extern fn crc32(crc: u64, buf: c.Ptr<u8>, len: u32) -> u64
+'''
+
+[E0354]
+title = "wrong C symbol"
+reference = "c.foreign-symbols"
+tier = "systems"
+phase = "types"
+help = "A C symbol is the name that the C library's header declares: letters, digits and `_`, the first not a digit. Two declarations of one symbol in a package have the same types."
+span = "The string that gives the symbol, or the function's name when it has none."
+
+[[E0354.examples]]
+wrong = '''
+extern fn sdl_init(flags: u32) -> i32 = "sdl-init"
+'''
+line = 1
+right = '''
+extern fn sdl_init(flags: u32) -> i32 = "SDL_Init"
+'''
+
+[E0355]
+title = "constant that has no value"
+reference = "declarations.constant-arithmetic"
+tier = "core"
+phase = "types"
+help = "A constant's integer operators are computed while the program is checked, so each result must fit the constant's type. Give the constant a wider type, or change its operands."
+span = "The operation, or the operand's name when the constant it names panics."
+
+[[E0355.examples]]
+wrong = '''
+const BLOCK: u16 = 256
+const BYTES: u16 = BLOCK * 256
+'''
+line = 2
+right = '''
+const BLOCK: u32 = 256
+const BYTES: u32 = BLOCK * 256
 '''
 
 [E0400]
@@ -2835,7 +2873,7 @@ title = "version that understates its API change"
 reference = "versions.checked-versions"
 tier = "core"
 phase = "items"
-help = "A release that removes or changes what other packages use needs a new major version, and one that only adds needs a new minor one. Nothing was written to stilt.toml."
+help = "A release that removes or changes what other packages use needs a new major version, and one that only adds usually needs a new minor one. Nothing was written to stilt.toml."
 span = "The entry's key."
 
 [E0605]

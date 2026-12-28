@@ -12,3 +12,15 @@ name = "Stilt"
 [[lean_exe]]
 name = "stilt-model"
 root = "Main"
+
+[[lean_exe]]
+name = "stilt-syntax"
+root = "SyntaxMain"
+
+[[lean_exe]]
+name = "stilt-mutants"
+root = "MutantsMain"
+
+[[lean_exe]]
+name = "stilt-sharing"
+root = "SharingMain"

@@ -22,17 +22,42 @@ inductive Jump where
   | cont
   | ret (value : Value)
 
+/-- What ends a program before its end: a panic, or a raise that leaves the body of an
+operation after its `resume`. The performance that would take that raise is over, and the
+`with` never raises the error, so nothing is left to take it (handlers.raise-after-resume). That end is
+no panic, as running out of memory is none. -/
+inductive Ending where
+  | panic (kind : PanicKind)
+  | raisedAfterResume
+  deriving DecidableEq, Repr
+
+/-- What a performance gets back: the value that resumes it, or the error that its operation
+raised, which the performance raises (handlers.with). -/
+inductive Answer where
+  | value (v : Value)
+  | error (e : Value)
+
+/-- A property of the value or of the error that an answer holds. -/
+def Answer.Holds (P : Value → Prop) : Answer → Prop
+  | .value v => P v
+  | .error e => P e
+
+theorem Answer.Holds.imp {P Q : Value → Prop} (h : ∀ v, P v → Q v) :
+    ∀ {a : Answer}, a.Holds P → a.Holds Q
+  | .value v, ha => h v ha
+  | .error e, ha => h e ha
+
 /-- How an evaluation ends: with a value, with a raise on its way to a
-`catch`, with a jump on its way to its loop or its function, with a panic, with
+`catch`, with a jump on its way to its loop or its function, with the end of the program, with
 a performance on its way to its handler, or short of fuel. A value, a raise, a
-jump, a panic and a performance come with the state at that point, since neither a raise nor a panic undoes any change
+jump, an end and a performance come with the state at that point, since neither a raise nor a panic undoes any change
 (values.inout-arguments): a panic ends the process, and what the program wrote
 before it, which the state holds, stays written (effects.panic-kinds). `stuck`
 is an evaluation gone wrong, such as reading a field of an integer, which type
 soundness rules out.
 
 A performance of `op` on its argument (handlers.performing-operation) carries
-the rest of the evaluation, from the value that resumes it and the world it
+the rest of the evaluation, from the answer it gets and the world it
 resumes in. The rest goes on from the frames the performance left, since a
 handler's body reaches no place of the code it suspends
 (handlers.resuming-keeps-exclusivity), and in the world the handler's body
@@ -43,20 +68,24 @@ inductive Outcome (σ α : Type) where
   | done (value : α) (state : σ)
   | raised (error : Value) (state : σ)
   | jumped (jump : Jump) (state : σ)
-  | panicked (kind : PanicKind) (state : σ)
+  | ended (why : Ending) (state : σ)
   | performed (op : Operation) (arg : Value) (state : σ)
-      (rest : Value → World → Outcome σ α)
+      (rest : Answer → World → Outcome σ α)
   | outOfFuel
   | stuck
 
-/-- The rest `f` after an outcome: a value goes on to `f`; a raise, a jump, a
-panic and running out of fuel skip it; and a performance's rest goes on to it,
+/-- An evaluation that ends with a panic (effects.panic-kinds). -/
+@[match_pattern] abbrev Outcome.panicked {σ α : Type} (kind : PanicKind) (state : σ) : Outcome σ α :=
+  .ended (.panic kind) state
+
+/-- The rest `f` after an outcome: a value goes on to `f`; a raise, a jump, an
+end and running out of fuel skip it; and a performance's rest goes on to it,
 once resumed. -/
 def Outcome.bind {σ α β : Type} : Outcome σ α → (α → σ → Outcome σ β) → Outcome σ β
   | .done a s, f => f a s
   | .raised e s, _ => .raised e s
   | .jumped j s, _ => .jumped j s
-  | .panicked k s, _ => .panicked k s
+  | .ended k s, _ => .ended k s
   | .performed op v s k, f => .performed op v s fun w x => (k w x).bind f
   | .outOfFuel, _ => .outOfFuel
   | .stuck, _ => .stuck
@@ -77,7 +106,7 @@ def Outcome.turn {σ : Type} : Outcome σ Value → Outcome σ Bool
   | .jumped .brk s' => .done false s'
   | .jumped (.ret v) s' => .jumped (.ret v) s'
   | .raised e s' => .raised e s'
-  | .panicked k s' => .panicked k s'
+  | .ended k s' => .ended k s'
   | .performed op v s' k => .performed op v s' fun w x => (k w x).turn
   | .outOfFuel => .outOfFuel
   | .stuck => .stuck

@@ -1,0 +1,37 @@
+//~ tier: systems
+//~ rule: c.lending-buffer, c.both-implementations
+//~ stdout:
+//~ | 5 6
+//~ | [6, 6, 6, 6, 6, 6, 6, 6]
+//~ | 10 1
+
+// A list is lent again while it is lent, and by several tasks at once: each call lends an address
+// that holds the elements until its own closure returns.
+
+use std.c
+use std.par
+
+type Point = { x: i32, y: i64 }
+
+fn total(points: List<Point>) -> i64 {
+  points.with_ptr(|p| {
+    let ys = points.with_ptr(|q| unsafe because "each holds two points" { q.read().y + p.offset(1).read().y })
+    unsafe because "p still holds two points" { ys + p.read().x.to_i64() - 1 }
+  })
+}
+
+fn main() / io {
+  let points = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
+  let sum = points.with_ptr(|p| {
+    let inner = points.with_ptr(|q| unsafe because "q holds two points" { q.offset(1).read().y })
+    unsafe because "p holds two points" { inner + p.read().x.to_i64() }
+  })
+  print("{sum} {total(points)}")
+  print("{par.map([0, 1, 2, 3, 4, 5, 6, 7], |_| total(points))}")
+  var changed = points
+  changed.with_mut_ptr(|p| {
+    let first = points.with_ptr(|q| unsafe because "q holds two points" { q.read() })
+    unsafe because "p holds two points" { p.write(Point { x: first.x + 9, y: 0 }) }
+  })
+  print("{changed[0].x} {points[0].x}")
+}

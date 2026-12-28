@@ -1,4 +1,5 @@
 import Stilt.Memory
+import Stilt.Panics.Guards
 
 /-!
 # Difference facts
@@ -15,9 +16,11 @@ namespace Stilt
 
 /-- A term of the analysis (facts.terms): zero, the value of an integer binding, the length
 of a list binding, a value that the evaluation has read and not yet used (the `i`th of those
-pending) with its length when it is a list, and the value an expression gives, with its length.
-A term stands for the value that a binding holds where the facts are, so a binding's current
-term is its name, and a new one replaces the old wherever the binding changes. -/
+pending) with its length when it is a list, the value an expression gives, with its length, and
+whether a map binding has a key (facts.map-keys), 1 when it does and 0 otherwise. A term stands
+for the value that a binding holds where the facts are, so a binding's current term is its name,
+and a new one replaces the old wherever the binding changes: a key's presence is a term of the
+map binding's current value, its version, and of the key's binding's. -/
 inductive Term where
   | zero
   | res
@@ -26,6 +29,7 @@ inductive Term where
   | opndLen (i : Nat)
   | val (x : Name)
   | len (xs : Name)
+  | has (m : Name) (k : KeyTerm)
   deriving DecidableEq, Repr
 
 /-- An integer for each term. -/
@@ -116,7 +120,7 @@ def tightenDiffs (F : Facts) : List Diff :=
 
 /-- One round of closure: through every term, then the non-zero terms. -/
 def closeRound (F : Facts) : Facts :=
-  let G := F.terms.foldl closeVia F
+  let G := F.terms.eraseDups.foldl closeVia F
   G.insertAll G.tightenDiffs
 
 /-- Rounds of closure until nothing changes, at most `n` of them. -/
@@ -308,7 +312,7 @@ theorem Holds.tightenDiffs (h : F.Holds ν) (hz : ν .zero = 0) : ∀ d ∈ F.ti
     omega
 
 theorem Holds.closeRound (h : F.Holds ν) (hz : ν .zero = 0) : F.closeRound.Holds ν := by
-  have hg := holds_closeVias F.terms h
+  have hg := holds_closeVias F.terms.eraseDups h
   exact hg.insertAll (hg.tightenDiffs hz)
 
 theorem Holds.closeN (hz : ν .zero = 0) : ∀ (n : Nat) {F : Facts}, F.Holds ν → (F.closeN n).Holds ν

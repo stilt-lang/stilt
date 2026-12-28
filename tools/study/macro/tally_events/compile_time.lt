@@ -1,0 +1,24 @@
+use std.meta
+
+pub type Event =
+  | Opened
+  | Closed
+  | Moved(x: i64, y: i64)
+  | Resized(width: i64, height: i64)
+  | Typed(text: str)
+  | Clicked(button: i64)
+  | Scrolled(by: i64)
+  | Failed(reason: str)
+
+fn tally<T>(values: List<T>) -> List<(str, i64)> {
+  var counts: List<(str, i64)> = []
+  comptime match T.shape() {
+    Variants(cases) => {
+      comptime for c in cases { counts.push((c.name(), values.count(|v| c.get(v).is_some()))) }
+    }
+    _ => {}
+  }
+  counts
+}
+
+pub fn tally_events(events: List<Event>) -> List<(str, i64)> { tally(events) }

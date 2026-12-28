@@ -1,0 +1,27 @@
+pub type Event =
+  | Opened
+  | Closed
+  | Moved(x: i64, y: i64)
+  | Resized(width: i64, height: i64)
+  | Typed(text: str)
+  | Clicked(button: i64)
+  | Scrolled(by: i64)
+  | Failed(reason: str)
+
+fn name(event: Event) -> str {
+  match event {
+    Opened => "Opened"
+    Closed => "Closed"
+    Moved(_, _) => "Moved"
+    Resized(_, _) => "Resized"
+    Typed(_) => "Typed"
+    Clicked(_) => "Clicked"
+    Scrolled(_) => "Scrolled"
+    Failed(_) => "Failed"
+  }
+}
+
+pub fn tally_events(events: List<Event>) -> List<(str, i64)> {
+  let names = ["Opened", "Closed", "Moved", "Resized", "Typed", "Clicked", "Scrolled", "Failed"]
+  names.map(|n| (n, events.count(|e| name(e) == n)))
+}

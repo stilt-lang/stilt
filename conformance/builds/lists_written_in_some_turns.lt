@@ -1,0 +1,102 @@
+//~ rule: builds.same-meaning, values.independent-copies
+//~ stdout:
+//~ | from 0: [9, 9, 9, 9] [1, 2, 3, 4]
+//~ | from 2: [1, 2, 9, 9] [1, 2, 3, 4]
+//~ | from 9: [1, 2, 3, 4] [1, 2, 3, 4]
+//~ | strings: ["a", "z", "z"] ["a", "b", "c"]
+//~ | pairs: [(1, "a"), (0, "z")] [(1, "a"), (2, "b")]
+//~ | both: [0, 2, 0, 4] [1, 7, 3, 7] [1, 2, 3, 4]
+//~ | one: [0, 2, 0, 4] [1, 2, 3, 4] [1, 2, 3, 4]
+//~ | last: 3 of [1, 2, 9, 9]
+//~ | broken off: 2 of [9, 2, 3, 4]
+//~ | carried: 1 1 2 3 5 [0, 0, 0, 5, 8]
+//~ | in turn 2: [[1, 2], [5, 2], [5, 5]] [1, 2]
+
+// A loop that writes a list in some of its turns goes on as it did after the first of them:
+// each turn reads what the turns before left, in a list and in each variable, and what
+// follows the loop reads what its last turn left.
+
+fn replaced<T>(from: List<T>, first: i64, x: T) -> List<T> {
+  var xs = from
+  for i in 0..xs.len() {
+    if i >= first { xs[i] = x }
+  }
+  xs
+}
+
+// `ys` is written only when `some` is true.
+fn two(from: List<i64>, some: bool) -> (List<i64>, List<i64>) {
+  var xs = from
+  var ys = from
+  for i in 0..xs.len() {
+    if i % 2 == 0 { xs[i] = 0 }
+    if i % 2 == 1 && some { ys[i] = 7 }
+  }
+  (xs, ys)
+}
+
+fn last_index(from: List<i64>) -> str {
+  var xs = from
+  var last = 0
+  for i in 0..xs.len() {
+    if i >= 2 { xs[i] = 9 }
+    last = i
+  }
+  "{last} of {xs}"
+}
+
+// The loop stops two turns after the one that writes.
+fn broken_off(from: List<i64>) -> str {
+  var xs = from
+  var after = 0
+  for i in 0..xs.len() {
+    if i == 0 { xs[i] = 9 } else { after += 1 }
+    if after == 2 { break }
+  }
+  "{after} of {xs}"
+}
+
+// Each turn's `next` is the sum of the last two, which it leaves for the turns after it.
+fn carried(zeros: List<i64>) -> str {
+  var xs = zeros
+  var out = ""
+  var a = 0
+  var b = 1
+  for i in 0..xs.len() {
+    let next = a + b
+    if next > 3 { xs[i] = next }
+    a = b
+    b = next
+    out = "{out}{a} "
+  }
+  "{out}{xs}"
+}
+
+// The inner loop runs zero times in the first turn, and `all` shares the list in each.
+fn rows(from: List<i64>) -> List<List<i64>> {
+  var xs = from
+  var all = []
+  for t in 0..3 {
+    for i in 0..t { xs[i] = 5 }
+    all.push(xs)
+  }
+  all
+}
+
+fn main() / io {
+  let xs = [1, 2, 3, 4]
+  for first in [0, 2, 9] { print("from {first}: {replaced(xs, first, 9)} {xs}") }
+  let names = ["a", "b", "c"]
+  print("strings: {replaced(names, 1, "z")} {names}")
+  let pairs = [(1, "a"), (2, "b")]
+  print("pairs: {replaced(pairs, 1, (0, "z"))} {pairs}")
+  let (a, b) = two(xs, true)
+  print("both: {a} {b} {xs}")
+  let (c, d) = two(xs, false)
+  print("one: {c} {d} {xs}")
+  print("last: {last_index(xs)}")
+  print("broken off: {broken_off(xs)}")
+  print("carried: {carried([0, 0, 0, 0, 0])}")
+  let two = [1, 2]
+  print("in turn 2: {rows(two)} {two}")
+}

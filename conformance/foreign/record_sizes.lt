@@ -1,0 +1,38 @@
+//~ tier: systems
+//~ rule: c.records
+
+// A type whose size would be 2^63 bytes or more isn't one that C holds, however it is reached: by one
+// array, by arrays of arrays, by the padding that ends a record, or by fields that each fit.
+
+use std.array
+use std.c
+
+type Most = { bytes: array.Array<u8, 9223372036854775807> }
+
+type Words = { words: array.Array<u64, 1152921504606846975> }
+
+type Many = { words: array.Array<u64, 1152921504606846976> }
+
+type Grid = { cells: array.Array<array.Array<u8, 4294967296>, 4294967296> }
+
+type Padded = { word: u16, bytes: array.Array<u8, 9223372036854775805> }
+
+type Twice = { first: Half, second: Half }
+
+type Half = { bytes: array.Array<u8, 4611686018427387904> }
+
+extern fn most(p: c.Ptr<Most>)
+
+extern fn words(p: c.Ptr<Words>)
+
+extern fn many(p: c.Ptr<Many>) //~ ERROR E0353
+
+extern fn grid(p: c.Ptr<Grid>) //~ ERROR E0353
+
+extern fn padded(p: c.Ptr<Padded>) //~ ERROR E0353
+
+extern fn half(p: c.Ptr<Half>)
+
+extern fn twice(p: c.Ptr<Twice>) //~ ERROR E0353
+
+fn main() {}

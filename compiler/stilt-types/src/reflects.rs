@@ -20,7 +20,7 @@ use stilt_hir::hir::{DeclId, GenericId, Item, Name, Owner};
 
 pub use crate::analyses::implicit::Key;
 pub(crate) use check::{Names, errors};
-pub use queries::{Carried, carried, reflected, reflects as facts_of, tested_traits};
+pub use queries::{Carried, carried, described, reflected, reflects as facts_of, tested_traits};
 use summary::params_of;
 pub(crate) use summary::{Summary, summary};
 

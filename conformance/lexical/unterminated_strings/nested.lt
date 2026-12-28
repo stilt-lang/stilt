@@ -1,0 +1,10 @@
+// The line leaves both literals open, and the outer one comes first.
+fn both(b: str) -> str {
+  "a{b + "c //~ ERROR E0005
+}
+
+// The tokens of the interpolation come after the outer quote, so the `let` that no expression
+// holds isn't read.
+fn after_the_outer(b: str) -> str {
+  "a{b let "c //~ ERROR E0005
+}

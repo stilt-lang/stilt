@@ -2,9 +2,12 @@
 //! row variables and parameters, and the fixes that edit it (goal one-diagnostic-shape).
 
 use stilt_diag::{Edit, Fix};
+use stilt_hir::decls::Lookup;
 use stilt_hir::hir::{GenericId, Name, SignatureSpans};
 use stilt_syntax::TextRange;
 
+use super::exhaustive::Types;
+use crate::params::BoundArgs;
 use crate::ty::{RowParam, Table, Ty};
 
 /// A function's signature, for the messages and fixes of the later phases. Other bodies have no
@@ -14,6 +17,9 @@ pub(crate) struct SigInfo<'a> {
     pub(crate) names: &'a dyn Fn(&GenericId) -> Name,
     /// The function's parameters, its receiver's first: each one's name and where it is.
     pub(crate) params: Vec<(Name, TextRange)>,
+    /// The arguments that the bounds of its type parameters give, a record bound's being the types
+    /// of the fields it names (records.bound-fields).
+    pub(crate) bounds: BoundArgs,
     /// Where fixes may edit the signature: none for a method whose trait's signature binds it.
     pub(crate) spans: Option<&'a SignatureSpans>,
     /// The module's dotted name, and the modules it imports, by which a fix writes a type.
@@ -43,6 +49,15 @@ impl SigInfo<'_> {
     pub(crate) fn end(&self, block: &crate::tast::Block) -> stilt_syntax::TextSize {
         self.block_end
             .unwrap_or_else(|| block.last().map_or_else(Default::default, |s| s.at.end()))
+    }
+
+    /// What the check of a `match` knows of the body's types.
+    pub(super) fn types<'s>(&'s self, decls: &'s dyn Lookup) -> Types<'s> {
+        Types {
+            decls,
+            bounds: &self.bounds,
+            module: self.module,
+        }
     }
 }
 

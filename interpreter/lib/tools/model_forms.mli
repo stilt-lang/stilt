@@ -87,6 +87,11 @@ val typed_binders : Tast.pattern -> (Hir.var * Types.ty) list
 (** The variables a pattern binds, with their types. *)
 
 val block_ty : Tast.block -> Types.ty
+
+val loop_body : Tast.block -> Tast.block
+(** A loop's body as a block of the type [()]: a last expression of another type
+    is dropped, as a statement's value is (expressions.unused-values). *)
+
 (** A block's type: its last expression's, or [()]. *)
 
 val arm : Model_types.cx -> Tast.pattern -> Model_json.t -> Model_json.t
@@ -111,6 +116,14 @@ val eta :
 (** A function or a constructor as a value of a function type, as the parameters
     and body of the closure that calls it with them. *)
 
+val error_e : Ast.loc -> Tast.expr
+(** Code with an error at a position, which panics with [check-error] where it
+    is reached (program.bodies-with-errors). *)
+
+val after : Tast.arg list -> Tast.expr -> Tast.expr
+(** [after args e]: [e] once the arguments are evaluated, in order, and dropped.
+*)
+
 val constant : Model_types.cx -> Tast.expr -> Tast.expr
 (** A constant's read, as the expression its value is. *)
 
@@ -119,3 +132,32 @@ val trait_constant :
 (** [trait_constant cx e trait name self]: the read [e] of the constant [name]
     of [trait] at the type [self], as the expression its value is, the impl's or
     the trait's default (traits.trait-constants). *)
+
+val fn_row : Types.ty -> Types.row
+(** A function type's row. *)
+
+val dropped :
+  Model_types.cx ->
+  Ast.loc ->
+  Model_json.t ->
+  Types.ty ->
+  Model_json.t ->
+  Model_json.t
+(** [dropped cx loc e t rest]: the code [rest] after the statement [e] of the
+    type [t], whose value is dropped (expressions.unused-values). *)
+
+val marked_call :
+  Model_types.cx -> Types.row -> (unit -> Model_json.t) -> Model_json.t
+(** A call of a row, which the function writes: marked by a [try] where it
+    raises and none is around it, as at an instance of a generic function whose
+    row variable raises (effects.marking). *)
+
+val elements : Model_json.t -> Model_json.t
+(** The list of an array's elements, the field of its record. *)
+
+val array_call : string -> Model_json.t list -> Model_json.t
+(** [len] or [to_list] of an array, given its arguments' meanings. *)
+
+val array_of : Model_types.cx -> Types.ty -> Model_json.t list -> Model_json.t
+(** The array of the type whose elements are the list literal of the
+    expressions. *)

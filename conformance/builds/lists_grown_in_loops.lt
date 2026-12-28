@@ -1,0 +1,86 @@
+//~ rule: builds.same-meaning, values.independent-copies
+//~ stdout:
+//~ | grown: 40, 39, 40 [1]
+//~ | grown while shared: [[1], [2, 0], [2, 1, 1], [2, 1, 1, 2]]
+//~ | written after: 40 0 39 41 [1]
+//~ | shrunk: [9, 8] [1, 2, 3, 4]
+//~ | rows moved: [5, 5, 5] 21 [0, 0, 0]
+//~ | through inout: [3, 0, 1, 2] [0]
+
+// A list that grows takes another memory, and its elements move. Every write of the loop
+// reaches the list where it is then, and none reaches what something else holds.
+
+// The first element counts the turns, and the last is the latest turn.
+fn grown(xs: List<i64>) -> str {
+  var ys = xs
+  ys[0] = 0
+  for t in 0..40 {
+    ys[0] += 1
+    ys.push(t)
+    ys[ys.len() - 1] = t
+  }
+  "{ys[0]}, {ys[40]}, {ys.len() - 1} {xs}"
+}
+
+// `all` holds the list of each turn, so each turn's first change to `ys` copies it.
+fn grown_while_shared() -> List<List<i64>> {
+  var ys = [1]
+  var all = [ys]
+  for t in 0..3 {
+    ys[0] = 2
+    if t > 0 { ys[1] = 1 }
+    ys.push(t)
+    all.push(ys)
+  }
+  all
+}
+
+fn written_after(xs: List<i64>) -> str {
+  var ys = xs
+  for t in 0..40 { ys.push(t) }
+  for t in 0..40 { ys[0] = t + 1 }
+  "{ys[0]} {ys[1]} {ys[40]} {ys.len()} {xs}"
+}
+
+fn shrunk(xs: List<i64>) -> str {
+  var ys = xs
+  for t in 0..2 {
+    ys[t] = 9 - t
+    let _ = ys.pop()
+  }
+  "{ys} {xs}"
+}
+
+// The rows move when the outer list grows, between two writes to the first of them.
+fn rows_moved(row: List<i64>) -> str {
+  var rows = [row]
+  for i in 0..3 {
+    rows[0][i] = 4
+    for _ in 0..7 - i { rows.push(row) }
+    for _ in 0..i { rows.push(row) }
+    rows[0][i] += 1
+  }
+  "{rows[0]} {rows.len() - 1} {rows[21]}"
+}
+
+fn grow(inout xs: List<i64>) {
+  for t in 0..3 {
+    xs.push(t)
+    xs[0] = t + 1
+  }
+}
+
+fn through_inout(xs: List<i64>) -> str {
+  var ys = xs
+  grow(inout ys)
+  "{ys} {xs}"
+}
+
+fn main() / io {
+  print("grown: {grown([1])}")
+  print("grown while shared: {grown_while_shared()}")
+  print("written after: {written_after([1])}")
+  print("shrunk: {shrunk([1, 2, 3, 4])}")
+  print("rows moved: {rows_moved([0, 0, 0])}")
+  print("through inout: {through_inout([0])}")
+}

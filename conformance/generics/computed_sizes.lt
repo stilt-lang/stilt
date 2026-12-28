@@ -1,0 +1,34 @@
+//~ rule: generics.value-arguments, generics.constant-arguments, generics.equal-types, declarations.constant-arithmetic
+//~ stdout:
+//~ | 7 12
+//~ | [0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0]
+//~ | 3 true
+
+use std.array
+
+const ROWS: i64 = 3
+const COLS: i64 = 4
+const CELLS: i64 = ROWS * COLS
+
+type Board = { cells: array.Array<i64, CELLS> }
+
+fn at(b: Board, row: i64, col: i64) -> i64 { b.cells[row * COLS + col] }
+
+// A computed constant and its value written out make one type.
+fn listed(cells: array.Array<i64, 12>) -> List<i64> { cells.to_list() }
+
+type Mod<n: u8> = { value: u8 }
+
+const PRIME: u8 = (1 << 3) - 1
+
+fn seven() -> Mod<7> { Mod { value: 3 } }
+
+fn value(m: Mod<PRIME>) -> u8 { m.value }
+
+fn main() / io {
+  var b = Board { cells: array.fill(0) }
+  b.cells[1 * COLS + 2] = 7
+  print("{at(b, 1, 2)} {b.cells.len()}")
+  print("{listed(b.cells)}")
+  print("{value(seven())} {b.cells == array.fill(0) || at(b, 1, 2) == 7}")
+}

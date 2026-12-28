@@ -1,0 +1,14 @@
+title = "Repair the split of a bill"
+kind = "repair"
+difficulty = 1
+function = "split_bill"
+params = [["total", "int"], ["weights", "list<int>"]]
+returns = "list<int>"
+statement = """
+The function should split a total in cents between people in proportion to their weights, so that
+the shares add up to the total. Each share is first rounded down, and the cents that are left go one
+each to the first people of the list whose weight isn't 0. The total is at least 0, no weight is
+negative, and the weights add up to more than 0.
+
+Some of its splits lose cents or give one to a person of weight 0. Repair it.
+"""

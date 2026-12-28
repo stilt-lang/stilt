@@ -1,0 +1,5 @@
+use std.meta
+
+pub macro some(p: meta.Pattern) -> meta.Pattern { p }
+
+fn wrong() -> i64 { "one" } //~ ERROR E0311

@@ -1,0 +1,12 @@
+title = "Merge overlapping intervals"
+kind = "algorithm"
+difficulty = 1
+function = "merge_intervals"
+params = [["intervals", "list<(int, int)>"]]
+returns = "list<(int, int)>"
+statement = """
+Each interval is a pair of its first and last integers, both included, with the first at most the
+last. Give the fewest intervals that cover the same integers as the given ones, sorted by their
+first integer. Two intervals merge when they share an integer, and also when one ends just before
+the other begins: (1, 2) and (3, 5) merge into (1, 5).
+"""

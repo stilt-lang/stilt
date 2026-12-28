@@ -22,6 +22,39 @@ def Value.lenOr : Value → Int
   | .list vs => vs.length
   | _ => 0
 
+/-- Whether the map that `m` holds in a frame has the key `k` (facts.map-keys). -/
+def KeyTerm.present (fr : Copy.Frame) (m : Name) (k : KeyTerm) : Bool :=
+  match fr.lookup m, k.value fr with
+  | some mv, some v =>
+    match mv.map? with
+    | some (es, _) => Entries.has v es
+    | none => false
+  | _, _ => false
+
+theorem KeyTerm.present_iff {fr : Copy.Frame} {m : Name} {k : KeyTerm} :
+    k.present fr m = true ↔ (Known.has m k).Holds fr := by
+  simp only [Known.Holds]
+  constructor
+  · intro h
+    unfold KeyTerm.present at h
+    split at h
+    · rename_i mv v hm hv
+      split at h
+      · rename_i es d hmap
+        exact ⟨mv, v, es, d, hm, hv, hmap, h⟩
+      · cases h
+    · cases h
+  · rintro ⟨mv, v, es, d, hm, hv, hmap, hh⟩
+    simp [KeyTerm.present, hm, hv, hmap, hh]
+
+/-- Frames that agree on a map's binding and its key's agree on whether it has the key. -/
+theorem KeyTerm.present_congr {fr fr' : Copy.Frame} {m : Name} {k : KeyTerm}
+    (h : ∀ y ∈ m :: k.reads, fr'.lookup y = fr.lookup y) : k.present fr' m = k.present fr m := by
+  have hm := h m List.mem_cons_self
+  have hk : k.value fr' = k.value fr := by
+    cases k <;> simp_all [KeyTerm.value, KeyTerm.reads]
+  simp only [KeyTerm.present, hm, hk]
+
 /-- What each term stands for, in a frame, with the values read and not yet used `st`, after
 an expression gave `v` (facts.terms). -/
 def Copy.Frame.nu (fr : Copy.Frame) (st : List Value) (v : Value) : Valuation
@@ -32,6 +65,7 @@ def Copy.Frame.nu (fr : Copy.Frame) (st : List Value) (v : Value) : Valuation
   | .opndLen i => (st.getD i .unit).lenOr
   | .val x => ((fr.lookup x).getD .unit).intOr
   | .len xs => ((fr.lookup xs).getD .unit).lenOr
+  | .has m k => if k.present fr m then 1 else 0
 
 @[simp] theorem Copy.Frame.nu_zero (fr : Copy.Frame) (st : List Value) (v : Value) :
     fr.nu st v .zero = 0 := rfl
@@ -41,11 +75,23 @@ def Term.name? : Term → Option Name
   | .val x | .len x => some x
   | _ => none
 
+/-- The bindings whose values a term reads. -/
+def Term.reads : Term → List Name
+  | .val x | .len x => [x]
+  | .has m k => m :: k.reads
+  | _ => []
+
+/-- Whether a term is no key's presence whose key reads `x`. -/
+def Term.keyClear (x : Name) : Term → Bool
+  | .has _ k => decide (x ∉ k.reads)
+  | _ => true
+
 /-- Whether a term keeps what it stands for across code that writes the names of `W` and gives
 a value of its own: neither the value given nor a binding of `W`. -/
 def Term.keeps (W : List Name) : Term → Bool
   | .res | .reslen => false
   | .val x | .len x => decide (x ∉ W)
+  | .has m k => decide (∀ y ∈ m :: k.reads, y ∉ W)
   | _ => true
 
 /-- Whether a term keeps what it stands for while the values read and not yet used are those
@@ -82,6 +128,9 @@ theorem nu_keeps (k : Frame.Keeps W L fr fr') {t : Term} (ht : t.keeps W = true)
   | len x =>
     simp only [Term.keeps, decide_eq_true_eq] at ht
     simp only [Copy.Frame.nu, k.lookup ht]
+  | has m kt =>
+    simp only [Term.keeps, decide_eq_true_eq] at ht
+    simp only [Copy.Frame.nu, KeyTerm.present_congr fun y hy => k.lookup (ht y hy)]
   | res | reslen => simp [Term.keeps] at ht
   | zero | opnd _ | opndLen _ => rfl
 
@@ -89,15 +138,20 @@ theorem nu_noRes {t : Term} (ht : (!t.isRes) = true) : fr.nu st v' t = fr.nu st 
   cases t <;> simp_all [Term.isRes, Copy.Frame.nu]
 
 /-- A new binding of `x` keeps every term but `x`'s value and length. -/
-theorem nu_bind {x : Name} {u : Value} {t : Term} (ht : t.name? ≠ some x) :
+theorem nu_bind {x : Name} {u : Value} {t : Term} (ht : x ∉ t.reads) :
     Copy.Frame.nu ((x, u) :: fr) st v t = fr.nu st v t := by
   cases t with
   | val y =>
-    have : (y == x) = false := by simpa [Term.name?] using ht
+    have : (y == x) = false := beq_false_of_ne fun e => ht (by simp [Term.reads, e])
     simp [Copy.Frame.nu, List.lookup_cons, this]
   | len y =>
-    have : (y == x) = false := by simpa [Term.name?] using ht
+    have : (y == x) = false := beq_false_of_ne fun e => ht (by simp [Term.reads, e])
     simp [Copy.Frame.nu, List.lookup_cons, this]
+  | has m k =>
+    simp only [Copy.Frame.nu]
+    rw [KeyTerm.present_congr fun y hy => ?_]
+    have hne : (y == x) = false := beq_false_of_ne fun e => ht (e ▸ hy)
+    simp [List.lookup_cons, hne]
   | _ => rfl
 
 /-- A value read and pushed on the stack keeps every term below. -/
@@ -183,6 +237,6 @@ theorem Outcome.Keeps.meets {W L : List Name} {F : Facts} {st : List Value} {s :
   | .jumped .cont _, k => hF.after k
   | .jumped (.ret _) _, _ => trivial
   | .performed _ _ _ _, ⟨_, hk⟩ => fun w x => Outcome.Keeps.meets hF (hk w x)
-  | .raised _ _, _ | .panicked _ _, _ | .outOfFuel, _ | .stuck, _ => trivial
+  | .raised _ _, _ | .ended _ _, _ | .outOfFuel, _ | .stuck, _ => trivial
 
 end Stilt

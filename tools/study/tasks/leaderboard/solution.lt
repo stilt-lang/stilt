@@ -1,0 +1,9 @@
+pub type Player = { name: str, score: i64, seconds: i64 }
+
+pub fn leaderboard(players: List<Player>) -> List<(i64, str)> {
+  let ranked = players.sorted_by(|p| (-p.score, p.seconds, p.name))
+  ranked.map(|p| {
+    let ahead = ranked.count(|q| (-q.score, q.seconds) < (-p.score, p.seconds))
+    (ahead + 1, p.name)
+  })
+}

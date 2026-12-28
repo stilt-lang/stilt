@@ -29,7 +29,7 @@ Interpolation builds strings ([expressions.no-string-plus](../08-expressions.md#
 
 ## Struct literals and heads
 
-`Name {` begins a struct literal only after an uppercase name, `Self` or a path that ends in one ([expressions.struct-literals](../08-expressions.md#expressions.struct-literals)). A head ends at the first `{` outside parentheses and brackets ([expressions.heads](../08-expressions.md#expressions.heads)). So `if x == None {` and `while n < MAX {` mean what they say, and a literal in a head is written in parentheses, as Rust also requires.
+`Name {` begins a struct literal only after an uppercase name, `Self` or a path that ends in one ([expressions.struct-literals](../08-expressions.md#expressions.struct-literals)). A head ends at the first `{` outside parentheses and brackets that isn't part of a pattern or a type ([expressions.heads](../08-expressions.md#expressions.heads)). So `if x == None {` and `while n < MAX {` mean what they say, and a literal in a head is written in parentheses, as Rust also requires.
 
 Every field of a struct literal is given once ([expressions.struct-literal-fields](../08-expressions.md#expressions.struct-literal-fields)). The form that copies the others from a base is update syntax ([records.update](../07-types.md#records.update)).
 

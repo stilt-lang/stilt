@@ -1,0 +1,11 @@
+title = "Shortest path in a grid"
+kind = "algorithm"
+difficulty = 3
+function = "shortest_path"
+params = [["grid", "list<str>"]]
+returns = "option<int>"
+statement = """
+The grid is a list of rows of the same length. `S` is the start, `E` is the end, `#` is a wall and
+`.` is free. Give the fewest steps from `S` to `E`, or nothing when no path leads there. A step
+goes to a cell above, below, left or right that isn't a wall. The grid holds one `S` and one `E`.
+"""

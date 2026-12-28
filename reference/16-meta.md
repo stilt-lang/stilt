@@ -19,7 +19,7 @@ An arm's pattern is a group, `( … )` or `[ … ]`, of **matchers**, optionally
 - a group, `( … )`, `[ … ]` or `{ … }`, of matchers;
 - any other token, which matches itself.
 
-Tests: [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/repetitions.lt](../conformance/macros/repetitions.lt).
+Tests: [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/repetitions.lt](../conformance/macros/repetitions.lt), [macros/reserved_tokens.lt](../conformance/macros/reserved_tokens.lt).
 
 <a id="macros.pattern-checks"></a>
 A pattern must keep these rules:
@@ -66,11 +66,14 @@ A use's tokens are matched against the arms in order, and the first arm that mat
 
 - a fragment matches the longest form of its kind that its follower allows;
 - a repetition runs as many rounds as it can, stopping before a separator that no further round follows;
+- a round takes at least one token besides its separator, since a repetition whose rounds took none could go round forever. So `$( $($x: name)* )+` matches no empty group, though `$($x: name)*` alone does;
 - a trailing block matches the use's trailing block, so an arm without one matches only a use without one.
 
-A use that no arm matches is E0222, *use that no arm matches*, at the furthest token that any arm reached. Its message says what that arm expected there, as a closing bracket that came too soon, or no trailing block. A macro whose declaration has an error expands no use, and reports nothing at its uses.
+A use that no arm matches is E0222, *use that no arm matches*, at the furthest token that any arm reached. Its message says what that arm expected there, as a closing bracket that came too soon, or no trailing block. When several arms reach that token, it speaks of the first of them. When that arm expects several things there, the message names the one that matching tries first. Matching tries another round of a repetition before what follows the repetition. A macro whose declaration has an error expands no use, and reports nothing at its uses.
 
-Tests: [macros/broken_template](../conformance/macros/broken_template/), [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/repetitions.lt](../conformance/macros/repetitions.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt).
+Tests: [macros/broken_template](../conformance/macros/broken_template/), [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/repetitions.lt](../conformance/macros/repetitions.lt), [macros/rounds_without_tokens.lt](../conformance/macros/rounds_without_tokens.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt).
+
+Checked by: also the snapshots of E0222 in `tests/diagnostics/`, which `just diagnostics` checks.
 
 <a id="macros.expansion"></a>
 The template of the arm that matched, each fragment replaced by the form it matched, replaces the use. It is then resolved and checked as code written there. Each fragment stays one form, as if parenthesized, so `$x * 2` with `$x` matching `1 + 2` is `(1 + 2) * 2`. A fragment that the template names twice is evaluated twice, as written.
@@ -78,9 +81,9 @@ The template of the arm that matched, each fragment replaced by the form it matc
 Tests: [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/repetitions.lt](../conformance/macros/repetitions.lt).
 
 <a id="macros.hygiene"></a>
-A pattern macro's expansion is hygienic. A name that the template binds, by `let`, `var`, a pattern, a closure's parameter or a `for`, is fresh. No name the user wrote refers to it, and it hides none of the user's. Any other name that the template writes resolves where the macro is declared, among the items and imports of its module, private ones included. What the using module declares or imports doesn't change where it resolves. The tokens of a fragment resolve where the use is, as the user wrote them, so a fragment can't name a binding that the template made. So in `syntax swap { ($a: name, $b: name) => { let tmp = $a; $a = $b; $b = tmp } }`, the template's `tmp` never captures the user's, and `swap!(tmp, y)` swaps the user's two variables.
+A pattern macro's expansion is hygienic. A name that the template binds, by `let`, `var`, a pattern, a closure's parameter or a `for`, is fresh. No name the user wrote refers to it, and it hides none of the user's. Any other name that the template writes resolves where the macro is declared, among the items and imports of its module, private ones included. A member that the template names after a `.` may be private to that module as well. What the using module declares or imports doesn't change where it resolves. The tokens of a fragment resolve where the use is, as the user wrote them, so a fragment can't name a binding that the template made. So in `syntax swap { ($a: name, $b: name) => { let tmp = $a; $a = $b; $b = tmp } }`, the template's `tmp` never captures the user's, and `swap!(tmp, y)` swaps the user's two variables.
 
-Tests: [macros/across_modules/main.lt](../conformance/macros/across_modules/main.lt), [macros/hygiene.lt](../conformance/macros/hygiene.lt).
+Tests: [macros/across_modules/main.lt](../conformance/macros/across_modules/main.lt), [macros/hygiene.lt](../conformance/macros/hygiene.lt), [macros/private_members/](../conformance/macros/private_members/).
 
 <a id="macros.advanced-tier"></a>
 A module that declares a pattern macro is in the advanced tier ([program.module-tier](04-programs.md#program.module-tier)). A module that only uses one declared elsewhere stays in its tier, whatever forms the expansion writes, as one that only calls a method of an advanced trait does ([traits.advanced-tier](11-traits.md#traits.advanced-tier)).
@@ -130,7 +133,7 @@ A static expression is one of these:
 - a call of a function, a method, a trait's member or a variant named directly, whose receiver and arguments are static, and whose row is empty once its type parameters are instantiated. Its implicit effects don't count, so it may panic, allocate or diverge;
 - a bound test, and the queries of reflection that [meta.static-reflection](#meta.static-reflection) lists.
 
-Tests: [reflection/static.lt](../conformance/reflection/static.lt), [staging/branches.lt](../conformance/staging/branches.lt), [staging/static_expressions.lt](../conformance/staging/static_expressions.lt), [staging/static_panic.lt](../conformance/staging/static_panic.lt).
+Tests: [reflection/static.lt](../conformance/reflection/static.lt), [staging/branches.lt](../conformance/staging/branches.lt), [staging/static_conversions.lt](../conformance/staging/static_conversions.lt), [staging/static_expressions.lt](../conformance/staging/static_expressions.lt), [staging/static_panic.lt](../conformance/staging/static_panic.lt).
 
 <a id="meta.not-static"></a>
 Nothing else is static. Among the forms that aren't are a function's parameter, a `var`, a closure, a call through a function value, and a call whose row isn't empty, as `print(…)` or `fs.read(…)`. A block, an `if`, a `match`, a loop, `try` and `else` aren't static either.
@@ -167,9 +170,9 @@ In `std.meta`, and in a module that names it with `use`, two queries apply to ev
 - `T.shape()` is the shape of `T`, a value of type `meta.Shape<T>`;
 - `T.name()` is `T`'s name as a diagnostic writes it, such as `"Point"` or `"List<i64>"`.
 
-A function or a constant named `shape` or `name` that the type has is found first. It may be the type's own, come from a visible trait with an impl for the type, or come from a type parameter's bounds. In a generic body, `T.shape()` is resolved once, from `T`'s bounds, whatever type later instantiates `T`. In a module that doesn't name `std.meta`, `T.shape()` and `T.name()` are only what the type's members make them. So there, `T.shape()` on a type without a member `shape` is E0314, *no such method or member* ([traits.method-resolution](11-traits.md#traits.method-resolution)).
+A function or a constant named `shape` or `name` that the type has is found first, unless it is private to another module ([program.visibility](04-programs.md#program.visibility)). It may be the type's own, come from a visible trait with an impl for the type, or come from a type parameter's bounds. In a generic body, `T.shape()` is resolved once, from `T`'s bounds, whatever type later instantiates `T`. In a module that doesn't name `std.meta`, `T.shape()` and `T.name()` are only what the type's members make them. So there, `T.shape()` on a type without a member `shape` is E0314, *no such method or member* ([traits.method-resolution](11-traits.md#traits.method-resolution)).
 
-Tests: [reflection/broken_own_shape.lt](../conformance/reflection/broken_own_shape.lt), [reflection/impl_params.lt](../conformance/reflection/impl_params.lt), [reflection/names.lt](../conformance/reflection/names.lt), [reflection/names_without_meta.lt](../conformance/reflection/names_without_meta.lt), [reflection/shape_called_with_an_argument.lt](../conformance/reflection/shape_called_with_an_argument.lt), [reflection/shapes_integers.lt](../conformance/reflection/shapes_integers.lt), [reflection/shapes_scalars.lt](../conformance/reflection/shapes_scalars.lt), [reflection/trait_parameter_name.lt](../conformance/reflection/trait_parameter_name.lt).
+Tests: [reflection/broken_own_shape.lt](../conformance/reflection/broken_own_shape.lt), [reflection/impl_params.lt](../conformance/reflection/impl_params.lt), [reflection/names.lt](../conformance/reflection/names.lt), [reflection/names_without_meta.lt](../conformance/reflection/names_without_meta.lt), [reflection/private_own_name/](../conformance/reflection/private_own_name/), [reflection/shape_called_with_an_argument.lt](../conformance/reflection/shape_called_with_an_argument.lt), [reflection/shapes_integers.lt](../conformance/reflection/shapes_integers.lt), [reflection/shapes_scalars.lt](../conformance/reflection/shapes_scalars.lt), [reflection/trait_parameter_name.lt](../conformance/reflection/trait_parameter_name.lt).
 
 <a id="meta.shapes"></a>
 A type's shape is the first case of this table that fits it:
@@ -255,16 +258,18 @@ A function **reflects** on a type parameter `T` when its body names `T.shape()`,
 
 `reflects T` is an inferred fact, as implicit effects are ([facts.implicit-effects](15-facts.md#facts.implicit-effects)). No bound declares it, and `stilt show` prints it beside the function's signature. No `without` names it, and it is no part of a package's API ([versions.facts-in-api](21-versions.md#versions.facts-in-api)).
 
-Tests: [reflection/build.lt](../conformance/reflection/build.lt), [reflection/fresh_types.lt](../conformance/reflection/fresh_types.lt), [reflection/reflects_accepted.lt](../conformance/reflection/reflects_accepted.lt), [reflection/reflects_errors.lt](../conformance/reflection/reflects_errors.lt).
+Tests: [reflection/build.lt](../conformance/reflection/build.lt), [reflection/fields_reflected_alone.lt](../conformance/reflection/fields_reflected_alone.lt), [reflection/fresh_types.lt](../conformance/reflection/fresh_types.lt), [reflection/reflects_accepted.lt](../conformance/reflection/reflects_accepted.lt), [reflection/reflects_errors.lt](../conformance/reflection/reflects_errors.lt).
 
 <a id="meta.types-without-shape"></a>
 A function type, a handler type, and a native type of `std` to which [meta.shapes](#meta.shapes) gives no case have no shape. `View`, `Iter`, `Lazy`, `Shared`, `Task` and `Scope` are among those native types.
 
 A function that reflects on `T` is instantiated by a call or by naming it as a value. There, the type given for `T` must have a shape, unless it has an impl of one of the function's guards. When the function reflects on the parts of `T`, each type that `T`'s fields, elements and payloads hold, at any depth, must have a shape too. These types are walked depth first in the order of [meta.shapes](#meta.shapes), each type once, skipping a type with an impl of a guard and what it holds.
 
-The first type that fails is E0350, *type without a shape given to a function that reflects*. It is reported once, at the first argument whose type holds it, or at the call or the name when none does. Its message names that type, the types that hold it, and the chain of functions that reflect, from the one instantiated to the one that names `T.shape()`.
+A type **grows** when a parameter of its declaration is on a cycle with a growing edge, in the graph of [tests.growth-test](19-tools.md#tests.growth-test). It then holds a larger type of its own declaration, which holds a larger one again, without end. With `type Nested<T> = | Flat(T) | Nest(Nested<List<T>>)`, `Nested<i64>` holds `Nested<List<i64>>`, which holds `Nested<List<List<i64>>>`. No finite shape describes the parts of such a type. So where the function reflects on the parts of `T`, a type that grows fails, as one without a shape, when the walk goes from it into three more types of its declaration, each held by the one before, as from `Nested<i64>` into `Nested<List<List<List<i64>>>>`. A walk that ends before that, at types with an impl of a guard, accepts it. In the graph of this walk, a type declaration that has an impl of a guard for every argument holds nothing, since the walk skips its types. The walk therefore ends for every type. A function that reflects on `T` alone reads nothing of what `T` holds, so `T` may grow there.
 
-Tests: [json/reflection_errors.lt](../conformance/json/reflection_errors.lt), [reflection/reflects_accepted.lt](../conformance/reflection/reflects_accepted.lt), [reflection/reflects_errors.lt](../conformance/reflection/reflects_errors.lt).
+The first type that fails is E0350, *type without a shape given to a function that reflects*. It is reported once, at the first argument whose type holds it, or at the call or the name when none does. Its message names that type, the types that hold it, and the chain of functions that reflect, from the one instantiated to the one that names `T.shape()`. The arguments' types are read as far into a type that grows as the walk goes, whatever the guards.
+
+Tests: [json/reflection_errors.lt](../conformance/json/reflection_errors.lt), [reflection/fields_reflected_alone.lt](../conformance/reflection/fields_reflected_alone.lt), [reflection/growing_types.lt](../conformance/reflection/growing_types.lt), [reflection/growing_types_accepted.lt](../conformance/reflection/growing_types_accepted.lt), [reflection/reflects_accepted.lt](../conformance/reflection/reflects_accepted.lt), [reflection/reflects_errors.lt](../conformance/reflection/reflects_errors.lt).
 
 <a id="meta.unseen-instantiations"></a>
 A type given for a type parameter of the function in which the instantiation stands makes that function reflect ([meta.reflects](#meta.reflects)). So the error is reported where a type without a shape is first written. Where an instantiation can't be seen, E0350 is at the expression that reflects or instantiates. These instantiations can't be seen:
@@ -317,12 +322,12 @@ A procedural macro's body is checked as the body of a function of its signature.
 
 Its implicit effects are allowed: it allocates, and a panic stops it ([macros.step-limits](#macros.step-limits)). Its body is not compared with other bodies for duplicates ([docs.bodies-compared](04-programs.md#docs.bodies-compared)).
 
-Tests: [packages/granted_macro_run](../conformance/packages/granted_macro_run/), [procedural/bodies/main.lt](../conformance/procedural/bodies/main.lt), [procedural/copies.lt](../conformance/procedural/copies.lt), [procedural/declaration_errors.lt](../conformance/procedural/declaration_errors.lt), [procedural/effects/main.lt](../conformance/procedural/effects/main.lt), [procedural/numbers](../conformance/procedural/numbers/), [procedural/reaching_io/main.lt](../conformance/procedural/reaching_io/main.lt).
+Tests: [packages/granted_macro_run](../conformance/packages/granted_macro_run/), [procedural/bodies/main.lt](../conformance/procedural/bodies/main.lt), [procedural/copies.lt](../conformance/procedural/copies.lt), [procedural/declaration_errors.lt](../conformance/procedural/declaration_errors.lt), [procedural/effects/main.lt](../conformance/procedural/effects/main.lt), [procedural/numbers](../conformance/procedural/numbers/), [procedural/raising_handler/main.lt](../conformance/procedural/raising_handler/main.lt), [procedural/reaching_io/main.lt](../conformance/procedural/reaching_io/main.lt).
 
 <a id="macros.meta-use"></a>
-`meta use a.b` makes the procedural macros of the module `a.b` available as `b.name!`, and nothing else of it. `use a.b` makes its other items available, its pattern macros among them. A module may write both. `meta use` is an import, so a cycle through it is E0206, *import cycle* ([program.no-cycles](04-programs.md#program.no-cycles)). A procedural macro is used only through `meta use`. In its own module, `name!(…)`, in code or in a quote, is E0212, *wrong kind of name*, and so is its name without `!`.
+`meta use a.b` makes the procedural macros of the module `a.b` available as `b.name!`, and nothing else of it. `use a.b` makes its other items available, its pattern macros among them. A module may write both, and two different modules may take one name `b` so. Then `b.name!` names a procedural macro that isn't private if the first has one of that name, and a pattern macro of the second otherwise. `meta use` is an import, so a cycle through it is E0206, *import cycle* ([program.no-cycles](04-programs.md#program.no-cycles)). A procedural macro is used only through `meta use`. In its own module, `name!(…)`, in code or in a quote, is E0212, *wrong kind of name*, and so is its name without `!`.
 
-Tests: [checking/broken_procedural_macro.lt](../conformance/checking/broken_procedural_macro.lt), [procedural/cycle/main.lt](../conformance/procedural/cycle/main.lt), [procedural/imports_both/main.lt](../conformance/procedural/imports_both/main.lt), [procedural/imports_meta_only/main.lt](../conformance/procedural/imports_meta_only/main.lt), [procedural/meta_use_begins_a_part.lt](../conformance/procedural/meta_use_begins_a_part.lt), [procedural/names.lt](../conformance/procedural/names.lt), [procedural/own_module.lt](../conformance/procedural/own_module.lt), [procedural/part_words.lt](../conformance/procedural/part_words.lt).
+Tests: [checking/broken_procedural_macro.lt](../conformance/checking/broken_procedural_macro.lt), [procedural/cycle/main.lt](../conformance/procedural/cycle/main.lt), [procedural/imports_both/main.lt](../conformance/procedural/imports_both/main.lt), [procedural/imports_meta_only/main.lt](../conformance/procedural/imports_meta_only/main.lt), [procedural/meta_use_begins_a_part.lt](../conformance/procedural/meta_use_begins_a_part.lt), [procedural/names.lt](../conformance/procedural/names.lt), [procedural/own_module.lt](../conformance/procedural/own_module.lt), [procedural/part_words.lt](../conformance/procedural/part_words.lt), [procedural/private_beside_pattern/](../conformance/procedural/private_beside_pattern/).
 
 <a id="macros.quote"></a>
 A **quote** is an expression that writes code (the `quote` production, [syntax.expressions](03-syntax.md#syntax.expressions)). It has four forms:
@@ -352,9 +357,9 @@ Tests: [procedural/limits/main.lt](../conformance/procedural/limits/main.lt), [p
 Tests: [procedural/quote_errors.lt](../conformance/procedural/quote_errors.lt), [procedural/splices/main.lt](../conformance/procedural/splices/main.lt).
 
 <a id="macros.quote-hygiene"></a>
-A quote's names are resolved where the quote is written, when its module is checked. So its hygiene is lexical, and nothing breaks it. A name that the quote binds, by `let`, `var`, a pattern, a closure's parameter or a `for`, is fresh in each expansion. No name the user wrote refers to it, and it hides none of the user's. Any other name that the quote writes resolves among the items and imports of the macro's module, private ones included. A name that names nothing there is E0211, *unknown name*, at the name. This includes a local of the macro's own code, as `n` after `let n = 3`, whose fix writes `$n`. A spliced `meta.Name` resolves as its kind says ([macros.tokens-and-code](#macros.tokens-and-code)).
+A quote's names are resolved where the quote is written, when its module is checked. So its hygiene is lexical, and nothing breaks it. A name that the quote binds, by `let`, `var`, a pattern, a closure's parameter or a `for`, is fresh in each expansion. No name the user wrote refers to it, and it hides none of the user's. Any other name that the quote writes resolves among the items and imports of the macro's module, private ones included. A member that the quote names after a `.` may be private to that module as well. A name that names nothing there is E0211, *unknown name*, at the name. This includes a local of the macro's own code, as `n` after `let n = 3`, whose fix writes `$n`. A spliced `meta.Name` resolves as its kind says ([macros.tokens-and-code](#macros.tokens-and-code)).
 
-Tests: [procedural/hygiene/main.lt](../conformance/procedural/hygiene/main.lt), [procedural/quote_errors.lt](../conformance/procedural/quote_errors.lt).
+Tests: [procedural/hygiene/main.lt](../conformance/procedural/hygiene/main.lt), [procedural/private_members/](../conformance/procedural/private_members/), [procedural/quote_errors.lt](../conformance/procedural/quote_errors.lt).
 
 <a id="macros.linking"></a>
 An expansion that names an item of the macro's module or of its imports makes that item part of the program, as if the using module had named it. Nothing else of the macro's module is part of the program.
@@ -422,9 +427,9 @@ Tests: [procedural/errors/main.lt](../conformance/procedural/errors/main.lt), [p
 Checked by: also the toolchain's tests of named files, a link inside the package to a file outside it (`compiler/stilt-cli/tests/macros.rs`).
 
 <a id="macros.running"></a>
-A procedural macro's body runs once per use, given its parts. Its result replaces the use, which is then resolved and checked as code written there ([macros.expansion](#macros.expansion)). A macro sees only its parts and the files they name. So the same parts and files give the same expansion, and the order in which uses expand is not observable.
+A procedural macro's body runs once per use, given its parts. Its result replaces the use, which is then resolved and checked as code written there ([macros.expansion](#macros.expansion)). A macro sees only its parts and the files they name. So the same parts and files give the same expansion, and the order in which uses expand shows only when they pass a limit ([macros.expansion-size](#macros.expansion-size)).
 
-Tests: [procedural/bodies/main.lt](../conformance/procedural/bodies/main.lt), [procedural/forms/main.lt](../conformance/procedural/forms/main.lt), [procedural/hygiene/main.lt](../conformance/procedural/hygiene/main.lt), [procedural/natives_both_ways/main.lt](../conformance/procedural/natives_both_ways/main.lt), [procedural/numbers](../conformance/procedural/numbers/), [procedural/splices/main.lt](../conformance/procedural/splices/main.lt).
+Tests: [macros/order_of_limits.lt](../conformance/macros/order_of_limits.lt), [procedural/bodies/main.lt](../conformance/procedural/bodies/main.lt), [procedural/forms/main.lt](../conformance/procedural/forms/main.lt), [procedural/hygiene/main.lt](../conformance/procedural/hygiene/main.lt), [procedural/natives_both_ways/main.lt](../conformance/procedural/natives_both_ways/main.lt), [procedural/numbers](../conformance/procedural/numbers/), [procedural/splices/main.lt](../conformance/procedural/splices/main.lt).
 
 <a id="macros.raised-errors"></a>
 A macro that raises `e` gives one diagnostic, E0225, *error raised by a macro*, at `e`'s span. It carries `e`'s message and notes, and a note that names the macro. A span in a named file places the diagnostic at the literal that names the file, with a note that gives the file's line and column.
@@ -432,9 +437,11 @@ A macro that raises `e` gives one diagnostic, E0225, *error raised by a macro*, 
 Tests: [procedural/errors/main.lt](../conformance/procedural/errors/main.lt), [procedural/file_errors/main.lt](../conformance/procedural/file_errors/main.lt).
 
 <a id="macros.failed-uses"></a>
-A use whose macro raises, doesn't finish ([macros.step-limits](#macros.step-limits)), or has an error in its module ([macros.expansion-order](#macros.expansion-order)) stands as a **failed use**. No other diagnostic follows from a failed use. In an expression or a type, a failed use has the error type ([errors.error-type](18-errors.md#errors.error-type)). In a pattern, it matches every value and binds nothing. In the scope that a failed pattern opens, a name that names nothing has the error type and is reported nowhere ([program.programs-with-errors](04-programs.md#program.programs-with-errors)), and a literal whose expected type is the error type is not range-checked.
+A use whose macro raises, doesn't finish ([macros.step-limits](#macros.step-limits)), or has an error in its module ([macros.expansion-order](#macros.expansion-order)) stands as a **failed use**. No other diagnostic follows from a failed use. In an expression or a type, a failed use has the error type ([errors.error-type](18-errors.md#errors.error-type)). In a pattern, it matches every value and binds nothing. A literal whose expected type is the error type is not range-checked.
 
-Tests: [procedural/broken/main.lt](../conformance/procedural/broken/main.lt), [procedural/errors/main.lt](../conformance/procedural/errors/main.lt), [procedural/use_errors/main.lt](../conformance/procedural/use_errors/main.lt).
+The pattern could have bound any lowercase name that the use's arguments write. So in the scope that a failed pattern opens, each of those names has the error type, whatever it names outside, unless the rest of the pattern binds it. The words of a string literal among the arguments count, since `Text.lex` reads names in it ([macros.tokens-and-code](#macros.tokens-and-code)). So in `bad.some!(x) => x.len()`, nothing is reported of `x`, even where an `x: i64` stands outside. A name that names nothing has the error type there too, and is reported nowhere. Any other name keeps its meaning and its errors, even one that is written only in a file that the use names. An alternative beside a failed one may bind other names ([patterns.or-patterns](09-patterns.md#patterns.or-patterns)).
+
+Tests: [procedural/broken/main.lt](../conformance/procedural/broken/main.lt), [procedural/errors/main.lt](../conformance/procedural/errors/main.lt), [procedural/failed_pattern_names/main.lt](../conformance/procedural/failed_pattern_names/main.lt), [procedural/use_errors/main.lt](../conformance/procedural/use_errors/main.lt).
 
 <a id="macros.step-limits"></a>
 A macro's run is counted in steps:
@@ -479,12 +486,16 @@ Tests: [procedural/tier/main.lt](../conformance/procedural/tier/main.lt).
 <a id="macros.nested-expansions"></a>
 A template or a quote may use macros, its own macro among them, and each use in an expansion is expanded in turn. A use expanded inside 128 nested expansions, of pattern and procedural macros together, is E0224, *expansion too deep*, at the use that the user wrote. Its message names the chain of macros.
 
-Tests: [macros/exponential.lt](../conformance/macros/exponential.lt), [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt), [procedural/limits/main.lt](../conformance/procedural/limits/main.lt).
+Tests: [macros/exponential.lt](../conformance/macros/exponential.lt), [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/order_of_limits.lt](../conformance/macros/order_of_limits.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt), [procedural/limits/main.lt](../conformance/procedural/limits/main.lt).
 
 <a id="macros.expansion-size"></a>
-The expansions that a use the user wrote leads to hold at most 100,000 tokens in all. They are the use's own expansion and every expansion nested in it, of pattern and procedural macros together. Each counts the tokens of the code it gives: a pattern macro's template with its fragments substituted, or a procedural macro's result. An expansion that takes the count past 100,000 is E0231, *expansion too large*, at the use that the user wrote. Its message names the macro that gave it. After an expansion too large, or too deep ([macros.nested-expansions](#macros.nested-expansions)), nothing more of that use's expansions is resolved or reported, and the use has no expansion.
+The expansions that a use the user wrote leads to hold at most 100,000 tokens in all. They are the use's own expansion and every expansion nested in it, of pattern and procedural macros together. Each counts the tokens of the code it gives: a pattern macro's template with its fragments substituted, or a procedural macro's result. An expansion that takes the count past 100,000 is E0231, *expansion too large*, at the use that the user wrote. Its message names the macro that gave it.
 
-Tests: [macros/expansion_size.lt](../conformance/macros/expansion_size.lt), [macros/exponential.lt](../conformance/macros/exponential.lt), [procedural/expansion_size/main.lt](../conformance/procedural/expansion_size/main.lt).
+Uses expand in the order of the source: a use before those in its expansion, and all that is nested in a use before the next one in the code. So a use whose expansions would pass both limits is reported for the one that comes first. With `deep!()` that nests too deep and `large!()` that is too large, an expansion to `deep!() + large!()` is E0224, and one to `large!() + deep!()` is E0231. Another error in the expansions is reported only when it comes before the limit. Nothing else depends on this order ([macros.running](#macros.running)).
+
+After an expansion too large, or too deep ([macros.nested-expansions](#macros.nested-expansions)), nothing more of that use's expansions is resolved or reported, and the use has no expansion.
+
+Tests: [macros/expansion_size.lt](../conformance/macros/expansion_size.lt), [macros/exponential.lt](../conformance/macros/exponential.lt), [macros/order_of_limits.lt](../conformance/macros/order_of_limits.lt), [procedural/expansion_size/main.lt](../conformance/procedural/expansion_size/main.lt).
 
 <a id="macros.errors-in-expansions"></a>
 A diagnostic in expanded code is reported at the tokens the user wrote:
@@ -493,9 +504,9 @@ A diagnostic in expanded code is reported at the tokens the user wrote:
 - at the tokens of a part that a spliced `meta.Expr`, `meta.Pattern`, `meta.Type` or `meta.Name` holds, when it lies in them;
 - otherwise at the use, with a note that names the macro and shows the line of its template or quote.
 
-Each token that a template or a quote writes is placed at the start of the use's path, the parentheses around a fragment included. Each token of a fragment or a part is placed where the user wrote it. An expansion inside an expansion is placed at the outermost use. One diagnostic is reported once, at one place, and the conformance tests compare these positions ([conformance.inline-annotations](01-conformance.md#conformance.inline-annotations)).
+Each token that a template or a quote writes is placed at the start of the use's path, the parentheses around a fragment included. Each token of a fragment or a part is placed where the user wrote it. A use that an expansion writes is placed where that expansion is, however many expansions deep. A use that the user writes in a fragment is placed at its own path, as `size!` is in `outer!(size!(2))`. One diagnostic is reported once, at one place, and the conformance tests compare these positions ([conformance.inline-annotations](01-conformance.md#conformance.inline-annotations)).
 
-Tests: [macros/expansion_size.lt](../conformance/macros/expansion_size.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt), [procedural/errors/main.lt](../conformance/procedural/errors/main.lt).
+Tests: [macros/ambiguous_method.lt](../conformance/macros/ambiguous_method.lt), [macros/expansion_size.lt](../conformance/macros/expansion_size.lt), [macros/nested_places.lt](../conformance/macros/nested_places.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt), [procedural/errors/main.lt](../conformance/procedural/errors/main.lt).
 
 <a id="macros.expansion-effects"></a>
 Expanded code is the using function's code. Its effects, implicit effects and facts are inferred there ([effects.inference](12-effects.md#effects.inference), [facts.inference](15-facts.md#facts.inference)), and the function's `without` limits them. The capabilities that an expansion's own tokens name are the declaring package's, as a call into that package would be. A dependency's template or quote that names a native its grant doesn't cover is E0608, *effect that the manifest doesn't grant*, at the dependency's entry in the manifest. The dependency's own functions are reported the same way ([facts.ungranted-capabilities](15-facts.md#facts.ungranted-capabilities)).

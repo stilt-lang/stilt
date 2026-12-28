@@ -159,7 +159,7 @@ def Outcome.atCount {α : Type} (c : Nat) : Outcome Copy.State α → Outcome Co
   | .done a s => .done a (Count.lift c s)
   | .raised e s => .raised e (Count.lift c s)
   | .jumped j s => .jumped j (Count.lift c s)
-  | .panicked k s => .panicked k (Count.lift c s)
+  | .ended k s => .ended k (Count.lift c s)
   | .performed op v s k => .performed op v (Count.lift c s) fun w x => (k w x).atCount c
   | .outOfFuel => .outOfFuel
   | .stuck => .stuck

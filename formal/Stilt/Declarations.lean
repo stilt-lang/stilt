@@ -18,6 +18,9 @@ structure RecordDecl where
   name : Name
   fields : List (Name × Ty)
   typeParams : List Name
+  /-- The types of those of its parameters that are value parameters, `n: i64`
+  (generics.value-parameters); every other one is a type parameter. -/
+  valueParams : List (Name × Ty) := []
 
 /-- `type Name<A, …> = | C(T, …) | …` (declarations.variant-types): its variants, whose
 payload types may name its type parameters, which take no bounds
@@ -26,9 +29,13 @@ structure VariantDecl where
   name : Name
   ctors : List (Name × List Ty)
   typeParams : List Name
+  /-- The types of those of its parameters that are value parameters, `n: i64`
+  (generics.value-parameters); every other one is a type parameter. -/
+  valueParams : List (Name × Ty) := []
 
 /-- A type parameter of a function, with its bounds, the traits that the
-types it stands for implement (declarations.function-declarations and traits.bounds). -/
+types it stands for implement (declarations.function-declarations and traits.bounds), or a value
+parameter, with the type of its values (generics.value-parameters). -/
 structure TypeParam where
   name : Name
   bounds : List Name
@@ -42,6 +49,18 @@ structure TypeParam where
   of an open record type, `p: { f: T, .. }`, is elaborated as a type parameter of its own with that
   bound, the calculus having no open record type anywhere else (records.open-parameter-types). -/
   fields : List (Name × Ty) := []
+  /-- The type of its values, when it is a value parameter `n: T`, which has no bounds; none for
+  a type parameter (generics.value-parameters). -/
+  value : Option Ty := none
+
+/-- A record type's parameters, each with the type of its values when it is a value parameter. -/
+def RecordDecl.params (r : RecordDecl) : List TypeParam :=
+  r.typeParams.map fun P => { name := P, bounds := [], value := r.valueParams.lookup P }
+
+/-- A variant type's parameters, each with the type of its values when it is a value
+parameter. -/
+def VariantDecl.params (t : VariantDecl) : List TypeParam :=
+  t.typeParams.map fun P => { name := P, bounds := [], value := t.valueParams.lookup P }
 
 /-- The arguments a bound of a type parameter gives the trait `B`, if it writes them. -/
 def TypeParam.argsOf (p : TypeParam) (B : Name) : Option (List Ty) := p.args.lookup B
@@ -235,13 +254,14 @@ def implName (trait : Name) (type : Head) (m : Name) : Name :=
 def TraitImpl.members (i : TraitImpl) : List FnDecl :=
   i.fns.map (FnDecl.within i.typeParams (implQualifier i.trait i.type))
 
-/-- `effect Name { fn op(param: A) -> B; … }` (handlers.declaring-effect): each
-operation with the type of its argument, its parameters as one value, and of
-its result. That value is passed as a `let` parameter, never `inout`
+/-- `effect Name { fn op(param: A) -> B / row … }` (handlers.declaring-effect): each
+operation with the type of its argument, its parameters as one value, the type of
+its result, and its row, which a body that implements it may perform and which a
+performance of it performs. That value is passed as a `let` parameter, never `inout`
 (handlers.no-inout-parameter). -/
 structure EffectDecl where
   name : Name
-  ops : List (Name × Ty × Ty)
+  ops : List (Name × Ty × Ty × Row)
 
 /-- A constant, `const NAME: T = e` (declarations.constant-declarations): at module level
 under its name, or in an inherent `impl` block under its qualified name `Type.NAME`, with one
@@ -300,100 +320,23 @@ def traitImpl? (D : Decls) (trait : Name) (type : Head) : Option TraitImpl :=
 def effect? (D : Decls) (name : Name) : Option EffectDecl :=
   D.effects.find? (·.name == name)
 
-/-- The types of an operation's argument and result (handlers.declaring-effect). -/
-def operation? (D : Decls) (op : Operation) : Option (Ty × Ty) :=
+/-- The types of an operation's argument and result, and its row (handlers.declaring-effect). -/
+def operation? (D : Decls) (op : Operation) : Option (Ty × Ty × Row) :=
   (D.effect? op.effect).bind (·.ops.lookup op.name)
+
+/-- Whether a program declares a handler that takes control of an operation which raises: a
+field of a record is the body of an operation of an effect, by its name, its row holds a `resume`,
+and it raises the error that the operation's row raises. Only such a body can raise after its
+`resume` (handlers.raise-after-resume). -/
+def RaisesInControl (D : Decls) : Prop :=
+  ∃ e ∈ D.effects, ∃ o ∈ e.ops, ∃ r ∈ D.records, ∃ ps τ ρ, (o.1, .fn ps τ ρ) ∈ r.fields ∧
+    ρ.resume.isSome = true ∧ ρ.raise.isSome = true ∧ o.2.2.2.raise = ρ.raise
 
 /-- The constant with this name. -/
 def const? (D : Decls) (name : Name) : Option ConstDecl :=
   D.consts.find? (·.name == name)
 
 end Decls
-
-/-! ## Constants -/
-
-mutual
-
-/-- A constant expression as the pattern that matches the values equal to its value, the
-constants it names read through `env`: literals, a unary `-` on an integer, tuples, lists,
-records and variants (declarations.constant-expressions and patterns.constants). A float,
-itself or in a part, has none: no pattern matches a float (patterns.floats). -/
-def Expr.constPattern (env : Name → Option Pattern) : Expr → Option Pattern
-  | .int n => some (.int n)
-  | .bool b => some (.bool b)
-  | .unit => some .unit
-  | .op (.str s) [] => some (.str s)
-  | .op (.neg _) [e] =>
-    match e.constPattern env with
-    | some (.int n) => some (.int (-n))
-    | _ => none
-  | .op .tuple es => (exprsConstPatterns env es).map .tuple
-  | .list _ es => (exprsConstPatterns env es).map (.list · .exact)
-  | .record R _ fields => (fieldsConstPatterns env fields).map (.record R)
-  | .variant T _ C es => (exprsConstPatterns env es).map (.variant T C)
-  | .var x => env x
-  | _ => none
-
-def exprsConstPatterns (env : Name → Option Pattern) : List Expr → Option (List Pattern)
-  | [] => some []
-  | e :: es =>
-    match e.constPattern env, exprsConstPatterns env es with
-    | some p, some ps => some (p :: ps)
-    | _, _ => none
-
-def fieldsConstPatterns (env : Name → Option Pattern) :
-    List (Name × Expr) → Option (List (Name × Pattern))
-  | [] => some []
-  | (f, e) :: fields =>
-    match e.constPattern env, fieldsConstPatterns env fields with
-    | some p, some ps => some ((f, p) :: ps)
-    | _, _ => none
-
-end
-
-mutual
-
-/-- A constant expression (declarations.constant-expressions): a literal, a string's
-without interpolation, a unary `-`, a tuple, a list, a record or a variant of constant
-expressions, or another constant, which a constant's value names as a variable. Arithmetic,
-a call, a field access, a block, an `if`, a closure, a function named as a value, a hole and
-anything else is E0326. -/
-inductive Expr.IsConstant : Expr → Prop
-  | int {n : Int} : Expr.IsConstant (.int n)
-  | bool {b : Bool} : Expr.IsConstant (.bool b)
-  | unit : Expr.IsConstant .unit
-  | str {s : String} : Expr.IsConstant (.op (.str s) [])
-  | float {k : FloatTy} {m : Nat} {neg : Bool} {e : Nat} :
-      Expr.IsConstant (.op (.float k m neg e) [])
-  | neg {k : IntTy} {e : Expr} : Expr.IsConstant e → Expr.IsConstant (.op (.neg k) [e])
-  | fneg {k : FloatTy} {e : Expr} : Expr.IsConstant e → Expr.IsConstant (.op (.fneg k) [e])
-  | tuple {es : List Expr} : ExprsConstant es → Expr.IsConstant (.op .tuple es)
-  | list {τ : Ty} {es : List Expr} : ExprsConstant es → Expr.IsConstant (.list τ es)
-  | record {R : Name} {args : List Ty} {fields : List (Name × Expr)} :
-      FieldsConstant fields → Expr.IsConstant (.record R args fields)
-  | variant {T : Name} {args : List Ty} {C : Name} {es : List Expr} :
-      ExprsConstant es → Expr.IsConstant (.variant T args C es)
-  | const {x : Name} : Expr.IsConstant (.var x)
-
-inductive ExprsConstant : List Expr → Prop
-  | nil : ExprsConstant []
-  | cons {e : Expr} {es : List Expr} : Expr.IsConstant e → ExprsConstant es → ExprsConstant (e :: es)
-
-inductive FieldsConstant : List (Name × Expr) → Prop
-  | nil : FieldsConstant []
-  | cons {f : Name} {e : Expr} {fields : List (Name × Expr)} :
-      Expr.IsConstant e → FieldsConstant fields → FieldsConstant ((f, e) :: fields)
-
-end
-
-/-- The pattern of the constant `C` among constants listed the latest first, each naming
-only those after it. -/
-def constPatternIn : List ConstDecl → Name → Option Pattern
-  | [], _ => none
-  | c :: cs, C => if c.name = C then c.value.constPattern (constPatternIn cs) else constPatternIn cs C
-
-/-- The value of the constant `C` as a pattern (patterns.constants). -/
-def Decls.constPattern (D : Decls) (C : Name) : Option Pattern := constPatternIn D.consts.reverse C
 
 /-- `recv.m(args)`, where `m` is a method of the `impl` blocks of `type`, the
 type of `recv` (traits.method-resolution). It is the call `type.m(recv, args)` of the

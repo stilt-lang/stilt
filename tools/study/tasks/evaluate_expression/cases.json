@@ -1,0 +1,9 @@
+[
+  {"public": true, "args": [{"Add": {"left": {"Number": {"value": 2}}, "right": {"Multiply": {"left": {"Number": {"value": 3}}, "right": {"Variable": {"name": "x"}}}}}}, [["x", 4]]], "want": 14},
+  {"public": true, "args": [{"Variable": {"name": "y"}}, [["x", 4]]], "raises": "unknown variable: y"},
+  {"args": [{"Number": {"value": -7}}, []], "want": -7},
+  {"args": [{"Negate": {"inner": {"Negate": {"inner": {"Variable": {"name": "n"}}}}}}, [["n", 9]]], "want": 9},
+  {"args": [{"Multiply": {"left": {"Number": {"value": 0}}, "right": {"Variable": {"name": "gone"}}}}, []], "raises": "unknown variable: gone"},
+  {"args": [{"Add": {"left": {"Negate": {"inner": {"Variable": {"name": "b"}}}}, "right": {"Variable": {"name": "a"}}}}, []], "raises": "unknown variable: b"},
+  {"args": [{"Multiply": {"left": {"Add": {"left": {"Variable": {"name": "x"}}, "right": {"Number": {"value": 1}}}}, "right": {"Negate": {"inner": {"Variable": {"name": "y"}}}}}}, [["x", 2], ["y", 5]]], "want": -15}
+]

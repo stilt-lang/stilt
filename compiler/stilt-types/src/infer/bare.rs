@@ -54,6 +54,14 @@ impl State<'_> {
             return self.const_pattern(p, ty, item);
         }
         self.bare.insert(p.at, Named::Error);
+        // errors.error-type: the error type has every variant.
+        if self.unknown_by_error(ty) {
+            self.broken = true;
+            for q in ps {
+                self.pattern(cx, q, &Ty::Error);
+            }
+            return tast::PatKind::Error;
+        }
         if let Fallback::Failed(failure) = fallback {
             self.failed(ty, n, failure);
         }
@@ -62,6 +70,11 @@ impl State<'_> {
             self.unchecked(q);
         }
         tast::PatKind::Error
+    }
+
+    /// Whether a type is the error type, or one that meeting the error type left undecided.
+    fn unknown_by_error(&self, ty: &Ty) -> bool {
+        *self.table.resolve(ty) == Ty::Error || self.table.unsolved(ty).is_some_and(|v| v.tainted)
     }
 
     /// The names of the variants of `owner`, if it is a variant type.

@@ -275,12 +275,14 @@ inductive HasType : Ctx → Effects → Expr → Ty → Prop
       HasType Γ fx (.return e) .never
   /-- `E.op(e)` performs an operation of an effect that the row holds, on an
   argument of the operation's parameter type, and has its result type; the
-  types an effect declares name no type parameter and no row variable
-  (handlers.performing-operation and handlers.effects-in-rows). -/
-  | perform {Γ fx op e A B σ} :
+  types an effect declares name no type parameter and no row variable. The performance
+  performs the operation's own row too, and fits its row as a call does, so one that may
+  raise needs a `try` (handlers.performing-operation, handlers.effects-in-rows and
+  effects.marking). -/
+  | perform {Γ fx op e A B r σ} :
       op ≠ Operation.resume →
-      D.operation? op = some (A, B) → A.Ground → B.Ground →
-      op.effect ∈ fx.row.effects →
+      D.operation? op = some (A, B, r) → A.Ground → B.Ground → r.OfOperation →
+      CallAllowed scope fx (r.withEffect op.effect) →
       HasType Γ fx e σ → Fits σ A →
       HasType Γ fx (.perform op e) B
   /-- `resume(e)`, in the body of an operation of a handler that takes control,

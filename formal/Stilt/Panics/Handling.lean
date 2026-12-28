@@ -33,21 +33,35 @@ theorem lift {s : Copy.State} (hs : Frame.PanicFree lim s.1) :
   | .done _ _, h => ⟨h.1, hs, h.2.2⟩
   | .raised _ _, h => ⟨h.1, hs, h.2.2⟩
   | .jumped _ _, h => ⟨h.1, hs, h.2.2⟩
-  | .panicked _ _, h => ⟨h.1, hs, h.2.2⟩
+  | .ended _ _, h => ⟨h.1, hs, h.2.2⟩
   | .performed _ _ _ _, ⟨hv, hs', hk⟩ => ⟨hv, ⟨hs, hs'.2⟩, fun u x hu hx => lift hs (hk u x hu hx)⟩
   | .outOfFuel, h | .stuck, h => h
 
-/-- The body of a clause that takes control, each `resume` running a panic-free rest. -/
-theorem runBody {resume : Value → World → Outcome Copy.State Value}
-    (hr : ∀ u x, u.PanicFree lim → x.All (Value.PanicFree lim) → (resume u x).PanicFree lim (Value.PanicFree lim)) :
+/-- The rest after the body of a clause that resumes, panic-free from each panic-free answer. -/
+theorem answer {β : Type} {Q : β → Prop} {f : Answer → Copy.State → Outcome Copy.State β}
+    (hf : ∀ a s, a.Holds (Value.PanicFree lim) → State.PanicFree lim s → (f a s).PanicFree lim Q) :
     ∀ {o : Outcome Copy.State Value}, o.PanicFree lim (Value.PanicFree lim) →
-      (o.runBody (Copy.memoryWith w) resume).PanicFree lim (Value.PanicFree lim)
-  | .performed op u s k, ⟨hu, hs, hk⟩ => by
+      (o.answer f).PanicFree lim Q
+  | .done a s, h => hf (.value a) s h.1 h.2
+  | .raised e s, h => hf (.error e) s h.1 h.2
+  | .performed _ _ _ _, ⟨hv, hs, hk⟩ => ⟨hv, hs, fun w x hw hx => answer hf (hk w x hw hx)⟩
+  | .jumped _ _, h | .ended _ _, h | .outOfFuel, h | .stuck, h => h
+
+/-- The body of a clause that takes control, each `resume` running a panic-free rest. -/
+theorem runBody {resume : Answer → World → Outcome Copy.State Value}
+    (hr : ∀ u x, u.Holds (Value.PanicFree lim) → x.All (Value.PanicFree lim) →
+      (resume u x).PanicFree lim (Value.PanicFree lim)) :
+    ∀ {resumed : Bool} {o : Outcome Copy.State Value}, o.PanicFree lim (Value.PanicFree lim) →
+      (o.runBody (Copy.memoryWith w) resume resumed).PanicFree lim (Value.PanicFree lim)
+  | true, .raised _ _, h => ⟨trivial, h.2⟩
+  | false, .raised e _, h => hr (.error e) _ h.1 h.2.2
+  | _, .performed op u s k, ⟨hu, hs, hk⟩ => by
     unfold Outcome.runBody
     split
-    · exact bind (hr u _ hu hs.2) fun r s' _ hr' hs' => lift w hs'.1 (runBody hr (hk r _ hr' hs'.2))
+    · exact bind (hr (.value u) _ hu hs.2) fun r s' _ hr' hs' =>
+        lift w hs'.1 (runBody hr (hk (.value r) _ hr' hs'.2))
     · exact ⟨hu, hs, fun u' x hu' hx => runBody hr (hk u' x hu' hx)⟩
-  | .done _ _, h | .raised _ _, h | .jumped _ _, h | .panicked _ _, h | .outOfFuel, h | .stuck, h => h
+  | _, .done _ _, h | _, .jumped _ _, h | _, .ended _ _, h | _, .outOfFuel, h | _, .stuck, h => h
 
 /-- A `with` of a panic-free handler, whose clauses' calls on panic-free arguments
 are panic-free, keeps a panic-free block's outcome panic-free. -/
@@ -66,9 +80,9 @@ theorem handleWith {effect : Name} {control : Bool} {handler : Value}
         have hcv := hcall c v s (hh.clause hc) hv hs
         split
         · exact runBody w (fun u x hu hx => handleWith hh hcall (hk u x hu hx)) hcv
-        · exact bind hcv fun u _ _ hu hs' => handleWith hh hcall (hk u _ hu hs'.2)
+        · exact answer (fun u _ hu hs' => handleWith hh hcall (hk u _ hu hs'.2)) hcv
     · exact ⟨hv, hs, fun u x hu hx => handleWith hh hcall (hk u x hu hx)⟩
-  | .done _ _, h | .raised _ _, h | .jumped _ _, h | .panicked _ _, h | .outOfFuel, h | .stuck, h => h
+  | .done _ _, h | .raised _ _, h | .jumped _ _, h | .ended _ _, h | .outOfFuel, h | .stuck, h => h
 
 end Outcome.PanicFree
 

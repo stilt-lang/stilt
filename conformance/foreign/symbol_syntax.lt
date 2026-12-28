@@ -1,0 +1,16 @@
+//~ tier: systems
+//~ rule: syntax.extern-functions, c.foreign-symbols
+
+// A symbol is a string with no interpolation, after the `without` clause, and ends the item.
+
+extern fn spliced(n: i32) -> i32 = "a{1}" //~ ERROR E0100
+
+extern fn early(n: i32) -> i32 = "abs" without panic //~ ERROR E0100
+
+extern fn bare(n: i32) -> i32 = abs //~ ERROR E0100
+
+extern fn hole(n: i32) -> i32 = ? //~ ERROR E0100
+
+extern fn bounded(n: i32) -> i32 = "abs" where T: Eq //~ ERROR E0100
+
+fn main() {}

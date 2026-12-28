@@ -1,0 +1,11 @@
+title = "Sum a column of a table"
+kind = "program"
+difficulty = 1
+statement = """
+Standard input is a table: lines of cells separated by commas, where the first line holds the names
+of the columns. No cell holds a comma or a quote, and each line has as many cells as the first. The
+program takes one argument, the name of a column of whole numbers, and prints the sum of its cells.
+
+When no column has that name, print `no column: NAME` to standard error, print nothing to standard
+output, and exit with status 1.
+"""

@@ -1,0 +1,15 @@
+pub type Square = { width: i64 }
+
+impl Square {
+  const CORNERS: i64 = 1
+}
+
+trait Counted {
+  const SIDES: i64
+  const PARTS: i64
+}
+
+impl Counted for Square {
+  const SIDES: i64 = 2
+  const PARTS: i64 = 3
+}

@@ -1,0 +1,5 @@
+//~ rule: editions.added-methods, traits.traits-in-scope
+//~ stdout:
+//~ | took 0 [2, 3]
+//~ | Some(1) [2, 3]
+//~ | None [1, 2, 3]

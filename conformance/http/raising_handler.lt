@@ -1,0 +1,49 @@
+//~ tier: advanced
+//~ rule: std.http-server, std.net-scopes
+//~ stdout:
+//~ | 100 100
+//~ | -1 true
+//~ | 200 still here
+
+use std.http
+use std.io
+use std.net
+
+effect Stop {
+  fn stop() -> i64
+}
+
+// A client of `listener` that has written its request.
+fn asking(listener: net.Listener) -> net.Stream / {io, raise<http.Error>} {
+  var client = try net.connect("127.0.0.1", listener.port()) catch e => raise http.Io(e)
+  try http.write_request(inout client, http.Request.new("GET", "/"))
+  client
+}
+
+// A connection is closed when `handle` raises and when a handler ends the call: its client,
+// which would wait for an answer otherwise, reads to its end. The server then answers the next.
+fn main() / {io, raise<http.Error>} {
+  var listener = try net.listen("127.0.0.1", 0) catch e => raise http.Io(e)
+  var raised = 0
+  var closed = 0
+  for _ in 0..100 {
+    var client = try asking(listener)
+    try http.serve_one(
+      inout listener,
+      |_| raise http.Url("not found"),
+    ) catch _ because "the test counts the raises" => { raised += 1 }
+    if client.read_all().is_empty() { closed += 1 }
+  }
+  print("{raised} {closed}")
+  var ended = try asking(listener)
+  let ending = handler Stop -> i64 { fn stop() -> i64 { -1 } }
+  let stopped = with ending {
+    try http.serve_one(inout listener, |_| http.Response.new(Stop.stop(), ""))
+    0
+  }
+  print("{stopped} {ended.read_all().is_empty()}")
+  var client = try asking(listener)
+  try http.serve_one(inout listener, |_| http.Response.new(200, "still here"))
+  let response = try http.read_response(inout client, "GET")
+  print("{response.status} {response.body}")
+}

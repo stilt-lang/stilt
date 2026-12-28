@@ -17,6 +17,7 @@ use stilt_types::ty::Ty;
 
 use super::bridge::Past;
 use super::calls::{Target, error_type};
+use super::packs::mapped_type;
 use super::{Conv, Lower, Var};
 use crate::FnRef;
 use crate::mir::{Arg, Const, Heapness, Local, Operand, ParamMode, Repr};
@@ -54,18 +55,19 @@ pub(crate) fn bound(p: &Pat, out: &mut BTreeSet<LocalId>) {
     }
 }
 
-/// The type of a captured variable, as the closure's body uses it.
+/// The type of a captured variable, as the closure's body uses it. A spread that maps a pack
+/// tuple names an element by it in its own body.
 fn var_type(id: LocalId, body: &Expr) -> Ty {
     let mut found = None;
-    tast::walk::iter(body, &mut |_| {}, &mut |e| {
-        if let ExprKind::Local(l) = &e.kind
-            && *l == id
-            && found.is_none()
-        {
-            found = Some(e.ty.clone());
+    let mut whole = None;
+    tast::walk::iter(body, &mut |_| {}, &mut |e| match &e.kind {
+        ExprKind::Local(l) if *l == id && found.is_none() => found = Some(e.ty.clone()),
+        ExprKind::Spread(s) if whole.is_none() && s.mapped.contains(&id) => {
+            whole = mapped_type(s, id);
         }
+        _ => {}
     });
-    found.unwrap_or(Ty::Error)
+    whole.or(found).unwrap_or(Ty::Error)
 }
 
 /// The variables a closure uses that are bound outside it, in order.
@@ -132,7 +134,7 @@ impl<'a> Lower<'a> {
         let captured: Vec<(LocalId, Ty)> = captured(params, body)
             .into_iter()
             .filter(|id| self.vars.contains_key(id))
-            .map(|id| (id, var_type(id, body)))
+            .map(|id| (id, self.cons.ty(&var_type(id, body))))
             .collect();
         let mut env: Vec<(Operand, Heapness)> = vec![(
             Operand::Const(Const::Code(name.clone())),
@@ -163,7 +165,10 @@ impl<'a> Lower<'a> {
             len: env.iter().map(|(_, h)| h.words()).sum(),
             packed,
         };
-        let functions = self.closure_function(&code);
+        let mut functions = self.closure_function(&code);
+        if let Some(f) = functions.first_mut() {
+            f.object = Some(self.object_of(&code.captured, fty, packed));
+        }
         self.closures.extend(functions);
         self.alloc(0, env)
     }
@@ -322,8 +327,21 @@ impl<'a> Lower<'a> {
     ) -> Operand {
         let (code, hidden) = match target {
             Target::Direct(f, hidden) => {
-                let value = FnRef::Value(Box::new(f.generic().clone()));
-                (FnRef::instance(value, f.held().to_vec()), hidden)
+                // A foreign function's value is named by its declaration, which gives the types
+                // of the value's code.
+                let named = match (&f, callee) {
+                    (FnRef::Foreign(_), Callee::Function(item)) => FnRef::Function(item.clone()),
+                    _ => f.generic().clone(),
+                };
+                let value = FnRef::Value(Box::new(named));
+                // A native's own code takes a value of a type parameter in one word, whatever
+                // its layout, so the code of its value is what holds the layouts.
+                let code = if self.native(&f) {
+                    self.instance(value, targs)
+                } else {
+                    FnRef::instance(value, f.held().to_vec())
+                };
+                (code, hidden)
             }
             // The code of a method past the caps calls it as calls past the caps do.
             Target::Crossing(c) => {

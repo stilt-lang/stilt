@@ -1,0 +1,14 @@
+//~ rule: macros.hygiene, program.visibility
+//~ stdout:
+//~ | 1 10 100 9
+//~ | 2
+
+use geo
+use tools.inner
+
+fn main() / io {
+  let p = geo.point()
+  print("{geo.secret!(p)} {geo.deep!(p)} {geo.limit!()} {inner.own!()}")
+  // The user's own code calls the field.
+  print("{p.deep()}")
+}

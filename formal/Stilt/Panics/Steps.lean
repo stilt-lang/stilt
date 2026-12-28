@@ -32,6 +32,12 @@ panics, as `without overflow` alone does (effects.without-overflow). -/
 def Limited.Allows (lim : Limited) (k : PanicKind) : Prop :=
   (k = .overflow ∧ lim.overflows = true) ∨ k = .deadlock ∨ (k ≠ .overflow ∧ lim.panics = true)
 
+/-- The ends that code under `lim` may make: the panics that it allows, and a raise after a
+`resume`, which is no panic, so `without panic` says nothing of it (handlers.raise-after-resume). -/
+def Limited.Ends (lim : Limited) : Ending → Prop
+  | .panic k => lim.Allows k
+  | .raisedAfterResume => True
+
 /-- Where `lim` allows no panic but by overflow, a panic it allows is of the kind
 `overflow`, where it allows that, or `deadlock`. -/
 theorem Limited.Allows.of_panics {lim : Limited} {k : PanicKind} (h : lim.Allows k)
@@ -50,10 +56,11 @@ def Outcome.PanicFree (lim : Limited) {α : Type} (P : α → Prop) : Outcome Co
   | .done a s => P a ∧ State.PanicFree lim s
   | .raised e s => e.PanicFree lim ∧ State.PanicFree lim s
   | .jumped j s => j.PanicFree lim ∧ State.PanicFree lim s
-  | .panicked k s => lim.Allows k ∧ State.PanicFree lim s
+  | .ended k s => lim.Ends k ∧ State.PanicFree lim s
   | .performed _ v s k =>
     v.PanicFree lim ∧ State.PanicFree lim s ∧
-      ∀ w x, w.PanicFree lim → x.All (Value.PanicFree lim) → Outcome.PanicFree lim P (k w x)
+      ∀ w x, w.Holds (Value.PanicFree lim) → x.All (Value.PanicFree lim) →
+        Outcome.PanicFree lim P (k w x)
   | .outOfFuel | .stuck => True
 
 /-- From a state whose frame is panic-free and meets the facts `G`, `m` ends as
@@ -74,7 +81,7 @@ theorem bind {f : α → Copy.State → Outcome Copy.State β} :
   | .done a s, h, hf => hf a s .done h.1 h.2
   | .performed _ _ _ _, ⟨hv, hs, hk⟩, hf =>
     ⟨hv, hs, fun w x hw hx => bind (hk w x hw hx) fun a s hr => hf a s (.rest w x hr)⟩
-  | .raised _ _, h, _ | .jumped _ _, h, _ | .panicked _ _, h, _ | .outOfFuel, h, _ | .stuck, h, _ => h
+  | .raised _ _, h, _ | .jumped _ _, h, _ | .ended _ _, h, _ | .outOfFuel, h, _ | .stuck, h, _ => h
 
 /-- A raise handed to a panic-free handler, from a frame that keeps what the
 outcome keeps from `s₀`. -/
@@ -85,14 +92,14 @@ theorem handle {W L : List Name} {R : α → Prop} {s₀ : Copy.Frame}
   | .raised e s, h', k => hh e s h'.1 h'.2 k
   | .performed _ _ _ _, ⟨hv, hs, hk⟩, ⟨_, k⟩ =>
     ⟨hv, hs, fun w x hw hx => handle hh (hk w x hw hx) (k w x)⟩
-  | .done _ _, h', _ | .jumped _ _, h', _ | .panicked _ _, h', _ | .outOfFuel, h', _
+  | .done _ _, h', _ | .jumped _ _, h', _ | .ended _ _, h', _ | .outOfFuel, h', _
   | .stuck, h', _ => h'
 
 theorem map {Q : α → Prop} (hPQ : ∀ a, P a → Q a) :
     ∀ {o : Outcome Copy.State α}, o.PanicFree lim P → o.PanicFree lim Q
   | .done _ _, h => ⟨hPQ _ h.1, h.2⟩
   | .performed _ _ _ _, ⟨hv, hs, hk⟩ => ⟨hv, hs, fun w x hw hx => map hPQ (hk w x hw hx)⟩
-  | .raised _ _, h | .jumped _ _, h | .panicked _ _, h | .outOfFuel, h | .stuck, h => h
+  | .raised _ _, h | .jumped _ _, h | .ended _ _, h | .outOfFuel, h | .stuck, h => h
 
 /-- A property of every value an outcome reaches. -/
 theorem withReached {R : α → Prop} :
@@ -101,14 +108,14 @@ theorem withReached {R : α → Prop} :
   | .done _ _, h, hR => ⟨⟨h.1, hR _ _ .done⟩, h.2⟩
   | .performed _ _ _ _, ⟨hv, hs, hk⟩, hR =>
     ⟨hv, hs, fun w x hw hx => withReached (hk w x hw hx) fun a s hr => hR a s (.rest w x hr)⟩
-  | .raised _ _, h, _ | .jumped _ _, h, _ | .panicked _ _, h, _ | .outOfFuel, h, _ | .stuck, h, _ => h
+  | .raised _ _, h, _ | .jumped _ _, h, _ | .ended _ _, h, _ | .outOfFuel, h, _ | .stuck, h, _ => h
 
 theorem both {R : α → Prop} :
     ∀ {o : Outcome Copy.State α}, o.PanicFree lim P → o.PanicFree lim R → o.PanicFree lim (fun a => P a ∧ R a)
   | .done _ _, h, h' => ⟨⟨h.1, h'.1⟩, h.2⟩
   | .performed _ _ _ _, ⟨hv, hs, hk⟩, ⟨_, _, hk'⟩ =>
     ⟨hv, hs, fun w x hw hx => both (hk w x hw hx) (hk' w x hw hx)⟩
-  | .raised _ _, h, _ | .jumped _ _, h, _ | .panicked _ _, h, _ | .outOfFuel, h, _ | .stuck, h, _ => h
+  | .raised _ _, h, _ | .jumped _ _, h, _ | .ended _ _, h, _ | .outOfFuel, h, _ | .stuck, h, _ => h
 
 theorem turn {R : Value → Prop} :
     ∀ {o : Outcome Copy.State Value}, o.PanicFree lim R → o.turn.PanicFree lim (fun _ => True)
@@ -117,7 +124,7 @@ theorem turn {R : Value → Prop} :
   | .jumped .cont _, h => ⟨trivial, h.2⟩
   | .jumped (.ret _) _, h => h
   | .performed _ _ _ _, ⟨hv, hs, hk⟩ => ⟨hv, hs, fun w x hw hx => turn (hk w x hw hx)⟩
-  | .raised _ _, h | .panicked _ _, h | .outOfFuel, h | .stuck, h => h
+  | .raised _ _, h | .ended _ _, h | .outOfFuel, h | .stuck, h => h
 
 /-- A scope's end, which drops its binding from every frame. -/
 theorem unbind (w : WriteBack) :
@@ -125,7 +132,7 @@ theorem unbind (w : WriteBack) :
   | .done _ _, h => ⟨h.1, h.2.1.tail, h.2.2⟩
   | .raised _ _, h => ⟨h.1, h.2.1.tail, h.2.2⟩
   | .jumped _ _, h => ⟨h.1, h.2.1.tail, h.2.2⟩
-  | .panicked _ _, h => ⟨h.1, h.2.1.tail, h.2.2⟩
+  | .ended _ _, h => ⟨h.1, h.2.1.tail, h.2.2⟩
   | .performed _ _ _ _, ⟨hv, hs, hk⟩ =>
     ⟨hv, ⟨hs.1.tail, hs.2⟩, fun w' x hw hx => unbind w (hk w' x hw hx)⟩
   | .outOfFuel, h | .stuck, h => h
@@ -133,7 +140,7 @@ theorem unbind (w : WriteBack) :
 /-- Letting cells go changes no frame and no cell's value (shared.when). -/
 theorem letGo (w : WriteBack) (before : World) :
     ∀ {o : Outcome Copy.State α}, o.PanicFree lim P → (o.letGo (Copy.memoryWith w) before).PanicFree lim P
-  | .done _ (_, _), h | .raised _ (_, _), h | .jumped _ (_, _), h | .panicked _ (_, _), h =>
+  | .done _ (_, _), h | .raised _ (_, _), h | .jumped _ (_, _), h | .ended _ (_, _), h =>
     ⟨h.1, h.2.1, h.2.2.letGo before⟩
   | .performed _ _ _ _, ⟨hv, hs, hk⟩ =>
     ⟨hv, hs, fun w' x hw hx => letGo w before (hk w' x hw hx)⟩

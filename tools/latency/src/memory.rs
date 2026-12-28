@@ -12,6 +12,8 @@
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::thread;
+use std::time::Duration;
 
 use crate::engine::Engine;
 use crate::replay::Project;
@@ -27,6 +29,9 @@ const BOUNDED_FOOTPRINT: u64 = 1_000_000_000;
 /// How much the cache may differ from one replay to another, every replay making the same
 /// edits: what the allocator rounds, and no more.
 const NOISE: u64 = 4_000_000;
+
+/// How long a process's memory stays the same before it is taken as settled.
+const SETTLED: Duration = Duration::from_millis(200);
 
 /// Far less than an engine holds once it has built the 100K-line project: an engine that
 /// holds less answered no build.
@@ -50,8 +55,8 @@ fn memory(engine: &Engine) -> Result<Memory, String> {
         return Err("the engine stopped".to_owned());
     }
     let pid = engine.pid().to_string();
-    if let Ok(status) = fs::read_to_string(format!("/proc/{pid}/status")) {
-        let resident = number_after(&status, "VmRSS:").map(|kb| kb * 1024)?;
+    if Path::new("/proc").exists() {
+        let resident = settled(&pid)?;
         return Ok(Memory {
             in_use: resident,
             footprint: resident,
@@ -85,6 +90,25 @@ fn memory(engine: &Engine) -> Result<Memory, String> {
                 heap: false,
             })
         }
+    }
+}
+
+/// The resident set of a Linux process, in bytes, once it no longer shrinks: an engine that has
+/// answered a build gives free memory back while it already takes the next command.
+fn settled(pid: &str) -> Result<u64, String> {
+    let resident = || {
+        let path = format!("/proc/{pid}/status");
+        let status = fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+        number_after(&status, "VmRSS:").map(|kb| kb * 1024)
+    };
+    let mut last = resident()?;
+    loop {
+        thread::sleep(SETTLED);
+        let now = resident()?;
+        if now >= last {
+            return Ok(now);
+        }
+        last = now;
     }
 }
 

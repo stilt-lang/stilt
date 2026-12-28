@@ -343,6 +343,7 @@ type fn_decl = {
   limits : limit node list;
       (** The limits of its [without] clause, each once: a limit named twice
           holds only as an error. *)
+  symbol : string option;  (** A foreign one's, if a string gives it. *)
   body : fn_body option;  (** [None] for a trait method without a default. *)
   where_bounds : (ty * bound * loc) list;
       (** The bounds of its [where] clause on types other than its own type
@@ -362,8 +363,7 @@ type type_def =
           representation. *)
 
 type type_decl = { name : name; params : var list; def : type_def }
-(** A type, whose parameters are its type parameters and value parameters, in
-    order. *)
+(** A type, whose parameters are its type and value parameters, in order. *)
 
 type const_decl = { name : name; ty : ty; value : expr option }
 (** A constant. Only a trait's leaves out its value. *)
@@ -447,6 +447,11 @@ type module_ = {
           a program can refer to. *)
   file : string;  (** The path that reports name the module's file by. *)
   std : bool;  (** Whether the module is part of the standard library. *)
+  edition : string;
+      (** The edition that its package is read with (editions.edition), which
+          decides whether what a release added to [std] yields to a trait's of
+          its name (editions.added-methods). The standard library's is the
+          first. *)
   tier : tier;
       (** The first tier that allows every feature the module uses, which it
           infers (program.module-tier): [Meta] for a module that declares a
@@ -480,15 +485,15 @@ type module_ = {
           macros.procedural-bodies). *)
   unresolved : loc list;
       (** The bodies in which name resolution reported an error, so that only
-          type checking runs on them (errors.phases). Each is known by the
-          position of the name of its function or constant, of its test's [test]
-          keyword, or of its doc example. *)
+          type checking runs on them (errors.phases), each by the position of
+          its function's or constant's name, its test's [test] or its doc
+          example. *)
   held : (loc * string * Diagnostic.t) list;
-      (** The E0211 that name resolution holds back for type checking, each with
-          its body and its name: those of names that a pattern of the body also
-          writes without a module, whose failure only type checking finds, so
-          that the body reports one E0211 for the name, where it fails first
-          (errors.error-type). *)
+      (** The E0211 held back, each with its body and its name, which a pattern
+          of the body also writes without a module: type checking finds whether
+          that fails, and the first failure is reported (errors.error-type). *)
+  written : (loc * string) list;
+      (** Where macros write names, each with the module that sees them. *)
 }
 
 type program = module_ list

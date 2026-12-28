@@ -5,7 +5,8 @@ import Stilt.StrNatives
 # The world
 
 What a run changes outside its frames: the output and standard error it has
-written, the input it has yet to read (std.io), and a store of cells, each
+written, the input it has yet to read (std.io), what it has asked of the outside
+through a capability's natives (facts.capability-natives), and a store of cells, each
 holding a value of its type or taken while code holds it.
 
 Every model of memory carries the world beside its frames (`Stilt.Memory`): a
@@ -33,6 +34,12 @@ structure World where
   err : String := ""
   /-- The input not read yet. -/
   input : String := ""
+  /-- What the natives of a capability have asked of the outside so far, the last first, each
+  request with its capability. -/
+  asked : List (Cap × String) := []
+  /-- The outside's answers to the requests to come; it answers each one after them with the empty
+  text. -/
+  answers : List String := []
   /-- The store of cells. -/
   cells : List Cell := []
 
@@ -99,7 +106,8 @@ structure Output where
 def World.output (w : World) : Output := ⟨w.out, w.err⟩
 
 /-- What an operation on the world gives from its operands' values, and the world it
-leaves (std.io, std.read-line and shared.std-sync). -/
+leaves (std.io, std.read-line and shared.std-sync). A capability's native asks the outside its
+operand, and gives its next answer. -/
 def WorldOp.run : WorldOp → List Value → World → Except Fault (Value × World)
   | .write false newline, [.str s], w =>
     .ok (.unit, { w with out := w.out ++ s ++ if newline then "\n" else "" })
@@ -108,6 +116,8 @@ def WorldOp.run : WorldOp → List Value → World → Except Fault (Value × Wo
   | .readLine, [], w =>
     .ok (.list ((Str.nextLine w.input).map .str), { w with input := Str.afterLine w.input })
   | .readAll, [], w => .ok (.str w.input, { w with input := "" })
+  | .native c, [.str s], w =>
+    .ok (.str (w.answers.headD ""), { w with asked := (c, s) :: w.asked, answers := w.answers.tail })
   | .sharedNew u, [v], w => .ok (.handle u (w.cellsOf u).length, w.push u v)
   | _, _, _ => .error .stuck
 

@@ -75,6 +75,25 @@ fn a_large_body_keeps_only_bounds() {
     assert!(found[0].ends_with("no bounds"), "{found:?}");
 }
 
+/// The analysis of a body of thousands of bindings takes a few hundredths of a second in a
+/// release build. A table of every pair of its terms, made again at each statement, took a minute.
+#[test]
+fn a_body_of_thousands_of_bindings_is_analysed_in_reasonable_time() {
+    let body = (0..2000).fold(String::new(), |mut text, k| {
+        let _ = writeln!(text, "  var v{k} = {k}\n  v{k} += 1");
+        text
+    });
+    let text = format!("module main\n\nfn f() -> i64 {{\n{body}  v0\n}}\n");
+    let db = super::Database::default();
+    let (program, file) = super::program(&db, &text);
+    let index = super::body_of(&db, program, file, "f");
+    let started = std::time::Instant::now();
+    let analysed = crate::verify::verified(&db, program, file, index);
+    let took = started.elapsed();
+    assert_eq!(analysed.proved.len(), 2000, "one overflow for each `+=`");
+    assert!(took.as_secs_f64() < 10.0, "{took:?}");
+}
+
 #[test]
 fn a_release_build_drops_what_a_rule_proves_beyond_the_analysis() {
     // facts.large-bodies loses `i < xs.len()` in the analysis of a large body, while the guard

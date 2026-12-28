@@ -41,6 +41,7 @@
 mod codes;
 mod convert;
 mod detached;
+mod fix_all;
 mod jobs;
 mod model;
 mod requests;

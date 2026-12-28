@@ -1,6 +1,7 @@
 (** The walk of a type that a function that reflects is given
     (meta.types-without-shape): depth first in the order of meta.shapes, each
-    type once, skipping a type with an impl of a guard and what it holds. *)
+    type once, skipping a type with an impl of a guard and what it holds. A type
+    that grows fails there, so the walk ends. *)
 
 type need = { parts : bool; guards : Hir.item list; chain : string list }
 (** What a function needs of a type it reflects on: a shape, and with [parts]
@@ -20,8 +21,9 @@ type scope = {
           where the bound is met (meta.unseen-instantiations). *)
 }
 
-type failure = { missing : Types.ty; held : string list }
-(** A type without a shape, with what holds it, outermost first. *)
+type failure = { missing : Types.ty; grows : bool; held : string list }
+(** A type without a shape, whether that is because it grows, and what holds it,
+    outermost first. *)
 
 val first :
   scope -> param:(Hir.var -> need -> unit) -> need -> Types.ty -> failure option
@@ -31,7 +33,8 @@ val first :
 
 val holds : Env.t -> Types.ty -> Types.ty -> bool
 (** [holds env ty missing] tells whether a value of type [ty] holds one of type
-    [missing], at any depth. *)
+    [missing], at any depth, looking as far into a type that grows as the walk
+    of [first] goes. *)
 
 val message : failure -> need -> string
 (** E0350's message: the type, the types that hold it, and the chain. *)

@@ -144,9 +144,10 @@ impl Resolver<'_> {
     ///
     /// A name followed by more names is read as a type first, then as a value
     /// (declarations.name-lookup). The last name is read in `want`, and named `noun` in errors.
-    /// Naming an item of another module records a reference from the path's first name, and needs
-    /// the item to be visible (program.visibility). An item that isn't visible means nothing, so
-    /// the names after it cause no further error (errors.root-causes).
+    /// Naming an item of another module records a reference from the path's first name. An item
+    /// that is private to another module is passed over, and is E0213 where the name means nothing
+    /// else (program.visibility). The names after it then cause no further error
+    /// (errors.root-causes).
     pub(super) fn walk(
         &mut self,
         ctx: &Ctx,
@@ -206,29 +207,40 @@ impl Resolver<'_> {
     ) -> (Meaning, usize) {
         let s = &path[index];
         let last = index + 1 == path.len();
-        let namespace = if last { want } else { Namespace::Types };
-        let found = self.find(namespace, ns, &s.name).or_else(|| {
-            (!last)
-                .then(|| self.find(Namespace::Values, ns, &s.name))
-                .flatten()
-        });
-        let child = format!("{ns}.{}", s.name);
-        let unknown = |r: &Self| {
-            r.named_in(ns, &s.name)
-                .is_some_and(|named| named.unknown(namespace))
+        let read: &[Namespace] = if last {
+            &[want]
+        } else {
+            &[Namespace::Types, Namespace::Values]
         };
+        let found = self.item_in(start, ns, s, read);
+        let child = format!("{ns}.{}", s.name);
+        let broken = (Meaning::Broken, path.len() - 1);
         match found {
-            Some(_) if unknown(self) => (Meaning::Broken, path.len() - 1),
-            Some(entry) => {
-                if self.accessible(start, ns, s, entry) {
-                    let item = Item {
-                        home: Name::from(ns),
-                        name: s.name,
-                    };
-                    (Meaning::Item(item, entry), index)
-                } else {
-                    (Meaning::Broken, path.len() - 1)
-                }
+            Some(_)
+                if self
+                    .named_in(ns, &s.name)
+                    .is_some_and(|named| named.unknown(read[0])) =>
+            {
+                broken
+            }
+            Some((entry, true)) => {
+                self.refer(start, ns);
+                let item = Item {
+                    home: Name::from(ns),
+                    name: s.name,
+                };
+                (Meaning::Item(item, entry), index)
+            }
+            // An item that is private to another module hides no child module from a path that
+            // goes on (program.child-modules).
+            Some((_, false)) if !last && self.map.is_namespace(&child) => {
+                self.inside(want, noun, start, &child, path, index + 1)
+            }
+            Some((_, false)) => {
+                self.refer(start, ns);
+                let message = format!("`{child}` is private to module `{ns}`");
+                self.error(codes::E0213, s.at, message);
+                broken
             }
             None if self.map.is_namespace(&child) => {
                 if last {
@@ -237,31 +249,62 @@ impl Resolver<'_> {
                     self.inside(want, noun, start, &child, path, index + 1)
                 }
             }
-            None if self.map.is_unnamed(&child) => (Meaning::Broken, path.len() - 1),
+            None if self.map.is_unnamed(&child) => broken,
             None => {
-                let (code, message) = match self.find(namespace.other(), ns, &s.name) {
-                    Some(entry) => (
-                        codes::E0212,
-                        format!("`{child}` is {}, not {noun}", entry.kind.describe()),
-                    ),
-                    None if self.map.is_module(ns) => (
-                        codes::E0211,
-                        format!("module `{ns}` has no item `{}`", s.name),
-                    ),
-                    None => (codes::E0211, format!("there is no module `{child}`")),
-                };
-                let visible = self.items_of(ns, namespace);
-                let d = Diagnostic::new(code, s.at, message);
-                let names = visible.iter().map(|n| &**n);
-                let d = d.with_closest(AlternativeKind::Name, s.at, &s.name, names);
-                if code == codes::E0211 {
-                    let written: Vec<&str> = path[..=index].iter().map(|n| &*n.name).collect();
-                    self.unknown_name(written.join("."), d);
-                } else {
-                    self.diagnostics.push(d);
-                }
-                (Meaning::Broken, path.len() - 1)
+                self.nothing_in(read[0], noun, ns, path, index);
+                broken
             }
+        }
+    }
+
+    /// The item that the name `s` of a path means in the module `ns`, read in each of the
+    /// namespaces `read` in turn, and whether the path sees it: the first item that it sees, or
+    /// else the first there is (program.visibility).
+    fn item_in(
+        &self,
+        start: TextRange,
+        ns: &str,
+        s: &Ident,
+        read: &[Namespace],
+    ) -> Option<(Entry, bool)> {
+        let entries = || read.iter().filter_map(|n| self.find(*n, ns, &s.name));
+        let own = self.at_home(start, ns);
+        (entries().find(|e| own || e.is_pub).map(|e| (e, true)))
+            .or_else(|| entries().next().map(|e| (e, false)))
+    }
+
+    /// Reports the name at `index` of a path, which names no item and no module in the namespace
+    /// `ns`.
+    fn nothing_in(
+        &mut self,
+        namespace: Namespace,
+        noun: &str,
+        ns: &str,
+        path: &[Ident],
+        index: usize,
+    ) {
+        let s = &path[index];
+        let child = format!("{ns}.{}", s.name);
+        let (code, message) = match self.find(namespace.other(), ns, &s.name) {
+            Some(entry) => (
+                codes::E0212,
+                format!("`{child}` is {}, not {noun}", entry.kind.describe()),
+            ),
+            None if self.map.is_module(ns) => (
+                codes::E0211,
+                format!("module `{ns}` has no item `{}`", s.name),
+            ),
+            None => (codes::E0211, format!("there is no module `{child}`")),
+        };
+        let visible = self.items_of(ns, namespace);
+        let d = Diagnostic::new(code, s.at, message);
+        let names = visible.iter().map(|n| &**n);
+        let d = d.with_closest(AlternativeKind::Name, s.at, &s.name, names);
+        if code == codes::E0211 {
+            let written: Vec<&str> = path[..=index].iter().map(|n| &*n.name).collect();
+            self.unknown_name(written.join("."), d);
+        } else {
+            self.diagnostics.push(d);
         }
     }
 
@@ -308,19 +351,18 @@ impl Resolver<'_> {
         }
     }
 
-    /// Whether the item `name` of module `ns` may be named here. Naming another module's item
-    /// is a reference to that module.
-    fn accessible(&mut self, start: TextRange, ns: &str, name: &Ident, entry: Entry) -> bool {
-        // A template's names are its module's, private ones included (macros.hygiene).
-        if ns == &*self.module.name || ns == &*self.home(start).0 {
-            return true;
+    /// Whether a path that starts at `start` is written in the module `ns`, whose private items it
+    /// then sees, or by a template of that module, whose names are the module's (macros.hygiene).
+    pub(super) fn at_home(&self, start: TextRange, ns: &str) -> bool {
+        ns == &*self.module.name || ns == &*self.home(start).0
+    }
+
+    /// Records that a path that starts at `start` names an item of the module `ns`: a reference
+    /// to that module, if it is another (program.no-cycles).
+    fn refer(&mut self, start: TextRange, ns: &str) {
+        if !self.at_home(start, ns) {
+            self.references.push((Name::from(ns), start));
         }
-        self.references.push((Name::from(ns), start));
-        if !entry.is_pub {
-            let message = format!("`{ns}.{}` is private to module `{ns}`", name.name);
-            self.error(codes::E0213, name.at, message);
-        }
-        entry.is_pub
     }
 
     /// The meaning of a path that must end at its last name, since only modules hold items in

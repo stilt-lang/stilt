@@ -1,0 +1,7 @@
+const BITS: u8 = 7
+
+pub type Block = { at: i64 }
+
+impl Block {
+  pub const SIZE: i64 = 1 << BITS
+}

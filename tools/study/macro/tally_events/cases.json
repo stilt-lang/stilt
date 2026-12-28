@@ -1,0 +1,6 @@
+[
+  {"public": true, "args": [["Opened", {"Typed": {"text": "hi"}}, {"Moved": {"x": 1, "y": 2}}, {"Typed": {"text": ""}}]], "want": [["Opened", 1], ["Closed", 0], ["Moved", 1], ["Resized", 0], ["Typed", 2], ["Clicked", 0], ["Scrolled", 0], ["Failed", 0]]},
+  {"args": [[]], "want": [["Opened", 0], ["Closed", 0], ["Moved", 0], ["Resized", 0], ["Typed", 0], ["Clicked", 0], ["Scrolled", 0], ["Failed", 0]]},
+  {"args": [["Closed", "Closed", {"Failed": {"reason": "x"}}, {"Clicked": {"button": 1}}, {"Scrolled": {"by": -1}}, {"Resized": {"width": 1, "height": 1}}]], "want": [["Opened", 0], ["Closed", 2], ["Moved", 0], ["Resized", 1], ["Typed", 0], ["Clicked", 1], ["Scrolled", 1], ["Failed", 1]]},
+  {"args": [[{"Moved": {"x": 0, "y": 0}}, {"Moved": {"x": 0, "y": 0}}, {"Moved": {"x": 3, "y": 0}}]], "want": [["Opened", 0], ["Closed", 0], ["Moved", 3], ["Resized", 0], ["Typed", 0], ["Clicked", 0], ["Scrolled", 0], ["Failed", 0]]}
+]

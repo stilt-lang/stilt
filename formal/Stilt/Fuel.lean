@@ -21,14 +21,14 @@ def Outcome.Below : Outcome σ α → Outcome σ α → Prop
   | .done a s, o' => o' = .done a s
   | .raised e s, o' => o' = .raised e s
   | .jumped j s, o' => o' = .jumped j s
-  | .panicked k s, o' => o' = .panicked k s
+  | .ended k s, o' => o' = .ended k s
   | .performed op v s k, .performed op' v' s' k' =>
     op = op' ∧ v = v' ∧ s = s' ∧ ∀ w x, (k w x).Below (k' w x)
   | .performed .., _ => False
   | .stuck, o' => o' = .stuck
 
 theorem Outcome.Below.refl : ∀ o : Outcome σ α, o.Below o
-  | .done .. | .raised .. | .jumped .. | .panicked .. | .outOfFuel | .stuck => by
+  | .done .. | .raised .. | .jumped .. | .ended .. | .outOfFuel | .stuck => by
     simp [Outcome.Below]
   | .performed _ _ _ k => ⟨rfl, rfl, rfl, fun w x => Outcome.Below.refl (k w x)⟩
 
@@ -128,19 +128,39 @@ theorem Outcome.Below.lift (M : Memory σ) (s : σ) {o o' : Outcome σ α} (h : 
   | outOfFuel => trivial
   | _ => cases (show o' = _ from h); exact Outcome.Below.refl _
 
-theorem Outcome.Below.runBody (M : Memory σ) {resume resume' : Value → World → Outcome σ Value}
-    (hr : ∀ u x, (resume u x).Below (resume' u x)) {o o' : Outcome σ Value} (h : o.Below o') :
-    (o.runBody M resume).Below (o'.runBody M resume') := by
+theorem Outcome.Below.answer {o o' : Outcome σ Value} {f f' : Answer → σ → Outcome σ β}
+    (h : o.Below o') (hf : ∀ a s, (f a s).Below (f' a s)) : (o.answer f).Below (o'.answer f') := by
   induction o generalizing o' with
+  | performed op v s k ih =>
+    cases o' with
+    | performed op' v' s' k' =>
+      obtain ⟨rfl, rfl, rfl, hk⟩ := h
+      exact ⟨rfl, rfl, rfl, fun w x => ih w x (hk w x)⟩
+    | _ => exact h.elim
+  | outOfFuel => trivial
+  | done v s => cases (show o' = _ from h); exact hf (.value v) s
+  | raised e s => cases (show o' = _ from h); exact hf (.error e) s
+  | _ => cases (show o' = _ from h); exact Outcome.Below.refl _
+
+theorem Outcome.Below.runBody (M : Memory σ) {resume resume' : Answer → World → Outcome σ Value}
+    (hr : ∀ u x, (resume u x).Below (resume' u x)) {o o' : Outcome σ Value} {resumed : Bool}
+    (h : o.Below o') : (o.runBody M resume resumed).Below (o'.runBody M resume' resumed) := by
+  induction o generalizing o' resumed with
   | performed op u s k ih =>
     cases o' with
     | performed op' u' s' k' =>
       obtain ⟨rfl, rfl, rfl, hk⟩ := h
       unfold Outcome.runBody
       split
-      · exact (hr u _).bind fun r s₃ => Outcome.Below.lift M s₃ (ih r _ (hk r _))
+      · exact (hr (.value u) _).bind fun r s₃ => Outcome.Below.lift M s₃ (ih (.value r) _ (hk (.value r) _))
       · exact ⟨rfl, rfl, rfl, fun w x => ih w x (hk w x)⟩
     | _ => exact h.elim
+  | raised e s =>
+    cases (show o' = _ from h)
+    unfold Outcome.runBody
+    split
+    · exact Outcome.Below.refl _
+    · exact hr _ _
   | outOfFuel => trivial
   | _ => cases (show o' = _ from h); exact Outcome.Below.refl _
 
@@ -163,7 +183,7 @@ theorem Outcome.Below.handleWith (M : Memory σ) (effect : Name) (control : Bool
           dsimp only
           split
           · exact Outcome.Below.runBody M (fun u x => ih u x (hk u x)) (hcall c v s)
-          · exact (hcall c v s).bind fun w _ => ih w _ (hk w _)
+          · exact (hcall c v s).answer fun w _ => ih w _ (hk w _)
       · exact ⟨rfl, rfl, rfl, fun w x => ih w x (hk w x)⟩
     | _ => exact h.elim
   | outOfFuel => trivial

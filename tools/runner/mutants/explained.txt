@@ -1,0 +1,11 @@
+# The mutants that the Lean model derives accepted because they have no error, one on each line: the
+# program, the kind of the fault, its place, and the reason, with a tab between. The place is a
+# function and the path to the expression in it, as the export writes them, or a declaration's number.
+# No reason is given for a kind: a change that can't make a program wrong is left out of the faults
+# instead, where they are made. A line whose mutant is refused, or no longer made, fails the check.
+conformance/effects/empty_try_arms.lt	arm-dropped	main.main 6.4.4.3.4	The `match` is on an error of type `Never`, which has no value, so no arm covers it too.
+conformance/effects/function_value_orders.lt	assign-value	main.main 6.2.2.4.2.2.4.2.2.2.2.2.2.4.2.2.2.2.2.4.2.4.2.1	The variable's type is `fn() -> () / io`, which a pure function has too: its row is a part of that one.
+conformance/effects/function_value_orders.lt	if-branch	main.pick 6	The function gives a `fn() -> () / io`, which a pure function is too: its row is a part of that one.
+conformance/effects/inout_function_parameter.lt	assign-value	main.swap_in 6.4.1	The parameter's type is `fn() -> () / io`, which a pure function has too: its row is a part of that one.
+conformance/patterns/many_columns.lt	arm-dropped	main.first 6 #8	The first two arms and the last two cover every tuple, so any other arm can go.
+conformance/std/map_compares_only_equal_hashes.lt	fn-param-mode	std.prelude.Map<["record","main.Key"], "str">.index	No function of the program calls this one, and an `inout` parameter that its body only reads is allowed.

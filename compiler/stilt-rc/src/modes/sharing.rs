@@ -2,6 +2,7 @@
 //! `inout` parameter while a copy of the modified part, or a copy of that copy, may still last,
 //! along the paths that execution may take ([`Paths`]).
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use stilt_hir::hir::{LocalId, Mode};
@@ -20,17 +21,25 @@ pub(super) type Found = (LocalId, TextRange, Option<LocalId>, Modification);
 /// shared, if one does.
 pub(super) fn shared(flow: &Flow, escapes: &HashMap<LocalId, (TextSize, How)>) -> Vec<Found> {
     let all = Paths::new(flow);
-    let copies = transitive(&all, &flow.copies);
+    let copies = transitive(&all, &flow.copies, false);
     let (own, assigned): (Vec<Assigned>, Vec<Assigned>) = flow
         .assigned
         .iter()
         .cloned()
         .partition(|a| holds_own(&all, flow, &copies, a));
+    let back = own
+        .iter()
+        .filter(|a| takes_back(&all, flow, &copies, &assigned, a))
+        .collect();
     let paths = all.ended_by(&assigned);
     let rules = Rules {
         flow,
+        all: &all,
         paths: &paths,
         own: &own,
+        back,
+        copies: &copies,
+        readers: OnceCell::new(),
         escapes,
     };
     flow.writes
@@ -56,13 +65,18 @@ pub(super) fn shared(flow: &Flow, escapes: &HashMap<LocalId, (TextSize, How)>) -
         .collect()
 }
 
-/// What the rules read of a body: its flow, its paths, which the assignments of whole bindings
-/// end, those that hold a part of their own binding's value, `own`, and where its bindings
-/// escape.
+/// What the rules read of a body: its flow, `all` its paths, those that the assignments of whole
+/// bindings end, those that hold a part of their own binding's value, `own`, or of a value that it
+/// had before another assignment, `back`, its copies, those of copies included, those of them that
+/// their holders still hold when they are copied, `readers`, and where its bindings escape.
 struct Rules<'a> {
     flow: &'a Flow,
+    all: &'a Paths<'a>,
     paths: &'a Paths<'a>,
     own: &'a [Assigned],
+    back: Vec<&'a Assigned>,
+    copies: &'a [Copy],
+    readers: OnceCell<Vec<Copy>>,
     escapes: &'a HashMap<LocalId, (TextSize, How)>,
 }
 
@@ -74,6 +88,22 @@ impl Rules<'_> {
         self.own.iter().any(|a| {
             a.binding == v && self.paths.after(from, a.tick) && self.paths.after(a.tick, until)
         })
+    }
+
+    /// The ticks where `v` may take back the value it had at the tick `from`: those of `back` on a
+    /// path from it, in `within`, with no binding of `v` anew on the way
+    /// (modes.shared-self-parts).
+    fn retaken(
+        &self,
+        v: LocalId,
+        within: Option<TextRange>,
+        from: Tick,
+    ) -> impl Iterator<Item = Tick> {
+        let kill = Kill::Whole(v);
+        self.back
+            .iter()
+            .filter(move |a| a.binding == v && self.all.reaches(&kill, within, from, a.tick))
+            .map(|a| a.tick)
     }
 
     /// Where a copy lasts along a path from where it came into its holder (modes.copies): the
@@ -94,10 +124,10 @@ impl Rules<'_> {
 
     /// Whether a copy shares the part a write modifies (modes.shared-writes): it copies the part,
     /// and a path from where it was made reaches the write while it lasts, with no assignment of
-    /// the whole binding, and no binding of it anew, on the way.
+    /// the whole binding, and no binding of it anew, on the way, or none since the binding took
+    /// back the value that was copied.
     fn sharing(&self, c: &Copy, w: &Write) -> bool {
-        let parts = overlap(&c.path, &w.path) || self.reshaped(w.binding, c.made, w.tick);
-        if c.binding != w.binding || !parts {
+        if c.binding != w.binding {
             return false;
         }
         let Some(within) = self.region(c) else {
@@ -105,8 +135,12 @@ impl Rules<'_> {
         };
         let within = Some(within);
         let kill = Kill::Whole(w.binding);
-        (c.made == c.came || self.paths.reaches(&kill, None, c.made, c.came))
+        (overlap(&c.path, &w.path) || self.reshaped(w.binding, c.made, w.tick))
+            && (c.made == c.came || self.paths.reaches(&kill, None, c.made, c.came))
             && self.paths.reaches(&kill, within, c.came, w.tick)
+            || self
+                .retaken(w.binding, within, c.came)
+                .any(|tick| self.paths.reaches(&kill, within, tick, w.tick))
     }
 
     /// Whether a call of `Shared.new`, `w`, shares the value of a binding that might still read it
@@ -127,13 +161,13 @@ impl Rules<'_> {
                 .any(|&(u, at)| u == w.binding && self.paths.reaches(&kill, None, w.tick, at))
     }
 
-    /// Whether `v` might still read the value it had at the tick `from` after the write `w`: a
-    /// path from `from` reaches `w` with no assignment of `v`'s whole, and no binding of it anew,
-    /// on the way, and goes on to a read of `v`, or `v` is read when the body of `w` ends: an
-    /// `inout` parameter of that body, which goes back to its caller, or a binding of an enclosing
-    /// body that it captures, which the closure's next call reads; or `w` is a modification that
-    /// starts a call, which reads `v` after it when `v` is the root of one of its `inout`
-    /// arguments.
+    /// Whether `v` might still read the value it had at the tick `from` after the write `w`: a path
+    /// from `from`, or from where `v` took that value back, reaches `w` with no assignment of `v`'s
+    /// whole, and no binding of it anew, on the way, and goes on to a read of `v`, or `v` is read
+    /// when the body of `w` ends: an `inout` parameter of that body, which goes back to its caller,
+    /// or a binding of an enclosing body that it captures, which the closure's next call reads; or
+    /// `w` is a modification that starts a call, which reads `v` after it when `v` is the root of
+    /// one of its `inout` arguments.
     fn read_after(&self, v: LocalId, from: Tick, w: &Write) -> bool {
         let kill = Kill::Whole(v);
         let frame = self.flow.decls.get(&w.binding).map(|d| d.frame);
@@ -143,7 +177,9 @@ impl Rules<'_> {
         });
         let by_the_call =
             |&(u, first, read): &(LocalId, Tick, Tick)| u == v && first <= w.tick && w.tick < read;
-        self.paths.reaches(&kill, None, from, w.tick)
+        std::iter::once(from)
+            .chain(self.retaken(v, None, from))
+            .any(|tick| self.paths.reaches(&kill, None, tick, w.tick))
             && (at_end
                 || self.flow.inout_reads.iter().any(by_the_call)
                 || self
@@ -176,6 +212,17 @@ impl Rules<'_> {
         inside.then(|| c.path.iter().chain(&w.path[at.len()..]).cloned().collect())
     }
 
+    /// The copies whose holders may read what they copy: every one, with the copies of copies that
+    /// were made while their holder held them.
+    fn readers(&self) -> &[Copy] {
+        self.readers.get_or_init(|| {
+            if self.copies.len() == self.flow.copies.len() {
+                return self.flow.copies.clone();
+            }
+            transitive(self.paths, &self.flow.copies, true)
+        })
+    }
+
     /// The binding that makes a write shared from the other side (modes.shared-writes): the write
     /// reaches inside a copy of another binding's part that its binding holds, and that binding,
     /// or another binding that holds a copy of the part, might still read it. A copy made on a
@@ -190,14 +237,13 @@ impl Rules<'_> {
         let any = |d: &Copy| {
             self.reshaped(c.binding, c.made, d.made) || self.reshaped(c.binding, d.made, c.made)
         };
-        self.flow
-            .copies
+        self.readers()
             .iter()
             .filter(|d| d.binding == c.binding && !held(d))
             .filter(|d| overlap(&d.path, &part) || any(d))
             .find_map(|d| {
                 let holders = d.holder.bindings().iter();
-                holders.copied().find(|&h| self.read_after(h, d.made, w))
+                holders.copied().find(|&h| self.read_after(h, d.came, w))
             })
     }
 }
@@ -208,17 +254,24 @@ impl Rules<'_> {
 /// binding's value was copied, which is what an assignment of the whole binding is measured
 /// against (modes.shared-writes). A copy found again at another place inside its holder, or of a
 /// part inside a part it is a copy of already, is the same copy, so that copies passed around a
-/// cycle of bindings end; the copy found first may then hold any part below its path.
-fn transitive(paths: &Paths<'_>, found: &[Copy]) -> Vec<Copy> {
+/// cycle of bindings end; the copy found first may then hold any part below its path. With
+/// `ended`, a copy goes on only from where its holder still holds it: an assignment to the place
+/// that holds it, or a binding of the holder anew, ends it.
+fn transitive(paths: &Paths<'_>, found: &[Copy], ended: bool) -> Vec<Copy> {
     let mut all = found.to_vec();
     let mut next = 0;
     while next < all.len() {
         let c = all[next].clone();
         next += 1;
+        let ends = |holder: LocalId| match &c.at {
+            _ if !ended => Kill::Nothing,
+            Some(at) => Kill::Covering(holder, at.clone()),
+            None => Kill::Whole(holder),
+        };
         let carried = |d: &&Copy| {
             c.holder.bindings().contains(&d.binding)
                 && d.made != c.came
-                && paths.after(c.came, d.made)
+                && paths.reaches(&ends(d.binding), None, c.came, d.made)
                 && !d.holder.bindings().contains(&c.binding)
         };
         let derived: Vec<Copy> = found
@@ -300,4 +353,35 @@ fn holds_own(paths: &Paths<'_>, flow: &Flow, copies: &[Copy], a: &Assigned) -> b
             || flow.copies.iter().any(|c| {
                 c.holder.bindings().contains(&u) && within(c.made) && holds_copy(c.binding, c.made)
             }))
+}
+
+/// Whether an assignment of the whole of a binding gives it back a part of a value it had before
+/// another, among `assigned`, that ended it: its value is read from a binding that holds a copy
+/// made before that other one (modes.shared-self-parts).
+fn takes_back(
+    paths: &Paths<'_>,
+    flow: &Flow,
+    copies: &[Copy],
+    assigned: &[Assigned],
+    a: &Assigned,
+) -> bool {
+    let u = a.binding;
+    let kill = Kill::Whole(u);
+    let reaches = |from: Tick, to: Tick| paths.reaches(&kill, None, from, to);
+    let former = |r: &Copy, c: &Copy| {
+        c.binding == u
+            && c.holder.bindings().contains(&r.binding)
+            && assigned.iter().any(|b| {
+                b.binding == u
+                    && b.path.is_empty()
+                    && reaches(c.came, b.tick)
+                    && reaches(b.tick, r.made)
+            })
+    };
+    flow.copies.iter().any(|r| {
+        r.holder.bindings().contains(&u)
+            && a.start <= r.made
+            && r.made <= a.tick
+            && copies.iter().any(|c| former(r, c))
+    })
 }

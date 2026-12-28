@@ -12,17 +12,24 @@
   | PUB EXTERN e = extern_decl
     { let (f, foreign) = e in
       node { pub = true; exported = not foreign; foreign; doc = []; kind = Fn f; unknown = false } $symbolstartpos }
-  | EXTERN h = fn_head w = option(without)
-    { node { pub = false; exported = false; foreign = true; doc = []; kind = Fn (fn_decl h None w None); unknown = false } $symbolstartpos }
+  | EXTERN h = fn_head w = option(without) symbol = option(c_symbol)
+    { node { pub = false; exported = false; foreign = true; doc = []; kind = Fn { (fn_decl h None w None) with symbol }; unknown = false } $symbolstartpos }
 
-(* After [pub extern], a function's head alone, or with a [without] clause,
-   declares a foreign function, which C gives (c.foreign-functions and
-   c.effects), and one with a body is exported (c.exported-functions). Each
-   form is spelled out, so that no empty [where] clause stands before a
-   foreign function's [without]. *)
+(* A foreign function's C symbol (c.foreign-symbols). *)
+c_symbol:
+  | EQ s = STRING { node s $startpos(s) }
+
+(* After [pub extern], a function's head alone, or with a [without] clause or a
+   C symbol, declares a foreign function, which C gives (c.foreign-functions,
+   c.effects and c.foreign-symbols), and one with a body is exported
+   (c.exported-functions). Each form is spelled out, so that no empty [where]
+   clause stands before a foreign function's [without]. *)
 extern_decl:
   | h = fn_head { (fn_decl h None None None, true) }
   | h = fn_head w = without { (fn_decl h None (Some w) None, true) }
+  | h = fn_head s = c_symbol { ({ (fn_decl h None None None) with symbol = Some s }, true) }
+  | h = fn_head w = without s = c_symbol
+    { ({ (fn_decl h None (Some w) None) with symbol = Some s }, true) }
   | h = fn_head body = fn_body { (fn_decl h None None (Some body), false) }
   | h = fn_head w = without body = fn_body { (fn_decl h None (Some w) (Some body), false) }
   | h = fn_head wh = where_clause w = option(without) body = fn_body
@@ -77,7 +84,7 @@ macro_decl:
 
 (* A [where] clause bounds member types (traits.where). *)
 %public where_clause:
-  | WHERE bs = separated_nonempty_list(COMMA, where_bound) { node bs $startpos }
+  | WHERE bs = nonempty_comma_list(where_bound) { node bs $startpos }
 
 where_bound:
   | bounded = upper_path COLON bounds = bounds { { bounded; bounds } }

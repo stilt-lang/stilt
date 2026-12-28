@@ -85,6 +85,26 @@ let compound_place cx (p : Tast.expr) =
       (not (through_map b)) && Option.is_none (Model_keys.keyed cx b.ty)
   | _ -> not (through_map p)
 
+(* Whether [e] is a variable or a literal, whose evaluation runs nothing. *)
+let atom cx (e : Tast.expr) =
+  match e.desc with
+  | Local v -> writable_of cx v = None
+  | Int _ | Str _ | Bool _ -> true
+  | _ -> false
+
+(* Whether a store into [p] of [operands] is made of variables and literals alone: [p] is a
+   variable or the element of a map that a variable holds, at such a key. The model's facts
+   read such a store: [v += 2] steps a counter (facts.counting-loops), and [m[k] = 1] gives
+   the map the key [k] (facts.keys). *)
+let atomic_store cx (p : Tast.expr) operands =
+  List.for_all (atom cx) operands
+  &&
+  match p.desc with
+  | Local _ -> atom cx p
+  | Index (({ desc = Local _; _ } as m), k) when is_map m.ty ->
+      atom cx m && atom cx k
+  | _ -> false
+
 (* A place whose index expressions and keys are temporaries: their bindings,
    how a value is stored into it, and the expression that reads it. A place
    through a map's element stores the changed element back with [m[k] = …],
@@ -114,7 +134,7 @@ let extend cx (lets, store, read) (b : Tast.expr) step get =
   in
   (lets, store, get read)
 
-let rec receiver ~expr cx (e : Tast.expr) =
+let rec receiver ?(direct = false) ~expr cx (e : Tast.expr) =
   match e.desc with
   | Local v when writable_of cx v <> None ->
       outside "a writable binding as a place of its own"
@@ -134,9 +154,9 @@ let rec receiver ~expr cx (e : Tast.expr) =
   | Index (b, k) when is_map b.ty ->
       let n = temp "key" k.loc in
       let lets, store, read = receiver ~expr cx b in
-      let key = var_e n in
+      let key = if direct then expr k else var_e n in
       let insert, index = element cx b.ty read key in
-      ( lets @ [ (n, ty cx k.ty, expr k) ],
+      ( (if direct then lets else lets @ [ (n, ty cx k.ty, expr k) ]),
         Through (fun w -> write store (insert w)),
         index )
   | Index (b, i) ->

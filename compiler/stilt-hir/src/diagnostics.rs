@@ -56,6 +56,21 @@ pub fn check(db: &dyn Db, program: Program) -> Vec<FileDiagnostic> {
     all
 }
 
+/// The errors in a file of what C calls and of what it is called by (c.exported-functions,
+/// c.foreign-functions and c.foreign-symbols).
+fn foreign_errors(db: &dyn Db, program: Program, file: SourceFile) -> Vec<Diagnostic> {
+    let own = |(f, d): &(SourceFile, Diagnostic)| (*f == file).then(|| d.clone());
+    let mut found: Vec<_> = export_errors(db, program).iter().filter_map(own).collect();
+    let foreign = crate::foreign::file_foreign(db, program, file);
+    found.extend(foreign.errors.iter().cloned());
+    found.extend(
+        crate::foreign::symbol_errors(db, program)
+            .iter()
+            .filter_map(own),
+    );
+    found
+}
+
 /// The diagnostics in a file of a program, but for its syntax errors: those of resolving its
 /// module, those that the program's declarations, imports and constants have there, and the
 /// warnings about its comments, those that a part with a syntax error holds back included.
@@ -106,17 +121,7 @@ pub fn file_diagnostics(db: &dyn Db, program: Program, file: SourceFile) -> Vec<
                 place(codes::E0327, c.at, &message)
             }),
     );
-    found.extend(
-        export_errors(db, program)
-            .iter()
-            .filter(|(f, _)| *f == file)
-            .map(|(_, d)| d.clone()),
-    );
-    found.extend(
-        crate::foreign::foreign_errors(db, program, file)
-            .iter()
-            .cloned(),
-    );
+    found.extend(foreign_errors(db, program, file));
     found.extend(stilt_db::syntax_warnings(db, file).iter().cloned());
     found
 }

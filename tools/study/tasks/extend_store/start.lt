@@ -1,0 +1,14 @@
+pub fn run_commands(commands: List<str>) -> List<str> {
+  var store = Map.new()
+  var answers = []
+  for command in commands {
+    match command.split(" ") {
+      ["SET", name, value] => store.insert(name, value)
+      ["UNSET", name] => { let _ = store.remove(name) }
+      ["GET", name] => answers.push(store.get_or(name, "NULL"))
+      ["COUNT", value] => answers.push("{store.values().count(|v| v == value)}")
+      _ => panic("unknown command: {command}")
+    }
+  }
+  answers
+}

@@ -1,0 +1,13 @@
+── TYPE C CAN'T TAKE ───────────────────── E0353_c_record_field.lt:6:27  [E0353]
+
+C can't hold a `User`, because its field `name` is a `str`:
+
+  4 │ type User = { id: u32, name: str }
+    │                              ─── a `str`
+  5 │ 
+  6 │ extern fn user_load(user: c.Ptr<User>) -> i32
+    │                           ^^^^^^^^^^^
+
+C holds numbers, `bool`, `c.Ptr`, `c.Str`, arrays and records of these. For a
+`char *` member write `c.Str`, and for a `char name[32]` member write
+`array.Array<u8, 32>`.

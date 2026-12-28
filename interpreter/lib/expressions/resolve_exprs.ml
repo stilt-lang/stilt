@@ -86,6 +86,8 @@ let self_value ctx loc =
       errorf ctx Code.e0215 loc "`self` exists only in methods";
       Error
 
+(* The parts of an expression resolve in the order of the source, since the
+   uses of macros in them expand in that order (macros.expansion-size). *)
 let rec resolve_expr ctx (e : Ast.expr) : expr =
   let at desc = { desc; loc = e.loc } in
   match path_of e with
@@ -106,9 +108,11 @@ let rec resolve_expr ctx (e : Ast.expr) : expr =
       | Tuple es -> at (Tuple (List.map (resolve_expr ctx) es))
       | List es -> at (List (List.map (resolve_expr ctx) es))
       | Call (f, args) ->
-          at (Call (resolve_expr ctx f, List.map (resolve_arg ctx) args))
+          let f = resolve_expr ctx f in
+          at (Call (f, List.map (resolve_arg ctx) args))
       | Index (base, index) ->
-          at (Index (resolve_expr ctx base, resolve_expr ctx index))
+          let base = resolve_expr ctx base in
+          at (Index (base, resolve_expr ctx index))
       | Struct _ | Record_literal _ | Spread _ -> at (resolve_record ctx e)
       | Unary (op, operand) -> at (Unary (op, resolve_expr ctx operand))
       | Binary (op, a, b) ->
@@ -132,12 +136,7 @@ let rec resolve_expr ctx (e : Ast.expr) : expr =
       | Match (scrutinee, arms) ->
           let scrutinee = resolve_expr ctx scrutinee in
           at (Match (scrutinee, List.map (resolve_arm ctx) arms))
-      | Loop body -> at (Loop (resolve_block { ctx with in_loop = true } body))
-      | While (cond, body) ->
-          let cond = resolve_expr ctx cond in
-          at (While (cond, resolve_block { ctx with in_loop = true } body))
-      | For (pattern, iterable, body) ->
-          at (resolve_for ctx pattern iterable body)
+      | Loop _ | While _ | For _ -> at (resolve_loop ctx e)
       | Macro_use (path, groups) -> resolve_macro ctx e.loc path groups
       | Handler _ | With _ | Resume _ | Comptime _ | Unsafe _ ->
           at (resolve_handling ctx e)
@@ -146,6 +145,16 @@ let rec resolve_expr ctx (e : Ast.expr) : expr =
       | Quote _ | Q_splice _ | Q_spread _ | Q_member _ | Q_record _ | Q_struct _
         ->
           resolve_quoting ctx e)
+
+and resolve_loop ctx (e : Ast.expr) =
+  let inside = { ctx with in_loop = true } in
+  match e.desc with
+  | Loop body -> Loop (resolve_block inside body)
+  | While (cond, body) ->
+      let cond = resolve_expr ctx cond in
+      While (cond, resolve_block inside body)
+  | For (pattern, iterable, body) -> resolve_for ctx pattern iterable body
+  | _ -> invalid_arg "Resolve.resolve_loop"
 
 and resolve_if ctx cond body alt =
   let cond = resolve_expr ctx cond in

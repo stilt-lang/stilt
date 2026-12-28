@@ -1,5 +1,7 @@
 //! Gathering the declarations of every module's items.
 
+use std::collections::HashSet;
+
 use stilt_db::SourceFile;
 use stilt_diag::Code;
 
@@ -45,6 +47,8 @@ pub(super) struct Unit<'a> {
     pub(super) file: SourceFile,
     pub(super) path: &'a str,
     pub(super) hir: &'a ModuleHir,
+    /// The edition its package is read with (editions.edition).
+    pub(super) edition: &'static str,
 }
 
 impl Unit<'_> {
@@ -113,7 +117,7 @@ impl Builder {
                 self.decls.constants.entry(unit.item(c.name)).or_insert(ty);
             }
             DeclKind::Type(t) => self.declare_type(unit, &owner, t, decl.is_pub),
-            DeclKind::Trait(t) => self.declare_trait(unit, index, t),
+            DeclKind::Trait(t) => self.declare_trait(unit, index, t, decl.is_pub),
             DeclKind::Effect(e) => self.declare_effect(unit, &owner, e),
             DeclKind::Test(..) | DeclKind::Macro(_) => {}
         }
@@ -184,7 +188,7 @@ impl Builder {
         self.decls.types.insert(item, info);
     }
 
-    fn declare_trait(&mut self, unit: &Unit<'_>, index: u32, t: &TraitDecl) {
+    fn declare_trait(&mut self, unit: &Unit<'_>, index: u32, t: &TraitDecl, is_pub: bool) {
         let item = unit.item(t.name);
         if self.decls.traits.contains_key(&item) {
             return;
@@ -197,9 +201,12 @@ impl Builder {
                 index,
             })
             .collect();
+        // One declared twice is E0208 at the second, and the rest of the program sees the first
+        // (errors.declarations-with-errors).
+        let mut declared = HashSet::new();
         let methods = (0..)
             .zip(&t.members)
-            .filter(|(_, m)| !m.unknown)
+            .filter(|(_, m)| !m.unknown && declared.insert(*m.name()))
             .filter_map(|(j, m)| trait_member(&unit.owner(index, Some(j)), m))
             .collect();
         let unknown_methods = t
@@ -211,6 +218,7 @@ impl Builder {
         self.decls.traits.insert(
             item.clone(),
             TraitInfo {
+                is_pub,
                 params,
                 arity: t.arity,
                 methods,

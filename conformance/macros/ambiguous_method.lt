@@ -1,0 +1,14 @@
+//~ rule: traits.ambiguous-methods, macros.errors-in-expansions
+
+trait Near { fn reach(self, n: i64) -> i64 }
+
+trait Far { fn reach(self, n: i64) -> i64 }
+
+impl Near for i64 { fn reach(self, n: i64) -> i64 { self + n } }
+
+impl Far for i64 { fn reach(self, n: i64) -> i64 { self * n } }
+
+// The use gives the argument before the receiver, and the call has them in the other order.
+syntax reach { ($n: expr, $x: expr) => $x.reach($n) }
+
+fn main() / io { print("{reach!(2, 3)}") } //~ ERROR E0319

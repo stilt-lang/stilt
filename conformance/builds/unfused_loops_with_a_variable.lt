@@ -1,0 +1,50 @@
+//~ rule: builds.fusion
+//~ run-output: "40 10 100 5"
+
+// Each function has a variable that one loop writes and the other reads or writes, so the second
+// loop must run after the whole of the first. As one loop, where the second reads each element as
+// soon as the first appends it, they would give 20, 26, 4 and 16.
+
+fn second_reads(xs: List<i64>) -> i64 {
+  var out = []
+  var last = 0
+  for x in xs {
+    out.push(x)
+    last = x
+  }
+  var t = 0
+  for y in out { t = t +% y *% last }
+  t
+}
+
+fn first_reads(xs: List<i64>) -> i64 {
+  var out = []
+  var t = 0
+  for x in xs { out.push(x +% t) }
+  for y in out { t = t +% y }
+  t
+}
+
+fn both_write(xs: List<i64>) -> i64 {
+  var out = []
+  var last = 0
+  for x in xs {
+    out.push(x)
+    last = x
+  }
+  for y in out { if y == 2 { last = 100 } }
+  last
+}
+
+fn first_appends(xs: List<i64>) -> i64 {
+  var out = []
+  var w = 1
+  for x in xs { out.push(w) }
+  for y in out { w = w +% y }
+  w
+}
+
+fn main() / io {
+  let xs = [1, 2, 3, 4]
+  print("{second_reads(xs)} {first_reads(xs)} {both_write(xs)} {first_appends(xs)}")
+}

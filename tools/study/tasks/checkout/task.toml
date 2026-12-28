@@ -1,0 +1,26 @@
+title = "Price a basket"
+kind = "errors"
+difficulty = 2
+function = "checkout"
+params = [["basket", "list<Line>"], ["shelf", "map<str, Product>"], ["coupon", "option<str>"]]
+returns = "int"
+raises = true
+statement = """
+Give the price in cents of the basket. The shelf holds the products by name, each with its price in
+cents and how many are left.
+
+Two coupons exist. `HALF` halves the price, rounded down. `TEN` takes 1000 cents off, and never
+leaves the price below 0.
+
+Check in this order, and raise the first error that applies:
+
+1. `empty basket`, when the basket has no line.
+2. For each line, in order: `unknown product: NAME`, then `bad count: NAME` for a count below 1,
+   then `out of stock: NAME`, when this line and the lines before it ask together for more than the
+   shelf holds.
+3. `unknown coupon: CODE`.
+"""
+[types.Line]
+record = { name = "str", count = "int" }
+[types.Product]
+record = { price = "int", left = "int" }

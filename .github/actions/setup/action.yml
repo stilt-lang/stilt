@@ -24,9 +24,15 @@ runs:
       if: runner.os == 'Linux'
       shell: bash
       run: |
-        sudo apt-get update
+        # The runner's image also lists Microsoft's packages, which nothing here comes from, and
+        # `apt-get update` fails when their server refuses it.
+        for list in /etc/apt/sources.list.d/*; do
+          if grep -q 'packages\.microsoft\.com' "$list"; then sudo rm "$list"; fi
+        done
+        sudo apt-get -o Acquire::Retries=5 update
         # gdb: the debugger tests drive it on Linux, as lldb on macOS, and hosted runners have none.
-        sudo apt-get install -y --no-install-recommends libffi-dev zlib1g-dev pkg-config gdb
+        sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+          libffi-dev zlib1g-dev pkg-config gdb
 
     - name: Install system libraries (macOS)
       if: runner.os == 'macOS'
@@ -49,7 +55,9 @@ runs:
           *) echo "::error::no pinned clang for $RUNNER_OS on $(uname -m)"; exit 1 ;;
         esac
         read -r _ url digest < <(grep "^$host " compiler/stilt-cli/src/release/toolchains.txt)
-        curl -fsSL --retry 3 "$url" -o "$RUNNER_TEMP/clang.tar.gz"
+        # GitHub refuses some downloads with a 403, which curl only retries when told to retry
+        # every error. It waits 1 s before the first retry, and twice as long before each next.
+        curl -fsSL --retry 6 --retry-all-errors "$url" -o "$RUNNER_TEMP/clang.tar.gz"
         echo "$digest  $RUNNER_TEMP/clang.tar.gz" | shasum -a 256 -c -
         mkdir -p "$RUNNER_TEMP/clang"
         tar -xzf "$RUNNER_TEMP/clang.tar.gz" -C "$RUNNER_TEMP/clang"
@@ -102,7 +110,9 @@ runs:
       shell: bash
       run: |
         if [ ! -x "$HOME/.elan/bin/elan" ]; then
-          curl -sSfL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          curl -fsSL --retry 6 --retry-all-errors https://elan.lean-lang.org/elan-init.sh \
+            -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
         fi
         echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
         "$HOME/.elan/bin/elan" toolchain install "$(cat formal/lean-toolchain)"

@@ -27,7 +27,8 @@ let binder () =
 
 (* The scope that a pattern opens, in which the names it binds are locals. A
    failed use in the pattern binds nothing, so there a name that names
-   nothing has the error type and is reported nowhere (macros.failed-uses). *)
+   nothing, or that the use's arguments write, has the error type and is
+   reported nowhere (macros.failed-uses). *)
 let with_bound ctx b =
   let local (name, v) =
     (name, if Sset.mem name b.broken then None else Some v)
@@ -146,6 +147,28 @@ let fallback ctx (n : name) ~payload =
 let unmarked (n : name) = { n with desc = Macro_marks.base n.desc }
 let names_of b = List.sort_uniq String.compare (List.map fst b.bound @ b.partial)
 
+(* The words of [text] that are identifiers a variable may have
+   (lexical.identifiers). *)
+let lower_words text =
+  let in_a_word = function
+    | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' -> true
+    | _ -> false
+  in
+  String.map (fun c -> if in_a_word c then c else ' ') text
+  |> String.split_on_char ' '
+  |> List.filter is_lower_identifier
+
+(* The names that a pattern's use could bind: each lowercase name that its
+   arguments write, and each that a string literal among them holds, which
+   [Text.lex] reads as the user's (macros.failed-uses and
+   macros.tokens-and-code). *)
+let rec bindable names (t : Ast.tree) =
+  match t.desc with
+  | Token (A_lower s) -> s :: names
+  | Token (A_string s) -> lower_words s @ names
+  | Group (_, ts, _) -> List.fold_left bindable names ts
+  | Token _ | Fragment _ | Repeat _ -> names
+
 let rec resolve_pattern ctx b (p : Ast.pattern) : pattern =
   let desc =
     match p.desc with
@@ -212,7 +235,9 @@ and macro_pattern ctx b loc path group =
   with
   | Some p -> p.desc
   | None ->
-      if Resolve_procs.names_proc ctx path then b.failed <- true;
+      if Resolve_procs.names_proc ctx path then (
+        b.failed <- true;
+        b.partial <- bindable b.partial group);
       P_error
 
 (* patterns.or-patterns. Each alternative binds its names in a binder of its own,

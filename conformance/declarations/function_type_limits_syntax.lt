@@ -1,6 +1,23 @@
-//~ rule: syntax.function-type-limits
+//~ rule: syntax.function-type-limits, syntax.grammar-errors
 
 fn no_unsafe(f: fn() without {unsafe}) { f() } //~ ERROR E0100
 
-// A type's limits are always in braces: here `without` is a name, which can't follow a type.
+// A type's limits are always in braces. No clause can start here, so `without` starts the type's
+// limits, and the error is at the token after it, which isn't their `{`.
 fn no_braces(f: fn() without alloc) { f() } //~ ERROR E0100
+
+fn a_limit_below(
+  f: fn() without
+    alloc //~ ERROR E0100
+) { f() }
+
+fn a_number_below(g: fn()) {
+  apply(|f: fn() without
+    5| f(), g) //~ ERROR E0100
+}
+
+// No limits can follow another type, so here `without` is the error.
+fn no_function_type(
+  n: i64
+    without alloc //~ ERROR E0100
+) -> i64 { n }

@@ -28,7 +28,7 @@ def Outcome.Within (ok : Path → Prop) (P : α → Prop) (s : State) :
   | .done a t => P a ∧ EvolvesBy ok s t.1
   | .raised _ t => EvolvesBy ok s t.1
   | .jumped _ t => EvolvesBy ok s t.1
-  | .panicked _ t => EvolvesBy ok s t.1
+  | .ended _ t => EvolvesBy ok s t.1
   | .performed _ _ t k => EvolvesBy ok s t.1 ∧ ∀ w x, Outcome.Within ok P s (k w x)
   | .outOfFuel => True
   | .stuck => True
@@ -43,7 +43,7 @@ theorem base {s₀ s : State} (hv : Valid s₀) (h : EvolvesBy ok s₀ s) :
   | .done _ _, ⟨ha, h'⟩ => ⟨ha, h.trans hv h'⟩
   | .raised _ _, h' => h.trans hv h'
   | .jumped _ _, h' => h.trans hv h'
-  | .panicked _ _, h' => h.trans hv h'
+  | .ended _ _, h' => h.trans hv h'
   | .performed _ _ _ _, ⟨h', hk⟩ => ⟨h.trans hv h', fun w x => base hv h (hk w x)⟩
   | .outOfFuel, _ => trivial
   | .stuck, _ => trivial
@@ -53,7 +53,7 @@ theorem mono {s₀ : State} {Q : α → Prop} (hPQ : ∀ a, P a → Q a) {ok' : 
   | .done _ _, ⟨ha, h⟩ => ⟨hPQ _ ha, EvolvesBy.mono h hok⟩
   | .raised _ _, h => EvolvesBy.mono h hok
   | .jumped _ _, h => EvolvesBy.mono h hok
-  | .panicked _ _, h => EvolvesBy.mono h hok
+  | .ended _ _, h => EvolvesBy.mono h hok
   | .performed _ _ _ _, ⟨h, hk⟩ => ⟨EvolvesBy.mono h hok, fun w x => mono hPQ hok (hk w x)⟩
   | .outOfFuel, _ => trivial
   | .stuck, _ => trivial
@@ -71,7 +71,7 @@ theorem bind {s₀ : State} {f : α → State × World → Outcome (State × Wor
   | .done a t, ⟨ha, h⟩ => hf a t ha h
   | .raised _ _, h => h
   | .jumped _ _, h => h
-  | .panicked _ _, h => h
+  | .ended _ _, h => h
   | .performed _ _ _ _, ⟨h, hk⟩ => ⟨h, fun w x => bind hf (hk w x)⟩
   | .outOfFuel, _ => trivial
   | .stuck, _ => trivial
@@ -82,7 +82,7 @@ theorem handle {s₀ : State} {g : Value → State × World → Outcome (State �
   | .done _ _, h => h
   | .raised e t, h => hg e t h
   | .jumped _ _, h => h
-  | .panicked _ _, h => h
+  | .ended _ _, h => h
   | .performed _ _ _ _, ⟨h, hk⟩ => ⟨h, fun w x => handle hg (hk w x)⟩
   | .outOfFuel, _ => trivial
   | .stuck, _ => trivial
@@ -95,7 +95,7 @@ theorem turn {R : Value → Prop} {s₀ : State} :
   | .jumped .cont _, h => ⟨trivial, h⟩
   | .jumped (.ret _) _, h => h
   | .performed _ _ _ _, ⟨h, hk⟩ => ⟨h, fun w x => turn (hk w x)⟩
-  | .panicked _ _, h => h
+  | .ended _ _, h => h
   | .outOfFuel, _ => trivial
   | .stuck, _ => trivial
 
@@ -113,7 +113,7 @@ theorem unbind {s : State} {x : Name} {v : Value} :
   | .done _ _, h => ⟨h.1, unbind_state h.2⟩
   | .raised _ _, h => unbind_state h
   | .jumped _ _, h => unbind_state h
-  | .panicked _ _, h => unbind_state h
+  | .ended _ _, h => unbind_state h
   | .performed _ _ _ _, ⟨h, hk⟩ => ⟨unbind_state h, fun w x => unbind (hk w x)⟩
   | .outOfFuel, _ => trivial
   | .stuck, _ => trivial
@@ -124,22 +124,35 @@ theorem lift {s₀ : State} {s : State × World} (h : EvolvesBy ok s₀ s.1) :
   | .done _ _ => ⟨trivial, h⟩
   | .raised _ _ => h
   | .jumped _ _ => h
-  | .panicked _ _ => h
+  | .ended _ _ => h
   | .performed _ _ _ k => ⟨h, fun w x => lift h (k w x)⟩
   | .outOfFuel => trivial
   | .stuck => trivial
 
-theorem runBody {s₀ : State} {resume : Value → World → Outcome (State × World) Value}
+theorem answer {s₀ : State} {f : Answer → State × World → Outcome (State × World) β}
+    (hf : ∀ a t, EvolvesBy ok s₀ t.1 → (f a t).Within ok Q s₀) :
+    ∀ {o : Outcome (State × World) Value}, o.Within ok (fun _ => True) s₀ → (o.answer f).Within ok Q s₀
+  | .done a t, ⟨_, h⟩ => hf (.value a) t h
+  | .raised e t, h => hf (.error e) t h
+  | .jumped _ _, h => h
+  | .performed _ _ _ _, ⟨h, hk⟩ => ⟨h, fun w x => answer hf (hk w x)⟩
+  | .ended _ _, h => h
+  | .outOfFuel, _ => trivial
+  | .stuck, _ => trivial
+
+theorem runBody {s₀ : State} {resume : Answer → World → Outcome (State × World) Value}
     (hr : ∀ u x, (resume u x).Within ok (fun _ => True) s₀) :
-    ∀ {o : Outcome (State × World) Value}, o.Within ok (fun _ => True) s₀ →
-      (o.runBody InPlace.memory resume).Within ok (fun _ => True) s₀
-  | .performed op u s k, ⟨h, hk⟩ => by
+    ∀ {resumed : Bool} {o : Outcome (State × World) Value}, o.Within ok (fun _ => True) s₀ →
+      (o.runBody InPlace.memory resume resumed).Within ok (fun _ => True) s₀
+  | true, .raised _ _, h => h
+  | false, .raised _ _, _ => hr _ _
+  | _, .performed op u s k, ⟨h, hk⟩ => by
     unfold Outcome.runBody
     split
-    · exact bind (fun _ _ _ hs' => lift hs' _) (hr u _)
+    · exact bind (fun _ _ _ hs' => lift hs' _) (hr _ _)
     · exact ⟨h, fun w x => runBody hr (hk w x)⟩
-  | .done _ _, h | .raised _ _, h | .jumped _ _, h | .panicked _ _, h | .outOfFuel, h
-  | .stuck, h => h
+  | _, .done _ _, h | _, .jumped _ _, h | _, .ended _ _, h | _, .outOfFuel, h
+  | _, .stuck, h => h
 
 /-- A `with` evolves as its block and its clauses do (handlers.with). -/
 theorem handleWith {s₀ : State} {effect : Name} {control : Bool} {handler : Value}
@@ -154,9 +167,9 @@ theorem handleWith {s₀ : State} {effect : Name} {control : Bool} {handler : Va
       · trivial
       · split
         · exact runBody (fun u x => handleWith hcall (hk u x)) (hcall _ v s h)
-        · exact bind (fun u _ _ _ => handleWith hcall (hk u _)) (hcall _ v s h)
+        · exact answer (fun u _ _ => handleWith hcall (hk u _)) (hcall _ v s h)
     · exact ⟨h, fun w x => handleWith hcall (hk w x)⟩
-  | .done _ _, h | .raised _ _, h | .jumped _ _, h | .panicked _ _, h | .outOfFuel, h
+  | .done _ _, h | .raised _ _, h | .jumped _ _, h | .ended _ _, h | .outOfFuel, h
   | .stuck, h => h
 
 theorem after {s₀ : State} {g : State × World → Except Fault (State × World)} {t : State × World}
@@ -183,7 +196,7 @@ theorem release {s₀ : State} (cells : List (Name × Ty × Nat)) :
     after (putBack_fst false cells t) h fun _ ht' => ⟨ha, evolve_of_fst ht' h⟩
   | .raised _ t, h => after (putBack_fst false cells t) h fun _ ht' => evolve_of_fst ht' h
   | .jumped _ t, h => after (putBack_fst false cells t) h fun _ ht' => evolve_of_fst ht' h
-  | .panicked _ t, h => after (putBack_fst false cells t) h fun _ ht' => evolve_of_fst ht' h
+  | .ended _ t, h => after (putBack_fst false cells t) h fun _ ht' => evolve_of_fst ht' h
   | .performed _ _ t _, ⟨h, hk⟩ =>
     after (putBack_fst true cells t) h fun _ ht' =>
       ⟨evolve_of_fst ht' h, fun w x => release cells (hk w x)⟩
@@ -197,7 +210,7 @@ theorem letGo {s₀ : State} (before : World) :
   | .done _ _, h => h
   | .raised _ _, h => h
   | .jumped _ _, h => h
-  | .panicked _ _, h => h
+  | .ended _ _, h => h
   | .performed _ _ _ _, ⟨h, hk⟩ => ⟨h, fun w x => letGo before (hk w x)⟩
   | .outOfFuel, _ => trivial
   | .stuck, _ => trivial

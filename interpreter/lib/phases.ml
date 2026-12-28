@@ -4,6 +4,7 @@ open Tast
 
 type body = {
   module_ : Hir.module_;
+  at : Ast.loc;  (** Where it is known by, as {!Raising_rows.body} is. *)
   params : (Ast.mode * Hir.var) list;
   through : Hir.var list;
       (** Its non-escaping parameters (effects.non-escaping-parameters). Tests
@@ -66,9 +67,10 @@ let is_proc (m : Hir.module_) = function
 
 (* The body of a test, a doc example or a property, in the module [m], which no
    limit covers. *)
-let test_body m code =
+let test_body m at code =
   {
     module_ = m;
+    at;
     params = [];
     through = [];
     pairs = [];
@@ -90,6 +92,7 @@ let bodies (hir : Hir.program) (program : program) =
     let m = find (fun m -> m.name = f.home) in
     {
       module_ = m;
+      at = f.at;
       params = f.params;
       through = f.through;
       pairs = f.pairs;
@@ -106,7 +109,7 @@ let bodies (hir : Hir.program) (program : program) =
     }
   in
   let name (i : Hir.item) = i.name in
-  let test file code = test_body (find (fun m -> m.file = file)) code in
+  let test file at code = test_body (find (fun m -> m.file = file)) at code in
   let example_block = function
     | Code claim -> Code [ { stmt = Expr claim; at = claim.loc } ]
     | Native -> Native
@@ -126,12 +129,12 @@ let bodies (hir : Hir.program) (program : program) =
       (fun ((tr, m), f) ->
         fn (Implicit_names.Default_method (tr, m)) [ name tr; m ] f)
       program.default_methods
-  @ List.map (fun (t : test) -> test t.file t.block) program.tests
+  @ List.map (fun (t : test) -> test t.file t.loc t.block) program.tests
   @ List.map
-      (fun (e : example) -> test e.file (example_block e.claim))
+      (fun (e : example) -> test e.file e.loc (example_block e.claim))
       program.examples
   @ List.map
-      (fun (p : property) -> test p.file (example_block p.closure))
+      (fun (p : property) -> test p.file p.loc (example_block p.closure))
       program.properties
 
 (* c.without-unsafe: each [unsafe] block of a body that [without unsafe] limits,
@@ -146,10 +149,18 @@ let unsafe_errors ~file body =
       body.unsafe_blocks
   else []
 
+type facts = {
+  effects : Implicit.t;
+  reflects : Reflects.t;
+  constant : expr -> Accept_code.num option;
+}
+
 (* Phase 2's errors of one body, and phase 3's warnings if it has none. *)
-let check_body env effects ~constant reflects body block =
+let check_body env { effects; reflects; constant } body block =
   let file = body.module_.file in
-  let exhaustive_errors, unreachable = Exhaustive.check env ~file block in
+  let exhaustive_errors, unreachable =
+    Exhaustive.check env ~module_:body.module_.name ~file block
+  in
   let errors =
     Marking.errors ~file ~pairs:body.pairs ~passed:body.passed block
     @ Resumes.errors ~file block
@@ -200,35 +211,39 @@ let candidate body block : Phases_copies.candidate option =
       })
     body.copy
 
-let check ~std ~text env (hir : Hir.program) (program : program) =
+let facts env (hir : Hir.program) (program : program) =
   let limited limit (f : fn_def) =
     List.exists
       (fun (m : Hir.module_) ->
         m.name = f.home && List.mem limit (fn_limits m f))
       hir
   in
-  let effects = Implicit.infer env program ~limited in
-  let reflects = Reflects.infer env program in
-  let constant = Accept.constants program in
+  {
+    effects = Implicit.infer env program ~limited;
+    reflects = Reflects.infer env program;
+    constant = Accept.constants program;
+  }
+
+let check ~std ~text facts env (hir : Hir.program) (program : program) =
+  let diagnostics body =
+    match body.code with
+    | Native | Broken -> ([], None)
+    | Code _ when body.module_.std && not std -> ([], None)
+    | Code block -> (
+        match (check_body env facts body block, body.module_.std) with
+        | ([], _), true -> ([], None)
+        | (errors, _), true ->
+            failwith
+              ("the standard library has errors: "
+              ^ String.concat "; " (List.map Diagnostic.to_string errors))
+        | ([], warnings), false -> (warnings, candidate body block)
+        | (errors, _), false -> (errors, None))
+  in
   let checked =
     List.map
-      (fun body ->
-        match body.code with
-        | Native | Broken -> ([], None)
-        | Code _ when body.module_.std && not std -> ([], None)
-        | Code block -> (
-            match
-              ( check_body env effects ~constant reflects body block,
-                body.module_.std )
-            with
-            | ([], _), true -> ([], None)
-            | (errors, _), true ->
-                failwith
-                  ("the standard library has errors: "
-                  ^ String.concat "; " (List.map Diagnostic.to_string errors))
-            | ([], warnings), false -> (warnings, candidate body block)
-            | (errors, _), false -> (errors, None)))
+      (fun b -> ((b.module_.file, b.at), diagnostics b))
       (bodies hir program)
   in
-  List.concat_map fst checked
-  @ Phases_copies.warnings ~text (List.filter_map snd checked)
+  ( List.map (fun (place, (ds, _)) -> (place, ds)) checked,
+    Phases_copies.warnings ~text
+      (List.filter_map (fun (_, (_, c)) -> c) checked) )

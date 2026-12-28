@@ -1,0 +1,85 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | element: 0 1, 1 1
+//~ | length: 4 4, 4 4
+//~ | returned: [0, 0, 3, 4], [1, 2, 3, 4]
+//~ | in the loop: 4, 0
+//~ | next loop: 7, 10
+//~ | captured: 1, 0
+//~ | row: [1, 2] [[9], [9]]
+//~ | shared after: [0, 0, 3, 4] [5, 0, 3, 4]
+
+// What reads a list after a loop that writes it reads what the loop left, and what read it
+// before keeps what it had, whether the loop runs twice or not at all: an element, the length,
+// the whole list, a loop, a closure, and an element taken out before the loop.
+
+fn element(xs: List<i64>, k: i64) -> str {
+  var ys = xs
+  for i in 0..k { ys[i] = 0 }
+  "{ys[0]} {xs[0]}"
+}
+
+fn length(xs: List<i64>, k: i64) -> str {
+  var ys = xs
+  for i in 0..k { ys[i] = 0 }
+  "{ys.len()} {xs.len()}"
+}
+
+fn returned(xs: List<i64>, k: i64) -> List<i64> {
+  var ys = xs
+  for i in 0..k { ys[i] = 0 }
+  ys
+}
+
+// Each turn reads the element that the turn before wrote, and the one it writes next.
+fn in_the_loop(xs: List<i64>, k: i64) -> i64 {
+  var ys = xs
+  var sum = 0
+  for i in 0..k {
+    sum += ys[i]
+    ys[i + 1] = ys[i] + 2
+  }
+  sum
+}
+
+fn next_loop(xs: List<i64>, k: i64) -> i64 {
+  var ys = xs
+  for i in 0..k { ys[i] = 0 }
+  var sum = 0
+  for y in ys { sum += y }
+  sum
+}
+
+fn captured(xs: List<i64>, k: i64) -> str {
+  var ys = xs
+  let before = || ys[0]
+  for i in 0..k { ys[i] = 0 }
+  "{before()}, {ys[0]}"
+}
+
+fn row(k: i64) -> str {
+  var rows = [[1, 2], [3]]
+  let first = rows[0]
+  for i in 0..k { rows[i] = [9] }
+  "{first} {rows}"
+}
+
+fn shared_after(xs: List<i64>, k: i64) -> str {
+  var ys = xs
+  for i in 0..k { ys[i] = 0 }
+  let kept = ys
+  for i in 0..k - 1 { ys[i] = 5 }
+  "{kept} {ys}"
+}
+
+fn main() / io {
+  let xs = [1, 2, 3, 4]
+  print("element: {element(xs, 2)}, {element(xs, 0)}")
+  print("length: {length(xs, 2)}, {length(xs, 0)}")
+  print("returned: {returned(xs, 2)}, {returned(xs, 0)}")
+  print("in the loop: {in_the_loop(xs, 2)}, {in_the_loop(xs, 0)}")
+  print("next loop: {next_loop(xs, 2)}, {next_loop(xs, 0)}")
+  print("captured: {captured(xs, 2)}")
+  print("row: {row(2)}")
+  print("shared after: {shared_after(xs, 2)}")
+}

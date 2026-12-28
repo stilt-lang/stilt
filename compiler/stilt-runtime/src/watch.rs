@@ -200,6 +200,12 @@ impl Running {
         *slot
     }
 
+    /// Writes out what the run has written to standard output, its last line included when it
+    /// hasn't ended the line yet, for a run whose process is about to be replaced.
+    pub fn flush(&self) {
+        io::flush();
+    }
+
     /// Stops the run at its next poll, and the threads of a run that has ended, such as a
     /// worker of `std.par` still running a part of the call whose other part panicked, waiting
     /// at most `timeout` for them, and tells whether the run has ended with no thread left to

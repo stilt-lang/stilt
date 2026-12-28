@@ -1,0 +1,16 @@
+//~ tier: meta
+//~ rule: meta.static-expressions, numbers.conversions, numbers.parsing
+//~ stdout:
+//~ | text: once
+//~ | integer: once
+//~ | out of range: none
+
+// A static expression gives what a run gives: a conversion to `f32` rounds
+// once, and doesn't go through an `f64`.
+fn main() / io {
+  // 1 + 2^-24 is the middle of two `f32`s, and the text is just above it.
+  comptime if "1.0000000596046447753906250001".to_f32() == Some(1.0000001) { print("text: once") } else { print("text: twice") }
+  // 2^60 + 2^36 is the middle of two `f32`s, and the integer is one more.
+  comptime if 1152921573326323713.to_f32() == 1152921642045800448.0 { print("integer: once") } else { print("integer: twice") }
+  comptime if "1e39".to_f32() == None && "1e400".to_f64() == None { print("out of range: none") } else { print("some") }
+}

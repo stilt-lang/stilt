@@ -21,6 +21,7 @@ import Stilt.Examples.Views
 import Stilt.Examples.Writable
 import Stilt.Examples.ViewChecks
 import Stilt.Examples.Handlers
+import Stilt.Examples.OperationRows
 import Stilt.Examples.Shared
 import Stilt.Examples.Projections
 import Stilt.Examples.OneShot
@@ -35,6 +36,18 @@ import Stilt.Examples.SharedWritesFlow
 import Stilt.Examples.SharedHandles
 import Stilt.Examples.SharedReaders
 import Stilt.Examples.Kinds
+import Stilt.Examples.ValueParams
+import Stilt.Examples.Constants
+import Stilt.Arrays.Examples
+import Stilt.Examples.Unreachable
+import Stilt.Examples.Anonymous
+import Stilt.Examples.Capabilities
+import Stilt.Declarations.RecursiveExamples
+import Stilt.Declarations.Cycles
+import Stilt.Declarations.Constructors
+import Stilt.Poly.Examples
+import Stilt.Poly.PackInference
+import Stilt.Generics.BoundedUpdate
 
 /-!
 # The examples

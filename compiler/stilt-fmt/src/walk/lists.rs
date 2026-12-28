@@ -77,6 +77,7 @@ fn entries(
     rest_last: bool,
     b: &mut Builder,
 ) -> Option<usize> {
+    let final_entry = elements.iter().rposition(|e| e.as_node().is_some());
     let mut hug = None;
     let mut first = true;
     for (i, element) in elements.iter().enumerate() {
@@ -91,9 +92,9 @@ fn entries(
                 b.element();
                 let start = b.len();
                 node(entry, b);
-                hug = closes_with_block(list, entry)
-                    .then(|| b.closure_block_since(start))
-                    .flatten();
+                if final_entry == Some(i) && list.kind() == ARG_LIST && closes_with_block(entry) {
+                    hug = b.closure_block_since(start);
+                }
             }
             NodeOrToken::Token(comma) => {
                 let at_end = i + 1 == elements.len();
@@ -158,16 +159,10 @@ fn one_tuple(n: &SyntaxNode) -> bool {
         && significant(n).filter(|e| e.as_node().is_some()).count() == 1
 }
 
-/// Whether an argument is the last of a list of arguments and is a closure whose body is a
-/// block.
-fn closes_with_block(list: &SyntaxNode, entry: &SyntaxNode) -> bool {
-    list.kind() == ARG_LIST
-        && significant(list)
-            .filter_map(NodeOrToken::into_node)
-            .last()
-            .is_some_and(|last| &last == entry)
-        && entry
-            .children()
-            .find(|c| c.kind() == CLOSURE_EXPR)
-            .is_some_and(|closure| closure.last_child().is_some_and(|c| c.kind() == BLOCK))
+/// Whether an argument is a closure whose body is a block.
+fn closes_with_block(entry: &SyntaxNode) -> bool {
+    entry
+        .children()
+        .find(|c| c.kind() == CLOSURE_EXPR)
+        .is_some_and(|closure| closure.last_child().is_some_and(|c| c.kind() == BLOCK))
 }

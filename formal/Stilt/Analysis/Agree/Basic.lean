@@ -28,7 +28,7 @@ theorem Sat.mono {P' : α → Copy.State → Prop} (hP : ∀ a s, P a s → P' a
   | .jumped .cont s, h => hC s h
   | .jumped (.ret _) _, _ => trivial
   | .performed _ _ _ _, h => fun w x => Sat.mono hP hB hC (h w x)
-  | .raised _ _, _ | .panicked _ _, _ | .outOfFuel, _ | .stuck, _ => trivial
+  | .raised _ _, _ | .ended _ _, _ | .outOfFuel, _ | .stuck, _ => trivial
 
 /-- What follows each value of an outcome, agreeing from there, agrees after the outcome. -/
 theorem agree_bind {f' f : α → Copy.State → Outcome Copy.State β} (hB : ∀ s, B s → B' s)
@@ -45,7 +45,7 @@ theorem agree_bind {f' f : α → Copy.State → Outcome Copy.State β} (hB : �
     congr
     funext w x
     exact (ih w x).1
-  | .raised _ _, _ | .panicked _ _, _ | .outOfFuel, _ | .stuck, _ => ⟨rfl, trivial⟩
+  | .raised _ _, _ | .ended _ _, _ | .outOfFuel, _ | .stuck, _ => ⟨rfl, trivial⟩
 
 end Outcome
 

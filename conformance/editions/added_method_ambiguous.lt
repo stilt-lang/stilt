@@ -1,0 +1,28 @@
+//~ rule: editions.added-methods, traits.ambiguous-methods
+
+trait Taking {
+  fn pop_at(inout self, i: i64) -> str
+}
+
+trait Dropping {
+  fn pop_at(inout self, i: i64) -> str
+}
+
+impl<T> Taking for List<T> {
+  fn pop_at(inout self, i: i64) -> str { "took {i}" }
+}
+
+impl<T> Dropping for List<T> {
+  fn pop_at(inout self, i: i64) -> str { "dropped {i}" }
+}
+
+// `List.pop_at` yields to both, so it settles nothing between them.
+fn first(xs: List<i64>) -> str {
+  var rest = xs
+  rest.pop_at(0) //~ ERROR E0319
+}
+
+fn second(xs: List<i64>) -> str {
+  var rest = xs
+  Dropping.pop_at(inout rest, 0)
+}

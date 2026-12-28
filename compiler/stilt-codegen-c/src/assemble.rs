@@ -137,7 +137,17 @@ fn text(
     program: bool,
     linkage: &dyn Fn(usize) -> &'static str,
 ) -> String {
-    let mut out = crate::header::header();
+    // WebAssembly's pool is the runtime's alone, so there the runtime frees every object.
+    let releases = if prog.options.wasm {
+        Vec::new()
+    } else {
+        crate::releases::layouts(prog.functions)
+    };
+    let mut out = String::new();
+    if !releases.is_empty() {
+        out.push_str(crate::releases::DEFINED);
+    }
+    out.push_str(&crate::header::header());
     for name in &unit.refs.externs {
         let _ = writeln!(out, "{}", prog.externs[name]);
     }
@@ -170,6 +180,9 @@ fn text(
         let _ = write!(out, "{} {body}", prototype(prog, *i, linkage(*i)));
     }
     if program {
+        if !releases.is_empty() {
+            crate::releases::define(&releases, &mut out);
+        }
         release_constants(prog, &mut out);
     }
     out

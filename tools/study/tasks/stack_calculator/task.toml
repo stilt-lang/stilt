@@ -1,0 +1,19 @@
+title = "Stack calculator"
+kind = "program"
+difficulty = 2
+statement = """
+Each line of standard input is an expression in postfix notation: whole numbers and the operators
+`+`, `-`, `*` and `/`, separated by one or more spaces. An operator takes the two results before it:
+`7 2 -` is 5. `/` drops the fraction, towards zero: `-7 2 /` is -3.
+
+Print one line for each line of the input: the value of the expression, or the first error met from
+left to right.
+
+- `error: bad token TOKEN` for a token that is neither a number nor an operator
+- `error: missing operand` for an operator with fewer than two results before it
+- `error: division by zero`
+- `error: N values left`, at the end of a line that leaves N values, with N other than 1
+
+Numbers are written as an optional `-` and decimal digits. The program exits with status 0 even
+when lines hold errors.
+"""

@@ -1,0 +1,6 @@
+fn first() -> str {
+  1 //~ ERROR E0311
+} /// A part of its own, with `second`. So `first` is checked, and `second` isn't. //~ ERROR E0100
+fn second() -> str {
+  2
+}

@@ -1,0 +1,23 @@
+//~ tier: systems
+//~ rule: c.module-std-c, traits.structural-impls, c.both-implementations
+//~ stdout:
+//~ | true None
+//~ | false true
+//~ | 0 {}
+//~ | null
+
+// Comparing and printing what may hold an address and holds none: `None`, an empty list, an empty map,
+// and a branch that isn't taken.
+
+use std.c
+
+fn main() / io {
+  let none: Option<c.Ptr<u8>> = None
+  print("{none == None} {none}")
+  let p: c.Ptr<u8> = c.null()
+  let empty: List<c.Ptr<u8>> = []
+  print("{empty.contains(p)} {empty == []}")
+  let map: Map<c.Ptr<u8>, i64> = Map.from_entries([])
+  print("{map.len()} {map}")
+  if p.is_null() { print("null") } else { print("{p == p} {p}") }
+}

@@ -18,8 +18,7 @@ pub(crate) fn check_input(
     body: &hir::Body,
     params: &[Ty],
 ) -> (TypedBody, Ty, Vec<Diagnostic>) {
-    let names = body.locals.iter().map(|l| l.name).collect();
-    let mut st = State::new(env, names);
+    let mut st = State::new(env, body);
     let params = body
         .params
         .iter()

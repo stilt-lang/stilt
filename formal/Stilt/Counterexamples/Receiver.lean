@@ -17,7 +17,7 @@ method call, with the others is therefore unsound.
 namespace Stilt.Counterexamples
 
 /-- `type A = { b: i64 }`. -/
-def aType : RecordDecl := ⟨"A", [("b", .i64)], []⟩
+def aType : RecordDecl := ⟨"A", [("b", .i64)], [], []⟩
 
 /-- `fn f(inout self, inout b: i64) -> i64 { b = 1; self.b }`. -/
 def peek : FnDecl :=

@@ -1,0 +1,19 @@
+use std.meta
+
+pub type Point = { x: i64 }
+
+impl Point {
+  fn name() -> str { "private" }
+}
+
+pub fn inside() -> str { Point.name() }
+
+pub type Size = { side: i64 }
+
+trait Tagged {
+  fn name() -> str
+}
+
+impl Tagged for Size {
+  fn name() -> str { "tag" }
+}

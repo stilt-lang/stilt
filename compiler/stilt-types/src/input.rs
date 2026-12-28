@@ -50,7 +50,9 @@ pub fn check_input(
         signature: None,
         main: false,
         procedural: false,
+        edition: module.edition,
         renames: &stilt_pkg::edition::renames(module.edition),
+        kept: None,
     };
     let (typed, ty, mut diagnostics) = crate::infer::check_input(env, body, params);
     if let Definition::Code(Code::Block(block)) = &typed.code {
@@ -64,6 +66,7 @@ pub fn check_input(
                     (local.name, local.at)
                 })
                 .collect(),
+            bounds: Vec::new(),
             spans: None,
             module: &module.name,
             imports: &module.imports,

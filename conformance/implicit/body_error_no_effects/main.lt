@@ -1,4 +1,4 @@
-//~ rule: effects.without-panic, facts.inference, facts.bodies-with-errors
+//~ rule: effects.without-panic, facts.inference, facts.bodies-with-errors, errors.root-causes
 
 use pure
 

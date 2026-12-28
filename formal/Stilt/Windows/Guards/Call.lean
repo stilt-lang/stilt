@@ -183,7 +183,7 @@ theorem leaveCall {s : State × World} {bound : List (Name × Passed)} {sc : Sta
   | .jumped (.ret _) _, h => by
     simp only [Outcome.leaveCall, memory_leave]
     exact ⟨trivial, (evolvesBy_leave hent h).mono hok⟩
-  | .panicked _ _, h => by
+  | .ended _ _, h => by
     simp only [Outcome.leaveCall, memory_leave]
     exact (evolvesBy_leave hent h).mono hok
   | .performed _ _ _ _, ⟨h, hk⟩ => by

@@ -9,4 +9,5 @@ val mutant : ?count:int -> int -> (string * string) list
     that each kind is planted as often as the others. A program with macros
     ({!Csmith_macros}) is the directory [seed_N], whose first mistake is in a
     use of a macro or in its module of macros ({!Macro_mistakes}); any other is
-    the file [seed_N.lt]. *)
+    the file [seed_N.lt], and the first mistake of some is a [raise] missing
+    from a row ({!Raise_mistakes}). *)

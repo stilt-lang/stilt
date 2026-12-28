@@ -46,6 +46,11 @@ arguments `args`, of the result type `τ`. -/
 def Expr.iterOf (f : IterFn) (ts : List Ty) (rs : List Row) (args : List Arg) (τ : Ty) : Expr :=
   .form (.iter f) (.call (.fnRef f.name ts rs) args τ)
 
+/-- A call of `Iter.fold`'s function that the export declares as `F` for the types and the row of the
+call, on the arguments `args`, of the result type `τ`. -/
+def Expr.iterFoldAtOf (F : Name) (args : List Arg) (τ : Ty) : Expr :=
+  .form (.iter .fold) (.call (.fnRef F [] []) args τ)
+
 /-- The rule of the forms of iterators beside that of the call each means, which `HasType.task`
 types through `TaskForm.iter`: the call is one of the function that the program declares for it,
 as the model writes it (`IterFn.decl`), with `Iter<T>` and `Option<T>` declared as the model
@@ -57,6 +62,13 @@ inductive IterForm (D : Decls) : Form → Expr → Ty → Prop
   | call {f : IterFn} {ts : List Ty} {rs : List Row} {args : List Arg} {τ : Ty} :
       D.IsIter iterName → D.IsOption optionName → D.fn? f.name = some f.decl →
       IterForm D (.iter f) (.call (.fnRef f.name ts rs) args τ) τ
+  /-- `Iter.fold` by the function that the program declares as `F` for one type of elements, `T`, one
+  of results, `A`, and one row (`FnDecl.iterFoldAt`). None is tied to the call, whose own rule
+  types its arguments and its result `τ` against `F`'s signature: a call at other types has this
+  rule and no type, as one of `TaskForm.parFoldAt` does. -/
+  | foldAt {F : Name} {T A : Ty} {ρ : Row} {args : List Arg} {τ : Ty} :
+      D.IsIter iterName → D.IsOption optionName → D.fn? F = some (FnDecl.iterFoldAt F T A ρ) →
+      IterForm D (.iter .fold) (.call (.fnRef F [] []) args τ) τ
 
 /-- An instance of a generic body keeps each form of iterators: the call's type arguments, its
 arguments and its result type are replaced, its function stays. -/
@@ -65,5 +77,8 @@ theorem IterForm.substTys {D : Decls} (s : TySubst) :
   | _, _, _, .call hI hO hd => by
     simp only [Expr.substTys]
     exact .call hI hO hd
+  | _, _, _, .foldAt hI hO hd => by
+    simp only [Expr.substTys]
+    exact .foldAt hI hO hd
 
 end Stilt

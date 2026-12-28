@@ -59,6 +59,15 @@ let tier_of_use env name ns =
   if ns = "std.meta" then env.st.meta <- mark env.st.meta;
   if ns = "std.c" then env.st.systems <- mark env.st.systems
 
+(* What [records] hold of the file of [u], where [split] gives the file of a
+   record and what it holds. *)
+let of_file (u : unit_) split records =
+  List.filter_map
+    (fun record ->
+      let file, held = split record in
+      if file = u.source.file then Some held else None)
+    records
+
 (* Step 3 *)
 let resolve_module env scope (u : unit_) =
   let limits = check_header env.st u in
@@ -91,6 +100,7 @@ let resolve_module env scope (u : unit_) =
     name = u.name;
     file = u.source.file;
     std = u.std;
+    edition = u.edition;
     tier =
       (if List.mem u.name env.st.systems then Systems
        else if List.mem u.name env.st.meta then Meta
@@ -108,15 +118,11 @@ let resolve_module env scope (u : unit_) =
           | Decl { kind = Macro f; _ } -> Some f.name
           | _ -> None)
         u.tree.items;
-    unresolved =
-      List.filter_map
-        (fun (file, loc) -> if file = u.source.file then Some loc else None)
-        env.st.unresolved;
+    unresolved = of_file u Fun.id env.st.unresolved;
     held =
-      List.filter_map
-        (fun (file, at, name, d) ->
-          if file = u.source.file then Some (at, name, d) else None)
-        env.st.held;
+      of_file u (fun (file, at, name, d) -> (file, (at, name, d))) env.st.held;
+    written =
+      of_file u (fun (file, at, home) -> (file, (at, home))) env.st.written;
   }
 
 (* Resolves [units] in [env], whose scopes must include theirs. *)
@@ -129,9 +135,10 @@ let resolve_units env scopes units =
   check_cycles env.st named;
   hir
 
-let unit_of ~std ~local valid ((source : Program.source), tree) =
+let unit_of ?(edition = Editions.first) ~std ~local valid
+    ((source : Program.source), tree) =
   let name = if valid then dotted source.module_path else source.file in
-  { name; local = dotted local; valid; std; source; tree }
+  { name; local = dotted local; valid; std; edition; source; tree }
 
 (* The names of the items that each module of [units] declares, which other
    modules can name, added to [items]. *)
@@ -201,10 +208,14 @@ let program_units st (packages : Program.packages) ~unreadable program =
   List.map
     (fun ((source : Program.source), tree) ->
       let local = Program.local_path packages source in
+      let package = List.nth_opt packages.list source.package in
       let deps =
-        Option.fold ~none:[]
-          ~some:(fun (p : Program.package) -> p.deps)
-          (List.nth_opt packages.list source.package)
+        Option.fold ~none:[] ~some:(fun (p : Program.package) -> p.deps) package
+      in
+      let edition =
+        Option.fold ~none:Editions.first
+          ~some:(fun (p : Program.package) -> p.edition)
+          package
       in
       let dependency =
         List.exists (fun (d : Program.dep) -> d.dep_name = List.hd local) deps
@@ -216,7 +227,7 @@ let program_units st (packages : Program.packages) ~unreadable program =
           (if dependency then ": the package depends on a package of its name"
            else "");
       let readable = not (List.mem source.file unreadable) in
-      unit_of ~std:false ~local (valid && readable) (source, tree))
+      unit_of ~edition ~std:false ~local (valid && readable) (source, tree))
     program
 
 (* The environment of the program, whose modules can name those of the
@@ -270,11 +281,15 @@ let resolve ?(packages = Program.single) ?(unreadable = []) ?(host = Procs.none)
       next_id = 0;
       macros = Hashtbl.create 8;
       expansions = Hashtbl.create 8;
+      written = [];
       chain = [];
       declaring = false;
       named = None;
       constants = Hashtbl.create 16;
       computed = Hashtbl.create 16;
+      trait_defaults = Hashtbl.create 8;
+      trait_impls = [];
+      trait_members = Hashtbl.create 8;
       host;
     }
   in

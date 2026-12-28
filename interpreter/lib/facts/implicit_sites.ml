@@ -174,6 +174,22 @@ let view_write (ip : Implicit_in_place.result) (e : expr) =
       ]
   | _ -> []
 
+(* c.lending-methods: [with_ptr] allocates for a list of C records, which it
+   lends as a copy. The copy that some targets need of a list of addresses isn't
+   counted (facts.allocation). *)
+let lends_copy env (c : callee) targs loc =
+  match (c, targs) with
+  | Member (owner, "with_ptr"), t :: _
+    when owner = prelude "List" && Foreign_layout.is_c_record env t ->
+      [
+        allocates
+          (Printf.sprintf
+             "`List.with_ptr` allocates a copy of these `%s`s as C holds them"
+             (Check_state.show t))
+          loc;
+      ]
+  | _ -> []
+
 let is_iterator ty =
   match Types.resolve ty with
   | Con ({ home = "std.view"; name = "Iter" }, _) -> true
@@ -205,7 +221,10 @@ let expr_sites env ip proofs stores (e : expr) =
   | Call (c, targs, args, _) ->
       (site ~names:(N.callee_names env c targs) e.loc :: inout_sites args)
       @ view_write ip e
-  | Callee (c, targs) -> [ site ~names:(N.callee_names env c targs) e.loc ]
+      @ lends_copy env c targs e.loc
+  | Callee (c, targs) ->
+      site ~names:(N.callee_names env c targs) e.loc
+      :: lends_copy env c targs e.loc
   | Call_value (_, args) -> inout_sites args
   | Binary ((Eq | Ne), a, _) ->
       [ site ~names:(N.method_names env (prelude "Eq") "eq" a.ty) e.loc ]

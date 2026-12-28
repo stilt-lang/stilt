@@ -21,6 +21,7 @@ type package = {
   links : (string * Ast.loc) list;
   deps : dep list;
   declares : bool;
+  edition : string;
 }
 
 type packages = {
@@ -42,6 +43,7 @@ let single =
           links = [];
           deps = [];
           declares = true;
+          edition = Editions.first;
         };
       ];
     problems = [];
@@ -168,6 +170,7 @@ let package_of (p : Packages.package) prefix =
         p.manifest.links;
     deps;
     declares = p.manifest.declares;
+    edition = Option.value p.manifest.edition ~default:Editions.first;
   }
 
 let load_package path =

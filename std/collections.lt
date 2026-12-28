@@ -155,8 +155,8 @@ impl<T: Ord> Heap<T> {
   pub fn to_list(self) -> List<T> { self.items.sorted() }
 }
 
-// A heap compares, hashes and shows as the list of its elements in ascending
-// order, however they lie in its binary heap.
+// A heap compares and shows as the list of its elements in ascending order,
+// however they lie in its binary heap.
 impl<T: Ord> Eq for Heap<T> {
   fn eq(self, other: Heap<T>) -> bool { Ord.compare(self.to_list(), other.to_list()) == Equal }
 }
@@ -166,7 +166,9 @@ impl<T: Ord> Ord for Heap<T> {
 }
 
 impl<T: Ord + Hash> Hash for Heap<T> {
-  fn hash(self) -> u64 { self.to_list().hash() }
+  // Two elements that compare as `Equal` may have different hashes, so the hash
+  // of a heap reads none of them.
+  fn hash(self) -> u64 { self.items.len().hash() }
 }
 
 impl<T: Ord + Show> Show for Heap<T> {

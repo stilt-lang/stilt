@@ -5,6 +5,7 @@
 val export :
   ?erroneous:bool ->
   ?hir:Hir.program ->
+  ?args:string list ->
   Env.t ->
   Tast.program ->
   (string, string) result
@@ -14,4 +15,4 @@ val export :
     status 2 (program.programs-with-errors). A program without [main] is one
     that runs nothing and ends with status 2 (program.missing-main). With [hir],
     the program's declarations as kinds read them are written too, for the
-    model's checks of kinds. *)
+    model's checks of kinds. [args] are the arguments that the run is given. *)

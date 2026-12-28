@@ -1,0 +1,12 @@
+//~ rule: program.exit-statuses
+//~ stderr:
+//~ | half
+//~ | error: too late
+//~ exit: 1
+
+use std.io
+
+fn main() / {io, raise<str>} {
+  io.ewrite("half")
+  raise "too late"
+}

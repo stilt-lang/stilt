@@ -66,6 +66,15 @@ pub struct Body {
     pub unsafe_blocks: Vec<UnsafeBlock>,
 }
 
+impl Body {
+    /// Whether an expansion writes the name at `at` for the module `home`, whose private items the
+    /// name then sees (macros.hygiene and macros.quote-hygiene).
+    #[must_use]
+    pub fn writes_for(&self, at: TextRange, home: Name) -> bool {
+        (self.expansions.iter()).any(|e| e.at == at && e.homes.contains(&home))
+    }
+}
+
 /// An `unsafe because "reason" { … }` block (c.unsafe-because): its `unsafe`, the reason's text,
 /// and the whole expression, which holds the operations that only such a block may hold.
 #[derive(Clone, Debug, PartialEq, Eq)]

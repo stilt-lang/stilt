@@ -1,0 +1,7 @@
+use a
+use b
+use d
+use other
+use plain
+
+fn main() {}

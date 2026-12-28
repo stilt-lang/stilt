@@ -1,0 +1,8 @@
+//~ tier: systems
+//~ rule: c.records, c.types-c-takes, c.lending-buffer, c.both-implementations
+//~ stdout:
+//~ | 112
+//~ | 0 1 0
+//~ | 0 1 0
+//~ | 1200 1200 true
+//~ | -2 true

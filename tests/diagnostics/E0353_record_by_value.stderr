@@ -1,0 +1,14 @@
+── TYPE C CAN'T TAKE ──────────────────── E0353_record_by_value.lt:5:25  [E0353]
+
+C takes a record's address, not the record:
+
+  5 │ extern fn length(point: Point) -> f64
+    │                         ^^^^^
+
+When the C function has the struct itself in its signature, write a C function
+that takes its address, and link it.
+
+To fix it, take the address:
+
+  5 │ extern fn length(point: c.Ptr<Point>) -> f64
+    │                         ++++++     +

@@ -1,0 +1,11 @@
+//~ rule: declarations.constant-cycles, declarations.constant-arithmetic
+
+const WIDTH: i64 = HEIGHT + 1
+const HEIGHT: i64 = 2 * WIDTH //~ ERROR E0327
+
+const ITSELF: i64 = 1 << ITSELF //~ ERROR E0327
+
+// A constant that a cycle reaches has no value, and the cycle is the only error.
+const AREA: i64 = WIDTH * 3 / 0
+
+fn main() {}

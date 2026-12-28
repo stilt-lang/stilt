@@ -37,6 +37,9 @@ pub(crate) enum Class {
     DotNumber,
     /// The `.` that starts a key path.
     KeyDot,
+    /// The number of a tuple's field in another base than ten, as in `t. 0xa`. Digits that follow a
+    /// `.` directly are decimal (lexical.digits-after-dot), so it stands apart from the `.`.
+    BasedField,
     /// A prefix `-` or `!`.
     Prefix,
     /// A prefix `-` that the source separates from the number after it, which makes it a negation
@@ -123,6 +126,10 @@ pub(crate) fn class(token: &SyntaxToken) -> Class {
         STRING_TAIL => Class::StrClose,
         FORMAT => Class::Format,
         INT if is(LITERAL) => Class::Number,
+        INT if is(FIELD_EXPR) || is(KEY_PATH_EXPR) => match token.text().get(..2) {
+            Some("0x" | "0o" | "0b") => Class::BasedField,
+            _ => Class::Word,
+        },
         kind if is_spaced(kind) => Class::Spaced,
         _ => Class::Word,
     }
@@ -283,6 +290,9 @@ pub(crate) fn space(a: Class, b: Class) -> bool {
     if matches!((a, b), (Brace, BraceClose) | (Number, DotNumber)) {
         return matches!(a, Number);
     }
+    if b == BasedField {
+        return true;
+    }
     let none_after = matches!(
         a,
         Open | Tight
@@ -328,7 +338,15 @@ fn wordish(class: Class) -> bool {
     use Class::*;
     matches!(
         class,
-        Word | Number | Close | BraceClose | RowClose | AngleClose | StrOpen | StrClose | Format
+        Word | Number
+            | BasedField
+            | Close
+            | BraceClose
+            | RowClose
+            | AngleClose
+            | StrOpen
+            | StrClose
+            | Format
     )
 }
 
@@ -348,6 +366,8 @@ mod tests {
         assert!(space(Number, DotNumber));
         assert!(!space(Number, Dot));
         assert!(!space(Word, DotNumber));
+        assert!(space(DotNumber, BasedField) && space(KeyDot, BasedField));
+        assert!(!space(BasedField, DotNumber) && space(BasedField, Spaced));
         assert!(space(AngleClose, Word));
         assert!(!space(BarOpen, BarClose));
     }

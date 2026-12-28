@@ -1,0 +1,44 @@
+//~ rule: std.regex-matching
+//~ stdout:
+//~ | 0-0 0-0
+//~ | 0-0 0-0
+//~ | 0-0 0-0
+//~ | 0-0
+//~ | 0-0 _
+//~ | 0-0 0-0
+//~ | 0-0 0-0
+//~ | 0-2 2-2
+//~ | 0-2 2-2
+//~ | 0-2 2-2 2-2
+//~ | 0-2 2-2
+//~ | 0-1 1-1
+//~ | 0-1 1-1
+//~ | 0-1 0-1
+//~ | 0-2 0-1
+
+use std.regex
+
+fn groups(source: str, text: str) -> str {
+  let re = try regex.compile(source) catch e => panic("{source}: {e}")
+  let gs = re.captures(text) else return "none"
+  " ".join(gs.map(|g| match g { Some(m) => "{m.start}-{m.end}", None => "_" }))
+}
+
+fn main() / io {
+  // The first alternative matches nothing, which ends the quantifier.
+  for source in ["(|a)*", "(|a)+", "(|a)\{0,3}", "(?:|a)*"] { print(groups(source, "aa")) }
+  // Stopping comes first for a lazy quantifier, and nothing for `a??`.
+  for source in ["(|a)*?", "(a??)*"] { print(groups(source, "aa")) }
+  // The last repetition matches nothing, and a group holds its last one.
+  print(groups("(a*)*", "b"))
+  print(groups("(a*)+", "aab"))
+  print(groups("(a|b*)*", "ab"))
+  print(groups("((a*)*)*", "aab"))
+  // Nothing first, which `$` refuses, and then `a`.
+  print(groups("(a??)*$", "aa"))
+  print(groups("(a??)\{0,2}$", "a"))
+  print(groups("(a??)\{1,2}$", "a"))
+  // Below its lower bound, a quantifier goes on after a repetition of nothing.
+  print(groups("(a??)\{2}$", "a"))
+  print(groups("(^|a)\{2}b", "ab"))
+}

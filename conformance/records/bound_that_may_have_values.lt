@@ -1,0 +1,22 @@
+//~ tier: advanced
+//~ rule: patterns.types-without-values, patterns.empty-matches, patterns.non-exhaustive-matches
+
+// A type parameter has values unless its bound gives it a field whose type has none, so a `match`
+// needs an arm for them.
+fn bounded<P: { m: i64, .. }>(p: P) -> i64 {
+  match p {} //~ ERROR E0329
+}
+
+fn unbounded<T>(o: Option<T>) -> i64 {
+  match o { //~ ERROR E0329
+    None => 0
+  }
+}
+
+fn listed<P: { n: List<Never>, .. }>(o: Option<P>) -> i64 {
+  match o { //~ ERROR E0329
+    None => 0
+  }
+}
+
+fn main() {}

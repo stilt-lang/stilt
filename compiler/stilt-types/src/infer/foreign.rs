@@ -1,25 +1,23 @@
 //! Unsafe code and what C holds, while a body is checked (c.unsafe-operations, c.element-types and
 //! c.lending-buffer): E0436 at an unsafe operation outside every `unsafe` block of the body, and
-//! E0353 at a call that reads, writes or lends values of a type C doesn't hold as Stilt does,
-//! decided once the body's types are known.
+//! E0353 at a call that reads, writes, lends or makes values of a type C doesn't hold, decided once
+//! the body's types are known.
 
-use stilt_diag::codes;
-use stilt_hir::hir::Item;
+use stilt_diag::{Diagnostic, codes};
+use stilt_hir::foreign::{WIDEST_ADDRESS, is_c, layout, unheld};
+use stilt_hir::hir;
 use stilt_syntax::TextRange;
 
 use super::State;
 use crate::tast::Callee;
 use crate::ty::Ty;
 
-/// Whether `item` is the type `name` of `std.c`.
-fn is_c(item: &Item, name: &str) -> bool {
-    &*item.home == "std.c" && &*item.name == name
-}
-
-/// The calls whose first type argument C must hold (c.element-types and c.lending-buffer): reading,
-/// writing and moving through an address, and lending a list.
+/// The calls whose first type argument C must hold (c.element-types, c.lending-buffer and
+/// c.module-std-c): reading, writing and moving through an address, lending a list, and making a
+/// value of zeros.
 fn reads_c_memory(callee: &Callee) -> bool {
     match callee {
+        Callee::Function(item) => is_c(item, "zero"),
         Callee::Member(owner, name) if is_c(owner, "Ptr") => {
             matches!(&**name, "read" | "write" | "read_list" | "offset")
         }
@@ -58,32 +56,28 @@ impl State<'_> {
         }
     }
 
-    /// Whether C holds a value of type `t` as Stilt does (c.element-types): a number, `bool`, or a
-    /// `c.Ptr` to one of these or to `()`; `None` while it is unknown.
-    fn c_holds(&self, t: &Ty) -> Option<bool> {
-        match self.table.shape(t) {
-            Ty::Var(_) | Ty::Error => None,
-            Ty::Con(item, args) if is_c(&item, "Ptr") && args.len() == 1 => {
-                if matches!(self.table.shape(&args[0]), Ty::Tuple(ts) if ts.is_empty()) {
-                    return Some(true);
-                }
-                self.c_holds(&args[0])
-            }
-            t => Some(t.numeric_name().is_some() || t == Ty::bool()),
-        }
-    }
-
-    /// c.element-types and c.lending-buffer: E0353 at each call whose type C must hold and doesn't.
+    /// c.element-types, c.lending-buffer and c.module-std-c: E0353 at each call whose type C must
+    /// hold and doesn't. A type that is still unknown, or has an error, has its own.
     pub(super) fn c_elements(&mut self) {
         for (t, at) in std::mem::take(&mut self.c_elements) {
-            if self.c_holds(&t) == Some(false) {
-                let message = format!(
-                    "C doesn't hold a `{}` as Stilt does: use an integer, a float, `bool` or a \
-                     `c.Ptr`",
-                    self.show(&t)
-                );
-                self.error(codes::E0353, at, message);
+            let Some(declared) = self.table.to_hir(&t) else {
+                continue;
+            };
+            let decls = self.env.decls;
+            if layout(decls, &declared, WIDEST_ADDRESS).is_some() {
+                continue;
             }
+            let (message, help) = match declared {
+                // A type parameter's name is the body's to give.
+                hir::Ty::Param(_) | hir::Ty::SelfTy => (
+                    format!("C can't hold a `{}`, which may be any type", self.show(&t)),
+                    "Write the function for one type that C holds, or take what reads the address \
+                     as a function value.",
+                ),
+                _ => unheld(decls, &declared),
+            };
+            self.errors
+                .push(Diagnostic::new(codes::E0353, at, message).with_help(help));
         }
     }
 }

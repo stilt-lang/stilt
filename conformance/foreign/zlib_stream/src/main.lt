@@ -1,0 +1,117 @@
+// zlib's `z_stream`, the struct that every call of a stream takes by its address: 1,200 bytes are
+// deflated, then inflated, and are the same again. zlib keeps the struct's address and checks at each
+// call that it hasn't moved, so each stream is lent once, for all its calls. A stream that was never
+// begun is refused with Z_STREAM_ERROR, -2.
+
+use std.c
+
+/// zlib's own state, which its header doesn't show: `struct internal_state`.
+type State = {}
+
+/// C's `z_stream`, from `<zlib.h>`.
+type ZStream = {
+  next_in: c.Ptr<u8>,
+  avail_in: u32,
+  total_in: u64,
+  next_out: c.Ptr<u8>,
+  avail_out: u32,
+  total_out: u64,
+  msg: c.Str,
+  state: c.Ptr<State>,
+  zalloc: c.Ptr<()>,
+  zfree: c.Ptr<()>,
+  opaque: c.Ptr<()>,
+  data_type: i32,
+  adler: u64,
+  reserved: u64,
+}
+
+extern fn deflateInit_(strm: c.Ptr<ZStream>, level: i32, version: c.Str, size: i32) -> i32
+extern fn deflate(strm: c.Ptr<ZStream>, flush: i32) -> i32
+extern fn deflateEnd(strm: c.Ptr<ZStream>) -> i32
+
+extern fn inflateInit_(strm: c.Ptr<ZStream>, version: c.Str, size: i32) -> i32
+extern fn inflate(strm: c.Ptr<ZStream>, flush: i32) -> i32
+extern fn inflateEnd(strm: c.Ptr<ZStream>) -> i32
+
+extern fn zlibVersion() -> c.Str
+
+/// zlib's Z_FINISH: no more input follows.
+const FINISH: i32 = 4
+
+/// What a stream's three calls gave, and the bytes it wrote.
+type Ran = { began: i32, status: i32, ended: i32, bytes: List<u8> }
+
+/// The bytes of a `z_stream`, which `zlib` checks against its own.
+fn size() -> i32 {
+  let first: c.Ptr<ZStream> = c.null()
+  first.offset(1).address().wrap_to_i32()
+}
+
+/// Runs a stream over the whole of `data`, into room for `room` bytes: `begin`, `step` and `end` are its
+/// three calls.
+fn run(
+  data: List<u8>,
+  room: i64,
+  begin: fn(c.Ptr<ZStream>) -> i32,
+  step: fn(c.Ptr<ZStream>) -> i32,
+  end: fn(c.Ptr<ZStream>) -> i32,
+) -> Ran {
+  var stream: List<ZStream> = [c.zero()]
+  let ran = stream.with_mut_ptr(|strm| {
+    let began = begin(strm)
+    var out: List<u8> = List.repeat(0, room)
+    let status = out.with_mut_ptr(|dest| data.with_ptr(|source| {
+      unsafe because "strm is lent until its last call, and each length is its list's" {
+        strm.write(ZStream {
+          ..strm.read(),
+          next_in: source,
+          avail_in: data.len().wrap_to_u32(),
+          next_out: dest,
+          avail_out: room.wrap_to_u32(),
+        })
+      }
+      step(strm)
+    }))
+    Ran { began: began, status: status, ended: end(strm), bytes: out }
+  })
+  Ran { ..ran, bytes: ran.bytes.slice(0, stream[0].total_out.wrap_to_i64()) }
+}
+
+fn deflated(data: List<u8>) -> Ran {
+  unsafe because "run gives each call a stream whose lengths are its lists'" {
+    run(
+      data,
+      data.len() + 64,
+      |s| deflateInit_(s, 6, zlibVersion(), size()),
+      |s| deflate(s, FINISH),
+      |s| deflateEnd(s),
+    )
+  }
+}
+
+fn inflated(data: List<u8>, room: i64) -> Ran {
+  unsafe because "run gives each call a stream whose lengths are its lists'" {
+    run(
+      data,
+      room,
+      |s| inflateInit_(s, zlibVersion(), size()),
+      |s| inflate(s, FINISH),
+      |s| inflateEnd(s),
+    )
+  }
+}
+
+fn main() / io {
+  print("{size()}")
+  var data: List<u8> = []
+  for i in 0..1200 { data.push((i % 7).wrap_to_u8()) }
+  let small = deflated(data)
+  print("{small.began} {small.status} {small.ended}")
+  let whole = inflated(small.bytes, data.len())
+  print("{whole.began} {whole.status} {whole.ended}")
+  print("{data.len()} {whole.bytes.len()} {small.bytes.len() < 100 && whole.bytes == data}")
+  var blank: List<ZStream> = [c.zero()]
+  let refused = blank.with_mut_ptr(|s| unsafe because "zlib refuses a stream that never began" { deflate(s, FINISH) })
+  print("{refused} {blank[0].msg.is_null()}")
+}

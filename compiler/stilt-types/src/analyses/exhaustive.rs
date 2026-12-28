@@ -10,20 +10,22 @@ mod patterns;
 #[cfg(test)]
 mod tests;
 mod usefulness;
+mod witness;
 
 use std::collections::HashSet;
 
 use stilt_diag::{Alternative, AlternativeKind, Diagnostic, Edit, Fix, codes};
-use stilt_hir::decls::Lookup;
 use stilt_hir::hir::{Item, Name};
 use stilt_syntax::TextRange;
 
 use crate::tast::{self, Arm, Block, ExprKind, walk};
 use crate::ty::Ty;
 
+pub(super) use ctors::Types;
 use ctors::{all_ctors, arity};
-use patterns::{holds_constant, of_pattern, touches_error};
+use patterns::{holds_constant, holds_error, of_pattern, touches_error};
 use usefulness::useful;
+use witness::show;
 
 /// The constructors of patterns.algorithm. Lists have one constructor per length, and `AtLeast(n)`
 /// stands for every length from `n` on, once no pattern tells those lengths apart.
@@ -45,7 +47,7 @@ enum Ctor {
 }
 
 /// A pattern as the algorithm reads it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Pat {
     Wild,
     Ctor(Ctor, Vec<Pat>),
@@ -63,18 +65,18 @@ fn wilds(n: usize) -> Vec<Pat> {
 /// with a missing pattern in its message, then the warnings for the arms that can never match.
 /// The arms of a `catch` that handles `Never` aren't checked for reachability: the empty `try`
 /// is the mistake (effects.empty-try).
-pub(crate) fn check(decls: &dyn Lookup, block: &Block) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
+pub(crate) fn check(cx: Types<'_>, block: &Block) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
     walk::exprs_of_block(block, &mut |e| {
         let (missing, unreachable) = match &e.kind {
-            ExprKind::Match(scrutinee, arms) => check_arms(decls, e.at, true, &scrutinee.ty, arms),
+            ExprKind::Match(scrutinee, arms) => check_arms(cx, e.at, true, &scrutinee.ty, arms),
             ExprKind::Try(_, Some(c)) => {
-                check_arms(decls, e.at, !c.handles_never(), &c.error, &c.arms)
+                check_arms(cx, e.at, !c.handles_never(), &c.error, &c.arms)
             }
             ExprKind::IfLet(pattern, scrutinee, _, _) => (
                 None,
-                always_matches(decls, &scrutinee.ty, pattern)
+                always_matches(cx, &scrutinee.ty, pattern)
                     .into_iter()
                     .collect(),
             ),
@@ -88,11 +90,12 @@ pub(crate) fn check(decls: &dyn Lookup, block: &Block) -> (Vec<Diagnostic>, Vec<
 
 /// expressions.if-let-always: the warning of an `if let` whose pattern matches every value of the
 /// scrutinee's type, holds no constant and isn't matched against the error type.
-fn always_matches(decls: &dyn Lookup, ty: &Ty, pattern: &tast::Pat) -> Option<Diagnostic> {
-    let p = of_pattern(decls, pattern);
-    let skipped = *ty == Ty::Error || holds_constant(pattern) || touches_error(decls, ty, &p);
+fn always_matches(cx: Types<'_>, ty: &Ty, pattern: &tast::Pat) -> Option<Diagnostic> {
+    let p = of_pattern(cx, pattern);
+    let unsure = holds_error(pattern) || touches_error(cx, ty, &p);
+    let skipped = *ty == Ty::Error || holds_constant(pattern) || unsure;
     let tys = std::slice::from_ref(ty);
-    if skipped || useful(decls, tys, &[vec![p]], &[Pat::Wild]).is_some() {
+    if skipped || useful(cx, tys, &[vec![p]], &[Pat::Wild]).is_some() {
         return None;
     }
     let d = Diagnostic::new(
@@ -173,7 +176,7 @@ impl Flat {
 /// hold no constant. An arm that looks inside a part of the error type takes no part in
 /// reachability.
 fn check_arms(
-    decls: &dyn Lookup,
+    cx: Types<'_>,
     at: TextRange,
     reachability: bool,
     ty: &Ty,
@@ -192,11 +195,11 @@ fn check_arms(
     };
     let mut unreachable = Vec::new();
     for a in arms {
-        let p = of_pattern(decls, &a.pattern);
-        let unsure = touches_error(decls, ty, &p);
+        let p = of_pattern(cx, &a.pattern);
+        let unsure = holds_error(&a.pattern) || touches_error(cx, ty, &p);
         let reachable = || {
             flat.useful(&p)
-                .unwrap_or_else(|| useful(decls, tys, &certain, std::slice::from_ref(&p)).is_some())
+                .unwrap_or_else(|| useful(cx, tys, &certain, std::slice::from_ref(&p)).is_some())
         };
         if reachability && !unsure && !reachable() {
             let arm = a.pattern.at.cover(a.body.at);
@@ -216,14 +219,14 @@ fn check_arms(
             covering.push(vec![p]);
         }
     }
-    let missing = useful(decls, tys, &covering, &[Pat::Wild]).map(|w| {
-        let alternatives = uncovered(decls, ty, &covering, &w[0])
+    let missing = useful(cx, tys, &covering, &[Pat::Wild]).map(|w| {
+        let alternatives = uncovered(cx, ty, &covering, &w[0])
             .into_iter()
             .map(|p| Alternative::new(AlternativeKind::Variant, p));
         Diagnostic::new(
             codes::E0329,
             at,
-            format!("these patterns don't cover `{}`", show(&w[0])),
+            format!("these patterns don't cover `{}`", show(&w[0], cx.module)),
         )
         .with_alternatives(alternatives)
     });
@@ -233,64 +236,17 @@ fn check_arms(
 /// The patterns that the rows `covering` leave, for the admissible alternatives of E0329
 /// (goal admissible-alternatives): for a type with constructors, the value of each constructor that
 /// the rows miss, in the type's order; for one without, the first `witness` alone.
-fn uncovered(decls: &dyn Lookup, ty: &Ty, covering: &[Vec<Pat>], witness: &Pat) -> Vec<String> {
+fn uncovered(cx: Types<'_>, ty: &Ty, covering: &[Vec<Pat>], witness: &Pat) -> Vec<String> {
     let tys = std::slice::from_ref(ty);
-    let mut found = vec![show(witness)];
-    for c in all_ctors(decls, ty).unwrap_or_default() {
-        let q = Pat::Ctor(c.clone(), wilds(arity(decls, ty, &c)));
-        if let Some(w) = useful(decls, tys, covering, std::slice::from_ref(&q)) {
-            let text = show(&w[0]);
+    let mut found = vec![show(witness, cx.module)];
+    for c in all_ctors(cx, ty).unwrap_or_default() {
+        let q = Pat::Ctor(c.clone(), wilds(arity(cx, ty, &c)));
+        if let Some(w) = useful(cx, tys, covering, std::slice::from_ref(&q)) {
+            let text = show(&w[0], cx.module);
             if !found.contains(&text) {
                 found.push(text);
             }
         }
     }
     found
-}
-
-/// A witness, as a program would write the pattern.
-fn show(p: &Pat) -> String {
-    match p {
-        Pat::Wild => "_".to_owned(),
-        Pat::Or(ps) => ps.iter().map(show).collect::<Vec<_>>().join(" | "),
-        Pat::Prefix(ps) => list(ps, true),
-        Pat::Ctor(c, ps) => show_ctor(c, ps),
-    }
-}
-
-/// A witness built with a constructor, from the witnesses of its fields. An array's trailing `_`
-/// are written `..`, as its patterns may write them (generics.array-patterns), so that a witness is
-/// never as long as a large array.
-fn show_ctor(c: &Ctor, ps: &[Pat]) -> String {
-    let args = || ps.iter().map(show).collect::<Vec<_>>().join(", ");
-    match c {
-        Ctor::Variant(v) if ps.is_empty() => v.name.to_string(),
-        Ctor::Variant(v) => format!("{}({})", v.name, args()),
-        Ctor::Bool(b) => b.to_string(),
-        Ctor::Tuple(_) => format!("({})", args()),
-        Ctor::Record(item, fields) => {
-            let fields: Vec<String> = fields
-                .iter()
-                .zip(ps)
-                .map(|(f, p)| format!("{f}: {}", show(p)))
-                .collect();
-            format!("{} {{ {} }}", item.name, fields.join(", "))
-        }
-        Ctor::Int(_) | Ctor::Str(_) => "_".to_owned(),
-        Ctor::Len(_) => list(ps, false),
-        Ctor::Array(_) => {
-            let kept = ps.len() - ps.iter().rev().take_while(|p| **p == Pat::Wild).count();
-            list(&ps[..kept], kept < ps.len())
-        }
-        Ctor::AtLeast(_) => list(ps, true),
-    }
-}
-
-/// A list pattern of these elements, followed by `..` if `open`.
-fn list(ps: &[Pat], open: bool) -> String {
-    let mut parts: Vec<String> = ps.iter().map(show).collect();
-    if open {
-        parts.push("..".to_owned());
-    }
-    format!("[{}]", parts.join(", "))
 }

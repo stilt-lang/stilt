@@ -182,6 +182,7 @@ A test is **malformed**, and fails without being run, when it has any of these:
 
 - an unknown key or entry;
 - a header key given twice;
+- two `PASS` or `FAIL` entries on one line;
 - a malformed value;
 - both `run-output` and `stdout`;
 - an `exit` other than 2 in a test with an `ERROR` entry;
@@ -189,6 +190,7 @@ A test is **malformed**, and fails without being run, when it has any of these:
 - `panic-at` without `panic`;
 - a `stderr` block in a test that expects status 2, whose stderr is unspecified ([program.stderr-with-status-2](04-programs.md#program.stderr-with-status-2));
 - a line after the header region that starts with `//~`;
+- a `//~ |` line that follows no `stdout:` or `stderr:` block, or whose `|` is followed by text without a space between;
 - a header annotation in a file of a directory test other than `main.lt`;
 - a key or an entry that its kind of test doesn't allow ([conformance.kinds-of-test](#conformance.kinds-of-test)).
 

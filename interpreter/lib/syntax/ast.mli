@@ -363,6 +363,7 @@ and fn_decl = {
   row : row;
   where_ : where_ option;  (** Its [where] clause. *)
   without : without option;  (** Its limits. *)
+  symbol : string node option;  (** A foreign one's (c.foreign-symbols). *)
   body : fn_body option;  (** [None] for a trait method without a default. *)
 }
 (** A function's declaration, which a handler literal also holds. *)

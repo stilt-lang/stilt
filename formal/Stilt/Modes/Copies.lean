@@ -223,12 +223,26 @@ def replace (s : Copies) : Copies :=
   { s with live := [], aliases := s.aliases.map fun a =>
       { a with parts := a.parts.map fun p => { p with former := true } } }
 
-/-- The whole of `x` is assigned a value that holds a part of `x`'s own value: the
-assignment is no assignment of the whole for the rule, and each copy made before it, or held
-by a binding before it, counts as a copy of every part of `x` (modes.shared-writes). -/
-def reshape (s : Copies) : Copies :=
-  { s with live := s.live.map fun c => { c with shape := [] },
-           aliases := s.aliases.map fun a => { a with parts := a.parts.map Part.widen } }
+/-- The copies that the bindings holding parts of a former value of `x` hold again once `x`
+takes back a copy of that value: each binding's, held by its scope. -/
+def revived (s : Copies) : List Held :=
+  (s.aliases.filter fun a => a.parts.any (·.former)).map fun a => ⟨a.depth, []⟩
+
+/-- The whole of `x` is assigned a value that holds the parts `parts` of `x`: of its own value, or
+of one that it had before an assignment of its whole. The assignment is no assignment of the whole
+for the rule: each copy made before it, or held by a binding before it, counts as a copy of every
+part of `x` (modes.shared-self-parts). When a part is of a former value, `x` takes that value
+back, and so are the copies made before the assignment that replaced it. So after `let c = x`,
+`let d = x`, `x = t` and `x = c`, a write to `x` reaches what `d` reads, and one to a binding that
+holds a copy of the first value reaches what `x` reads. After `x = x.next` in place of `x = c`,
+`x` still holds nothing of its first value. -/
+def reshape (s : Copies) (parts : List Part) : Copies :=
+  let back := parts.any (·.former)
+  let again := if back then s.revived else []
+  { s with live := s.live.map (fun c => { c with shape := [] }) ++ again,
+           made := again.map (·.shape) ++ s.made,
+           aliases := s.aliases.map fun a =>
+             { a with parts := a.parts.map fun p => { p.widen with former := p.former && !back } } }
 
 end Copies
 

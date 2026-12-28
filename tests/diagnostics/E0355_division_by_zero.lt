@@ -1,0 +1,2 @@
+const ROWS: i64 = 0
+const SHARE: i64 = 100 / ROWS

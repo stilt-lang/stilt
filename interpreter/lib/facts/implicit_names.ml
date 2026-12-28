@@ -37,13 +37,15 @@ let writes (impl : Env.impl) name =
 let component trait name =
   if trait = prelude "Show" then "show_nested" else name
 
-(* The types a structural impl reaches into. *)
+(* The types a structural impl reaches into. A [c.Ptr] is an address, and holds
+   none of the type it points at (c.module-std-c). *)
 let held env item args =
   match Env.type_info env item with
   | Some ({ def = Record fields; _ } as info) ->
       List.map (fun (_, t) -> subst info args t) fields
   | Some ({ def = Variants vs; _ } as info) ->
       List.concat_map (fun (_, p) -> List.map (subst info args) p) vs
+  | Some { def = Builtin; _ } when item = Foreign_layout.ptr -> []
   | Some { def = Builtin; _ } -> args
   | None -> []
 

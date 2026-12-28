@@ -1,0 +1,6 @@
+trait Sized {
+  const BITS: i64
+  const BYTES: i64 = Self.BITS / 8
+}
+
+fn main() {}

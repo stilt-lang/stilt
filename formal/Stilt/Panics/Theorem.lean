@@ -85,6 +85,21 @@ theorem guardedIndex_spec {G : List Known} {e i : Expr} (h : guardedIndex G e i 
     exact ⟨xs, j, k, Expr.eq_of_readVar? he, hi, h⟩
   · cases h
 
+theorem literalIndex_spec {G : List Known} {e i : Expr} (h : literalIndex G e i = true) :
+    ∃ xs c k, e = .var xs ∧ i = .int c ∧ 0 ≤ c ∧ Known.longer xs k ∈ G ∧ c ≤ k := by
+  unfold literalIndex at h
+  split at h
+  · rename_i xs c he hi
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true] at h
+    obtain ⟨hc, f, hf, hm⟩ := h
+    split at hm
+    · rename_i ys k
+      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hm
+      obtain ⟨rfl, hck⟩ := hm
+      exact ⟨ys, c, k, Expr.eq_of_readVar? he, Expr.eq_of_intLit? hi, hc, hf, hck⟩
+    · cases hm
+  · cases h
+
 theorem guardedStore_spec {G : List Known} {x : Name} {ps : List Projection} {value : Expr}
     (h : guardedStore G ⟨x, ps⟩ value = true) :
     ∃ e j k, ps = [.index e] ∧ e.offset? = some (j, k) ∧ Known.bounds G j x k = true ∧
@@ -209,9 +224,12 @@ theorem eval_panicFree {D : Decls} (hD : D.PanicCover lim) (w : WriteBack) :
         ofExcept (Value.PanicFree.get hv fun s hs => ⟨f, List.mem_singleton.1 hs⟩)
     case index e i =>
       rcases Bool.or_eq_true_iff.mp he with he | he
-      · have he := Bool.and_eq_true_iff.mp he
-        obtain ⟨xs, j, k, rfl, hi, hb⟩ := guardedIndex_spec he.1
-        exact index (n + 1) hi hb he.2
+      · rcases Bool.or_eq_true_iff.mp he with he | he
+        · have he := Bool.and_eq_true_iff.mp he
+          obtain ⟨xs, j, k, rfl, hi, hb⟩ := guardedIndex_spec he.1
+          exact index (n + 1) hi hb he.2
+        · obtain ⟨xs, c, k, rfl, rfl, hc, hkn, hck⟩ := literalIndex_spec he
+          exact indexLit (n + 1) hc hkn hck
       · obtain ⟨hpe, hi⟩ := Bool.and_eq_true_iff.mp he
         obtain ⟨hpan, he⟩ := Bool.and_eq_true_iff.mp hpe
         exact indexA ih hk hpan he hi
@@ -278,7 +296,8 @@ theorem eval_panicFree {D : Decls} (hD : D.PanicCover lim) (w : WriteBack) :
     case «break» => exact jump trivial
     case «continue» => exact jump trivial
     case «return» e => exact bind (ih G e he) (keep e) fun _ hv => jump hv
-    case perform op e => exact bind (ih G e he) (keep e) fun _ hv s hs _ => ⟨hv, hs, fun _ _ hw hx => ⟨hw, hs.1, hx⟩⟩
+    case perform op e => exact bind (ih G e he) (keep e) fun _ hv s hs _ => ⟨hv, hs, fun
+      | .value _, _, hw, hx | .error _, _, hw, hx => ⟨hw, hs.1, hx⟩⟩
     case withH E c h b =>
       exact bind (ih G h he.1) (keep h) fun _ hh s hs hz => Outcome.PanicFree.letGo w _ <|
         Outcome.PanicFree.handleWith w hh (fun _ _ s' hc hv hs' =>
@@ -314,7 +333,7 @@ theorem Program.runCopyWith_panicked {p : Program} (hD : p.decls.PanicCover lim)
   unfold Program.runCopyWith Program.run at h
   cases ho : eval p.decls (Copy.memoryWith w) fuel p.main ([], World.start input) <;> rw [ho] at h hr <;>
     simp only [Outcome.leaveBody] at h
-  case panicked k' s' =>
+  case ended k' s' =>
     cases h
     exact hr.1
   case jumped j s' => cases j <;> cases h
@@ -328,7 +347,7 @@ theorem Program.runInPlace_panicked {p : Program} (hD : p.decls.PanicCover lim)
     lim.Allows k := by
   rw [← inPlaceAgreement_observe p fuel input hwt hex] at h
   cases ho : p.runCopy fuel input <;> rw [ho] at h <;> simp only [Outcome.observe] at h
-  case panicked k' s =>
+  case ended k' s =>
     cases h
     exact p.runCopyWith_panicked hD hm .leftToRight fuel input ho
   all_goals cases h

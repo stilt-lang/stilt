@@ -3,8 +3,9 @@
 //! inference may not have decided yet.
 
 use stilt_hir::decls::Lookup;
-use stilt_hir::decls::{ImplInfo, TypeDefInfo, prelude_item};
-use stilt_hir::hir::{self, Item};
+use stilt_hir::decls::{ImplInfo, KeptOut, TypeDefInfo, prelude_item};
+use stilt_hir::foreign::is_c;
+use stilt_hir::hir::{self, Item, Name};
 
 use stilt_hir::hir::GenericId;
 
@@ -19,6 +20,9 @@ pub type Bounds = Vec<(Ty, Vec<Item>)>;
 pub(crate) enum Answer {
     Yes,
     No,
+    /// No, and an impl that an error keeps out of the program may be one that is missing
+    /// (program.meeting-the-error-type).
+    KeptOut,
     /// It depends on a type variable that isn't solved yet.
     Unknown,
 }
@@ -27,6 +31,8 @@ fn all(answers: impl IntoIterator<Item = Answer>) -> Answer {
     let answers: Vec<_> = answers.into_iter().collect();
     if answers.contains(&Answer::No) {
         Answer::No
+    } else if answers.contains(&Answer::KeptOut) {
+        Answer::KeptOut
     } else if answers.contains(&Answer::Unknown) {
         Answer::Unknown
     } else {
@@ -34,9 +40,12 @@ fn all(answers: impl IntoIterator<Item = Answer>) -> Answer {
     }
 }
 
-/// The traits that types implement structurally (traits.structural-impls).
+/// The traits of the prelude that types implement structurally (traits.structural-impls).
+const STRUCTURAL: [&str; 4] = ["Eq", "Ord", "Hash", "Show"];
+
+/// Whether types implement a trait structurally (traits.structural-impls).
 pub(crate) fn structural(trait_item: &Item) -> bool {
-    &*trait_item.home == "std.prelude" && ["Eq", "Ord", "Hash", "Show"].contains(&&*trait_item.name)
+    &*trait_item.home == "std.prelude" && STRUCTURAL.contains(&&*trait_item.name)
 }
 
 /// Where trait implementations are looked up: the declarations, the arguments the bounds in
@@ -52,6 +61,26 @@ impl Traits<'_> {
     /// implements every trait.
     pub(crate) fn implements(&self, bounds: &Bounds, ty: &Ty, trait_item: &Item) -> Answer {
         self.implements_in(bounds, &[], ty, trait_item)
+    }
+
+    /// The answer for a type of the constructor `owner` that lacks an impl of `trait_item`.
+    fn lacking(&self, owner: &Item, trait_item: &Item) -> Answer {
+        let declares = |name: &Name| {
+            (self.decls.trait_info(trait_item))
+                .is_some_and(|t| t.methods.iter().any(|m| m.name == *name))
+        };
+        let may_be = |k: &KeptOut| {
+            (k.owner.as_ref().is_none_or(|o| o == owner))
+                && match &k.trait_item {
+                    Some(t) => t == trait_item,
+                    None => k.members.iter().any(declares),
+                }
+        };
+        if self.decls.kept_out().iter().any(may_be) {
+            Answer::KeptOut
+        } else {
+            Answer::No
+        }
     }
 
     fn implements_in(
@@ -93,15 +122,18 @@ impl Traits<'_> {
                 Some(impl_info) => {
                     self.through_impl(bounds, visiting, impl_info, &self.table.shape(ty))
                 }
-                None if !structural(trait_item) => Answer::No,
+                None if !structural(trait_item) => self.lacking(item, trait_item),
                 // traits.hash-follows-written-eq: a written `Eq` takes the automatic `Hash` away.
                 None if is_prelude(trait_item, "Hash")
                     && self.decls.trait_impl(&prelude_item("Eq"), item).is_some() =>
                 {
-                    Answer::No
+                    self.lacking(item, trait_item)
                 }
                 None if visiting.contains(&(item.clone(), trait_item.clone())) => Answer::Yes,
-                None => self.structurally(bounds, visiting, item, args, trait_item),
+                None => match self.structurally(bounds, visiting, item, args, trait_item) {
+                    Answer::No => self.lacking(item, trait_item),
+                    answer => answer,
+                },
             },
         }
     }
@@ -209,6 +241,8 @@ impl Traits<'_> {
                 let key = self.implements_in(bounds, visiting, &args[0], &prelude_item("Hash"));
                 all([each(), key])
             }
+            // c.module-std-c: an address compares and prints as its number, whatever it points at.
+            TypeDefInfo::Builtin if is_c(item, "Ptr") => Answer::Yes,
             TypeDefInfo::Builtin if builtin_has(item, trait_item) => each(),
             TypeDefInfo::Builtin => Answer::No,
             TypeDefInfo::Record(fields) => held(&mut fields.iter().map(|(_, t)| t)),
@@ -219,15 +253,12 @@ impl Traits<'_> {
     }
 
     /// Whether a type constructor has a structural impl of a trait: whether its type would
-    /// implement it with every type parameter implementing it (traits.structural-impls).
-    fn structural_impl(&self, item: &Item, trait_item: &Item) -> bool {
+    /// implement it with every type parameter implementing `given` (traits.structural-impls).
+    fn structural_impl(&self, item: &Item, trait_item: &Item, given: &[Item]) -> bool {
         structural(trait_item)
             && self.decls.type_info(item).is_some_and(|info| {
                 let params: Vec<Ty> = info.params.iter().cloned().map(Ty::Param).collect();
-                let bounds = params
-                    .iter()
-                    .map(|p| (p.clone(), vec![trait_item.clone()]))
-                    .collect();
+                let bounds = params.iter().map(|p| (p.clone(), given.to_vec())).collect();
                 let ty = Ty::Con(item.clone(), params);
                 self.implements(&bounds, &ty, trait_item) == Answer::Yes
             })
@@ -240,7 +271,7 @@ impl Traits<'_> {
         match &self.table.shape(ty) {
             Ty::Con(item, _) => {
                 self.decls.trait_impl(trait_item, item).is_some()
-                    || self.structural_impl(item, trait_item)
+                    || self.structural_impl(item, trait_item, std::slice::from_ref(trait_item))
             }
             Ty::Tuple(_) => structural(trait_item),
             Ty::Handler(_)
@@ -289,6 +320,20 @@ pub fn implements_trait(
     }
     .implements(bounds, ty, trait_item)
         == Answer::Yes
+}
+
+/// Whether a type constructor has a structural impl of a trait for some type arguments, those that
+/// implement every trait which types implement structurally (traits.structural-impls): a map whose
+/// keys are a type's argument is compared through their `Hash` too (std.map-key-bounds).
+#[must_use]
+pub fn has_structural_impl(decls: &dyn Lookup, item: &Item, trait_item: &Item) -> bool {
+    let table = Table::default();
+    Traits {
+        decls,
+        scope: &[],
+        table: &table,
+    }
+    .structural_impl(item, trait_item, &STRUCTURAL.map(prelude_item))
 }
 
 /// Whether a frozen type holds a variable.

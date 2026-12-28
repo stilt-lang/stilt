@@ -28,6 +28,7 @@ mod tests;
 use stilt_db::{Db, Program, SourceFile};
 use stilt_hir::decls::{Lookup, QueriedOnce};
 use stilt_hir::hir::{Item, LocalId, Name};
+use stilt_hir::values::{Constant, literal_value};
 use stilt_syntax::{TextRange, TextSize};
 
 use crate::analyses::implicit::Key;
@@ -238,12 +239,22 @@ pub(crate) struct Context<'a> {
 #[salsa::tracked(returns(ref))]
 pub fn accepted(db: &dyn Db, program: Program, file: SourceFile, index: u32) -> Accepted {
     let body = &infer_body(db, program, file, index).body;
+    accepted_in(db, program, (file, index), body)
+}
+
+/// The rules of acceptance on `body`, a typed body of the body `index` of a file's module.
+pub(crate) fn accepted_in(
+    db: &dyn Db,
+    program: Program,
+    (file, index): (SourceFile, u32),
+    body: &TypedBody,
+) -> Accepted {
     let module = module_info(db, program, file);
     let owner = body_owner(db, program, file, index);
     let key = owner.key(module.name);
     let decls = QueriedOnce::new(db, program);
     let literal = |item: &Item, member: Option<Name>| {
-        *stilt_hir::values::literal_value(db, program, item.clone(), member)
+        *literal_value(db, program, Constant::of(item.clone(), member))
     };
     let params = match owner {
         BodyOwner::Fn { signature, .. } => signature

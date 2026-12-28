@@ -19,6 +19,8 @@
 //! levels deeper, so that the body doesn't look like part of the head. The `{` after an `else` or a
 //! `catch` indents as a bracket does.
 
+use std::borrow::Cow;
+
 use crate::stream::{Break, Group, Role, Start, Stream, Tok, width};
 use crate::trivia::Line;
 
@@ -35,6 +37,7 @@ pub(crate) fn render(stream: &Stream, extra: usize) -> String {
         out: String::new(),
         col: 0,
         level: 0,
+        inner: 0,
         brackets: vec![0],
         open: Vec::new(),
         next_group: 0,
@@ -54,8 +57,11 @@ struct Renderer<'a> {
     out: String,
     /// The column after the last token written.
     col: usize,
-    /// The indentation of the current line.
+    /// The indentation of the current line of code.
     level: usize,
+    /// How many columns past that indentation the current line starts, when it starts inside a
+    /// use's group (macros.formatting).
+    inner: usize,
     /// For each open bracket, the level of the elements inside it.
     brackets: Vec<usize>,
     /// The open groups, innermost last, and how each is laid out.
@@ -112,8 +118,10 @@ impl Renderer<'_> {
 
     /// Writes the text of a token. The lines after the first of a text that spans lines, a use's
     /// group (macros.formatting), are indented by the indentation of the line it starts on, more
-    /// than their own, which is relative to that line's.
+    /// than their own, which is relative to that line's ([`placed`]).
     fn text(&mut self, text: &str) {
+        let text = placed(text, self.inner);
+        self.inner = last_indentation(&text).unwrap_or(self.inner);
         let mut lines = text.split('\n');
         let first = lines.next().unwrap_or_default();
         self.out.push_str(first);
@@ -170,14 +178,15 @@ impl Renderer<'_> {
     }
 
     fn layout(&self, group: &Group, i: usize, outside: bool) -> Layout {
-        let (col, lead) = if group.owned {
-            (self.col, 0)
+        let (col, lead, inner) = if group.owned {
+            (self.col, 0, self.inner)
         } else if outside {
-            (self.level_of(&self.stream.toks[i]) * INDENT.len(), 0)
+            (self.level_of(&self.stream.toks[i]) * INDENT.len(), 0, 0)
         } else {
-            (self.col, group.lead)
+            (self.col, group.lead, self.inner)
         };
-        if group.can_flat && (self.flat() || self.fits(group, col + lead + group.width)) {
+        let end = (col + lead + group.width, inner);
+        if group.can_flat && (self.flat() || self.fits(group, end)) {
             Layout::Flat
         } else if group.hug.is_some()
             && group.hug_flat
@@ -233,9 +242,10 @@ impl Renderer<'_> {
         })
     }
 
-    /// Whether the rest of the line fits after a group that ends at column `col`: the run tied
-    /// to the group on one line, and then up to the next possible break.
-    fn fits(&self, group: &Group, mut col: usize) -> bool {
+    /// Whether the rest of the line fits after a group that ends at column `col` of a line that
+    /// starts `inner` columns past the code's indentation: the run tied to the group on one
+    /// line, and then up to the next possible break.
+    fn fits(&self, group: &Group, (mut col, mut inner): (usize, usize)) -> bool {
         let toks = &self.stream.toks;
         let mut j = group.last + 1;
         let tied = group.tied.unwrap_or(group.last);
@@ -253,7 +263,9 @@ impl Renderer<'_> {
                 !tok.trailing || toks.get(j + 1).is_some_and(rest_breaks)
             };
             if shown {
-                col += usize::from(tok.space) + width(&tok.text);
+                let text = placed(&tok.text, inner);
+                inner = last_indentation(&text).unwrap_or(inner);
+                col += usize::from(tok.space) + width(&text);
             }
             j += 1;
         }
@@ -321,6 +333,7 @@ impl Renderer<'_> {
             self.out.push_str(INDENT);
         }
         self.level = level;
+        self.inner = 0;
         self.col = level * INDENT.len();
     }
 
@@ -338,6 +351,33 @@ impl Renderer<'_> {
         self.out.push('\n');
         self.lines(&tok.trivia.lines, 0, false, true);
     }
+}
+
+/// The text of a token as it is written on a line that starts `inner` columns past the code's
+/// indentation. The lines of a use's group are relative to the line where it opens. When that is
+/// a line inside an earlier group, deeper than the code, they go at the code's indentation, with
+/// none of their own: relative to a line that is itself indented again each time, they would
+/// move to the left each time the file is formatted.
+fn placed(text: &str, inner: usize) -> Cow<'_, str> {
+    if inner == 0 || !text.contains('\n') {
+        return Cow::Borrowed(text);
+    }
+    let lines: Vec<&str> = (text.split('\n').enumerate())
+        .map(|(i, line)| {
+            if i == 0 {
+                line
+            } else {
+                line.trim_start_matches(' ')
+            }
+        })
+        .collect();
+    Cow::Owned(lines.join("\n"))
+}
+
+/// The indentation of the last line of a text that spans lines.
+fn last_indentation(text: &str) -> Option<usize> {
+    let (_, last) = text.rsplit_once('\n')?;
+    Some(last.len() - last.trim_start_matches(' ').len())
 }
 
 /// Whether the gap before a token after a group breaks the line, when deciding whether the

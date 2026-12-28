@@ -75,6 +75,7 @@ type trait_info = {
       (** The methods that a syntax error leaves without a signature: every use
           of them has the error type, and an impl may hold them or not
           (errors.broken-parts). *)
+  public : bool;  (** Whether other modules may name it (program.visibility). *)
 }
 
 type operation_sig = {
@@ -91,6 +92,15 @@ type effect_info = {
   ops : (string * operation_sig) list;
 }
 
+type kept_out = {
+  kept_owner : Hir.item option;
+  kept_trait : Hir.item option;
+  kept_members : string list;
+}
+(** An impl of a trait that an error keeps out of the program
+    (program.meeting-the-error-type): its type constructor and its trait, where
+    the error leaves them known, and the names of its members. *)
+
 type t = {
   types : type_info Imap.t;
   variants : (Hir.item * int * Types.ty list) Imap.t;
@@ -103,13 +113,15 @@ type t = {
   broken : (Hir.item option * string) list;
       (** The members of impls with errors, by type constructor where it is
           known. *)
+  kept_out : kept_out list;
   record_bounds : (string * Types.ty) list Idmap.t;
       (** The fields of the record bounds of type parameters, by id
           (records.bound-fields). *)
   packs : Idset.t;  (** The type parameters that are packs (variadics.packs). *)
   effects : effect_info Imap.t;  (** The effects (handlers.declaring-effect). *)
-  foreign : unit Imap.t;
-      (** The foreign functions, which C gives (c.foreign-functions). *)
+  foreign : string Imap.t;
+      (** The C symbol of each foreign function, which C gives
+          (c.foreign-symbols). *)
 }
 (** The environment, which {!Env} keeps abstract. *)
 
@@ -122,10 +134,29 @@ val constant_type : t -> Hir.item -> Types.ty option
 val trait_info : t -> Hir.item -> trait_info option
 val effect_info : t -> Hir.item -> effect_info option
 val is_foreign : t -> Hir.item -> bool
+val c_symbol : t -> Hir.item -> string option
 val inherent_members : t -> Hir.item -> member list
 val trait_impl : t -> trait:Hir.item -> Hir.item -> impl option
 val in_broken_impl : t -> Hir.item option -> string -> bool
+
+val may_be_kept_out : t -> Hir.item -> Hir.item -> bool
+(** [may_be_kept_out env owner trait] tells whether an impl that an error keeps
+    out of the program may be the one of [trait] for the type constructor
+    [owner]. *)
+
 val traits_of : t -> string -> Hir.item list
+
+(** Whose row a row is: a function's, an inherent member's, by its type
+    constructor and name, or a trait's method's, by its trait and name. *)
+type row_owner =
+  | Function_row of Hir.item
+  | Member_row of Hir.item * string
+  | Trait_row of Hir.item * string
+
+val raising_error : t -> row_owner -> t
+(** The environment where a row also raises the error type
+    (errors.rows-that-lack-a-raise). *)
+
 val trait_bounds : Hir.item list
 val record_bound : t -> Hir.var -> (string * Types.ty) list option
 val is_pack : t -> Hir.var -> bool

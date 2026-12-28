@@ -65,7 +65,7 @@ Tests: [std/callback_order.lt](../conformance/std/callback_order.lt), [std/callb
 <a id="std.method-names"></a>
 A method of the library named by a verb changes its receiver, which it takes `inout`, as `push`, `sort` and `reverse` do. It returns `()`, unless what it takes out is its result, as with `pop`. A method named by a past participle returns a new value and leaves its receiver as it was, as `sorted`, `reversed`, `deduped` and `merged` do. When a method has both forms, they share one stem, and the verb replaces the receiver with what the participle returns. Terms of art keep the names that other languages give them, though they return new values, as `map`, `filter`, `fold`, `zip`, `take`, `skip` and `concat` do, or though they change their receiver and return a value, as `Map.get_or_insert(k, d)` does. A generator's state isn't the receiver this rule speaks of: `Rng.shuffled(xs)` advances the generator it takes `inout` and leaves `xs` as it was, as a participle does. So does every method of `str`: no method changes a string ([values.strings](05-values.md#values.strings)). So `xs.sort()` sorts a `var`, and `xs.sorted()` alone on a line is an unused value ([expressions.unused-values](08-expressions.md#expressions.unused-values)).
 
-Tests: [std/participles_copy.lt](../conformance/std/participles_copy.lt), [std/sort_in_place.lt](../conformance/std/sort_in_place.lt), [std/sort_through_inout.lt](../conformance/std/sort_through_inout.lt).
+Tests: [std/list_pop_at.lt](../conformance/std/list_pop_at.lt), [std/participles_copy.lt](../conformance/std/participles_copy.lt), [std/sort_in_place.lt](../conformance/std/sort_in_place.lt), [std/sort_through_inout.lt](../conformance/std/sort_through_inout.lt).
 
 ## Numbers
 
@@ -126,13 +126,13 @@ Checked by: for the tolerance, which no conformance test can compare across plat
 These special values of `std.math`, and no others, are exact:
 
 - a NaN argument gives NaN, except as the next two items say;
-- `pow(x, 0.0)` and `pow(1.0, y)` are `1.0` for every `x` and `y`, NaN included;
+- `pow(x, ±0.0)` and `pow(1.0, y)` are `1.0` for every `x` and `y`, NaN included;
 - `hypot` of an infinity is `inf`, even beside a NaN;
 - `exp(-inf)` is `0.0` and `exp(inf)` is `inf`;
 - `log`, `log2` and `log10` of `±0.0` are `-inf`, of a negative value NaN, of `inf` `inf`, and of `1.0` `0.0`;
 - `sin`, `cos` and `tan` of an infinity are NaN, and `asin` and `acos` of a value beyond `±1` are NaN;
 - `sin`, `tan`, `asin`, `atan`, `sinh`, `tanh` and `cbrt` of `±0.0` are that zero, with its sign;
-- `cos(0.0)` and `exp(0.0)` are `1.0`.
+- `cos` and `exp` of `±0.0` are `1.0`.
 
 Tests: [std/math.lt](../conformance/std/math.lt).
 
@@ -183,7 +183,7 @@ Tests: [ported/run_length.lt](../conformance/ported/run_length.lt), [std/string_
 Tests: [ported/caesar.lt](../conformance/ported/caesar.lt), [std/string_code_points.lt](../conformance/std/string_code_points.lt).
 
 <a id="std.text"></a>
-`std.text` is written in Stilt on tables of Unicode's data. It performs nothing and never panics. `text.unicode_version()` is the version of Unicode that the tables hold, `"17.0.0"`. `text.upper(t)` and `text.lower(t)` replace each scalar value of `t` by its full case mapping in Unicode's data. They leave out the mappings that SpecialCasing.txt makes depend on context or language. One scalar value may become several: `text.upper("straße")` is `"STRASSE"`, `text.lower("İ")` is `"i\u{307}"`, and a final `Σ` lowercases to `σ`, as every `Σ` does. Each of these functions is whether `t` isn't empty and each of its scalar values has a property of Unicode's:
+`std.text` is written in Stilt on tables of Unicode's data. It performs nothing and never panics. `text.unicode_version()` is the version of Unicode that the tables hold, `"17.0.0"`, which a later release may change ([versions.unicode-kept](21-versions.md#versions.unicode-kept)). A scalar value that this version leaves unassigned has no mapping and none of the properties below. `text.upper(t)` and `text.lower(t)` replace each scalar value of `t` by its full case mapping in Unicode's data. They leave out the mappings that SpecialCasing.txt makes depend on context or language. One scalar value may become several: `text.upper("straße")` is `"STRASSE"`, `text.lower("İ")` is `"i\u{307}"`, and a final `Σ` lowercases to `σ`, as every `Σ` does. Each of these functions is whether `t` isn't empty and each of its scalar values has a property of Unicode's:
 
 - `text.is_letter(t)`, Alphabetic;
 - `text.is_upper(t)`, Uppercase;
@@ -192,7 +192,7 @@ Tests: [ported/caesar.lt](../conformance/ported/caesar.lt), [std/string_code_poi
 - `text.is_whitespace(t)`, White_Space;
 - `text.is_alphanumeric(t)`, Alphabetic or a general category of `N`.
 
-Tests: [text/case.lt](../conformance/text/case.lt), [text/classes.lt](../conformance/text/classes.lt).
+Tests: [text/case.lt](../conformance/text/case.lt), [text/classes.lt](../conformance/text/classes.lt), [text/data_of_the_version.lt](../conformance/text/data_of_the_version.lt).
 
 ## Lists
 
@@ -206,17 +206,17 @@ Tests: [text/case.lt](../conformance/text/case.lt), [text/classes.lt](../conform
 
 `with_ptr` and `with_mut_ptr`, which lend C a list ([c.lending-buffer](20-builds.md#c.lending-buffer)), are native too. Every other function of `List` is written in Stilt, and panics only where its paragraph says so.
 
-Tests: [effects/panic_bounds.lt](../conformance/effects/panic_bounds.lt), [expressions/fields_through_options_key_paths.lt](../conformance/expressions/fields_through_options_key_paths.lt), [expressions/known_outer_constructor.lt](../conformance/expressions/known_outer_constructor.lt), [expressions/less_than_not_generics.lt](../conformance/expressions/less_than_not_generics.lt), [modes/e0412_fixes.lt](../conformance/modes/e0412_fixes.lt), [numerics/index_of_type_i32.lt](../conformance/numerics/index_of_type_i32.lt), [numerics/lengths_and_indices.lt](../conformance/numerics/lengths_and_indices.lt), [numerics/lengths_are_i64.lt](../conformance/numerics/lengths_are_i64.lt), [ported/balanced_brackets.lt](../conformance/ported/balanced_brackets.lt), [ported/bottles.lt](../conformance/ported/bottles.lt), [ported/hundred_doors.lt](../conformance/ported/hundred_doors.lt), [ported/levenshtein.lt](../conformance/ported/levenshtein.lt), [ported/sieve.lt](../conformance/ported/sieve.lt), [std/bounds_edges.lt](../conformance/std/bounds_edges.lt), [std/list_edges.lt](../conformance/std/list_edges.lt), [std/list_get_scalars.lt](../conformance/std/list_get_scalars.lt), [std/list_index_out_of_bounds.lt](../conformance/std/list_index_out_of_bounds.lt), [std/list_insert_out_of_bounds.lt](../conformance/std/list_insert_out_of_bounds.lt), [std/list_remove_out_of_bounds.lt](../conformance/std/list_remove_out_of_bounds.lt), [std/list_slice_out_of_bounds.lt](../conformance/std/list_slice_out_of_bounds.lt), [std/list_store_out_of_bounds.lt](../conformance/std/list_store_out_of_bounds.lt), [std/lists.lt](../conformance/std/lists.lt), [std/loops_over_pairs.lt](../conformance/std/loops_over_pairs.lt), [std/no_panics.lt](../conformance/std/no_panics.lt), [std/string_index.lt](../conformance/std/string_index.lt).
+Tests: [effects/panic_bounds.lt](../conformance/effects/panic_bounds.lt), [expressions/fields_through_options_key_paths.lt](../conformance/expressions/fields_through_options_key_paths.lt), [expressions/known_outer_constructor.lt](../conformance/expressions/known_outer_constructor.lt), [expressions/less_than_not_generics.lt](../conformance/expressions/less_than_not_generics.lt), [modes/e0412_fixes.lt](../conformance/modes/e0412_fixes.lt), [numerics/index_of_type_i32.lt](../conformance/numerics/index_of_type_i32.lt), [numerics/lengths_and_indices.lt](../conformance/numerics/lengths_and_indices.lt), [numerics/lengths_are_i64.lt](../conformance/numerics/lengths_are_i64.lt), [ported/balanced_brackets.lt](../conformance/ported/balanced_brackets.lt), [ported/bottles.lt](../conformance/ported/bottles.lt), [ported/hundred_doors.lt](../conformance/ported/hundred_doors.lt), [ported/levenshtein.lt](../conformance/ported/levenshtein.lt), [ported/sieve.lt](../conformance/ported/sieve.lt), [std/bounds_edges.lt](../conformance/std/bounds_edges.lt), [std/elements_without_fields.lt](../conformance/std/elements_without_fields.lt), [std/list_edges.lt](../conformance/std/list_edges.lt), [std/list_get_scalars.lt](../conformance/std/list_get_scalars.lt), [std/list_index_out_of_bounds.lt](../conformance/std/list_index_out_of_bounds.lt), [std/list_insert_out_of_bounds.lt](../conformance/std/list_insert_out_of_bounds.lt), [std/list_remove_out_of_bounds.lt](../conformance/std/list_remove_out_of_bounds.lt), [std/list_slice_out_of_bounds.lt](../conformance/std/list_slice_out_of_bounds.lt), [std/list_store_out_of_bounds.lt](../conformance/std/list_store_out_of_bounds.lt), [std/lists.lt](../conformance/std/lists.lt), [std/loops_over_pairs.lt](../conformance/std/loops_over_pairs.lt), [std/no_panics.lt](../conformance/std/no_panics.lt), [std/string_index.lt](../conformance/std/string_index.lt).
 
 <a id="std.list-functions"></a>
 A list's functions that take a callback call it as [std.callbacks](#std.callbacks) says. Among them are `map`, `filter`, `filter_map`, `flat_map`, `fold`, `scan`, `reduce`, `any`, `all`, `find`, `find_index`, `count`, `partition`, `group_by`, `count_by`, `min_by`, `max_by` and `retain`. `filter_map` gives the values of the `Some`s its callback returns, in order. `scan(init, f)` gives `init` and then the accumulator after each element, so `[1, 2, 3].scan(0, |a, x| a + x)` is `[0, 1, 3, 6]`. `reduce(f)` is `None` for an empty list, and otherwise the fold of the other elements onto the first. `group_by(key)` and `count_by(key)` give a map whose keys come in order of first appearance, each list in order. `List.repeat(x, n)` and `List.generate(n, f)` give `[]` when `n <= 0`. `generate` calls `f(0)` to `f(n - 1)` in order. `zip(other)` is as long as the shorter list.
 
-Tests: [ported/bottles.lt](../conformance/ported/bottles.lt), [ported/hundred_doors.lt](../conformance/ported/hundred_doors.lt), [ported/knapsack.lt](../conformance/ported/knapsack.lt), [ported/luhn.lt](../conformance/ported/luhn.lt), [ported/perfect_numbers.lt](../conformance/ported/perfect_numbers.lt), [std/filter_map.lt](../conformance/std/filter_map.lt), [std/filter_map_rejected.lt](../conformance/std/filter_map_rejected.lt), [std/list_callbacks.lt](../conformance/std/list_callbacks.lt), [std/list_functions.lt](../conformance/std/list_functions.lt).
+Tests: [ported/bottles.lt](../conformance/ported/bottles.lt), [ported/hundred_doors.lt](../conformance/ported/hundred_doors.lt), [ported/knapsack.lt](../conformance/ported/knapsack.lt), [ported/luhn.lt](../conformance/ported/luhn.lt), [ported/perfect_numbers.lt](../conformance/ported/perfect_numbers.lt), [std/elements_without_fields.lt](../conformance/std/elements_without_fields.lt), [std/filter_map.lt](../conformance/std/filter_map.lt), [std/filter_map_rejected.lt](../conformance/std/filter_map_rejected.lt), [std/list_callbacks.lt](../conformance/std/list_callbacks.lt), [std/list_functions.lt](../conformance/std/list_functions.lt).
 
 <a id="std.list-slicing"></a>
 `take(n)`, `skip(n)`, `take_last(n)`, `skip_last(n)`, `split_at(n)` and `truncate(n)` clamp `n` to `0 ≤ n ≤ len`, and never panic. `split_at(n)` is `(take(n), skip(n))`. `chunks(n)` gives consecutive pieces of `n` elements, the last one shorter when `n` doesn't divide the length. `windows(n)` gives every run of `n` consecutive elements, in order, and `[]` when the list is shorter than `n`. Both panic when `n < 1`, with the messages `chunks needs a size of at least 1, not {n}` and `windows needs a size of at least 1, not {n}`. `take_while(p)` gives the longest prefix whose elements satisfy `p`, and `skip_while(p)` the rest. `first()` and `last()` give the first and the last element, and `None` for an empty list. `concat(other)` gives the receiver's elements, then those of `other`. `List.flatten(lists)` gives the elements of each list in turn, and `List.unzip(pairs)` the list of the pairs' first elements and the list of their second ones. `enumerate(start)` gives each element paired with its index plus `start`, and panics with `overflow` when that sum leaves `i64`.
 
-Tests: [ported/hailstone.lt](../conformance/ported/hailstone.lt), [ported/pascal.lt](../conformance/ported/pascal.lt), [std/list_chunks_panic.lt](../conformance/std/list_chunks_panic.lt), [std/list_ends_and_joins.lt](../conformance/std/list_ends_and_joins.lt), [std/list_functions.lt](../conformance/std/list_functions.lt), [std/list_windows_panic.lt](../conformance/std/list_windows_panic.lt).
+Tests: [ported/hailstone.lt](../conformance/ported/hailstone.lt), [ported/pascal.lt](../conformance/ported/pascal.lt), [std/elements_without_fields.lt](../conformance/std/elements_without_fields.lt), [std/list_chunks_panic.lt](../conformance/std/list_chunks_panic.lt), [std/list_ends_and_joins.lt](../conformance/std/list_ends_and_joins.lt), [std/list_functions.lt](../conformance/std/list_functions.lt), [std/list_windows_panic.lt](../conformance/std/list_windows_panic.lt).
 
 <a id="std.list-searching"></a>
 `find(p)`, `find_index(p)` and, for `T: Eq`, `index_of(x)` give the first element or index that matches. `min_by(key)`, `max_by(key)` and, for `T: Ord`, `min()` and `max()` give the first smallest or largest element, and `None` for an empty list. For `T: Ord`, `binary_search(x)` gives, in a sorted list, the index of the first element for which `compare` with `x` gives `Equal`, or `None`. For `T: Ord`, `is_sorted()` is whether no element is greater than the one after it. For a list whose elements that satisfy `p` all come before those that don't, `partition_point(p)` gives the index of the first element that doesn't. It finds it by binary search, so `p` is called only on the elements that the search visits. For `T: Eq`, `contains(x)`, `starts_with(prefix)` and `ends_with(suffix)` compare elements with `eq`.
@@ -229,16 +229,16 @@ Tests: [ported/binary_search.lt](../conformance/ported/binary_search.lt), [porte
 Tests: [ported/word_frequency.lt](../conformance/ported/word_frequency.lt), [std/list_sorting.lt](../conformance/std/list_sorting.lt), [std/sort_in_place.lt](../conformance/std/sort_in_place.lt), [std/sort_through_inout.lt](../conformance/std/sort_through_inout.lt), [std/sort_with_any_order.lt](../conformance/std/sort_with_any_order.lt), [std/sorting.lt](../conformance/std/sorting.lt).
 
 <a id="std.list-changes"></a>
-`swap(i, j)` swaps two elements, and panics with `bounds` unless both indexes are valid. `extend(other)` appends the elements of `other`, and `clear()` removes every element. `retain(keep)` keeps the elements that satisfy `keep`, in order. For `T: Eq`, `deduped()` keeps each run of equal neighbours once. For `T: Eq + Hash`, `distinct()` keeps the first occurrence of each element, in order. `reverse`, `dedup`, `truncate` and the sorting verbs change the receiver as [std.method-names](#std.method-names) says.
+`swap(i, j)` swaps two elements, and panics with `bounds` unless both indexes are valid. `pop_at(i)` removes element `i` and gives it in a `Some`. Unless `0 ≤ i < len`, where `remove(i)` panics, it gives `None` and leaves the list as it was. So when `xs` is `[1, 2]`, `xs.pop_at(2)` is `None`. `extend(other)` appends the elements of `other`, and `clear()` removes every element. `retain(keep)` keeps the elements that satisfy `keep`, in order. For `T: Eq`, `deduped()` keeps each run of equal neighbours once. For `T: Eq + Hash`, `distinct()` keeps the first occurrence of each element, in order. `reverse`, `dedup`, `truncate` and the sorting verbs change the receiver as [std.method-names](#std.method-names) says.
 
-Tests: [ported/insertion_sort.lt](../conformance/ported/insertion_sort.lt), [std/list_functions.lt](../conformance/std/list_functions.lt), [std/list_swap_bounds.lt](../conformance/std/list_swap_bounds.lt), [std/participles_copy.lt](../conformance/std/participles_copy.lt), [std/retain_with_raising_keep.lt](../conformance/std/retain_with_raising_keep.lt), [std/sort_in_place.lt](../conformance/std/sort_in_place.lt), [std/sort_through_inout.lt](../conformance/std/sort_through_inout.lt).
+Tests: [ported/insertion_sort.lt](../conformance/ported/insertion_sort.lt), [std/elements_without_fields.lt](../conformance/std/elements_without_fields.lt), [std/list_functions.lt](../conformance/std/list_functions.lt), [std/list_pop_at.lt](../conformance/std/list_pop_at.lt), [std/list_swap_bounds.lt](../conformance/std/list_swap_bounds.lt), [std/participles_copy.lt](../conformance/std/participles_copy.lt), [std/retain_with_raising_keep.lt](../conformance/std/retain_with_raising_keep.lt), [std/sort_in_place.lt](../conformance/std/sort_in_place.lt), [std/sort_through_inout.lt](../conformance/std/sort_through_inout.lt).
 
 ## Maps
 
 <a id="std.maps"></a>
 A `Map<K, V>` keeps its entries in insertion order. Every iteration follows that order: a `for` over the map ([expressions.for-iterables](08-expressions.md#expressions.for-iterables)), `entries()`, `keys()`, `values()` and `Show`. `insert(k, v)` and `m[k] = v` set the value of `k`, and a key that already has an entry keeps its position. `remove(k)` removes the entry and gives its value, and a key inserted again after its removal goes to the end. `get(k)` is `None` for a missing key, even when the map has a default. `contains(k)` is whether `k` has an entry. `m[k]` gives the value of `k`. For a missing key, it gives the default when the map has one, without inserting it, and otherwise panics with `missing-key`. `Map.with_default(d)` gives an empty map that stores the default `d`. The default takes no part in the map's equality or its `Show` ([traits.map-equality](11-traits.md#traits.map-equality)). `entries`, `keys` and `values` are written in Stilt, and every other function of this paragraph is native.
 
-Tests: [effects/panic_missing_key.lt](../conformance/effects/panic_missing_key.lt), [expressions/less_than_not_generics.lt](../conformance/expressions/less_than_not_generics.lt), [expressions/loop_forms.lt](../conformance/expressions/loop_forms.lt), [ported/word_frequency.lt](../conformance/ported/word_frequency.lt), [procedural/numbers](../conformance/procedural/numbers/), [std/map_defaults.lt](../conformance/std/map_defaults.lt), [std/map_order.lt](../conformance/std/map_order.lt), [std/maps.lt](../conformance/std/maps.lt), [std/missing_key.lt](../conformance/std/missing_key.lt), [std/no_panics.lt](../conformance/std/no_panics.lt), [std/string_index.lt](../conformance/std/string_index.lt), [traits/map_equality.lt](../conformance/traits/map_equality.lt).
+Tests: [effects/panic_missing_key.lt](../conformance/effects/panic_missing_key.lt), [expressions/less_than_not_generics.lt](../conformance/expressions/less_than_not_generics.lt), [expressions/loop_forms.lt](../conformance/expressions/loop_forms.lt), [ported/word_frequency.lt](../conformance/ported/word_frequency.lt), [procedural/numbers](../conformance/procedural/numbers/), [std/elements_without_fields.lt](../conformance/std/elements_without_fields.lt), [std/map_defaults.lt](../conformance/std/map_defaults.lt), [std/map_order.lt](../conformance/std/map_order.lt), [std/maps.lt](../conformance/std/maps.lt), [std/missing_key.lt](../conformance/std/missing_key.lt), [std/no_panics.lt](../conformance/std/no_panics.lt), [std/string_index.lt](../conformance/std/string_index.lt), [traits/map_equality.lt](../conformance/traits/map_equality.lt).
 
 <a id="std.map-key-bounds"></a>
 Every operation that finds a key requires `K: Eq + Hash`. These operations are:
@@ -442,11 +442,11 @@ Tests: [time/durations.lt](../conformance/time/durations.lt), [time/durations_ov
 Tests: [time/instants.lt](../conformance/time/instants.lt).
 
 <a id="std.date-times"></a>
-`pub type DateTime = { year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64, nanosecond: i64 }` is a date and a time of day in UTC. Its calendar is the Gregorian calendar extended to every year, with no leap seconds. `DateTime.now()` is the time that `unix_ms()` reads. `DateTime.from_unix_seconds(s)` and `from_unix_ms(ms)` are the time `s` seconds or `ms` milliseconds after 1970-01-01T00:00:00Z, and before it for a negative count. `unix_seconds()` and `unix_ms()` count back to it, rounded down. `DateTime.of(year, month, day, hour, minute, second)` is the time of those fields and no nanoseconds. It is `None` unless `month` is from 1 to 12, `day` a day of that month, `hour` from 0 to 23, and `minute` and `second` from 0 to 59.
+`pub type DateTime = { year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64, nanosecond: i64 }` is a date and a time of day in UTC. Its calendar is the Gregorian calendar extended to every year, with no leap seconds. `DateTime.now()` is the time that `unix_ms()` reads. `DateTime.from_unix_seconds(s)` and `from_unix_ms(ms)` are the time `s` seconds or `ms` milliseconds after 1970-01-01T00:00:00Z, and before it for a negative count. `unix_seconds()` and `unix_ms()` count back to it, rounded down, and panic with `overflow` when the count doesn't fit in an `i64`. `DateTime.of(year, month, day, hour, minute, second)` is the time of those fields and no nanoseconds. It is `None` unless `month` is from 1 to 12, `day` a day of that month, `hour` from 0 to 23, and `minute` and `second` from 0 to 59.
 
-`weekday()` is the day of the week, from 1 for Monday to 7 for Sunday. `plus(d)` is the time `d` later, and `since(earlier)` the duration from `earlier`. `plus` and `since` panic with `overflow` when a count of seconds or nanoseconds doesn't fit in an `i64`. A time gets the structural `Eq`, `Ord` and `Hash` of its record, so times whose fields are in range order chronologically.
+`weekday()` is the day of the week, from 1 for Monday to 7 for Sunday. It panics with `overflow` for a year so far from 1970 that a count of its days doesn't fit in an `i64`. `plus(d)` is the time `d` later, and `since(earlier)` the duration from `earlier`. Both panic with `overflow` when the seconds from 1970 to one of their times, the result of `plus` included, don't fit in an `i64`. `since` also does when the duration doesn't fit in an `i64` of nanoseconds. A time gets the structural `Eq`, `Ord` and `Hash` of its record, so times whose fields are in range order chronologically.
 
-Tests: [time/date_times.lt](../conformance/time/date_times.lt).
+Tests: [time/date_times.lt](../conformance/time/date_times.lt), [time/date_times_far.lt](../conformance/time/date_times_far.lt), [time/date_times_plus_overflow.lt](../conformance/time/date_times_plus_overflow.lt), [time/date_times_since_overflow.lt](../conformance/time/date_times_since_overflow.lt), [time/date_times_unix_ms_overflow.lt](../conformance/time/date_times_unix_ms_overflow.lt), [time/date_times_unix_seconds_overflow.lt](../conformance/time/date_times_unix_seconds_overflow.lt), [time/date_times_weekday_overflow.lt](../conformance/time/date_times_weekday_overflow.lt).
 
 <a id="std.rfc-3339"></a>
 `to_rfc3339()` writes a time as RFC 3339's `date-time` does in UTC, as in `2025-11-15T09:30:00.25Z`. It writes the year in four digits, then the month, the day, `T`, the hour, the minute and the second in two digits each, separated by `-` and `:`. Unless the nanoseconds are zero, a `.` follows, then the nanoseconds as a fraction of a second with no trailing zeros. `Z` ends the text. A year below 0 or above 9999, which RFC 3339 doesn't write, is written with as many digits as it needs, after a `-` when it is negative. The `Show` of `DateTime` writes the same text.
@@ -490,7 +490,7 @@ A command runs its program with its arguments, in its working directory. Its env
 - `PermissionDenied(program)` when the files found may not be executed;
 - `Other(program)` for every other failure.
 
-Tests: [process/errors.lt](../conformance/process/errors.lt), [process/output.lt](../conformance/process/output.lt).
+Tests: [process/errors.lt](../conformance/process/errors.lt), [process/output.lt](../conformance/process/output.lt), [process/unstartable.lt](../conformance/process/unstartable.lt).
 
 <a id="std.process-runs"></a>
 `output()` runs a command to its end, with its input as its standard input. It gives an `Output` of its status and of the text it wrote to its standard output and its standard error. Each is read whole, at the same time as the input is written, with invalid UTF-8 replaced ([std.code-points](#std.code-points)). `status()` runs a command to its end with the running program's own standard input, output and error, and gives its status. It first writes out what the program wrote to stdout ([std.io](#std.io)), so what each prints appears in the order they print it.
@@ -554,17 +554,18 @@ A datagram that was sent is not sure to arrive: UDP promises nothing more. `rece
 Tests: [net/datagrams.lt](../conformance/net/datagrams.lt).
 
 <a id="std.net-scopes"></a>
-`net.with_connection(host, port, f)` connects as `net.connect(host, port)` does, calls `f` with the stream `inout`, closes the stream, and gives what `f` returned. `net.with_listener(host, port, f)` and `net.with_socket(host, port, f)` do the same with `net.listen` and `net.socket`. The handle is closed when `f` returns, when a raise passes through `f`, before the raise reaches the caller, and when a handler ends the call without resuming ([handlers.call-that-handler-ends](12-effects.md#handlers.call-that-handler-ends)), since that call then ends as on a raise. A handle that `f` closed itself isn't closed again. A failure to open raises as `connect`, `listen` and `socket` raise ([std.net-listeners](#std.net-listeners), [std.net-datagrams](#std.net-datagrams)), and `f` isn't called. `f` is a non-escaping parameter, so its effects pass through ([effects.non-escaping-parameters](12-effects.md#effects.non-escaping-parameters)). The three functions are native. They are:
+`net.with_connection(host, port, f)` connects as `net.connect(host, port)` does, calls `f` with the stream `inout`, closes the stream, and gives what `f` returned. `net.with_listener(host, port, f)` and `net.with_socket(host, port, f)` do the same with `net.listen` and `net.socket`. `s.closing(f)` does it with a stream `s` that is already open, as one that `accept` gave ([std.net-listeners](#std.net-listeners)): it calls `f` with the stream `inout`, closes the stream, and gives what `f` returned. The handle is closed when `f` returns, when a raise passes through `f`, before the raise reaches the caller, and when a handler ends the call without resuming ([handlers.call-that-handler-ends](12-effects.md#handlers.call-that-handler-ends)), since that call then ends as on a raise. A handle that `f` closed itself isn't closed again. When `f` puts another handle in its parameter, the call still closes the one it gave to `f`, and that one alone: the other stays open, and `s` keeps its own. A failure to open raises as `connect`, `listen` and `socket` raise ([std.net-listeners](#std.net-listeners), [std.net-datagrams](#std.net-datagrams)), and `f` isn't called. `f` is a non-escaping parameter, so its effects pass through ([effects.non-escaping-parameters](12-effects.md#effects.non-escaping-parameters)). The three functions are native, and `closing` is a method of `Stream`. They are:
 
 ```stilt
 pub fn with_connection<T>(host: str, port: i64, f: fn(inout Stream) -> T) -> T / {io, raise<io.IoError>}
 pub fn with_listener<T>(host: str, port: i64, f: fn(inout Listener) -> T) -> T / {io, raise<io.IoError>}
 pub fn with_socket<T>(host: str, port: i64, f: fn(inout Socket) -> T) -> T / {io, raise<io.IoError>}
+pub fn closing<T>(inout self, f: fn(inout Stream) -> T) -> T / io
 ```
 
 A handle's number is never given to another handle ([std.net](#std.net)), so a copy of the handle that outlives `f` reaches no other connection: it reads as closed, and its writes raise.
 
-Tests: [net/scopes.lt](../conformance/net/scopes.lt), [net/scopes_ended.lt](../conformance/net/scopes_ended.lt), [net/scopes_results.lt](../conformance/net/scopes_results.lt).
+Tests: [http/raising_handler.lt](../conformance/http/raising_handler.lt), [net/closing.lt](../conformance/net/closing.lt), [net/closing_ended.lt](../conformance/net/closing_ended.lt), [net/scopes.lt](../conformance/net/scopes.lt), [net/scopes_ended.lt](../conformance/net/scopes_ended.lt), [net/scopes_results.lt](../conformance/net/scopes_results.lt).
 
 <a id="std.http"></a>
 `std.http` speaks HTTP/1.1 as RFC 9112 writes it. It is written in Stilt on `std.net`, through which its functions that reach a connection have the capability `net`. It speaks no TLS, so its client fetches `http://` URLs only. Each connection carries one request, answered and then closed. The module declares these types:
@@ -586,34 +587,39 @@ Tests: [http/messages.lt](../conformance/http/messages.lt).
 - an empty line;
 - the body.
 
-`write_response(inout conn, response)` writes the status line `HTTP/1.1 STATUS REASON`, the headers, a `Content-Length` unless they hold one, an empty line and the body. Each raises `Io` when the connection can't be written.
+`write_response(inout conn, response)` writes the status line `HTTP/1.1 STATUS REASON`, the headers, a `Content-Length` unless they hold one, an empty line and the body. Each raises `Io` when the connection can't be written. Before it writes anything, each checks the message, and raises the first of these that applies:
+
+- `Message("request line")` when the method or the target of a request is empty, or holds a space, `\r`, `\n` or `\0`;
+- `Message("header")` when a header's name is empty, holds a `:`, `\r`, `\n` or `\0`, or has ASCII whitespace at an end, or when a header's value holds `\r`, `\n` or `\0`.
+
+So the reader finds the method, the target and each header as they were written, but for the ASCII whitespace at the ends of a value. No text in them starts another line.
 
 `read_request(inout conn)` reads a request line of three parts separated by single spaces, the last starting with `HTTP/1.`, or raises `Message("request line")`. `read_response(inout conn, method)` reads a status line, or raises `Message("status line")`. The status line is a version starting with `HTTP/1.`, a space and a code of three ASCII digits, then nothing or a space and a reason, which it drops. Each then reads headers up to an empty line, or raises `Message("header")`. Each header is `name:value`, with a name that isn't empty and holds no whitespace at its ends, and a value trimmed of ASCII whitespace. Each then reads a body:
 
-- When `Transfer-Encoding` is `chunked`, in any case, it reads chunks up to a chunk of size 0, or raises `Message("chunk")`. Each chunk is a size in hexadecimal digits, with what follows a `;` dropped, then that many bytes and an empty line. After the chunk of size 0, trailing headers are read and dropped.
+- When `Transfer-Encoding` is `chunked`, in any case, it reads chunks up to a chunk of size 0, or raises `Message("chunk")`. Each chunk is a size in hexadecimal digits, with what follows a `;` and the ASCII whitespace around the size dropped, then that many bytes and an empty line. After the chunk of size 0, trailing headers are read and dropped.
 - Otherwise, when there is a `Content-Length`, it reads that many bytes. It raises `Message("Content-Length")` unless `str.to_i64` reads the length as an integer from 0, and `Message("body")` when the connection ends first.
 - Otherwise, a request has no body, and a response's body is what the connection reads until its end.
 
 A response to `HEAD`, and one with a status of 1xx, 204 or 304, has no body. A connection that ends before a part that the message needs raises `Message` with that part.
 
-Tests: [http/exchange.lt](../conformance/http/exchange.lt), [http/messages.lt](../conformance/http/messages.lt).
+Tests: [http/chunk_sizes.lt](../conformance/http/chunk_sizes.lt), [http/exchange.lt](../conformance/http/exchange.lt), [http/messages.lt](../conformance/http/messages.lt), [http/refused_messages.lt](../conformance/http/refused_messages.lt).
 
 <a id="std.http-client"></a>
-`http.send(request, url)` connects to the host and the port of `url`. It writes `request` with the target of `url` in place of its own, and with the headers `Host`, the authority of `url`, and `Connection: close` before its own. It then reads the response to the request's method, and closes the connection, also when writing the request or reading the response raises. `http.get(url)` sends `Request.new("GET", "")`. `http.post(url, content_type, body)` sends a `POST` with the header `Content-Type: content_type` and `body`. A URL is `http://`, its scheme in any case, then an authority and a target:
+`http.send(request, url)` connects to the host and the port of `url`. It writes `request` with the target of `url` in place of its own, and with the headers `Host`, the authority of `url`, and `Connection: close` before its own. It then reads the response to the request's method, and closes the connection, also when writing the request or reading the response raises. A target or a header that `write_request` refuses raises `Message` once the connection is made. `http.get(url)` sends `Request.new("GET", "")`. `http.post(url, content_type, body)` sends a `POST` with the header `Content-Type: content_type` and `body`. A URL is `http://`, its scheme in any case, then an authority and a target:
 
 - the authority runs to the first `/` or `?`. It is a host, or an IPv6 address in brackets, and an optional `:` and port, 80 when there is none;
 - the target is the rest, without a `#` and what follows it. It gets a `/` before it when it starts with a `?`, and is `/` when it is empty.
 
 Any other URL raises `Url(url)`: another scheme, `https` among them, an empty host, a user before an `@`, a `:` in a host outside brackets, and a port outside 0 to 65535. A failure of the connection raises `Io`.
 
-Tests: [http/urls.lt](../conformance/http/urls.lt).
+Tests: [http/refused_messages.lt](../conformance/http/refused_messages.lt), [http/urls.lt](../conformance/http/urls.lt).
 
 Checked by: for a response fetched whole, which no conformance test can wait for, since its sequential run would never serve it, the toolchain's tests of `get` and `post` against a server of the test's own (`compiler/stilt-cli/tests/http.rs`), and for connections that fail, those of a program that meets more of them than it may open (`compiler/stilt-cli/tests/http_closes.rs`).
 
 <a id="std.http-server"></a>
-`serve_one(inout listener, handle)` accepts a connection and reads its request. It writes the response that `handle` gives for the request, with `Connection: close` after its headers. For a request whose reading raises `Message`, it writes a response of 400 with no body instead. It then closes the connection. A failure to accept, to read other than by `Message`, or to write raises, once the connection is closed. `serve(inout listener, handle)` does what `serve_one` does for each connection in turn, for as long as the program runs, giving up a connection that fails. `handle` is called once for each request that it answers, and its effects pass through to the caller ([std.callbacks](#std.callbacks)).
+`serve_one(inout listener, handle)` accepts a connection and reads its request. It writes the response that `handle` gives for the request, with `Connection: close` after its headers. For a request whose reading raises `Message`, it writes a response of 400 with no body instead. It then closes the connection. A failure to accept, to read other than by `Message`, or to write raises, once the connection is closed. A response that `write_response` refuses is such a failure, and its client gets no answer. The connection is also closed when `handle` raises, before the raise reaches the caller, and when a handler ends the call, as `closing` closes a stream ([std.net-scopes](#std.net-scopes)). `serve(inout listener, handle)` does what `serve_one` does for each connection in turn, for as long as the program runs, giving up a connection that fails. A raise of `handle` isn't such a failure: it passes through and ends `serve`. `handle` is called once for each request that it answers, and its effects pass through to the caller ([std.callbacks](#std.callbacks)).
 
-Tests: [http/exchange.lt](../conformance/http/exchange.lt).
+Tests: [http/exchange.lt](../conformance/http/exchange.lt), [http/raising_handler.lt](../conformance/http/raising_handler.lt), [http/refused_messages.lt](../conformance/http/refused_messages.lt).
 
 Checked by: for `serve`, which never returns, the toolchain's tests of a server that answers clients of the test's own (`compiler/stilt-cli/tests/http.rs`), and for connections that fail, those of one that meets more of them than it may open (`compiler/stilt-cli/tests/http_closes.rs`).
 
@@ -650,9 +656,9 @@ Tests: [ported/josephus.lt](../conformance/ported/josephus.lt), [std/collections
 Checked by: for the costs, which no conformance test observes, the benchmark suite `bench`, which can measure them.
 
 <a id="std.heap"></a>
-`std.collections` declares `pub type Heap<T> = { items: List<T> }`, a priority queue written in Stilt whose `pop` gives the smallest element first. It is a binary heap: element `i` of `items` is no greater than elements `2i + 1` and `2i + 2`. Its functions, in `impl<T: Ord> Heap<T>`, are `Heap.new()`, `Heap.from_list(xs)`, `len`, `is_empty`, `push`, `pop`, `peek`, and `to_list`, which gives the elements in ascending order. `push` and `pop` take logarithmic time. A heap built from a record literal whose `items` break the heap's order behaves as the source does with those items. Its `Eq`, `Ord`, `Hash` and `Show` impls work on `to_list()`, so two heaps with the same elements are equal. Its `Eq` compares the two lists by `Ord.compare`, since `T` has `Ord`, where a deque's compares them by `==` ([std.deque](#std.deque)): two heaps of `[NaN]` are equal, and a heap of `[0.0]` isn't equal to one of `[-0.0]` ([traits.floats](11-traits.md#traits.floats)).
+`std.collections` declares `pub type Heap<T> = { items: List<T> }`, a priority queue written in Stilt whose `pop` gives the smallest element first. It is a binary heap: element `i` of `items` is no greater than elements `2i + 1` and `2i + 2`. Its functions, in `impl<T: Ord> Heap<T>`, are `Heap.new()`, `Heap.from_list(xs)`, `len`, `is_empty`, `push`, `pop`, `peek`, and `to_list`, which gives the elements in ascending order. `push` and `pop` take logarithmic time. A heap built from a record literal whose `items` break the heap's order behaves as the source does with those items. Its `Eq`, `Ord` and `Show` impls work on `to_list()`, so two heaps with the same elements are equal. Its `Eq` compares the two lists by `Ord.compare`, since `T` has `Ord`, where a deque's compares them by `==` ([std.deque](#std.deque)): two heaps of `[NaN]` are equal, and a heap of `[0.0]` isn't equal to one of `[-0.0]` ([traits.floats](11-traits.md#traits.floats)). Its `hash` depends on the number of elements alone. `T`'s `compare` may give `Equal` for two elements whose hashes differ, as one that compares a single field does, and equal heaps have equal hashes all the same ([traits.prelude-traits](11-traits.md#traits.prelude-traits)). So a map whose keys are heaps of one length looks through them one by one.
 
-Tests: [ported/hamming_numbers.lt](../conformance/ported/hamming_numbers.lt), [std/collections.lt](../conformance/std/collections.lt), [std/heap_and_deque_equality.lt](../conformance/std/heap_and_deque_equality.lt).
+Tests: [ported/hamming_numbers.lt](../conformance/ported/hamming_numbers.lt), [std/collections.lt](../conformance/std/collections.lt), [std/heap_and_deque_equality.lt](../conformance/std/heap_and_deque_equality.lt), [std/heap_hash_follows_equality.lt](../conformance/std/heap_hash_follows_equality.lt).
 
 Checked by: for the costs, the benchmark suite `bench`, which can measure them.
 
@@ -681,7 +687,7 @@ Tests: [encoding/hashes.lt](../conformance/encoding/hashes.lt).
 ## Regular expressions
 
 <a id="std.regex"></a>
-`std.regex` is written in Stilt on the methods of `str` and `List`, and none of its functions performs anything or panics. It declares `pub type Regex = { source: str, groups: i64, program: List<Op> }`, a compiled pattern. Its fields are its source, the number of its capturing groups, and the instructions that match it, the variants of `Op`, which only the module reads. `regex.compile(source)` gives the `Regex` of a pattern. At the first mistake from the left, it raises `pub type Error = | Unexpected(offset: i64) | Unclosed(offset: i64) | Escape(offset: i64) | Order(offset: i64) | TooLarge`. Each offset counts the bytes of `source` before the character that it names, as [std.regex-syntax](#std.regex-syntax) gives them. A search runs the instructions over the text's scalar values, with at most one thread of matching for each instruction, and never goes back over the text. So its time is at most proportional to the text's length times the number of instructions, whatever the pattern and the text hold.
+`std.regex` is written in Stilt on the methods of `str` and `List`, and none of its functions performs anything or panics. It declares `pub type Regex = { source: str, groups: i64, program: List<Op> }`, a compiled pattern. Its fields are its source, the number of its capturing groups, and the instructions that match it, the variants of `Op`, which only the module reads. `regex.compile(source)` gives the `Regex` of a pattern. At the first mistake from the left, it raises `pub type Error = | Unexpected(offset: i64) | Unclosed(offset: i64) | Escape(offset: i64) | Order(offset: i64) | TooLarge`. Each offset counts the bytes of `source` before the character that it names, as [std.regex-syntax](#std.regex-syntax) gives them. A search runs the instructions over the text's scalar values, with at most one thread of matching for each instruction, and never goes back over the text. So its time is at most proportional to the text's length times the number of instructions, whatever the text holds. Three more factors depend on the pattern alone: the number of its groups, where `captures` and the replacements keep them; the logarithm of the number of ranges in a class; and one more than the number of quantifiers, one inside another, whose atom may match nothing.
 
 Tests: [regex/errors.lt](../conformance/regex/errors.lt), [regex/matching.lt](../conformance/regex/matching.lt).
 
@@ -721,18 +727,18 @@ Once a pattern parses, it is `TooLarge` when its size is above 100,000. Sizes ar
 
 - a character, `.`, an escape, a class and an assertion have size 1;
 - a sequence has the sum of its items' sizes;
-- alternatives have the sum of their sizes plus twice their number;
-- a group has its content's size plus 2;
+- two or more alternatives have the sum of their sizes plus twice their number;
+- a capturing group has its content's size plus 2, and a `(?:` alternatives `)` its content's size;
 - an atom of size `s` with a quantifier has size `(s + 1) × k + 1`. Here `k` is the quantifier's upper bound, or its lower bound plus 1 when it has none.
 
-Tests: [regex/errors.lt](../conformance/regex/errors.lt), [regex/matching.lt](../conformance/regex/matching.lt).
+Tests: [regex/errors.lt](../conformance/regex/errors.lt), [regex/many_ranges.lt](../conformance/regex/many_ranges.lt), [regex/matching.lt](../conformance/regex/matching.lt), [regex/sizes.lt](../conformance/regex/sizes.lt).
 
 <a id="std.regex-matching"></a>
-A **match** of a pattern in a text starts and ends at boundaries of scalar values. It is given as `pub type Match = { start: i64, end: i64, text: str }`, its offsets in bytes and its text. Of the matches that start at the leftmost position where any starts, the one found is the first in the order in which the pattern prefers its choices. The pattern prefers an alternative over those after it, a greedy quantifier's next repetition over stopping, and a lazy quantifier's stopping over its next repetition. A repetition that matched nothing ends its quantifier.
+A **match** of a pattern in a text starts and ends at boundaries of scalar values. It is given as `pub type Match = { start: i64, end: i64, text: str }`, its offsets in bytes and its text. Of the matches that start at the leftmost position where any starts, the one found is the first in the order in which the pattern prefers its choices. The pattern prefers an alternative over those after it, a greedy quantifier's next repetition over stopping, and a lazy quantifier's stopping over its next repetition. Once a quantifier has its lower bound, a repetition that matched nothing ends it.
 
 `re.is_match(text)` is whether a match exists, and `re.find(text)` is the match found. `re.captures(text)` gives its groups: the match itself, then each capturing group in order. A group holds the part of the text that its last repetition in the match matched, or `None` when it took no part. `re.find_all(text)` gives the matches from left to right. Each search starts where the last match ended. An empty match that starts where the last one ended is left out, and the search goes on from the next scalar value.
 
-Tests: [regex/groups.lt](../conformance/regex/groups.lt), [regex/matching.lt](../conformance/regex/matching.lt).
+Tests: [regex/empty_repetitions.lt](../conformance/regex/empty_repetitions.lt), [regex/groups.lt](../conformance/regex/groups.lt), [regex/matching.lt](../conformance/regex/matching.lt).
 
 <a id="std.regex-replacing"></a>
 `re.replace(text, to)` replaces each match of `find_all` by `to`. In `to`, these stand for other text:
@@ -741,9 +747,9 @@ Tests: [regex/groups.lt](../conformance/regex/groups.lt), [regex/matching.lt](..
 - `$$` stands for one `$`;
 - any other `$` stands for itself.
 
-`re.replace_first(text, to)` replaces only the match of `find`. `re.split(text)` gives the parts of the text before the first match of `find_all`, between each two, and after the last. So a text without a match gives itself alone, and an empty match at either end gives an empty part. `regex.escape(text)` puts a `\` before each of `\`, `.`, `+`, `*`, `?`, `(`, `)`, `|`, `[`, `]`, `{`, `}`, `^` and `$`. The pattern it gives matches exactly `text`.
+`re.replace_first(text, to)` replaces only the match of `find`. `re.split(text)` gives the parts of the text before the first match of `find_all`, between each two, and after the last. So a text without a match gives itself alone, and an empty match at either end gives an empty part. `regex.escape(text)` puts a `\` before each of `\`, `.`, `+`, `*`, `?`, `(`, `)`, `|`, `[`, `]`, `{`, `}`, `^` and `$`. The pattern it gives matches exactly `text`, and is `TooLarge` when `text` has more than 100,000 characters ([std.regex-syntax](#std.regex-syntax)).
 
-Tests: [regex/errors.lt](../conformance/regex/errors.lt), [regex/groups.lt](../conformance/regex/groups.lt).
+Tests: [regex/errors.lt](../conformance/regex/errors.lt), [regex/groups.lt](../conformance/regex/groups.lt), [regex/sizes.lt](../conformance/regex/sizes.lt).
 
 ## JSON
 
@@ -787,8 +793,8 @@ Tests: [json/writing.lt](../conformance/json/writing.lt), [json/writing_infinity
 <a id="std.json-reading"></a>
 `from_value(v)` is `T.from_json(v)` when `T: FromJson`. Otherwise, it reads the JSON that [std.json-writing](#std.json-writing) writes. So `from_value(to_value(x))` equals `x` for every value `x` whose type has no `ToJson` or `FromJson` impl at any depth, with two exceptions. A `Some(y)` whose `y` writes `null`, as `Some(None)` and `Some(())`, reads as `None`. A map with a default reads without one. Reading also follows these rules:
 
-- an integer reads from a number whose text is an integer of its type's range, with no fraction and no exponent;
-- a float reads from any number, as `str.to_f64` reads it, rounded to `f32` for an `f32`;
+- an integer reads from a number whose text is an integer of its type's range, with no fraction and no exponent, and `-0` is 0 for every integer type;
+- a float reads from any number that `str.to_f64` has a value for. An `f64` is that value. An `f32` is the number's own value rounded once, to nearest with ties to even, and an infinity when that is beyond the largest finite `f32`;
 - an object's members that no field names are ignored, and of two members with one name, the last is read;
 - a record's field of type `Option<U>` that no member names reads as `None`;
 - a variant without a payload reads from a string that names it;
@@ -800,7 +806,7 @@ Tests: [json/writing.lt](../conformance/json/writing.lt), [json/writing_infinity
 
 `from_text(text)` is `from_value(parse(text))`.
 
-Tests: [json/reading.lt](../conformance/json/reading.lt).
+Tests: [json/reading.lt](../conformance/json/reading.lt), [json/reading_numbers.lt](../conformance/json/reading_numbers.lt).
 
 <a id="std.json-read-errors"></a>
 A record's field of a type other than `Option` that no member names raises `Missing(path)`, with the path of the field, as `$.users[0].name`. Anything else that doesn't fit raises `Mismatch(path, expected, found)`, at the first mismatch in the order the value is read:

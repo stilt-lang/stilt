@@ -1,0 +1,26 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | write 0
+//~ | write 1
+//~ panic: bounds
+//~ panic-at: list_test_panics_in_loop.lt:14:9
+
+// The loop's own test reads past the end after two turns, and panics there, after what those
+// turns print, though a build may run a copy of the test before the loop. The bound comes from a
+// parameter, so that no build knows that the test fails.
+
+fn marked(inout xs: List<i64>, n: i64) / io {
+  var i = 0
+  while xs[i] < n {
+    print("write {i}")
+    xs[i] = n
+    i += 1
+  }
+}
+
+fn main() / io {
+  let kept = [1, 2]
+  var xs = kept
+  marked(inout xs, kept.len() + 1)
+  print("{xs} {kept}")
+}

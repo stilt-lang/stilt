@@ -208,7 +208,7 @@ fn a_version_that_starts_holding_unsafe_needs_a_new_major_version() {
     assert_eq!(
         message(&checked, "E0604"),
         "the highest version of `wraps`, 1.0.1, makes the package's own code hold an `unsafe` \
-         block, which 1.0.0 has, so it needs a new major version, 2.0.0; 1.0.0 is the highest \
+         block, which 1.0.0 doesn't, so it needs a new major version, 2.0.0; 1.0.0 is the highest \
          version that checks"
     );
     let (checked, _) = newest(&place, "unwraps", wrapped, plain);

@@ -36,7 +36,7 @@ label the row holds, at the types the effect declares
 (handlers.performing-operation and handlers.resuming). -/
 def performsOf (D : Decls) (L : List STy) (op : Operation) (τ ρ : STy) : Prop :=
   if op = Operation.resume then ∃ B R, .resume B R ∈ L ∧ τ = B.sem ∧ ρ = R.sem
-  else .effect op.effect ∈ L ∧ ∃ A B, D.operation? op = some (A, B) ∧ τ = A.sem ∧ ρ = B.sem
+  else .effect op.effect ∈ L ∧ ∃ A B r, D.operation? op = some (A, B, r) ∧ τ = A.sem ∧ ρ = B.sem
 
 theorem performsOf_resume {D : Decls} {L : List STy} {τ ρ : STy} :
     performsOf D L .resume τ ρ ↔ ∃ B R, .resume B R ∈ L ∧ τ = B.sem ∧ ρ = R.sem := by
@@ -45,7 +45,7 @@ theorem performsOf_resume {D : Decls} {L : List STy} {τ ρ : STy} :
 theorem performsOf_of_ne {D : Decls} {L : List STy} {op : Operation} {τ ρ : STy}
     (hne : op ≠ .resume) :
     performsOf D L op τ ρ ↔
-      .effect op.effect ∈ L ∧ ∃ A B, D.operation? op = some (A, B) ∧ τ = A.sem ∧ ρ = B.sem := by
+      .effect op.effect ∈ L ∧ ∃ A B r, D.operation? op = some (A, B, r) ∧ τ = A.sem ∧ ρ = B.sem := by
   simp [performsOf, hne]
 
 /-- Rows with the same labels perform the same operations. -/
@@ -94,21 +94,31 @@ perform are those its row allows, the catch around it notwithstanding. -/
 def Effects.exits (D : Decls) (η : REnv) (fx : Effects) : Exits :=
   ⟨fx.raises η, fx.jumps D η, performsOf D (fx.row.close η)⟩
 
+/-- An answer that a performance of `op` may get: a value of the type `ρ` that the operation
+gives, or an error of the type that its row raises, which `resume` never gets
+(handlers.with and handlers.resuming). -/
+def Answer.Typed (D : Decls) (op : Operation) (ρ : STy) : Answer → Prop
+  | .value v => Value.Typed D v ρ
+  | .error e => op ≠ .resume ∧
+    ∃ A B r E, D.operation? op = some (A, B, r) ∧ r.raise = some E ∧ Value.Typed D e E.sem
+
 /-- An outcome that type soundness allows, from a frame of `Γ`: a value, a
 raise, a jump or a panic (effects.panic-kinds) that leaves a frame of `Γ`
-(expressions.scope) in a typed world; a performance of an operation that its exits allow,
+(expressions.scope) in a typed world; the end that a raise after a `resume` makes, in a program
+with a handler that may raise so; a performance of an operation that its exits allow,
 on an argument of the operation's type, that leaves such a state and whose rest is
-again such an outcome once resumed with a value of the type the operation
-gives, in a typed world; or running out of fuel. -/
+again such an outcome once answered with a value of the type the operation
+gives or an error that it raises, in a typed world; or running out of fuel. -/
 def Outcome.Ok (D : Decls) (Γ : Ctx) (η : REnv) (X : Exits) (P : α → Prop) :
     Outcome Copy.State α → Prop
   | .done a γ => P a ∧ State.Typed D γ Γ η
   | .raised e γ => (∃ F ∈ X.raises, Value.Typed D e F) ∧ State.Typed D γ Γ η
   | .jumped j γ => X.jumps j ∧ State.Typed D γ Γ η
-  | .panicked _ γ => State.Typed D γ Γ η
+  | .ended (.panic _) γ => State.Typed D γ Γ η
+  | .ended .raisedAfterResume γ => D.RaisesInControl ∧ State.Typed D γ Γ η
   | .performed op v γ k =>
     (∃ τ ρ, X.performs op τ ρ ∧ Value.Typed D v τ ∧
-      ∀ w x, Value.Typed D w ρ → World.Typed D x → (k w x).Ok D Γ η X P) ∧ State.Typed D γ Γ η
+      ∀ w x, w.Typed D op ρ → World.Typed D x → (k w x).Ok D Γ η X P) ∧ State.Typed D γ Γ η
   | .outOfFuel => True
   | .stuck => False
 
@@ -121,7 +131,8 @@ theorem Outcome.Ok.bind {Γ : Ctx} {η : REnv} {X : Exits} {P : α → Prop} {Q 
   | .done a γ, ⟨ha, hγ⟩ => hf a γ ha hγ
   | .raised _ _, h => h
   | .jumped _ _, h => h
-  | .panicked _ _, h => h
+  | .ended (.panic _) _, h => h
+  | .ended .raisedAfterResume _, h => h
   | .performed _ _ _ _, ⟨⟨τ, ρ, hop, hv, hk⟩, hγ⟩ =>
     ⟨⟨τ, ρ, hop, hv, fun w x hw hx => Outcome.Ok.bind hf (hk w x hw hx)⟩, hγ⟩
   | .outOfFuel, h => h
@@ -157,7 +168,8 @@ theorem _root_.Stilt.Outcome.Ok.mono {P' : α → Prop} {X' : Exits} (hP : ∀ a
   | .done a _, ⟨ha, h⟩ => ⟨hP a ha, h⟩
   | .raised e _, ⟨⟨F, hF, he⟩, h⟩ => ⟨hR e F hF he, h⟩
   | .jumped j _, ⟨hj, h⟩ => ⟨hJ j hj, h⟩
-  | .panicked _ _, h => h
+  | .ended (.panic _) _, h => h
+  | .ended .raisedAfterResume _, h => h
   | .performed op _ _ _, ⟨⟨τ, ρ, hop, hv, hk⟩, h⟩ =>
     ⟨⟨τ, ρ, hO op _ _ hop, hv, fun w x hw hx => Outcome.Ok.mono hP hR hJ hO (hk w x hw hx)⟩, h⟩
   | .outOfFuel, h => h
@@ -185,7 +197,8 @@ theorem _root_.Stilt.Outcome.Ok.turn {X' : Exits} {P : Value → Prop} (hR : X.R
   | .jumped .cont _, ⟨_, h⟩ => ⟨(nomatch ·), h⟩
   | .jumped (.ret v) _, ⟨hj, h⟩ => ⟨hret v hj, h⟩
   | .raised e _, ⟨⟨F, hF, he⟩, h⟩ => ⟨hR e F hF he, h⟩
-  | .panicked _ _, h => h
+  | .ended (.panic _) _, h => h
+  | .ended .raisedAfterResume _, h => h
   | .performed op _ _ _, ⟨⟨τ, ρ, hop, hv, hk⟩, h⟩ =>
     ⟨⟨τ, ρ, hO op _ _ hop, hv, fun w x hw hx => Outcome.Ok.turn hR hret hO (hk w x hw hx)⟩, h⟩
   | .outOfFuel, h => h
@@ -229,7 +242,8 @@ theorem _root_.Stilt.Outcome.Ok.unbind {x : Name} {b : Binding} :
   | .done _ (_, _), ⟨ha, .cons _ hrest, hw⟩ => ⟨ha, hrest, hw⟩
   | .raised _ (_, _), ⟨he, .cons _ hrest, hw⟩ => ⟨he, hrest, hw⟩
   | .jumped _ (_, _), ⟨hj, .cons _ hrest, hw⟩ => ⟨hj, hrest, hw⟩
-  | .panicked _ (_, _), ⟨.cons _ hrest, hw⟩ => ⟨hrest, hw⟩
+  | .ended (.panic _) (_, _), ⟨.cons _ hrest, hw⟩ => ⟨hrest, hw⟩
+  | .ended .raisedAfterResume (_, _), ⟨hD, .cons _ hrest, hw⟩ => ⟨hD, hrest, hw⟩
   | .performed _ _ (_, _) _, ⟨⟨τ, ρ, hop, hv, hk⟩, .cons _ hrest, hw⟩ =>
     ⟨⟨τ, ρ, hop, hv, fun w x hw hx => Outcome.Ok.unbind (hk w x hw hx)⟩, hrest, hw⟩
   | .outOfFuel, h => h
@@ -250,7 +264,8 @@ theorem _root_.Stilt.Outcome.Ok.handle {h : Value → Copy.State → Outcome Cop
   | .done _ _, h' => h'
   | .raised e γ, ⟨⟨F, hF, he⟩, h'⟩ => hh e γ F hF he h'
   | .jumped j _, ⟨hj, h'⟩ => ⟨hJ j hj, h'⟩
-  | .panicked _ _, h' => h'
+  | .ended (.panic _) _, h' => h'
+  | .ended .raisedAfterResume _, h' => h'
   | .performed op _ _ _, ⟨⟨τ, ρ, hop, hv, hk⟩, h'⟩ =>
     ⟨⟨τ, ρ, hO op _ _ hop, hv, fun w x hw hx => Outcome.Ok.handle hh hJ hO (hk w x hw hx)⟩, h'⟩
   | .outOfFuel, h' => h'

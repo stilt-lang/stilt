@@ -13,7 +13,7 @@ let bounds_of = Env_signatures.bounds_of
 let signature = Env_signatures.signature
 let passing = Env_signatures.passing
 
-type answer = Env_implements.answer = Yes | No | Unknown
+type answer = Env_implements.answer = Yes | No | Kept_out | Unknown
 
 let implements = Env_implements.implements
 let has_impl = Env_implements.has_impl

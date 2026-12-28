@@ -1,0 +1,10 @@
+── TYPE C CAN'T TAKE ──────────────── E0353_read_through_handle.lt:7:33  [E0353]
+
+`Database` has no fields, so nothing can be read or written at its address:
+
+  7 │   unsafe because "db is open" { db.read() }
+    │                                 ^^^^^^^^^
+
+A record with no fields stands for a struct that C doesn't show. Pass its
+address to the C library's functions, or declare the fields that the header
+gives.

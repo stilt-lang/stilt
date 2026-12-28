@@ -48,6 +48,8 @@ inductive STy where
   parameters of the body it runs (types.no-type-arguments). -/
   | param (name : Name)
   | fn (params : List (Mode × STy)) (result : STy) (raises : List STy)
+  /-- A value argument, which no value has (generics.value-arguments). -/
+  | value (v : ValueArg)
   /-- The label of an effect in a run-time row (handlers.effects-in-rows). -/
   | effect (name : Name)
   /-- The label of the `resume` of a handler's body in a run-time row, with the
@@ -96,6 +98,7 @@ def Ty.close (η : REnv) : Ty → STy
   | .view τ => τ.close η
   | .shared τ => .shared (τ.close η)
   | .param T => .param T
+  | .value v => .value v
   | .fn ps r ρ => .fn (closeParams η ps) (r.close η) (ρ.close η)
 
 /-- Types read under an environment. -/
@@ -138,6 +141,7 @@ inductive STy.Eqv : STy → STy → Prop
   | set {a b : STy} : STy.Eqv a b → STy.Eqv (.set a) (.set b)
   | shared {a b : STy} : STy.Eqv a b → STy.Eqv (.shared a) (.shared b)
   | param (T : Name) : STy.Eqv (.param T) (.param T)
+  | value (v : ValueArg) : STy.Eqv (.value v) (.value v)
   | fn {ps ps' : List (Mode × STy)} {r r' : STy} {R R' : List STy} :
       SParamsEqv ps ps' → STy.Eqv r r' → Covers R R' → Covers R' R →
       STy.Eqv (.fn ps r R) (.fn ps' r' R')
@@ -229,6 +233,7 @@ theorem STy.Eqv.refl : ∀ a : STy, a.Eqv a
   | .set a => .set (STy.Eqv.refl a)
   | .shared a => .shared (STy.Eqv.refl a)
   | .param T => .param T
+  | .value v => .value v
   | .fn ps r R =>
     .fn (SParamsEqv.refl ps) (STy.Eqv.refl r) (Covers.refl_append R []) (Covers.refl_append R [])
   | .effect E => .effect E
@@ -271,6 +276,7 @@ theorem STy.Eqv.symm : ∀ {a b : STy}, a.Eqv b → b.Eqv a
   | _, _, .set h => .set (STy.Eqv.symm h)
   | _, _, .shared h => .shared (STy.Eqv.symm h)
   | _, _, .param T => .param T
+  | _, _, .value v => .value v
   | _, _, .fn hp hr hc hc' => .fn (SParamsEqv.symm hp) (STy.Eqv.symm hr) hc' hc
   | _, _, .effect E => .effect E
   | _, _, .resume a r => .resume a r

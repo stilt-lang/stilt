@@ -158,10 +158,10 @@ let native t home name args =
   match (home, name) with
   | "std.io", "write" ->
       write t.out (str args 0);
+      Error_stream.wrote t.out (str args 0);
       unit
   | "std.io", "ewrite" ->
-      prerr_string (str args 0);
-      flush stderr;
+      Error_stream.write (str args 0);
       unit
   | "std.io", "flush" ->
       flush t.out;

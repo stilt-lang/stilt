@@ -226,7 +226,7 @@ fn impl_item(p: &mut Parser<'_>) {
         ty(p);
     }
     if p.at(WHERE_KW) {
-        where_clause(p);
+        where_clause(p, false);
     }
     if p.at(L_CURLY) {
         members(p, |p| impl_member(p, of_trait));

@@ -242,9 +242,14 @@ impl Table {
         let o = self.row_contents(outer);
         let i = self.row_contents(inner);
         (!i.io || o.io)
-            && (i.raise.is_none() || o.raise.is_some())
+            && (i.raise.is_none() || o.raise.is_some() || self.raises_error(&i))
             && i.effects.iter().all(|(e, _)| o.effect(e).is_some())
             && missing_params(&i.tail, &o.tail).next().is_none()
+    }
+
+    /// Whether the row raises the error type (effects.error-type-raises).
+    fn raises_error(&self, row: &Row) -> bool {
+        (row.raise.as_deref()).is_some_and(|t| *self.resolve(t) == Ty::Error)
     }
 
     /// Makes the open row `rv` the row `r`, which already holds its effects, and moves its
@@ -299,13 +304,6 @@ impl Table {
     /// grows to hold them, and any other row must hold them already.
     fn add(&mut self, a: &Row, expected: &Row) -> Vec<Problem> {
         let mut a = a.clone();
-        // effects.error-type-raises: a raise of the error type fits every row.
-        if a.raise
-            .as_ref()
-            .is_some_and(|t| *self.resolve(t) == Ty::Error)
-        {
-            a.raise = None;
-        }
         let e = self.row_contents(expected);
         let mut problems = Vec::new();
         match (&a.raise, &e.raise) {
@@ -314,7 +312,8 @@ impl Table {
                     problems.push(Problem::RaiseMismatch((**u).clone(), (**t).clone()));
                 }
             }
-            (Some(u), None) if self.open_var(expected).is_none() => {
+            // effects.error-type-raises: a raise of the error type fits every row.
+            (Some(u), None) if self.open_var(expected).is_none() && !self.raises_error(&a) => {
                 problems.push(Problem::MissingRaise((**u).clone()));
             }
             (Some(_), None) | (None, _) => {}

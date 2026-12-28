@@ -223,7 +223,8 @@ struct Args {
     known_declines: Option<PathBuf>,
 
     /// Whether the implementation's panic reports name their place: `absent`, as the formal
-    /// model's don't, asks no run test's `panic-at` of it, and the rest of the test.
+    /// model's don't, asks no run test's `panic-at` of it. The report that ends an expected
+    /// `stderr` then counts by its kind, and what stderr holds before it counts exactly.
     #[arg(
         long,
         value_enum,
@@ -381,7 +382,7 @@ fn locate_other(
 enum Locations {
     /// They do, as the toolchain's and the reference interpreter's do.
     Reported,
-    /// They don't, as the formal model's don't.
+    /// They keep neither their place nor their detail, as the formal model's don't.
     Absent,
 }
 

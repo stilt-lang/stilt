@@ -1,0 +1,29 @@
+use std.meta
+
+pub type Profile = {
+  name: str,
+  email: str,
+  city: str,
+  age: i64,
+  height: i64,
+  tags: List<str>,
+  admin: bool,
+  manager: Option<str>,
+  logins: i64,
+  score: i64,
+}
+
+fn same<T>(a: T, b: T) -> bool { if T: Eq { a == b } else { false } }
+
+fn differing<T>(before: T, after: T) -> List<str> {
+  var names: List<str> = []
+  comptime match T.shape() {
+    Record(fields) => {
+      comptime for f in fields { if !same(f.get(before), f.get(after)) { names.push(f.name()) } }
+    }
+    _ => {}
+  }
+  names
+}
+
+pub fn changed_fields(before: Profile, after: Profile) -> List<str> { differing(before, after) }

@@ -1,10 +1,9 @@
 (** Unsafe code and what C holds, while a body is checked (c.unsafe-operations,
     c.element-types and c.lending-buffer). *)
 
-val c_holds : Types.ty -> bool
-(** Whether C holds a value of the type as Stilt does: an integer, a float,
-    [bool], or a [c.Ptr] of one of them, of [()] or of another [c.Ptr]
-    (c.types-c-takes and c.element-types). *)
+val because : Env.t -> Types.ty -> string
+(** What a message says after a type that C can't hold: its first field that C
+    can't hold, or what C holds (c.types-c-takes). *)
 
 val used : Check_state.state -> Ast.loc -> Tast.callee -> Types.ty list -> unit
 (** [used st loc callee targs] records the use of [callee], called or named as a
@@ -19,4 +18,4 @@ val within : Check_state.state -> Ast.loc -> (unit -> 'a) -> 'a
 
 val fit : Check_state.state -> unit
 (** E0353 at each call whose [T], known by the end of the body, C doesn't hold
-    as Stilt does (c.module-std-c, c.element-types and c.lending-buffer). *)
+    (c.module-std-c, c.element-types and c.lending-buffer). *)

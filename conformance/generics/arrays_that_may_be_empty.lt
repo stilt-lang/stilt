@@ -1,0 +1,19 @@
+//~ tier: meta
+//~ rule: patterns.types-without-values, patterns.non-exhaustive-matches
+
+use std.array
+
+// An array of size 0 is a value whatever its element type, so a `match` needs an arm for it.
+fn empty(o: Option<array.Array<Never, 0>>) -> i64 {
+  match o { //~ ERROR E0329
+    None => 0
+  }
+}
+
+fn sized<n: i64>(o: Option<array.Array<Never, n>>) -> i64 {
+  match o { //~ ERROR E0329
+    None => 0
+  }
+}
+
+fn main() {}

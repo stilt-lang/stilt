@@ -77,8 +77,8 @@ theorem bind {F : Nat → Eval σ α} {G : Nat → α → Eval σ β} (hF : Halt
     refine ⟨N, .jumped j s', trivial, fun n hle => ?_⟩
     show Eval.bind (F n) (G n) s = _
     unfold Eval.bind Outcome.bind; rw [hn n hle]
-  | panicked k s' =>
-    refine ⟨N, .panicked k s', trivial, fun n hle => ?_⟩
+  | ended k s' =>
+    refine ⟨N, .ended k s', trivial, fun n hle => ?_⟩
     show Eval.bind (F n) (G n) s = _
     unfold Eval.bind Outcome.bind; rw [hn n hle]
   | stuck =>

@@ -13,9 +13,15 @@ type callbacks = {
   block : Tast.block -> Model_json.t;
 }
 
+(* The operation [name] among an effect's, or among a handler's. *)
+let operation name ops =
+  match List.find_opt (fun (n, _, _, _) -> n = name) ops with
+  | Some op -> op
+  | None -> outside "an operation its effect lacks"
+
 (* [E.op(args)]: its arguments as one value, [()] for none and a tuple for several
    (handlers.performing-operation). *)
-let perform cb cx (_ : Tast.expr) eff name targs (args : Tast.arg list) =
+let perform cb cx (e : Tast.expr) eff name targs (args : Tast.arg list) =
   let key = effect_key cx eff targs in
   let arg =
     match args with
@@ -55,38 +61,18 @@ let params cx (a : Types.ty) result arg (ps : Tast.pattern list) body =
   in
   go 0 ps types
 
-(* An operation's body as a closure: it takes the argument, binds it, and gives its value
-   (handlers.handler-literals). The calculus gives a raise of a body that takes control to the
-   context of its [with], where it is the performance's, or ends the program
-   (handlers.raise-after-resume), so it has no such operation. *)
-let clause cb cx (e : Tast.expr) answer (name, a, b) (f : Tast.expr) =
-  (match norm f.ty with
-  | Fn (_, _, r, _) when answer <> None && (Types.row_contents r).raise <> None
-    ->
-      outside "an operation that raises, of a handler that takes control"
-  | _ -> ());
+(* An operation's body as a closure: it takes the argument, binds it, and gives its value, or
+   the [with]'s for a handler that takes control (handlers.handler-literals). *)
+let clause cb cx (e : Tast.expr) (h : Types.handler) (name, a, b, r)
+    (f : Tast.expr) =
   match f.desc with
   | Closure (ps, _, body) ->
       let arg = temp ("operation-" ^ name) e.loc in
-      let result_ty = Option.value answer ~default:b in
-      let result = ty cx result_ty in
-      let raising =
-        match norm f.ty with
-        | Fn (_, _, r, _) -> raises_in cx r
-        | _ -> fun g -> g ()
-      in
-      let body = raising (fun () -> cb.expr body) in
-      let body = params cx a result (var_e arg) ps body in
-      let resume =
-        match answer with Some r -> Arr [ ty cx b; ty cx r ] | None -> Null
-      in
-      tag "closure"
-        [
-          Arr [ Arr [ Str "let"; Str arg; ty cx a; Null ] ];
-          result;
-          Arr [ Bool true; Null; Arr []; Arr []; resume ];
-          body;
-        ]
+      let gives = ty cx (Option.value h.answer ~default:b) in
+      let body = raises_in cx (body_row h r) (fun () -> cb.expr body) in
+      let body = params cx a gives (var_e arg) ps body in
+      let param = Arr [ Str "let"; Str arg; ty cx a; Null ] in
+      tag "closure" [ Arr [ param ]; gives; clause_row cx h b r; body ]
   | _ -> outside "an operation of a handler that isn't a closure literal"
 
 (* A handler literal: the record of its operations' bodies (handlers.handler-literals). *)
@@ -96,9 +82,7 @@ let handler cb cx (e : Tast.expr) (h : Tast.handler) =
       let key = handler_record cx ht in
       let ops = operations cx ht.eff ht.hargs in
       let field (name, f) =
-        match List.find_opt (fun (n, _, _) -> n = name) ops with
-        | Some op -> Arr [ Str name; clause cb cx e ht.answer op f ]
-        | None -> outside "an operation its effect lacks"
+        Arr [ Str name; clause cb cx e ht (operation name ops) f ]
       in
       tag "record" [ Str key; Arr (List.map field h.ops) ]
   | _ -> outside "a handler of a type the model lacks"

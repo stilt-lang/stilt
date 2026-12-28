@@ -102,7 +102,7 @@ theorem SimP.callValue (hD : DeclsChecked D)
   | _ => exact stuck_settled
 
 theorem Outcome.bind_done {σ α : Type} : ∀ o : Outcome σ α, o.bind (fun a s => .done a s) = o
-  | .done _ _ | .raised _ _ | .jumped _ _ | .panicked _ _ | .outOfFuel | .stuck => rfl
+  | .done _ _ | .raised _ _ | .jumped _ _ | .ended _ _ | .outOfFuel | .stuck => rfl
   | .performed op v s k => by
     simp only [Outcome.bind]
     congr

@@ -1,0 +1,16 @@
+//~ rule: declarations.constant-cycles, program.visibility
+//~ run-output: "(5, 1) 5"
+
+use geo
+
+trait Sized {
+  const N: (i64, i64)
+}
+
+// `geo.LIMIT` reads the private `N` of `Point`, and not this one, so these
+// constants make no cycle.
+impl Sized for geo.Point {
+  const N: (i64, i64) = (geo.LIMIT, 1)
+}
+
+fn main() / io { print("{geo.Point.N} {geo.LIMIT}") }

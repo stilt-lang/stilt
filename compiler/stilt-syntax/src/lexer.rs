@@ -50,8 +50,8 @@ pub(crate) struct LexError {
     /// The text in error, which starts at `position`.
     pub(crate) range: TextRange,
     pub(crate) message: String,
-    /// How many tokens the lexer had made when it found the error. They are the tokens that
-    /// the Reference's lexer, which stops at the error, would have made.
+    /// How many tokens start before the error. The lexer has made more of them when the error is at
+    /// the quote of a literal left open, whose interpolations it has read.
     pub(crate) tokens_before: usize,
 }
 
@@ -260,15 +260,19 @@ impl Lexer<'_> {
                     TextSize::from(to_u32(end)),
                 ),
                 message: message.into(),
-                tokens_before: self.tokens.len(),
+                tokens_before: self
+                    .tokens
+                    .partition_point(|t| (t.start as usize) < at.offset),
             });
         }
     }
 
-    /// Records that a string literal, or an interpolation in one, runs past the end of its
-    /// line, and closes every interpolation open.
+    /// Records that the string literal whose opening quote is `quote`, or an interpolation in it,
+    /// runs past the end of its line, and closes every interpolation open. The line leaves open the
+    /// literals around it too, and the outermost comes first (lexical.string-literals).
     fn unterminated(&mut self, quote: Mark) {
-        self.fail(codes::E0005, quote, "unterminated string literal");
+        let outermost = self.interpolations.first().map_or(quote, |i| i.quote);
+        self.fail(codes::E0005, outermost, "unterminated string literal");
         self.interpolations.clear();
     }
 
@@ -390,6 +394,9 @@ mod tests {
     fn string_errors() {
         assert_eq!(error("x = \"abc"), ("E0005", 1, 5));
         assert_eq!(error("\"a{x\n}\""), ("E0005", 1, 1));
+        // The line leaves the literal inside open too, and the outer one comes first.
+        assert_eq!(error("x \"a{b + \"c"), ("E0005", 1, 3));
+        assert_eq!(error("x \"a{\"b\"} {c + \"d{e:>5"), ("E0005", 1, 3));
         assert_eq!(error(r#""a\q""#), ("E0006", 1, 3));
         assert_eq!(error(r#""{{""#), ("E0006", 1, 2));
         assert_eq!(error(r#""{x:05}""#), ("E0007", 1, 4));

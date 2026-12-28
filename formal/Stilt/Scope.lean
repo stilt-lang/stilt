@@ -21,7 +21,7 @@ def _root_.Stilt.Outcome.unbind (M : Memory σ) : Outcome σ α → Outcome σ �
   | .done a s' => .done a (M.unbind s')
   | .raised e s' => .raised e (M.unbind s')
   | .jumped j s' => .jumped j (M.unbind s')
-  | .panicked k s' => .panicked k (M.unbind s')
+  | .ended k s' => .ended k (M.unbind s')
   | .performed op v s' k => .performed op v (M.unbind s') fun w x => (k w x).unbind M
   | .outOfFuel => .outOfFuel
   | .stuck => .stuck

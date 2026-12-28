@@ -114,3 +114,12 @@ let sorted_by_keys cx ~descending k t ks xs =
 
 (* Whether the prelude's [Ord] at [t] is the calculus's structural order. *)
 let native_order cx t = native cx Compare t
+
+(* A part of an interpolated string: its text, or a value by its [Show] and its format
+   (std.show-output). *)
+let segment ~expr cx = function
+  | Tast.Text s -> str_lit s
+  | Splice (x, None) -> shown cx x.ty (expr x)
+  | Splice (x, Some spec) ->
+      let v = expr x in
+      formatted ~shown:(fun () -> shown cx x.ty v) x.ty spec v

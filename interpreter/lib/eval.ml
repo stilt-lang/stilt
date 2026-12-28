@@ -108,7 +108,7 @@ let main_loc (hir : Hir.program) =
 
 let fatal reason =
   flush stdout;
-  Printf.eprintf "fatal: %s\n%!" reason;
+  Error_stream.report ("fatal: " ^ reason ^ "\n");
   134
 
 (* program.exit-statuses: a write to a closed standard output fails rather than ending the
@@ -134,17 +134,18 @@ let run env hir (program : Tast.program) ~args =
             let error = Option.get (Env.function_sig env main) in
             let shown = show t fr loc "show" (Option.get error.row.raise) e in
             flush stdout;
-            prerr_string ("error: " ^ shown ^ "\n");
+            Error_stream.report ("error: " ^ shown ^ "\n");
             1
       in
       match ended () with
       | status -> Some status
       | exception Panicked { kind; detail; file; loc } ->
           (* program.output-flushing and program.panic-report: the report comes after everything the
-             program printed. *)
+             program printed, on lines of its own. *)
           flush stdout;
-          Printf.eprintf "panic: %s: %s\n  at %s:%d:%d\n%!" kind detail file
-            loc.line loc.col;
+          Error_stream.report
+            (Printf.sprintf "panic: %s: %s\n  at %s:%d:%d\n" kind detail file
+               loc.line loc.col);
           Some 101
       | exception Exited status -> Some status
       | exception Sys_error message when broken_pipe message ->

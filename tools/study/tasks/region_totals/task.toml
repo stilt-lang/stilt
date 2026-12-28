@@ -1,0 +1,12 @@
+title = "Sales by region"
+kind = "data"
+difficulty = 1
+function = "region_totals"
+params = [["sales", "list<Sale>"], ["least", "int"]]
+returns = "map<str, int>"
+statement = """
+A sale is worth its units times its price. Give, for each region, what its sales are worth in all.
+Leave out the regions whose total is below `least`.
+"""
+[types.Sale]
+record = { region = "str", units = "int", price = "int" }

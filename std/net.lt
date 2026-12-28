@@ -108,6 +108,11 @@ impl Stream {
 
   /// Closes the stream.
   pub fn close(inout self) / io { closed(self.id) }
+
+  /// Calls `f` with the stream, and closes it when `f` returns or a raise
+  /// passes through it (std.net-scopes). It is for a stream that a listener
+  /// accepted, as `with_connection` is for one to open.
+  pub fn closing<T>(inout self, f: fn(inout Stream) -> T) -> T / io { scope(self.id, f) }
 }
 
 fn open(host: str, port: i64) -> i64 / {io, raise<io.IoError>} = ?
@@ -117,6 +122,8 @@ fn bind(host: str, port: i64) -> i64 / {io, raise<io.IoError>} = ?
 fn local_port(id: i64) -> i64 / io = ?
 
 fn accepted(id: i64) -> i64 / {io, raise<io.IoError>} = ?
+
+fn scope<T>(id: i64, f: fn(inout Stream) -> T) -> T / io = ?
 
 fn send(id: i64, text: str) / {io, raise<io.IoError>} = ?
 

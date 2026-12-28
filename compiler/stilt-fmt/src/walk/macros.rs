@@ -189,7 +189,9 @@ pub(super) fn macro_use(n: &SyntaxNode, b: &mut Builder) {
 /// indented as much, and the spaces that end a line go.
 fn as_written(group: &SyntaxNode) -> String {
     let first = group.first_token().expect("a bracket");
-    let base = line_indentation(&first);
+    // Found when a line inside the group first asks: a line may hold many groups, and most have
+    // no line of their own.
+    let mut base = None;
     let mut out = String::new();
     let mut pending = String::new();
     let mut line_start = false;
@@ -204,6 +206,7 @@ fn as_written(group: &SyntaxNode) -> String {
                 line_start = true;
             }
             WHITESPACE if line_start => {
+                let base = *base.get_or_insert_with(|| line_indentation(&first));
                 pending = " ".repeat(columns(token.text()).saturating_sub(base));
                 line_start = false;
             }

@@ -1,0 +1,19 @@
+//~ rule: program.visibility, program.child-modules, traits.method-resolution, traits.qualified-calls
+
+use geo
+
+// The last name of a path names no module, whatever modules there are.
+fn last_name() -> i64 { geo.shapes() } //~ ERROR E0213
+
+fn no_receiver(j: geo.Job) -> i64 { j.make() } //~ ERROR E0213
+
+fn constant() -> i64 { geo.Job.LIMIT } //~ ERROR E0213
+
+fn constant_called(j: geo.Job) -> i64 { j.LIMIT() } //~ ERROR E0213
+
+// The private function comes before the private trait's method.
+fn both(j: geo.Job) -> i64 { j.weight() } //~ ERROR E0213
+
+fn trait_named() -> i64 { geo.Weigh.weight(3) } //~ ERROR E0213
+
+fn nothing(j: geo.Job) -> i64 { j.height() } //~ ERROR E0314

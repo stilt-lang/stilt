@@ -113,6 +113,12 @@ pub struct Function {
     /// Whether lowering met the error type, which only a program with errors has
     /// (errors.error-type): how its values are held is then unknown, so the function can't run.
     pub broken: bool,
+    /// For the code of a closure that the source writes, what the code relies on of the closures
+    /// that it is called with (`crate::lower::objects`): a closure made before an edit can run
+    /// the edited code only when both versions rely on the same (run.closures-across-edits).
+    /// `None` for any other code, a projection's callback among them, whose objects no other
+    /// version of the code reads.
+    pub object: Option<Box<str>>,
 }
 
 impl Function {

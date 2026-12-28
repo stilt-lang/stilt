@@ -37,7 +37,7 @@ fn fn_head(p: &mut Parser<'_>) {
 pub(super) fn fn_decl(p: &mut Parser<'_>) {
     fn_head(p);
     if p.at(WHERE_KW) {
-        where_clause(p);
+        where_clause(p, true);
     }
     if p.at_contextual(WITHOUT_KW) {
         limits(p);
@@ -45,8 +45,8 @@ pub(super) fn fn_decl(p: &mut Parser<'_>) {
     fn_body(p, true);
 }
 
-/// A function written `extern`: a foreign function, whose head, or the `without` clause after it,
-/// ends the item (c.foreign-functions and c.effects), or, after `pub`, one exported to C when a
+/// A function written `extern`: a foreign function, whose head, or the `without` clause or the C
+/// symbol after it, ends the item (c.foreign-functions and c.foreign-symbols), or, after `pub`, one exported to C when a
 /// `where` clause or a body follows (c.exported-functions). An `extern` without `pub` takes
 /// neither, and a `where` clause can't follow a `without` clause.
 pub(super) fn extern_decl(p: &mut Parser<'_>, public: bool) {
@@ -58,12 +58,18 @@ pub(super) fn extern_decl(p: &mut Parser<'_>, public: bool) {
     if !(p.at(WHERE_KW) || matches!(p.current(), L_CURLY | EQ)) {
         return;
     }
+    // `= ?` after `pub` is an exported function's body, which is still to write.
+    if p.at(EQ) && !(public && p.nth(1) == QUESTION) {
+        p.bump(EQ);
+        p.expect(STRING);
+        return;
+    }
     if !public || (limited && p.at(WHERE_KW)) {
         p.error();
         return;
     }
     if p.at(WHERE_KW) {
-        where_clause(p);
+        where_clause(p, true);
         if p.at_contextual(WITHOUT_KW) {
             limits(p);
         }
@@ -250,8 +256,9 @@ pub(super) fn bound(p: &mut Parser<'_>) {
     m.complete(p, BOUND);
 }
 
-/// A `where` clause, which bounds member types (traits.where).
-pub(super) fn where_clause(p: &mut Parser<'_>) {
+/// A `where` clause, which bounds member types (traits.where). A `without` clause may follow a
+/// function's, which is `limited`, and never an impl's.
+pub(super) fn where_clause(p: &mut Parser<'_>, limited: bool) {
     let m = p.start();
     p.bump(WHERE_KW);
     loop {
@@ -261,6 +268,11 @@ pub(super) fn where_clause(p: &mut Parser<'_>) {
         bound_list(p);
         b.complete(p, WHERE_BOUND);
         if !p.eat(COMMA) || !matches!(p.current(), UPPER_IDENT | LOWER_IDENT | SELF_TYPE_KW) {
+            break;
+        }
+        // After the comma, a `without` begins the limit clause, unless a `.` makes it the start of
+        // a path (syntax.contextual-keywords).
+        if limited && p.at_contextual(WITHOUT_KW) && p.nth(1) != DOT {
             break;
         }
     }
@@ -416,7 +428,7 @@ pub(super) fn trait_member(p: &mut Parser<'_>) {
     } else if p.at(FN_KW) {
         fn_head(p);
         if p.at(WHERE_KW) {
-            where_clause(p);
+            where_clause(p, true);
         }
         let limited = p.at_contextual(WITHOUT_KW);
         if limited {

@@ -68,23 +68,12 @@ let insert_separators (tokens : token list) =
     tokens;
   List.rev !out
 
-(* lexical.separators: drops the separators that separate nothing. *)
+(* lexical.separators: drops the separators that separate nothing. Of several in a row, the
+   first stays. *)
 let drop_empty_separators tokens =
-  let rec go kept = function
-    | [] -> List.rev kept
-    | ({ token = SEP; _ } as separator : token) :: rest ->
-        let after_opener =
-          match kept with
-          | [] | { token = LBRACE | SEP; _ } :: _ -> true
-          | _ -> false
-        in
-        let before_closer =
-          match rest with
-          | { token = RBRACE | EOF | SEP; _ } :: _ -> true
-          | _ -> false
-        in
-        if after_opener || before_closer then go kept rest
-        else go (separator :: kept) rest
-    | t :: rest -> go (t :: kept) rest
+  let read kept (t : token) =
+    match (t.token, kept) with
+    | SEP, ([] | { token = LBRACE | SEP; _ } :: _) -> kept
+    | (RBRACE | EOF), { token = SEP; _ } :: kept | _, kept -> t :: kept
   in
-  go [] tokens
+  List.rev (List.fold_left read [] tokens)

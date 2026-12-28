@@ -1,17 +1,16 @@
 import Stilt.Locks.Syntax
-import Stilt.Generics.Commute
 
 /-!
 # Instantiation keeps the fact
 
-Instantiation rewrites types and rows alone, and a site of `locks` is a `when`, a name of a
-function or a method's name, none of which it changes: an instantiated body holds a site of
-`locks` exactly when the body does (shared.locks).
+Instantiation rewrites types and rows alone, and a site of `locks` or of a capability is an
+operation, a form, a `when`, a name of a function or a method's name, none of which it makes or
+removes: an instantiated body holds a site exactly when the body does (facts.inference).
 -/
 
 namespace Stilt
 
-variable (D : Decls) (L : List Name)
+variable (S : Site) (D : Decls) (L : List Name)
 
 section
 
@@ -19,66 +18,68 @@ variable (s : TySubst)
 
 mutual
 
-theorem Expr.lockFree_substTys : ∀ e : Expr, (e.substTys s).lockFree D L = e.lockFree D L
-  | .var _ | .move _ | .int _ | .bool _ | .unit | .break | .continue | .fnRef .. | .method ..
-  | .held .. => rfl
-  | .closure _ _ _ b => by simp only [Expr.substTys, Expr.lockFree, Expr.lockFree_substTys b]
-  | .record _ _ fs => by simp [Expr.substTys, Expr.lockFree, fieldsLockFree_substTys fs]
-  | .variant _ _ _ es | .list _ es | .op _ es | .view es => by
-    simp [Expr.substTys, Expr.lockFree, exprsLockFree_substTys es]
+theorem Expr.clear_substTys : ∀ e : Expr, (e.substTys s).clear S D L = e.clear S D L
+  | .var _ | .move _ | .int _ | .bool _ | .unit | .break | .continue | .fnRef .. | .method .. => rfl
+  | .closure _ _ _ b => by simp only [Expr.substTys, Expr.clear, Expr.clear_substTys b]
+  | .record _ _ fs => by simp [Expr.substTys, Expr.clear, fieldsClear_substTys fs]
+  | .variant _ _ _ es | .list _ es | .view es => by
+    simp [Expr.substTys, Expr.clear, exprsClear_substTys es]
+  | .op _ es => by simp [Expr.substTys, Expr.clear, S.op_substTys, exprsClear_substTys es]
+  | .held _ hs b => by
+    simp [Expr.substTys, Expr.clear, exprsClear_substTys hs, Expr.clear_substTys b]
   | .field e _ | .raise e | .perform _ e | .try e | .form _ e | .loop e | .return e => by
-    simp [Expr.substTys, Expr.lockFree, Expr.lockFree_substTys e]
+    simp [Expr.substTys, Expr.clear, Expr.clear_substTys e]
   | .index a b | .seq a b | .withH _ _ a b | .letIn _ _ a b | .varIn _ _ a b | .for _ _ a b
   | .tryCatch a _ _ b _ | .while a b => by
-    simp [Expr.substTys, Expr.lockFree, Expr.lockFree_substTys a, Expr.lockFree_substTys b]
+    simp [Expr.substTys, Expr.clear, Expr.clear_substTys a, Expr.clear_substTys b]
   | .call f args _ => by
-    simp [Expr.substTys, Expr.lockFree, Expr.lockFree_substTys f, argsLockFree_substTys args]
+    simp [Expr.substTys, Expr.clear, Expr.clear_substTys f, argsClear_substTys args]
   | .assign ⟨_, p⟩ v => by
-    simp [Expr.substTys, Expr.lockFree, pathLockFree_substTys p, Expr.lockFree_substTys v]
+    simp [Expr.substTys, Expr.clear, pathClear_substTys p, Expr.clear_substTys v]
   | .if c _ a b => by
-    simp [Expr.substTys, Expr.lockFree, Expr.lockFree_substTys c, Expr.lockFree_substTys a,
-      Expr.lockFree_substTys b]
+    simp [Expr.substTys, Expr.clear, Expr.clear_substTys c, Expr.clear_substTys a,
+      Expr.clear_substTys b]
   | .match e _ arms => by
-    simp [Expr.substTys, Expr.lockFree, Expr.lockFree_substTys e, armsLockFree_substTys arms]
+    simp [Expr.substTys, Expr.clear, Expr.clear_substTys e, armsClear_substTys arms]
 
-theorem exprsLockFree_substTys : ∀ es : List Expr,
-    exprsLockFree D L (substExprTys s es) = exprsLockFree D L es
+theorem exprsClear_substTys : ∀ es : List Expr,
+    exprsClear S D L (substExprTys s es) = exprsClear S D L es
   | [] => rfl
   | e :: es => by
-    simp [substExprTys, exprsLockFree, Expr.lockFree_substTys e, exprsLockFree_substTys es]
+    simp [substExprTys, exprsClear, Expr.clear_substTys e, exprsClear_substTys es]
 
-theorem fieldsLockFree_substTys : ∀ fs : List (Name × Expr),
-    fieldsLockFree D L (substFieldTys s fs) = fieldsLockFree D L fs
+theorem fieldsClear_substTys : ∀ fs : List (Name × Expr),
+    fieldsClear S D L (substFieldTys s fs) = fieldsClear S D L fs
   | [] => rfl
   | (_, e) :: fs => by
-    simp [substFieldTys, fieldsLockFree, Expr.lockFree_substTys e, fieldsLockFree_substTys fs]
+    simp [substFieldTys, fieldsClear, Expr.clear_substTys e, fieldsClear_substTys fs]
 
-theorem argsLockFree_substTys : ∀ args : List Arg,
-    argsLockFree D L (substArgTys s args) = argsLockFree D L args
+theorem argsClear_substTys : ∀ args : List Arg,
+    argsClear S D L (substArgTys s args) = argsClear S D L args
   | [] => rfl
   | .value e :: args => by
-    simp [substArgTys, argsLockFree, Expr.lockFree_substTys e, argsLockFree_substTys args]
+    simp [substArgTys, argsClear, Expr.clear_substTys e, argsClear_substTys args]
   | .inout ⟨_, p⟩ :: args => by
-    simp [substArgTys, argsLockFree, pathLockFree_substTys p, argsLockFree_substTys args]
+    simp [substArgTys, argsClear, pathClear_substTys p, argsClear_substTys args]
 
-theorem pathLockFree_substTys : ∀ p : List Projection,
-    pathLockFree D L (substPathTys s p) = pathLockFree D L p
+theorem pathClear_substTys : ∀ p : List Projection,
+    pathClear S D L (substPathTys s p) = pathClear S D L p
   | [] => rfl
-  | .field _ :: p => by simpa [substPathTys, pathLockFree] using pathLockFree_substTys p
+  | .field _ :: p => by simpa [substPathTys, pathClear] using pathClear_substTys p
   | .index i :: p => by
-    simp [substPathTys, pathLockFree, Expr.lockFree_substTys i, pathLockFree_substTys p]
+    simp [substPathTys, pathClear, Expr.clear_substTys i, pathClear_substTys p]
 
-theorem armsLockFree_substTys : ∀ arms : List Arm,
-    armsLockFree D L (substArmTys s arms) = armsLockFree D L arms
+theorem armsClear_substTys : ∀ arms : List Arm,
+    armsClear S D L (substArmTys s arms) = armsClear S D L arms
   | [] => rfl
   | ⟨_, _, g, b⟩ :: arms => by
-    simp [substArmTys, armsLockFree, guardLockFree_substTys g, Expr.lockFree_substTys b,
-      armsLockFree_substTys arms]
+    simp [substArmTys, armsClear, guardClear_substTys g, Expr.clear_substTys b,
+      armsClear_substTys arms]
 
-theorem guardLockFree_substTys : ∀ g : Option Expr,
-    guardLockFree D L (substGuardTys s g) = guardLockFree D L g
+theorem guardClear_substTys : ∀ g : Option Expr,
+    guardClear S D L (substGuardTys s g) = guardClear S D L g
   | none => rfl
-  | some g => by simp [substGuardTys, guardLockFree, Expr.lockFree_substTys g]
+  | some g => by simp [substGuardTys, guardClear, Expr.clear_substTys g]
 
 end
 
@@ -90,66 +91,68 @@ variable (s : RowSubst)
 
 mutual
 
-theorem Expr.lockFree_substRows : ∀ e : Expr, (e.substRows s).lockFree D L = e.lockFree D L
-  | .var _ | .move _ | .int _ | .bool _ | .unit | .break | .continue | .fnRef .. | .method ..
-  | .held .. => rfl
-  | .closure _ _ _ b => by simp only [Expr.substRows, Expr.lockFree, Expr.lockFree_substRows b]
-  | .record _ _ fs => by simp [Expr.substRows, Expr.lockFree, fieldsLockFree_substRows fs]
-  | .variant _ _ _ es | .list _ es | .op _ es | .view es => by
-    simp [Expr.substRows, Expr.lockFree, exprsLockFree_substRows es]
+theorem Expr.clear_substRows : ∀ e : Expr, (e.substRows s).clear S D L = e.clear S D L
+  | .var _ | .move _ | .int _ | .bool _ | .unit | .break | .continue | .fnRef .. | .method .. => rfl
+  | .closure _ _ _ b => by simp only [Expr.substRows, Expr.clear, Expr.clear_substRows b]
+  | .record _ _ fs => by simp [Expr.substRows, Expr.clear, fieldsClear_substRows fs]
+  | .variant _ _ _ es | .list _ es | .view es => by
+    simp [Expr.substRows, Expr.clear, exprsClear_substRows es]
+  | .op _ es => by simp [Expr.substRows, Expr.clear, exprsClear_substRows es]
+  | .held _ hs b => by
+    simp [Expr.substRows, Expr.clear, exprsClear_substRows hs, Expr.clear_substRows b]
   | .field e _ | .raise e | .perform _ e | .try e | .form _ e | .loop e | .return e => by
-    simp [Expr.substRows, Expr.lockFree, Expr.lockFree_substRows e]
+    simp [Expr.substRows, Expr.clear, Expr.clear_substRows e]
   | .index a b | .seq a b | .withH _ _ a b | .letIn _ _ a b | .varIn _ _ a b | .for _ _ a b
   | .tryCatch a _ _ b _ | .while a b => by
-    simp [Expr.substRows, Expr.lockFree, Expr.lockFree_substRows a, Expr.lockFree_substRows b]
+    simp [Expr.substRows, Expr.clear, Expr.clear_substRows a, Expr.clear_substRows b]
   | .call f args _ => by
-    simp [Expr.substRows, Expr.lockFree, Expr.lockFree_substRows f, argsLockFree_substRows args]
+    simp [Expr.substRows, Expr.clear, Expr.clear_substRows f, argsClear_substRows args]
   | .assign ⟨_, p⟩ v => by
-    simp [Expr.substRows, Expr.lockFree, pathLockFree_substRows p, Expr.lockFree_substRows v]
+    simp [Expr.substRows, Expr.clear, pathClear_substRows p, Expr.clear_substRows v]
   | .if c _ a b => by
-    simp [Expr.substRows, Expr.lockFree, Expr.lockFree_substRows c, Expr.lockFree_substRows a,
-      Expr.lockFree_substRows b]
+    simp [Expr.substRows, Expr.clear, Expr.clear_substRows c, Expr.clear_substRows a,
+      Expr.clear_substRows b]
   | .match e _ arms => by
-    simp [Expr.substRows, Expr.lockFree, Expr.lockFree_substRows e, armsLockFree_substRows arms]
+    simp [Expr.substRows, Expr.clear, Expr.clear_substRows e, armsClear_substRows arms]
 
-theorem exprsLockFree_substRows : ∀ es : List Expr,
-    exprsLockFree D L (substExprRows s es) = exprsLockFree D L es
+theorem exprsClear_substRows : ∀ es : List Expr,
+    exprsClear S D L (substExprRows s es) = exprsClear S D L es
   | [] => rfl
   | e :: es => by
-    simp [substExprRows, exprsLockFree, Expr.lockFree_substRows e, exprsLockFree_substRows es]
+    simp [substExprRows, exprsClear, Expr.clear_substRows e, exprsClear_substRows es]
 
-theorem fieldsLockFree_substRows : ∀ fs : List (Name × Expr),
-    fieldsLockFree D L (substFieldRows s fs) = fieldsLockFree D L fs
+theorem fieldsClear_substRows : ∀ fs : List (Name × Expr),
+    fieldsClear S D L (substFieldRows s fs) = fieldsClear S D L fs
   | [] => rfl
   | (_, e) :: fs => by
-    simp [substFieldRows, fieldsLockFree, Expr.lockFree_substRows e, fieldsLockFree_substRows fs]
+    simp [substFieldRows, fieldsClear, Expr.clear_substRows e, fieldsClear_substRows fs]
 
-theorem argsLockFree_substRows : ∀ args : List Arg,
-    argsLockFree D L (substArgRows s args) = argsLockFree D L args
+theorem argsClear_substRows : ∀ args : List Arg,
+    argsClear S D L (substArgRows s args) = argsClear S D L args
   | [] => rfl
   | .value e :: args => by
-    simp [substArgRows, argsLockFree, Expr.lockFree_substRows e, argsLockFree_substRows args]
+    simp [substArgRows, argsClear, Expr.clear_substRows e, argsClear_substRows args]
   | .inout ⟨_, p⟩ :: args => by
-    simp [substArgRows, argsLockFree, pathLockFree_substRows p, argsLockFree_substRows args]
+    simp [substArgRows, argsClear, pathClear_substRows p, argsClear_substRows args]
 
-theorem pathLockFree_substRows : ∀ p : List Projection,
-    pathLockFree D L (substPathRows s p) = pathLockFree D L p
+theorem pathClear_substRows : ∀ p : List Projection,
+    pathClear S D L (substPathRows s p) = pathClear S D L p
   | [] => rfl
-  | .field _ :: p => by simpa [substPathRows, pathLockFree] using pathLockFree_substRows p
+  | .field _ :: p => by simpa [substPathRows, pathClear] using pathClear_substRows p
   | .index i :: p => by
-    simp [substPathRows, pathLockFree, Expr.lockFree_substRows i, pathLockFree_substRows p]
+    simp [substPathRows, pathClear, Expr.clear_substRows i, pathClear_substRows p]
 
-theorem armsLockFree_substRows : ∀ arms : List Arm,
-    armsLockFree D L (substArmRows s arms) = armsLockFree D L arms
+theorem armsClear_substRows : ∀ arms : List Arm,
+    armsClear S D L (substArmRows s arms) = armsClear S D L arms
   | [] => rfl
   | ⟨_, _, g, b⟩ :: arms => by
-    simp [substArmRows, armsLockFree, guardLockFree_substRows g, Expr.lockFree_substRows b,
-      armsLockFree_substRows arms]
+    simp [substArmRows, armsClear, guardClear_substRows g, Expr.clear_substRows b,
+      armsClear_substRows arms]
 
-theorem guardLockFree_substRows : ∀ g : Option Expr,
-    guardLockFree D L (substGuardRows s g) = guardLockFree D L g
+theorem guardClear_substRows : ∀ g : Option Expr,
+    guardClear S D L (substGuardRows s g) = guardClear S D L g
   | none => rfl
-  | some g => by simp [substGuardRows, guardLockFree, Expr.lockFree_substRows g]
+  | some g => by simp [substGuardRows, guardClear, Expr.clear_substRows g]
 
 end
 

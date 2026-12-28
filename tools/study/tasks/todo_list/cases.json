@@ -1,0 +1,15 @@
+[
+  {"public": true, "args": ["add", "buy ink"], "files": {"todo.txt": "[x] sweep\n"}, "stdout": "", "leaves": {"todo.txt": "[x] sweep\n[ ] buy ink\n"}},
+  {"public": true, "args": ["list"], "files": {"todo.txt": "[x] sweep\n[ ] buy ink\n"}, "stdout": "1. [x] sweep\n2. [ ] buy ink\n1 open\n"},
+  {"args": ["list"], "stdout": "0 open\n"},
+  {"args": ["add", "first"], "stdout": "", "leaves": {"todo.txt": "[ ] first\n"}},
+  {"args": ["done", "2"], "files": {"todo.txt": "[ ] a\n[ ] [ ] b\n[ ] c\n"}, "stdout": "", "leaves": {"todo.txt": "[ ] a\n[x] [ ] b\n[ ] c\n"}},
+  {"args": ["done", "1"], "files": {"todo.txt": "[x] a\n"}, "stdout": "", "leaves": {"todo.txt": "[x] a\n"}},
+  {"args": ["done", "3"], "files": {"todo.txt": "[ ] a\n"}, "stdout": "", "stderr": "no task 3\n", "status": 2, "leaves": {"todo.txt": "[ ] a\n"}},
+  {"args": ["done", "0"], "files": {"todo.txt": "[ ] a\n"}, "stdout": "", "stderr": "no task 0\n", "status": 2, "leaves": {"todo.txt": "[ ] a\n"}},
+  {"args": ["done", "one"], "files": {"todo.txt": "[ ] a\n"}, "stdout": "", "stderr": "no task one\n", "status": 2, "leaves": {"todo.txt": "[ ] a\n"}},
+  {"args": ["done", "-1"], "files": {"todo.txt": "[ ] a\n"}, "stdout": "", "stderr": "no task -1\n", "status": 2, "leaves": {"todo.txt": "[ ] a\n"}},
+  {"args": ["drop", "1"], "files": {"todo.txt": "[ ] a\n"}, "stdout": "", "stderr": "usage: todo add TEXT | done N | list\n", "status": 2, "leaves": {"todo.txt": "[ ] a\n"}},
+  {"args": [], "stdout": "", "stderr": "usage: todo add TEXT | done N | list\n", "status": 2},
+  {"args": ["list", "all"], "stdout": "", "stderr": "usage: todo add TEXT | done N | list\n", "status": 2}
+]

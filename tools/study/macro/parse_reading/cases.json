@@ -1,0 +1,9 @@
+[
+  {"public": true, "args": [["Oslo", "2024", "2", "29", "12", "-3", "true", "false"]], "want": {"station": "Oslo", "year": 2024, "month": 2, "day": 29, "rain": 12, "wind": -3, "frost": true, "checked": false}},
+  {"public": true, "args": [["Oslo", "2024", "x", "29", "y", "3", "true", "false"]], "raises": "bad month: x"},
+  {"args": [["Oslo", "2024"]], "raises": "expected 8 cells"},
+  {"args": [["", "1", "1", "1", "1", "1", "false", "yes"]], "raises": "bad checked: yes"},
+  {"args": [["true", "0", "0", "0", "0", "0", "false", "true"]], "want": {"station": "true", "year": 0, "month": 0, "day": 0, "rain": 0, "wind": 0, "frost": false, "checked": true}},
+  {"args": [["a", "1", "1", "1", "1", "", "false", "true"]], "raises": "bad wind: "},
+  {"args": [["a", "x", "1", "1", "1", "1", "false", "true", "more"]], "raises": "expected 8 cells"}
+]

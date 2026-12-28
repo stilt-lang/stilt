@@ -7,7 +7,7 @@ A module's items include its record and variant types, its functions and its con
 <a id="declarations.records"></a>
 `type Name = { field: T, … }` declares a **record type**. A record type is nominal: two records with the same fields are different types. A value of one where the other is expected is E0311, *mismatched types*. A record may have no fields, and its list of fields may end with a comma. Anonymous record types and record bounds, which are structural, belong to the advanced tier ([records.anonymous-types](07-types.md#records.anonymous-types), [records.record-bounds](07-types.md#records.record-bounds)).
 
-Tests: [declarations/distinct_records.lt](../conformance/declarations/distinct_records.lt), [declarations/records.lt](../conformance/declarations/records.lt), [expressions/trailing_commas.lt](../conformance/expressions/trailing_commas.lt), [ported/knapsack.lt](../conformance/ported/knapsack.lt).
+Tests: [declarations/distinct_records.lt](../conformance/declarations/distinct_records.lt), [declarations/records.lt](../conformance/declarations/records.lt), [declarations/records_without_fields.lt](../conformance/declarations/records_without_fields.lt), [expressions/trailing_commas.lt](../conformance/expressions/trailing_commas.lt), [ported/knapsack.lt](../conformance/ported/knapsack.lt).
 
 ## Variant types
 
@@ -22,9 +22,9 @@ A variant with a payload is a function from its payload fields to its type, so `
 Tests: [declarations/constructors.lt](../conformance/declarations/constructors.lt), [declarations/newtype.lt](../conformance/declarations/newtype.lt), [declarations/variants.lt](../conformance/declarations/variants.lt), [types/argument_counts.lt](../conformance/types/argument_counts.lt), [types/payloads.lt](../conformance/types/payloads.lt).
 
 <a id="declarations.recursive-types"></a>
-A type may contain itself, directly or through other types, and needs no box. A record must not contain itself through record fields and tuple elements alone, with no variant type, collection or function type in between. Declaring one is E0309, *record that contains itself*. Each group of records that contain one another this way is one error, at the last of their declarations. So `type Link = { value: i64, next: Link }` is E0309, while `next: Option<Link>` or `next: List<Link>` is valid.
+A type may contain itself, directly or through other types, and needs no box. A record must not contain itself through record fields and tuple elements alone, with no variant type, collection, `c.Ptr` or function type in between. Declaring one is E0309, *record that contains itself*. Each group of records that contain one another this way is one error, at the last of their declarations. So `type Link = { value: i64, next: Link }` is E0309, while `next: Option<Link>` or `next: List<Link>` is valid.
 
-Tests: [declarations/duplicate_cycles.lt](../conformance/declarations/duplicate_cycles.lt), [declarations/record_contains_itself.lt](../conformance/declarations/record_contains_itself.lt), [declarations/recursive_types.lt](../conformance/declarations/recursive_types.lt), [declarations/variants.lt](../conformance/declarations/variants.lt).
+Tests: [declarations/duplicate_cycles.lt](../conformance/declarations/duplicate_cycles.lt), [declarations/record_contains_itself.lt](../conformance/declarations/record_contains_itself.lt), [declarations/recursive_types.lt](../conformance/declarations/recursive_types.lt), [declarations/variants.lt](../conformance/declarations/variants.lt), [foreign/record_inside_itself.lt](../conformance/foreign/record_inside_itself.lt), [foreign/record_nodes.lt](../conformance/foreign/record_nodes.lt).
 
 <a id="declarations.no-aliases"></a>
 There are no type aliases. A `type X = …` whose right side is neither a record nor a variant type is E0100, *syntax error*. `type Ids = List<i64>`, `type Id = UserId` and `type Callback = fn(i64) -> i64` are each E0100. So is a single variant written without its `|`, as `type UserId = UserId(i64)`, which reads as an alias. A new nominal type over an existing one is a single variant, `type UserId = | UserId(i64)`, whose variant shares its type's name ([declarations.namespaces](#declarations.namespaces)).
@@ -67,13 +67,14 @@ Each place that declares names holds a name once. These are the places:
 - the parameters of a function
 - the fields of a record
 - the operations of an effect
+- the members of a trait, and those of an impl of a trait
 - the inherent members of a type ([traits.inherent-names](11-traits.md#traits.inherent-names))
 - the tests of a module ([program.test-declarations](04-programs.md#program.test-declarations))
 - the names that one pattern binds
 
 A second declaration of a name there is E0208, *name defined twice*, at the later one. `type Order = { qty: i64, qty: i64 }`, `fn g(x: i64, x: i64)` and `let (a, a) = pair` are each E0208.
 
-Tests: [names/defined_twice.lt](../conformance/names/defined_twice.lt).
+Tests: [checking/members_declared_twice.lt](../conformance/checking/members_declared_twice.lt), [names/defined_twice.lt](../conformance/names/defined_twice.lt).
 
 <a id="declarations.name-lookup"></a>
 Where a name is written decides the namespace it is read in. `Name {` names a record type. `Name(…)`, and a bare `Name` in an expression or a pattern, name a value. So with a record type `Point` and a variant `Point(i64)` of another type, `Point(2)` is the variant.
@@ -83,7 +84,7 @@ In `Name.member`, `Name` is looked up in the type namespace first, then in the v
 Tests: [declarations/member_lookup_order.lt](../conformance/declarations/member_lookup_order.lt), [declarations/newtype.lt](../conformance/declarations/newtype.lt).
 
 <a id="declarations.unknown-names"></a>
-A name that resolves to nothing where it is used is E0211, *unknown name*, at the name. A name resolves to nothing when no binding in scope has it ([expressions.scope](08-expressions.md#expressions.scope)), and none of these has it in the namespace where it is read:
+A name that resolves to nothing where it is used is E0211, *unknown name*, at the name. A name resolves to nothing when no binding in scope has it ([expressions.scope](08-expressions.md#expressions.scope)), and none of these has it in either namespace:
 
 - the module's items
 - the prelude's items
@@ -221,29 +222,41 @@ A constant of an inherent block has one value for every type argument of its blo
 
 Tests: [declarations/generic_impl_constant.lt](../conformance/declarations/generic_impl_constant.lt), [declarations/generic_impl_constant_type.lt](../conformance/declarations/generic_impl_constant_type.lt).
 
-<a id="declarations.constant-evaluation"></a>
-A constant is evaluated when the program first uses its value, and only then. Its value can panic only where a unary `-` overflows ([numbers.integer-panics](06-numbers.md#numbers.integer-panics)). That panic happens at the first use and is reported at the `-`, so a constant that the program never uses never panics.
+<a id="declarations.constant-arithmetic"></a>
+The **integer operators** of a constant expression are `+`, `-`, `*`, `/`, `%`, `+%`, `-%`, `*%`, `<<`, `>>`, `&`, `|`, `^` and the bitwise `!`. Each gives what it gives in a body ([Numbers](06-numbers.md)), on operands that have the types they would have there. It is computed while the program is checked, once for each constant, and that computation is no use of the constant's value.
 
-Tests: [declarations/constant_in_loop.lt](../conformance/declarations/constant_in_loop.lt), [declarations/constant_overflow.lt](../conformance/declarations/constant_overflow.lt).
+An operation that would panic there is E0355, *constant that has no value*, at the operation. So `const BYTE: u8 = 200 + 100` is E0355, whether or not the program uses `BYTE`. A constant has at most one E0355, at the first such operation in evaluation order, and none when its value has another error.
+
+A unary `-` inside an operand is one of these operations, so one that overflows there is E0355 at the `-`. A unary `-` in no operand keeps the rule of [declarations.constant-evaluation](#declarations.constant-evaluation). Where such a `-` makes a constant panic, naming that constant in an operand is E0355 at the name. Naming one that has an error of its own is no second error ([errors.error-type](18-errors.md#errors.error-type)).
+
+Tests: [declarations/constant_arithmetic.lt](../conformance/declarations/constant_arithmetic.lt), [declarations/constant_arithmetic_cycles.lt](../conformance/declarations/constant_arithmetic_cycles.lt), [declarations/constant_arithmetic_elsewhere/](../conformance/declarations/constant_arithmetic_elsewhere/), [declarations/constant_arithmetic_of_macros.lt](../conformance/declarations/constant_arithmetic_of_macros.lt), [declarations/constant_operands.lt](../conformance/declarations/constant_operands.lt), [declarations/constant_operands_of_macros.lt](../conformance/declarations/constant_operands_of_macros.lt), [declarations/constant_without_a_value.lt](../conformance/declarations/constant_without_a_value.lt), [generics/computed_size_errors.lt](../conformance/generics/computed_size_errors.lt), [generics/computed_sizes.lt](../conformance/generics/computed_sizes.lt), [generics/private_constant_sizes/](../conformance/generics/private_constant_sizes/), [generics/private_constants_passed_over/](../conformance/generics/private_constants_passed_over/), [generics/trait_constant_sizes.lt](../conformance/generics/trait_constant_sizes.lt).
+
+<a id="declarations.constant-evaluation"></a>
+A constant is evaluated when the program first uses its value, and only then. Its value can panic only where a unary `-` that is in no operand of an integer operator overflows ([numbers.integer-panics](06-numbers.md#numbers.integer-panics)). That panic happens at the first use and is reported at the `-`, so a constant that the program never uses never panics.
+
+Tests: [declarations/constant_in_loop.lt](../conformance/declarations/constant_in_loop.lt), [declarations/constant_overflow.lt](../conformance/declarations/constant_overflow.lt), [declarations/constant_without_a_value.lt](../conformance/declarations/constant_without_a_value.lt).
 
 <a id="declarations.constant-expressions"></a>
 A constant's value is a **constant expression**, built only from these parts:
 
 - literals, with no interpolation in a string literal
 - unary `-`
+- the integer operators, on constant expressions of integer types ([declarations.constant-arithmetic](#declarations.constant-arithmetic))
 - tuples, lists, records and variants whose parts are constant expressions
 - other constants
 
-Arithmetic, a call, a field access, a block, an `if`, a closure, a function named as a value or anything else in it is E0326, *constant's value isn't a constant expression*. The error is at the first part, in evaluation order, that a constant expression can't hold.
+Arithmetic on floats, a comparison, an operator of `bool`, a call, a field access, a block, an `if`, a closure, a function named as a value or anything else in it is E0326, *constant's value isn't a constant expression*. The error is at the first part, in evaluation order, that a constant expression can't hold.
+
+An operand of an integer operator may name a trait's constant on a type, as `Square.SIDES`. On `Self` in the trait, the constant has a value for each impl, so naming it in an operand is E0326 at the name.
 
 Outside `std` ([declarations.native-items](#declarations.native-items)), a hole is no exception, so `const LATER: i64 = ?` is E0326. E0326 is an error of the constant's types, after which its hole gets no warning ([errors.phases](18-errors.md#errors.phases)).
 
-Tests: [declarations/constant_expressions.lt](../conformance/declarations/constant_expressions.lt), [declarations/constants](../conformance/declarations/constants/), [declarations/non_constant_initializers.lt](../conformance/declarations/non_constant_initializers.lt).
+Tests: [declarations/constant_arithmetic.lt](../conformance/declarations/constant_arithmetic.lt), [declarations/constant_expressions.lt](../conformance/declarations/constant_expressions.lt), [declarations/constant_operands.lt](../conformance/declarations/constant_operands.lt), [declarations/constants](../conformance/declarations/constants/), [declarations/non_constant_initializers.lt](../conformance/declarations/non_constant_initializers.lt).
 
 <a id="declarations.constant-cycles"></a>
 Constants must not refer to one another in a cycle, nor a constant to itself. Each cycle is one error, E0327, *constants in a cycle*, at the last of the declarations of its constants.
 
-Tests: [declarations/constant_cycles.lt](../conformance/declarations/constant_cycles.lt), [declarations/duplicate_cycles.lt](../conformance/declarations/duplicate_cycles.lt).
+Tests: [declarations/constant_arithmetic_cycles.lt](../conformance/declarations/constant_arithmetic_cycles.lt), [declarations/constant_cycles.lt](../conformance/declarations/constant_cycles.lt), [declarations/duplicate_cycles.lt](../conformance/declarations/duplicate_cycles.lt), [declarations/private_constant_beside_a_cycle/](../conformance/declarations/private_constant_beside_a_cycle/), [declarations/private_constant_beside_a_traits/](../conformance/declarations/private_constant_beside_a_traits/).
 
 <a id="declarations.constants-in-patterns"></a>
 A constant's name is uppercase, so a constant can stand in a pattern, where it matches the values equal to it ([patterns.constants](09-patterns.md#patterns.constants)).

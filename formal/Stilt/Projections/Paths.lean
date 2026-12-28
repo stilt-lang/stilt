@@ -34,7 +34,7 @@ def Outcome.Yielding {α : Type} (res : Name) (N : List Name) (r : Yields) (P : 
   | .raised _ s => ∃ m, m ≤ 1 ∧ Frame.Kept res N m s.1
   | .performed _ _ s k =>
     (∃ m, m ≤ 1 ∧ Frame.Kept res N m s.1) ∧ ∀ w x, Outcome.Yielding res N r P (k w x)
-  | .panicked _ _ | .outOfFuel | .stuck => True
+  | .ended _ _ | .outOfFuel | .stuck => True
 
 /-- From every frame whose `res` holds `n` values, `m`'s paths yield as `r` says. -/
 def Eval.Yielding {α : Type} (res : Name) (N : List Name) (n : Nat) (r : Yields) (P : α → Prop)
@@ -88,7 +88,7 @@ theorem mono (hP : ∀ a, P a → Q' a) (hr : ∀ m, r = some (some m) → r' = 
   | .done _ _, ⟨ha, m, h1, hm, hk⟩ => ⟨hP _ ha, m, h1, hr m hm, hk⟩
   | .performed _ _ _ _, ⟨h, hk⟩ => ⟨h, fun w x => mono hP hr (hk w x)⟩
   | .jumped (.ret _) _, h | .jumped .brk _, h | .jumped .cont _, h | .raised _ _, h
-  | .panicked _ _, h | .outOfFuel, h | .stuck, h => h
+  | .ended _ _, h | .outOfFuel, h | .stuck, h => h
 
 theorem bind {f : α → Copy.State → Outcome Copy.State β}
     (hf : ∀ a s m, P a → m ≤ 1 → r = some (some m) → Frame.Kept res N m s.1 →
@@ -97,7 +97,7 @@ theorem bind {f : α → Copy.State → Outcome Copy.State β}
   | .done a s, ⟨ha, m, h1, hm, hk⟩ => hf a s m ha h1 hm hk
   | .performed _ _ _ _, ⟨h, hk⟩ => ⟨h, fun w x => bind hf (hk w x)⟩
   | .jumped (.ret _) _, h | .jumped .brk _, h | .jumped .cont _, h | .raised _ _, h
-  | .panicked _ _, h | .outOfFuel, h | .stuck, h => h
+  | .ended _ _, h | .outOfFuel, h | .stuck, h => h
 
 /-- A scope's end drops its binding, which isn't `res`. -/
 theorem unbind {x : Name} (hx : x ≠ res) :
@@ -106,7 +106,7 @@ theorem unbind {x : Name} (hx : x ≠ res) :
   | .raised _ _, ⟨m, hm, hk⟩ => ⟨m, hm, hk.tail hx⟩
   | .jumped (.ret _) _, h => h.tail hx
   | .performed _ _ _ _, ⟨⟨m, hm, hk⟩, hr⟩ => ⟨⟨m, hm, hk.tail hx⟩, fun w x => unbind hx (hr w x)⟩
-  | .jumped .brk _, h | .jumped .cont _, h | .panicked _ _, h | .outOfFuel, h | .stuck, h => h
+  | .jumped .brk _, h | .jumped .cont _, h | .ended _ _, h | .outOfFuel, h | .stuck, h => h
 
 /-- Code that keeps every variable it doesn't write, `res` among them, and ends with no jump but
 a `return` once a `yield` has run, yields as it started. -/
@@ -123,7 +123,7 @@ theorem of_keeps {W L : List Name} {fr : Copy.Frame} {n : Nat} (hres : res ∉ W
   | .jumped .brk _, _, he | .jumped .cont _, _, he => by simp [Outcome.Exits, Jump.Allowed] at he
   | .performed _ _ _ _, ⟨hk, hr⟩, he =>
     ⟨⟨n, hn, hfr.of_keeps hres hk⟩, fun w x => of_keeps hres hn hfr (hr w x) (he w x)⟩
-  | .panicked _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
+  | .ended _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
 
 /-- A `catch` around code that runs no `yield`: its handler runs from as many values kept. -/
 theorem handle_of_keeps {W L : List Name} {fr : Copy.Frame} {n : Nat} {h : Value → Copy.State → Outcome Copy.State α}
@@ -139,7 +139,7 @@ theorem handle_of_keeps {W L : List Name} {fr : Copy.Frame} {n : Nat} {h : Value
   | .jumped .brk _, _, he | .jumped .cont _, _, he => by simp [Outcome.Exits, Jump.Allowed] at he
   | .performed _ _ _ _, ⟨hk, hr'⟩, he =>
     ⟨⟨n, hn, hfr.of_keeps hres hk⟩, fun w x => handle_of_keeps hres hn hfr hr hh (hr' w x) (he w x)⟩
-  | .panicked _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
+  | .ended _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
 
 end Outcome.Yielding
 
@@ -153,7 +153,7 @@ theorem Outcome.NoDone.bind {σ α β : Type} {f : α → σ → Outcome σ β} 
     ∀ {o : Outcome σ α}, (o.bind f).NoDone
   | .done a s => hf a s
   | .performed _ _ _ k => fun w x => bind hf (o := k w x)
-  | .raised _ _ | .jumped _ _ | .panicked _ _ | .outOfFuel | .stuck => trivial
+  | .raised _ _ | .jumped _ _ | .ended _ _ | .outOfFuel | .stuck => trivial
 
 /-- Paths that end no way normally end as any count of `yield`s says. -/
 theorem Outcome.Yielding.of_noDone {α : Type} {res : Name} {N : List Name} {r r' : Yields}
@@ -161,7 +161,7 @@ theorem Outcome.Yielding.of_noDone {α : Type} {res : Name} {N : List Name} {r r
   | .done _ _, h, _ => h.elim
   | .performed _ _ _ _, hd, ⟨h, hk⟩ => ⟨h, fun w x => of_noDone (hd w x) (hk w x)⟩
   | .jumped (.ret _) _, _, h | .jumped .brk _, _, h | .jumped .cont _, _, h | .raised _ _, _, h
-  | .panicked _ _, _, h | .outOfFuel, _, h | .stuck, _, h => h
+  | .ended _ _, _, h | .outOfFuel, _, h | .stuck, _, h => h
 
 /-! ## Steps -/
 

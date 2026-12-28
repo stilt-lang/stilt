@@ -1,8 +1,8 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use stilt_mir::FnRef;
-use stilt_mir::Guards;
-use stilt_mir::mir::{Function, Terminator};
+use stilt_mir::mir::{Arg, BlockId, Callee, Function, Terminator};
+use stilt_mir::{FnRef, Foreign, Guards, Item};
 
 use crate::testing::{block, float_loop, function, op, scalar};
 use crate::{Built, Target, object};
@@ -33,7 +33,7 @@ fn build(functions: &[Arc<Function>], built: &mut Built) -> Vec<u8> {
     object(
         (functions, Guards::new()),
         &[],
-        &[],
+        (&[], BTreeSet::new()),
         (Target::Aarch64Macos, built),
     )
     .expect("an object")
@@ -85,16 +85,61 @@ fn a_build_for_another_target_compiles_everything_again() {
     let linux = object(
         (&program(false), Guards::new()),
         &[],
-        &[],
+        (&[], BTreeSet::new()),
         (Target::X86_64Linux, &mut built),
     );
     let clean = object(
         (&program(false), Guards::new()),
         &[],
-        &[],
+        (&[], BTreeSet::new()),
         (Target::X86_64Linux, &mut Built::default()),
     );
     assert_eq!(linux.expect("an object"), clean.expect("an object"));
     assert_eq!(built.target, Some(Target::X86_64Linux));
     assert_eq!(same(&built, &kept), [false, false, false]);
+}
+
+/// An entry that calls the C function `far`, and returns its own parameter.
+fn calling() -> Vec<Arc<Function>> {
+    let far = Foreign {
+        item: Item {
+            home: "main".into(),
+            name: "far".into(),
+        },
+        name: "far".to_owned(),
+        params: Vec::new(),
+        result: None,
+    };
+    let call = Terminator::Call {
+        callee: Callee::Direct(FnRef::Foreign(Box::new(far))),
+        args: vec![Arg::Borrow(op(0))],
+        dest: Vec::new(),
+        next: BlockId(1),
+        raised: None,
+    };
+    let blocks = vec![
+        block(Vec::new(), call),
+        block(Vec::new(), Terminator::Return(vec![op(1)])),
+    ];
+    vec![Arc::new(function(&[scalar()], &[], blocks))]
+}
+
+/// A call of a C function that the library lacks ends the program (c.linked-functions), so its code
+/// isn't that of a build whose library has the function.
+#[test]
+fn a_call_is_compiled_again_when_the_c_library_gains_its_function() {
+    let build = |missing: &[&str], kept: &mut Built| {
+        let missing = missing.iter().map(|&name| name.to_owned()).collect();
+        let target = (Target::X86_64Linux, kept);
+        object((&calling(), Guards::new()), &[], (&[], missing), target).expect("an object")
+    };
+    let holds =
+        |object: &[u8], name: &str| object.windows(name.len()).any(|w| w == name.as_bytes());
+    let mut kept = Built::default();
+    let lacking = build(&["far"], &mut kept);
+    assert!(holds(&lacking, "stilt_rt_c_absent"));
+    let gained = build(&[], &mut kept);
+    assert!(!holds(&gained, "stilt_rt_c_absent"));
+    assert_eq!(gained, build(&[], &mut Built::default()));
+    assert_eq!(lacking, build(&["far"], &mut kept));
 }

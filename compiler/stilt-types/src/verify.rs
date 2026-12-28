@@ -32,6 +32,7 @@ pub(crate) mod tests;
 use stilt_db::{Db, Program, SourceFile};
 use stilt_hir::decls::{Lookup, QueriedOnce};
 use stilt_hir::hir::{GenericId, Item, Name};
+use stilt_hir::values::{Constant, literal_value};
 use stilt_syntax::TextRange;
 
 use crate::owners::BodyOwner;
@@ -117,7 +118,7 @@ pub fn verified(db: &dyn Db, program: Program, file: SourceFile, index: u32) -> 
     let owner = body_owner(db, program, file, index);
     let decls = QueriedOnce::new(db, program);
     let literal = |item: &Item, member: Option<Name>| {
-        *stilt_hir::values::literal_value(db, program, item.clone(), member)
+        *literal_value(db, program, Constant::of(item.clone(), member))
     };
     let (values, params) = match owner {
         BodyOwner::Fn { signature, .. } => (

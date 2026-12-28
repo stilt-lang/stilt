@@ -1,0 +1,3 @@
+kind: language
+
+An array has no values when its element type has none, unless its size is 0, as `patterns.types-without-values` now says. So `None => 0` alone covers an `Option<array.Array<Never, 3>>`, where no `match` was right before: without an arm for `Some(_)` it was E0329, and that arm was reported as unreachable. A type parameter whose record bound gives it a field of type `Never` has no values either, so `match p {}` covers it. A few programs that were accepted get a warning: in `fn f(o: Option<array.Array<Never, 3>>) -> i64 { if let None = o { 1 } else { 0 } }`, the pattern matches every value, which is W0303.

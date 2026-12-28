@@ -1,0 +1,7 @@
+//~ tier: systems
+//~ rule: c.foreign-symbols
+
+// When a string gives a symbol in any of a package's declarations, all of them agree, in whatever
+// order their modules' paths put them. Each symbol here has the same three declarations, of an i32,
+// of an i64, and of an i32 with a string, in three orders. The first decides which one is reported.
+// No string gives `plain`, so its two declarations may disagree.

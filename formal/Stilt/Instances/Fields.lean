@@ -36,16 +36,16 @@ theorem TySubst.Fits.typeArgs (hD : D.WellFormed) (hs : s.Fits D scope scope') {
       (ps.map TypeParam.name).zip (τs.map (Ty.substTys s)) := TySubst.then_zip _ _ _
   refine Forall₂.imp_map (fun _ _ hx => ⟨hx.1.substTys hs.ground, hs.wellFormed hx.2.1, fun B hB =>
     ⟨hs.satisfies hD (hx.2.2.1 B hB).1, fun args ha => ⟨((hx.2.2.1 B hB).2 args ha).1, ?_⟩⟩,
-    fun fT hfT => ⟨(hx.2.2.2 fT hfT).1, ?_⟩⟩) h
+    fun fT hfT => ⟨(hx.2.2.2.1 fT hfT).1, ?_⟩, hs.takes hx.2.2.2.2⟩) h
   · have h' := ((hx.2.2.1 B hB).2 args ha).2.substTys hD hs
     rw [List.map_map] at h'
     rwa [List.map_congr_left fun a hm => by
       rw [Function.comp_apply, Ty.substTys_substTys _ _ _ fun T hT =>
         List.lookup_zip_isSome (((hx.2.2.1 B hB).2 args ha).1 a hm T hT) (by simpa using hlen.symm),
         hz]] at h'
-  · have h' := (hx.2.2.2 fT hfT).2.substTys hD hs
+  · have h' := (hx.2.2.2.1 fT hfT).2.substTys hD hs
     rwa [Ty.substTys_substTys _ _ _ fun T hT =>
-      List.lookup_zip_isSome ((hx.2.2.2 fT hfT).1 T hT) (by simpa using hlen.symm), hz] at h'
+      List.lookup_zip_isSome ((hx.2.2.2.1 fT hfT).1 T hT) (by simpa using hlen.symm), hz] at h'
 
 /-- A field read through a record bound, instantiated: the instance of the parameter has the
 field, a record's or one its own bound names (records.record-bounds). -/

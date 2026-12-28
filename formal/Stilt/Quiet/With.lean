@@ -14,24 +14,15 @@ namespace Stilt
 variable {D : Decls} {Γ : Ctx} {η : REnv}
 
 /-- What a clause of a handler ends with, as `ClauseOk` says, keeping the world `c`. -/
-def ClauseKeeps (D : Decls) (Γ : Ctx) (η : REnv) (X : Exits) (R ρ : STy) (control : Bool)
-    (o : Outcome Copy.State Value) (c : String × String × String) : Prop :=
-  if control then
-    ∃ Xr, Xr.Raises D X ∧ (∀ j, Xr.jumps j → X.jumps j) ∧
-      (∀ op τ ρ, op ≠ .resume → Xr.performs op τ ρ → X.performs op τ ρ) ∧
-      Xr.Resumes D ρ R ∧ o.Ok D Γ η Xr (fun w => Value.Typed D w R) ∧ o.KeepsIo D Xr c
-  else o.Ok D Γ η X (fun w => Value.Typed D w ρ) ∧ o.KeepsIo D X c
+def ClauseKeeps (D : Decls) (Γ : Ctx) (η : REnv) (X : Exits) (op : Operation) (R ρ : STy)
+    (control : Bool) (o : Outcome Copy.State Value) (c : World.Io) : Prop :=
+  ∃ Xc, o.KeepsIo D Xc c ∧ ClauseExits D Γ η X Xc op R ρ control o
 
-theorem ClauseKeeps.ok {X : Exits} {R ρ : STy} {control : Bool} {o : Outcome Copy.State Value}
-    {c : String × String × String} (h : ClauseKeeps D Γ η X R ρ control o c) :
-    ClauseOk D Γ η X R ρ control o := by
-  unfold ClauseKeeps at h
-  unfold ClauseOk
-  cases control with
-  | true =>
-    obtain ⟨Xr, h₁, h₂, h₃, h₄, h₅, -⟩ := h
-    exact ⟨Xr, h₁, h₂, h₃, h₄, h₅⟩
-  | false => exact h.1
+theorem ClauseKeeps.ok {X : Exits} {op : Operation} {R ρ : STy} {control : Bool}
+    {o : Outcome Copy.State Value} {c : World.Io} (h : ClauseKeeps D Γ η X op R ρ control o c) :
+    ClauseOk D Γ η X op R ρ control o :=
+  let ⟨Xc, _, h⟩ := h
+  ⟨Xc, h⟩
 
 /-- **Handling keeps the world.** The block's outcome, keeping the world, handled by a
 handler whose clauses keep it, keeps it, when an operation of the handler's effect gives
@@ -42,59 +33,64 @@ theorem Outcome.KeepsIo.handleWith {Xb X : Exits} {R : STy} {effect : Name} {con
     (hout : ∀ op τ ρ, op.effect ≠ effect → Xb.performs op τ ρ → X.performs op τ ρ)
     (huniq : ∀ op τ ρ τ' ρ', op.effect = effect → Xb.performs op τ ρ → Xb.performs op τ' ρ' →
       ρ' = ρ)
-    (hcall : ∀ op τ ρ v γ, op.effect = effect → Xb.performs op τ ρ → Value.Typed D v τ →
+    (hcall : ∀ op τ ρ v γ, op.effect = effect → D.Silent op → Xb.performs op τ ρ →
+      Value.Typed D v τ → State.Typed D γ Γ η → ∃ c, hv.clause? op.name = some c ∧
+        ClauseKeeps D Γ η X op R ρ control (call c v γ) γ.2.io)
+    (hok : ∀ op τ ρ v γ, op.effect = effect → Xb.performs op τ ρ → Value.Typed D v τ →
       State.Typed D γ Γ η → ∃ c, hv.clause? op.name = some c ∧
-        ClauseKeeps D Γ η X R ρ control (call c v γ) γ.2.io) :
+        ClauseOk D Γ η X op R ρ control (call c v γ)) :
     ∀ {o : Outcome Copy.State Value} {c}, o.Ok D Γ η Xb (fun v => Value.Typed D v R) →
       o.KeepsIo D Xb c → (o.handleWith Copy.memory effect control hv call).KeepsIo D X c
-  | .done _ _, _, _, h | .raised _ _, _, _, h | .jumped _ _, _, _, h | .panicked _ _, _, _, h => h
-  | .performed op v γ k, c, ⟨⟨τ, ρ, hop, hvt, hok⟩, hγ⟩, ⟨hc, hk⟩ => by
-    have hcall' : ∀ op τ ρ v γ, op.effect = effect → Xb.performs op τ ρ → Value.Typed D v τ →
-        State.Typed D γ Γ η → ∃ c, hv.clause? op.name = some c ∧
-          ClauseOk D Γ η X R ρ control (call c v γ) := fun op τ ρ v γ h₁ h₂ h₃ h₄ =>
-      let ⟨c, hc, h⟩ := hcall op τ ρ v γ h₁ h₂ h₃ h₄
-      ⟨c, hc, h.ok⟩
+  | .done _ _, _, _, h | .raised _ _, _, _, h | .jumped _ _, _, _, h | .ended _ _, _, _, h => h
+  | .performed op v γ k, c, ⟨⟨τ, ρ, hop, hvt, hrest⟩, hγ⟩, ⟨hc, hq, hk⟩ => by
     unfold Outcome.handleWith
     split
     · rename_i heff
-      obtain ⟨cl, hcl, hck⟩ := hcall op τ ρ v γ heff hop hvt hγ
+      obtain ⟨cl, hcl, Xc, hbk, hRc, hck⟩ := hcall op τ ρ v γ heff hq hop hvt hγ
       rw [hcl]
       dsimp only
-      unfold ClauseKeeps at hck
       subst hc
-      have hw : ∀ w, Value.Typed D w ρ → ∀ τ' ρ', Xb.performs op τ' ρ' → Value.Typed D v τ' →
-          Value.Typed D w ρ' := fun w hw τ' ρ' h _ => by
+      have hw : ∀ w : Answer, w.Typed D op ρ → ∀ τ' ρ', Xb.performs op τ' ρ' →
+          Value.Typed D v τ' → w.Typed D op ρ' := fun w hw τ' ρ' h _ => by
         rw [huniq op τ ρ τ' ρ' heff hop h]
         exact hw
       cases control with
       | true =>
-        obtain ⟨Xr, -, -, hOr, hres, hb, hbk⟩ := hck
-        exact Outcome.KeepsIo.runBody hOr hres
-          (fun u x hu hx => Outcome.Ok.handleWith hR hJ hout hcall' (hok u x hu hx))
-          (fun u x hu hx => Outcome.KeepsIo.handleWith hR hJ hout huniq hcall (hok u x hu hx)
-            (hk u x hx (hw u hu)))
+        obtain ⟨-, hX, hres, hb⟩ := hck
+        exact Outcome.KeepsIo.runBody hRc hX hres
+          (fun u x hu hx => Outcome.Ok.handleWith hR hJ hout hok (hrest u x hu hx))
+          (fun u x hu hx => Outcome.KeepsIo.handleWith hR hJ hout huniq hcall hok
+            (hrest u x hu hx) (hk u x hx (hw u hu)))
           hb hbk
       | false =>
-        obtain ⟨hb, hbk⟩ := hck
-        exact hb.keeps_bind (fun w γ' hwt hγ' => Outcome.KeepsIo.handleWith hR hJ hout huniq hcall
-          (hok w _ hwt hγ'.2) (hk w _ hγ'.2 (hw w hwt))) hbk
+        obtain ⟨-, hO, hb⟩ := hck
+        exact Outcome.KeepsIo.answer hRc hO (fun w γ' hwt hγ' =>
+          Outcome.KeepsIo.handleWith hR hJ hout huniq hcall hok
+            (hrest w _ hwt hγ'.2) (hk w _ hγ'.2 (hw w hwt))) hb hbk
     · rename_i heff
-      exact ⟨hc, fun w x hx hw => Outcome.KeepsIo.handleWith hR hJ hout huniq hcall
-        (hok w x (hw τ ρ (hout op _ _ heff hop) hvt) hx)
+      exact ⟨hc, hq, fun w x hx hw => Outcome.KeepsIo.handleWith hR hJ hout huniq hcall hok
+        (hrest w x (hw τ ρ (hout op _ _ heff hop) hvt) hx)
         (hk w x hx fun τ' ρ' h hv' => hw τ' ρ' (hout op _ _ heff h) hv')⟩
   | .outOfFuel, _, _, h | .stuck, _, _, h => h
 
 /-- An operation of an effect other than `resume`'s gives values of one type. -/
 theorem performsOf_unique {L : List STy} {op : Operation} (hne : op ≠ .resume) {τ ρ τ' ρ' : STy}
     (h : performsOf D L op τ ρ) (h' : performsOf D L op τ' ρ') : ρ' = ρ := by
-  obtain ⟨_, A, B, hAB, -, rfl⟩ := (performsOf_of_ne hne).1 h
-  obtain ⟨_, A', B', hAB', -, rfl⟩ := (performsOf_of_ne hne).1 h'
+  obtain ⟨_, A, B, _, hAB, -, rfl⟩ := (performsOf_of_ne hne).1 h
+  obtain ⟨_, A', B', _, hAB', -, rfl⟩ := (performsOf_of_ne hne).1 h'
   rw [hAB] at hAB'
   cases hAB'
   rfl
 
-/-- A row whose `resume` is dropped holds the same `io`. -/
-theorem Row.io_not_mem_dropResume {ρ : Row} (h : STy.io ∉ ({ ρ with resume := none } : Row).close η) :
-    STy.io ∉ ρ.close η := fun hm => h (Row.close_dropResume hm fun _ _ h' => nomatch h')
+/-- A row that holds `io` holds it beyond a row without `io` too. -/
+theorem Row.io_mem_beyond {ρ r : Row} (hr : r.io = false) (h : STy.io ∈ ρ.close η)
+    (hc : ρ.close η = ρ.close fun _ => []) : STy.io ∈ (ρ.beyond r).close η := by
+  rw [hc] at h
+  rcases Row.mem_close.1 h with ⟨E, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨h, _⟩
+  · exact absurd (show (E.close fun _ => []).IsLabel from h ▸ trivial) (Ty.close_not_label _ E)
+  · exact nomatch h
+  · exact nomatch h
+  · exact nomatch h
+  · exact Row.mem_close.2 (.inr (.inr (.inr (.inr ⟨by simp [Row.beyond, h, hr], rfl⟩))))
 
 end Stilt

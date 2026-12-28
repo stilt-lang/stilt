@@ -16,6 +16,8 @@ use stilt_types::verify::Check as Ruled;
 
 use stilt_ide::show::facts::Function as Declared;
 
+use super::allocations::Kind;
+
 /// A check, by its kind, as a panic names it (effects.panic-kinds), and its line.
 pub(crate) type Check = (&'static str, u32);
 
@@ -28,6 +30,8 @@ pub(crate) struct Costs {
     pub(crate) kept: Vec<Check>,
     /// The checks that verification proved, which the code drops.
     pub(crate) proved: Vec<Check>,
+    /// What the code allocates, each with its line.
+    pub(crate) allocations: Vec<(u32, Kind)>,
 }
 
 /// Where a function's declaration is: its file's index among the program's, the lines it
@@ -41,7 +45,7 @@ pub(crate) struct Scope {
 
 impl Scope {
     /// The line of a location word, if it is in the declaration.
-    fn line(self, word: u64) -> Option<u32> {
+    pub(super) fn line(self, word: u64) -> Option<u32> {
         let word = word & !(PROVED_CHECK | PROVED_OVERFLOW);
         let line = line_of(word);
         let file = word >> 44 & 0xffff;

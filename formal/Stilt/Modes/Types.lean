@@ -54,7 +54,7 @@ with `seen` holding the record and variant types on the way to `τ`. A tuple is
 one when an element is, and a type parameter is one, since it may stand for
 one. A set is one, as a record with a field of a map type. -/
 def cowStep (D : Decls) (step : List Name → Ty → Bool) (seen : List Name) : Ty → Bool
-  | .int _ | .float _ | .bool | .unit | .never => false
+  | .int _ | .float _ | .bool | .unit | .never | .value _ => false
   | .str | .list _ | .map _ _ | .set _ | .fn _ _ _ | .param _ => true
   | .view _ | .shared _ => false
   | .tuple τs => cowSteps D step seen τs

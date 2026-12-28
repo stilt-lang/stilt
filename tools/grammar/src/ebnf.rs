@@ -54,7 +54,8 @@ pub(crate) fn extract(markdown: &str) -> Result<Vec<RuleDef>, String> {
     Ok(rules)
 }
 
-fn parse_block(text: &str) -> Result<Vec<RuleDef>, String> {
+/// The rules of the text of a block.
+pub(crate) fn parse_block(text: &str) -> Result<Vec<RuleDef>, String> {
     let mut parser = Parser {
         toks: lex(text)?,
         at: 0,

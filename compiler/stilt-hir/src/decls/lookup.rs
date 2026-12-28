@@ -16,8 +16,8 @@ use stilt_db::{Db, Program};
 
 use super::records::record_info;
 use super::{
-    Declarations, EffectInfo, FnSig, ImplInfo, MemberInfo, TraitInfo, TypeInfo, VariantInfo,
-    declarations,
+    Declarations, EffectInfo, FnSig, ImplInfo, KeptOut, MemberInfo, TraitInfo, TypeInfo,
+    VariantInfo, declarations,
 };
 use crate::hir::{Item, Name, Ty};
 
@@ -44,6 +44,11 @@ pub trait Lookup {
     /// The members of impl blocks with errors, whose uses have the error type (errors.error-type),
     /// by type constructor where it is known.
     fn broken(&self) -> &[(Option<Item>, Name)];
+    /// The impls of traits that an error keeps out of the program
+    /// (program.meeting-the-error-type).
+    fn kept_out(&self) -> &[KeptOut] {
+        &[]
+    }
 }
 
 impl Lookup for Declarations {
@@ -85,6 +90,10 @@ impl Lookup for Declarations {
 
     fn broken(&self) -> &[(Option<Item>, Name)] {
         &self.broken
+    }
+
+    fn kept_out(&self) -> &[KeptOut] {
+        &self.kept_out
     }
 }
 
@@ -149,6 +158,11 @@ fn broken(db: &dyn Db, program: Program) -> Vec<(Option<Item>, Name)> {
     declarations(db, program).broken.clone()
 }
 
+#[salsa::tracked(returns(ref))]
+fn kept_out(db: &dyn Db, program: Program) -> Vec<KeptOut> {
+    declarations(db, program).kept_out.clone()
+}
+
 /// The declarations of a program, looked up through queries, one for each declaration.
 #[derive(Clone, Copy)]
 pub struct Queried<'db> {
@@ -208,5 +222,9 @@ impl Lookup for Queried<'_> {
 
     fn broken(&self) -> &[(Option<Item>, Name)] {
         broken(self.db, self.program)
+    }
+
+    fn kept_out(&self) -> &[KeptOut] {
+        kept_out(self.db, self.program)
     }
 }

@@ -1,0 +1,16 @@
+//~ rule: program.visibility, generics.value-arguments, declarations.constant-arithmetic
+
+use shapes
+use std.array
+
+type Sides = { all: array.Array<i64, shapes.SIDES> } //~ ERROR E0213
+type Corners = { all: array.Array<i64, shapes.Square.CORNERS> } //~ ERROR E0213
+
+// A constant that this module sees may be computed from ones that it doesn't.
+type Edges = { all: array.Array<i64, shapes.Square.EDGES> }
+
+const HALF: i64 = shapes.SIDES / 2 //~ ERROR E0213
+
+fn edges(e: Edges) -> array.Array<i64, 4> { e.all }
+
+fn main() {}

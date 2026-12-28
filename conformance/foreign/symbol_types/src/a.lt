@@ -1,0 +1,11 @@
+use std.c
+
+extern fn add(a: i32, b: i32) -> i32 = "Lib_Add"
+
+extern fn first(p: c.Ptr<u8>, on: bool) = "Lib_First"
+
+extern fn sqrt(x: f64) -> f64
+
+extern fn cbrt(x: f64) -> f64
+
+extern fn named(x: f64) -> f64 = "pow"

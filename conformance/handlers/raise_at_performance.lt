@@ -1,0 +1,31 @@
+//~ tier: advanced
+//~ rule: handlers.with
+//~ stdout:
+//~ | caught: 2 is refused
+//~ | 1 60
+//~ | after the with
+
+// A raise in an operation's row is the performance's alone, so a `catch` between the performance
+// and the `with` takes it, and the block goes on.
+effect Risky {
+  fn risky(n: i64) -> i64 / raise<str>
+}
+
+fn asked(n: i64, otherwise: i64) -> i64 / {io, Risky} {
+  try Risky.risky(n) catch e because "the message says enough" => {
+    print("caught: {e}")
+    otherwise
+  }
+}
+
+fn main() / io {
+  let h = handler Risky {
+    fn risky(n: i64) -> i64 / raise<str> { if n == 2 { raise "{n} is refused" } else { n } }
+  }
+  with h {
+    let a = asked(1, 50)
+    let b = asked(2, 60)
+    print("{a} {b}")
+  }
+  print("after the with")
+}

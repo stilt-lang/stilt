@@ -1,3 +1,4 @@
+use std.c
 use std.meta
 
 extern fn abs(n: i32) -> i32
@@ -11,5 +12,11 @@ pub macro magnitude() -> meta.Expr {
 /// Lends C a list while it runs.
 pub macro address() -> meta.Expr {
   let n = [1, 2].with_ptr(|p| p.address())
+  quote { $n }
+}
+
+/// Makes a value of zeros, as C holds one, while it runs.
+pub macro zero() -> meta.Expr {
+  let n: i32 = c.zero()
   quote { $n }
 }

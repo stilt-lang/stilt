@@ -3,6 +3,7 @@
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::rc::Rc;
 
 use serde_json::{Value, json};
@@ -18,11 +19,15 @@ struct Parts {
     parts: Vec<Part>,
 }
 
-/// Finds the parts that diagnostics lie in, reading each file's parts once.
+/// Finds the parts that diagnostics lie in, reading each file's parts, and hashing each part,
+/// once.
 pub struct Locator<'a> {
     db: &'a Database,
     program: Program,
     files: HashMap<SourceFile, Rc<Parts>>,
+    /// The address of each part that a diagnostic lay in, by its file and extent: its hash formats
+    /// the whole part, which the next diagnostic there doesn't do again.
+    addresses: HashMap<(SourceFile, Range<usize>), String>,
     /// How many parts of the program have each path, once a fix needs it.
     paths: OnceCell<HashMap<String, usize>>,
 }
@@ -42,6 +47,7 @@ impl<'a> Locator<'a> {
             db,
             program,
             files: HashMap::new(),
+            addresses: HashMap::new(),
             paths: OnceCell::new(),
         }
     }
@@ -68,8 +74,11 @@ impl<'a> Locator<'a> {
     pub fn at(&mut self, file: SourceFile, d: &Diagnostic) -> Option<String> {
         let of = self.parts_of(file);
         let part = smallest(&of.parts, usize::from(d.range.start()))?;
-        let digest = hash(&canonical(part, &of.text[part.extent.clone()]));
-        Some(format!("{}#{digest}", part.address()))
+        let address = (self.addresses.entry((file, part.extent.clone()))).or_insert_with(|| {
+            let digest = hash(&canonical(part, &of.text[part.extent.clone()]));
+            format!("{}#{digest}", part.address())
+        });
+        Some(address.clone())
     }
 
     /// The edits of each of the fixes of `d`, as JSON objects (edits.fixes-as-edits).
@@ -82,7 +91,8 @@ impl<'a> Locator<'a> {
     }
 
     fn fix(&mut self, of: &Parts, fix: &Fix) -> Vec<Value> {
-        let counts = self.counts();
+        self.count();
+        let counts = self.paths.get();
         let changes: Vec<Replacement> = fix
             .edits
             .iter()
@@ -94,7 +104,7 @@ impl<'a> Locator<'a> {
         fix_edits(
             &of.text,
             &of.parts,
-            |path| counts.get(path).is_some_and(|&n| n > 1),
+            |path| (counts.and_then(|c| c.get(path))).is_some_and(|&n| n > 1),
             &changes,
         )
         .into_iter()
@@ -102,10 +112,10 @@ impl<'a> Locator<'a> {
         .collect()
     }
 
-    /// How many declarations of the program have each path.
-    fn counts(&mut self) -> HashMap<String, usize> {
-        if let Some(counts) = self.paths.get() {
-            return counts.clone();
+    /// Counts how many declarations of the program have each path, the first time a fix asks.
+    fn count(&mut self) {
+        if self.paths.get().is_some() {
+            return;
         }
         let mut counts: HashMap<String, usize> = HashMap::new();
         for &file in self.program.files(self.db) {
@@ -113,6 +123,41 @@ impl<'a> Locator<'a> {
                 *counts.entry(part.path.clone()).or_default() += 1;
             }
         }
-        self.paths.get_or_init(|| counts).clone()
+        self.paths.get_or_init(|| counts);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use stilt_db::Database;
+
+    /// The diagnostics of one function have its address, which is made once: formatting the
+    /// function again for each of them would take more than a minute here.
+    #[test]
+    fn the_diagnostics_of_one_part_hash_it_once() {
+        let names: Vec<String> = (0..3000).map(|n| format!("z{n}")).collect();
+        let text = format!("fn main() {{\n  let x = [{}]\n}}\n", names.join(", "));
+        let dir = std::env::temp_dir().join(format!("stilt-ide-at-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a temporary directory");
+        let path = dir.join("main.lt");
+        std::fs::write(&path, text).expect("the file is written");
+        let db = Database::default();
+        let program = stilt_db::load(&db, &path).expect("the program loads");
+        let _ = std::fs::remove_dir_all(&dir);
+        let found = stilt_types::check(&db, program);
+        assert!(found.len() >= names.len(), "one for each unknown name");
+        let mut located = super::Locator::new(&db, program);
+        let started = std::time::Instant::now();
+        let first = located.at(found[0].file, &found[0].diagnostic);
+        assert!(
+            first
+                .as_ref()
+                .is_some_and(|at| at.starts_with("main.main/body#"))
+        );
+        for d in found {
+            assert_eq!(located.at(d.file, &d.diagnostic), first);
+        }
+        let took = started.elapsed();
+        assert!(took.as_secs_f64() < 5.0, "{took:?}");
     }
 }

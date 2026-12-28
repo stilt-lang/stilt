@@ -1,0 +1,3 @@
+kind: fix
+
+`stilt diff`, and the check of a version before it is written into a manifest, count the functions that an impl gains or loses with a trait of another package, the defaults that the impl doesn't write included. Losing one needs a new major version. So does gaining one that takes the calls of a field that holds a function, or a function `name` or `shape` without `self`, which takes `T.name()` or `T.shape()` of `std.meta`. Gaining any other needs a new minor version ([versions.change-needed](../reference/21-versions.md#versions.change-needed)). These asked for a patch or a minor version, so a version that an earlier release accepted can be E0604 or E0605.

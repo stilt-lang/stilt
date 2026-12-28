@@ -55,7 +55,7 @@ def MCorr.relationF (G : α → Copy.Frame → Prop) (L X : Live) (mk : List Boo
   done a fr a' s' := a = a' ∧ G a fr.1 ∧ Post L X mk s fr s'
   raised e fr e' s' := e = e' ∧ VOk e ∧ Post L X mk s fr s'
   jumped j fr j' s' := j = j' ∧ JOk j ∧ Post L X mk s fr s'
-  panicked k fr k' s' := k = k' ∧ Post L X mk s fr s'
+  ended k fr k' s' := k = k' ∧ Post L X mk s fr s'
   performed op v fr op' v' s' := op = op' ∧ v = v' ∧ VOk v ∧ Post L X mk s fr s'
   resume _ w x w' x' := w = w' ∧ VOk w ∧ x = x' ∧ x.All VOk
 
@@ -170,9 +170,9 @@ theorem MCorr.cases {mk : List Bool} {s : State} {o : Outcome Copy.State α}
     {o' : Outcome (State × World) α} (h : MCorr G L X mk s o o') :
     (∃ a fr s', o = .done a fr ∧ o' = .done a s' ∧ G a ∧ Post L X mk s fr s') ∨
       Escape L X mk s o o' ∨
-      (∃ k fr s', o = .panicked k fr ∧ o' = .panicked k s' ∧ Post L X mk s fr s') ∨
+      (∃ k fr s', o = .ended k fr ∧ o' = .ended k s' ∧ Post L X mk s fr s') ∨
       (∃ op v fr s' k k', o = .performed op v fr k ∧ o' = .performed op v s' k' ∧ VOk v ∧
-        Post L X mk s fr s' ∧ ∀ w x, VOk w → x.All VOk → MCorr G L X mk s (k w x) (k' w x)) ∨
+        Post L X mk s fr s' ∧ ∀ w x, w.Holds VOk → x.All VOk → MCorr G L X mk s (k w x) (k' w x)) ∨
       (o = .outOfFuel ∧ o' = .outOfFuel) ∨
       (o = .stuck ∧ o' = .stuck) := by
   cases o <;> cases o' <;> (try exact absurd h id)
@@ -186,7 +186,8 @@ theorem MCorr.cases {mk : List Bool} {s : State} {o : Outcome Copy.State α}
     exact .inr (.inr (.inl ⟨_, _, _, rfl, rfl, hp⟩))
   · obtain ⟨⟨rfl, rfl, hv, hp⟩, hk⟩ := h
     exact .inr (.inr (.inr (.inl
-      ⟨_, _, _, _, _, _, rfl, rfl, hv, hp, fun w x hw hx => hk w x w x ⟨rfl, hw, rfl, hx⟩⟩)))
+      ⟨_, _, _, _, _, _, rfl, rfl, hv, hp, fun
+        | .value _, x, hw, hx | .error _, x, hw, hx => hk _ x _ x ⟨rfl, hw, rfl, hx⟩⟩)))
   · exact .inr (.inr (.inr (.inr (.inl ⟨rfl, rfl⟩))))
   · exact .inr (.inr (.inr (.inr (.inr ⟨rfl, rfl⟩))))
 

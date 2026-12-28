@@ -222,6 +222,7 @@ theorem decls_wellFormed : (decls ss a b extra).WellFormed where
   constNames := by simp [decls]
   constTypes := fun _ h => by simp [decls] at h
   consts := fun _ _ _ h => by simp [decls] at h
+  constValues := rfl
   paramNames := fun d hd => by
     simp only [decls, Decls.fns_mk, List.mem_singleton] at hd
     subst hd

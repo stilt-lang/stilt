@@ -79,7 +79,7 @@ let helper mp =
       (String.concat ", " (List.map typed vars))
       (arrow ret)
   in
-  (f, block_lines opening (body @ line result.text) "}")
+  (f, block_lines opening (unlike mp (body @ line result.text)) "}")
 
 let quote ?(form = "") lines =
   let opening = if form = "" then "quote {" else "quote " ^ form ^ " {" in
@@ -284,20 +284,6 @@ let rec fill types = function
   | Option t -> Option (fill types t)
   | Map (k, v) -> Map (fill types k, fill types v)
   | (Int _ | Float _ | Bool | Str | Unit) as t -> t
-
-(* How many tokens [text], a type, holds, each [>] counted alone. *)
-let tokens text =
-  let words, others, _ =
-    String.fold_left
-      (fun (words, others, inside) c ->
-        match c with
-        | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' ->
-            ((if inside then words else words + 1), others, true)
-        | ' ' -> (words, others, false)
-        | _ -> (words, others + 1, false))
-      (0, 0, false) text
-  in
-  words + others
 
 (* Types: a type of the standard library's around them. A body holds no
    mark, so it is kept under the 20 tokens that W0302 compares (docs.body-size): the quote, its form and its four braces, then the type in 13. *)

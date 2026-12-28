@@ -1,0 +1,22 @@
+//~ rule: traits.private-traits, traits.method-resolution, traits.qualified-calls, traits.ambiguous-methods
+//~ stdout:
+//~ | 6 8 4
+//~ | 4 main
+
+use geo
+
+trait Named {
+  fn label(self) -> str
+}
+
+impl Named for geo.Job {
+  fn label(self) -> str { "main" }
+}
+
+fn main() / io {
+  // Nothing else gives an `i64` a `twice` or a `ZERO`.
+  print("{3.twice()} {i64.twice(4)} {i64.ZERO + 4}")
+  // A field, and a trait that this module sees, come before a private trait.
+  let j = geo.job()
+  print("{j.run(3)} {j.label()}")
+}

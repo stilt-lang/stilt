@@ -125,10 +125,20 @@ let declare_effect env item (e : Hir.effect_decl) =
       add_first item { eparams = e.params; ops = List.map op e.ops } env.effects;
   }
 
-let declare_trait env (m : Hir.module_) trait (t : Hir.trait_decl) =
+(* The first of the methods of each name: one that a trait declares twice is
+   E0208 at the second, and the rest of the program sees one
+   (errors.declarations-with-errors). *)
+let first_of_each methods =
+  let add kept m =
+    if List.exists (fun k -> k.method_name = m.method_name) kept then kept
+    else m :: kept
+  in
+  List.rev (List.fold_left add [] methods)
+
+let declare_trait env (m : Hir.module_) trait ~public (t : Hir.trait_decl) =
   let self_param = synthetic "Self" in
   let self = T.Param self_param in
-  let methods = List.filter_map (trait_member self) t.members in
+  let methods = first_of_each (List.filter_map (trait_member self) t.members) in
   let unknown_methods =
     List.filter_map
       (fun (member : Hir.decl Hir.node) ->
@@ -136,7 +146,14 @@ let declare_trait env (m : Hir.module_) trait (t : Hir.trait_decl) =
       t.members
   in
   let info =
-    { self_param; params = t.params; arity = t.arity; methods; unknown_methods }
+    {
+      self_param;
+      params = t.params;
+      arity = t.arity;
+      methods;
+      unknown_methods;
+      public;
+    }
   in
   {
     env with
@@ -219,6 +236,7 @@ let declare_items (program : Hir.program) =
       trait_impls = Pmap.empty;
       module_traits = Smap.empty;
       broken = [];
+      kept_out = [];
       record_bounds = Idmap.empty;
       packs = Idset.empty;
       effects = Imap.empty;
@@ -235,7 +253,9 @@ let declare_items (program : Hir.program) =
           | Fn f ->
               let s = signature ~outer:[] f in
               let foreign =
-                if decl.desc.foreign then Imap.add (item f.name) () env.foreign
+                if decl.desc.foreign then
+                  let symbol = Option.value f.symbol ~default:f.name.desc in
+                  add_first (item f.name) symbol env.foreign
                 else env.foreign
               in
               {
@@ -251,7 +271,7 @@ let declare_items (program : Hir.program) =
           | Type t when Imap.mem (item t.name) env.types -> env
           | Type t -> declare_type env item decl.desc.pub t
           | Trait t when Imap.mem (item t.name) env.traits -> env
-          | Trait t -> declare_trait env m (item t.name) t
+          | Trait t -> declare_trait env m (item t.name) ~public:decl.desc.pub t
           | Effect e -> declare_effect env (item e.name) e
           | Test _ -> env)
         env m.decls)

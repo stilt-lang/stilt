@@ -185,6 +185,17 @@ inductive TaskForm (D : Decls) : Form → Expr → Ty → Prop
       TaskForm D .parFold (.letIn n (.list T) xs (.letIn d T e (.letIn g (Ty.parFoldFn T) f
         (.if (.op (.compare .eq .i64) [.op (.list .len) [.var n], .int 0]) T (.var d)
           (Expr.foldTreeCall T (.var n) (.var g)))))) T
+  /-- par.fold-tree by the function that the program declares as `F` for one element type, `T₀`
+  (`FnDecl.foldTreeAt`). `T₀` isn't tied to `T`, the type of the form: this rule only says which
+  code the form means, and `HasType.task` types that code beside it, where the call gives `F` a
+  list of `T` in the place of its list of `T₀`. So a form at a type other than `F`'s has this
+  rule and no type (`Stilt.Check.DeclsFolds` has one). Tying them here would add nothing, and
+  replacing `T`'s parameters in a generic body would have to replace them in `F`'s declaration
+  too (`TaskForm.substTys`). -/
+  | parFoldAt {F n d g T T₀ xs e f} : D.fn? F = some (FnDecl.foldTreeAt F T₀) →
+      TaskForm D .parFold (.letIn n (.list T) xs (.letIn d T e (.letIn g (Ty.parFoldFn T) f
+        (.if (.op (.compare .eq .i64) [.op (.list .len) [.var n], .int 0]) T (.var d)
+          (Expr.foldTreeCallAt F T (.var n) (.var g)))))) T
   /-- A function of `std.view`'s `Iter<T>`, the call of the function the export declares for it
   (`IterForm`). -/
   | iter {k m τ} : IterForm D k m τ → TaskForm D k m τ
@@ -229,6 +240,7 @@ theorem TaskForm.substTys {D : Decls} (s : TySubst) :
     exact .parEach hP
   | _, _, _, .parBoth => .parBoth
   | _, _, _, .parFold hF => .parFold hF
+  | _, _, _, .parFoldAt hF => .parFoldAt hF
   | _, _, _, .iter h => .iter (h.substTys s)
   | _, _, _, .traitConst hc hm => .traitConst hc (.inst s hm)
 

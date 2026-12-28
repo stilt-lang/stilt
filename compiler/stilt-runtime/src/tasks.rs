@@ -20,6 +20,8 @@
 
 mod order;
 mod segments;
+#[cfg(test)]
+mod tests;
 mod threads;
 
 use std::cell::{Cell, RefCell};
@@ -29,7 +31,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 pub(crate) use order::{holding, release, symbols};
 pub(crate) use segments::SegId;
 use segments::{CLOSED, FRONT, Tree};
-pub(crate) use threads::running as running_jobs;
+pub(crate) use threads::{Thread, reserve, running as running_jobs};
 
 use crate::io::Kind;
 use crate::watch::Watched;
@@ -116,13 +118,13 @@ pub(crate) fn here() -> Option<Here> {
     HERE.with_borrow(Clone::clone)
 }
 
-/// Makes `here` the current thread's place, and gives the one it replaces.
-fn set_here(here: Option<Here>) -> Option<Here> {
+/// Makes `here` the current thread's place.
+fn set_here(here: Option<Here>) {
     TURN.set(
         here.as_ref()
             .map_or(std::ptr::null(), |h| Arc::as_ptr(&h.turn)),
     );
-    HERE.replace(here)
+    HERE.set(here);
 }
 
 /// The current thread's place, made the root of a new run if it has none.
@@ -364,35 +366,27 @@ impl Waited {
     }
 }
 
-/// Whether a task may start on a thread now; one that may must be given to [`launch`].
-pub(crate) fn reserve() -> bool {
-    threads::reserve()
-}
-
-/// Runs `body` as the code of `place` on a thread of the pool, after [`reserve`], with the
-/// current thread's watched run, or on the current thread when no thread starts. `abandoned`
-/// tells those that wait for it if it stops for good.
+/// Runs `body` as the code of `place` on `thread`, which [`reserve`] gave, with the current
+/// thread's watched run. `abandoned` tells those that wait for it if it stops for good.
 pub(crate) fn launch(
+    thread: Thread,
     place: Here,
     abandoned: Box<dyn FnOnce() + Send>,
     body: Box<dyn FnOnce() + Send>,
 ) {
     let watched = Watched::current();
     watched.job(false);
-    let job: threads::Job = Box::new(move || {
-        let watched = watched.install();
-        let outer = set_here(Some(place));
-        let tell = ABANDON.replace(Some(abandoned));
+    thread.start(Box::new(move || {
+        watched.install();
+        set_here(Some(place));
+        ABANDON.set(Some(abandoned));
         body();
-        ABANDON.set(tell);
+        ABANDON.set(None);
         let owed = OWED.replace(0);
         if owed > 0 {
             UNREACHED.fetch_sub(owed, Ordering::AcqRel);
         }
-        set_here(outer);
-        watched.install().job(true);
-    });
-    if let Err(job) = threads::start(job) {
-        job();
-    }
+        set_here(None);
+        Watched::default().install().job(true);
+    }));
 }

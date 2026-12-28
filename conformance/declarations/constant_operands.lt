@@ -1,0 +1,29 @@
+//~ rule: declarations.constant-expressions, declarations.constant-arithmetic, numbers.no-implicit-conversions
+
+// Only the integer operators are constant expressions.
+const RATIO: f64 = 1.5 + 2.5 //~ ERROR E0326
+const SMALLER: bool = 1 < 2 //~ ERROR E0326
+const NEITHER: bool = !true //~ ERROR E0326
+const EVERY: bool = true && false //~ ERROR E0326
+
+// The error is at the part of an operand that isn't one, and an operation of it isn't computed.
+const LENGTH: i64 = 1 / 0 + "ab".len() //~ ERROR E0326
+const CHOSEN: i64 = 2 * if true { 1 } else { 2 } //~ ERROR E0326
+
+const SMALL: i32 = 2
+const MIXED: i64 = 3 * SMALL //~ ERROR E0311
+
+// A trait's constant has a value for each impl, so an operand names it on a type, and never on
+// `Self` in the trait.
+trait Sized {
+  const BITS: i64
+  const BYTES: i64 = Self.BITS / 8 //~ ERROR E0326
+  const WIDTH: i64 = Self.BITS
+}
+
+impl Sized for i64 {
+  const BITS: i64 = 8 * 8
+  const BYTES: i64 = i64.BITS / 8
+}
+
+fn main() {}

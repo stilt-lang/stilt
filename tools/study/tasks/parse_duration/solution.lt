@@ -1,0 +1,17 @@
+const UNITS: List<(str, i64)> = [("d", 86400), ("h", 3600), ("m", 60), ("s", 1)]
+
+pub fn parse_duration(text: str) -> i64 / raise<str> {
+  if text.is_empty() { raise "empty duration" }
+  var rest = text
+  var total = 0
+  for (unit, seconds) in UNITS {
+    if let Some((digits, after)) = rest.split_once(unit) {
+      if !digits.is_ascii_digit() { raise "bad duration: {text}" }
+      let count = digits.to_i64() else raise "bad duration: {text}"
+      total += count * seconds
+      rest = after
+    }
+  }
+  if !rest.is_empty() { raise "bad duration: {text}" }
+  total
+}

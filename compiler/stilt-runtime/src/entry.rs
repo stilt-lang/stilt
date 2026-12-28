@@ -4,17 +4,13 @@
 //! The program runs on a thread of its own, whose stack of [`STACK`] bytes, or a smaller one where the system grants
 //! less ([`crate::stacks`]), holds far more than the
 //! 10,000 frames that program.recursion-depth requires, as does every thread that runs its code.
-//! Running past the end of such a stack is caught by a handler of the fault it causes, on a stack
-//! of its own, which reports it and aborts with status 134.
+//! Running past the end of such a stack is caught by a handler of the fault it causes
+//! ([`crate::faults`]), which reports it and aborts with status 134.
 
-#[cfg(not(target_family = "wasm"))]
-use std::cell::{Cell, RefCell};
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::abi::Ret;
-#[cfg(not(target_family = "wasm"))]
-use crate::stacks::STACK;
 use crate::watch::{self, Ended};
 use crate::{io, object, panic, text};
 
@@ -167,7 +163,7 @@ pub(crate) fn prepare(program: Program) {
     panic::set_files(program.files);
     io::set_args(program.args);
     #[cfg(not(target_family = "wasm"))]
-    catch_overflow();
+    crate::faults::catch();
     #[cfg(unix)]
     // SAFETY: setting a signal's disposition to "ignore" installs no handler, and a child the
     // program starts gets the default back, as `Command` resets it in each.
@@ -206,11 +202,7 @@ static TESTING: AtomicBool = AtomicBool::new(false);
 pub(crate) fn enter() {
     crate::pool::own();
     #[cfg(not(target_family = "wasm"))]
-    {
-        let top = 0u8;
-        STACK_TOP.set(std::ptr::from_ref(&top) as usize);
-        install_alternate_stack();
-    }
+    crate::faults::enter();
 }
 
 /// Runs a program's entry on the current thread, and returns its exit status.
@@ -227,6 +219,7 @@ pub(crate) fn run_main(entry: Entry, check_leaks: bool) -> i32 {
         let message = unsafe { text::bytes(&ended.value) };
         let mut line = b"error: ".to_vec();
         line.extend_from_slice(message);
+        io::end_line();
         io::eprint(&line);
         // SAFETY: as above, the string is owned here.
         unsafe { object::drop(ended.value) };
@@ -236,7 +229,9 @@ pub(crate) fn run_main(entry: Entry, check_leaks: bool) -> i32 {
         io::flush();
         let _ = writeln!(std::io::stderr(), "stilt: boxes {}", object::boxes());
     }
-    match leaked().filter(|_| check_leaks) {
+    // A release build doesn't check (cycles.check-at-exit), unless a test of the toolchain asks.
+    let asked = check_leaks || std::env::var_os("STILT_CHECK_LEAKS").is_some();
+    match asked.then(leaked).flatten() {
         Some(leaked) => leaked,
         None => status,
     }
@@ -249,8 +244,8 @@ pub(crate) fn run_main(entry: Entry, check_leaks: bool) -> i32 {
 /// any. While code that the sequential run never reaches holds a thread, it checks nothing.
 #[must_use]
 pub fn leaked() -> Option<i32> {
-    // : what a thread of code that the sequential run never reaches still holds
-    // can't be told from a leak, so the check isn't made, and nothing is said of it, since the
+    // What a thread of code that the sequential run never reaches still holds can't be told from
+    // a leak, so the check isn't made, and nothing is said of it, since the
     // program's output is the sequential run's.
     if crate::tasks::unreached_threads() > 0 {
         return None;
@@ -286,6 +281,7 @@ pub(crate) fn fatal(reason: &str) -> ! {
     crate::workers::end(|| crate::workers::Ending::Fatal(reason.to_owned()));
     crate::tasks::turn();
     io::flush();
+    io::end_line();
     let _ = writeln!(std::io::stderr(), "fatal: {reason}");
     if TESTING.load(Ordering::Relaxed) {
         exit_process(134);
@@ -299,87 +295,59 @@ pub(crate) fn exit(code: i32) -> ! {
     watch::end(Ended::Status(code))
 }
 
-#[cfg(not(target_family = "wasm"))]
-/// The stack the fault handler of a thread runs on, which the thread keeps until it ends,
-/// when it unregisters the stack and gives back its memory.
-struct AlternateStack(#[expect(dead_code, reason = "the memory the kernel uses")] Box<[u8]>);
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    use std::process::{Command, Output};
 
-#[cfg(not(target_family = "wasm"))]
-impl Drop for AlternateStack {
-    fn drop(&mut self) {
-        let off = libc::stack_t {
-            ss_sp: std::ptr::null_mut(),
-            ss_flags: libc::SS_DISABLE,
-            ss_size: 0,
-        };
-        // SAFETY: disabling a thread's alternate stack has no preconditions.
-        unsafe { libc::sigaltstack(&raw const off, std::ptr::null_mut()) };
-    }
-}
+    use super::{LEAKED, Program, run};
+    use crate::abi::Ret;
+    use crate::text;
 
-#[cfg(not(target_family = "wasm"))]
-thread_local! {
-    static ALTERNATE: RefCell<Option<AlternateStack>> = const { RefCell::new(None) };
-    /// The highest address of the current thread's stack, which the fault handler compares
-    /// with, set before the thread runs compiled code, so that the handler reads it without
-    /// making it.
-    static STACK_TOP: Cell<usize> = const { Cell::new(0) };
-}
-
-#[cfg(not(target_family = "wasm"))]
-/// Gives the program's thread a stack for the fault handler, which can't run on the stack
-/// that overflowed.
-fn install_alternate_stack() {
-    const SIZE: usize = 64 * 1024;
-    let mut memory = vec![0u8; SIZE].into_boxed_slice();
-    let stack = libc::stack_t {
-        ss_sp: memory.as_mut_ptr().cast(),
-        ss_flags: 0,
-        ss_size: SIZE,
-    };
-    // SAFETY: `stack` describes memory that the thread keeps until it ends, when it
-    // unregisters the stack before giving the memory back.
-    unsafe { libc::sigaltstack(&raw const stack, std::ptr::null_mut()) };
-    ALTERNATE.with_borrow_mut(|alternate| *alternate = Some(AlternateStack(memory)));
-}
-
-#[cfg(not(target_family = "wasm"))]
-/// Installs the handler of the faults that running past the end of a stack causes.
-fn catch_overflow() {
-    // SAFETY: the handler only calls async-signal-safe functions, and the action is set up as
-    // `sigaction` requires.
-    unsafe {
-        let mut action: libc::sigaction = std::mem::zeroed();
-        action.sa_sigaction = on_fault as *const () as usize;
-        action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
-        libc::sigemptyset(&raw mut action.sa_mask);
-        libc::sigaction(libc::SIGSEGV, &raw const action, std::ptr::null_mut());
-        libc::sigaction(libc::SIGBUS, &raw const action, std::ptr::null_mut());
-    }
-}
-
-#[cfg(not(target_family = "wasm"))]
-extern "C" fn on_fault(signal: libc::c_int, info: *mut libc::siginfo_t, _: *mut libc::c_void) {
-    // SAFETY: the kernel passes a valid `siginfo_t` to a handler installed with `SA_SIGINFO`.
-    let address = unsafe { (*info).si_addr() } as usize;
-    let top = STACK_TOP.with(Cell::get);
-    let guard = 16 * 1024 * 1024;
-    if address < top && address + STACK + guard >= top {
-        // A task's report waits for its turn, as a panic does.
-        crate::tasks::fault_turn();
-        let message = b"fatal: stack overflow\n";
-        // An atomic load is async-signal-safe.
-        let code = status(134);
-        // SAFETY: `write` and `_exit` are async-signal-safe.
-        unsafe {
-            libc::write(2, message.as_ptr().cast(), message.len());
-            libc::_exit(code);
+    /// An entry that never frees a string it made, as a bug of the toolchain would leave one.
+    unsafe extern "C" fn keeps(_: u64) -> Ret {
+        text::from("a string too long for a word to hold");
+        Ret {
+            value: 0,
+            raised: 0,
         }
     }
-    // Any other fault is the runtime's own bug: let it end the process as it would have.
-    // SAFETY: restoring the default action and raising the signal again are async-signal-safe.
-    unsafe {
-        libc::signal(signal, libc::SIG_DFL);
-        libc::raise(signal);
+
+    /// The run of [`keeps`] that [`a_release_build_checks_for_leaks_only_when_asked`] makes in a
+    /// process of its own, since the counts are the process's.
+    #[test]
+    #[ignore = "ends the process"]
+    fn run_what_keeps() {
+        std::process::exit(run(Program {
+            entry: keeps,
+            files: Vec::new(),
+            args: Vec::new(),
+            check_leaks: std::env::var_os("STILT_TEST_DEBUG").is_some(),
+            with_errors: false,
+        }));
+    }
+
+    /// Runs [`keeps`] in a process of its own, with `variable` set.
+    fn kept(variable: &str) -> Output {
+        Command::new(std::env::current_exe().expect("the tests' executable"))
+            .args(["--exact", "--ignored", "--nocapture"])
+            .arg("entry::tests::run_what_keeps")
+            .env(variable, "1")
+            .output()
+            .expect("a run of the tests' executable")
+    }
+
+    #[test]
+    fn a_release_build_checks_for_leaks_only_when_asked() {
+        let said = |output: &Output| {
+            String::from_utf8_lossy(&output.stderr).contains("1 objects were never freed")
+        };
+        for asks in ["STILT_TEST_DEBUG", "STILT_CHECK_LEAKS"] {
+            let output = kept(asks);
+            assert_eq!(output.status.code(), Some(LEAKED), "{asks}: {output:?}");
+            assert!(said(&output), "{asks}: {output:?}");
+        }
+        let output = kept("STILT_TEST_RELEASE");
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        assert!(!said(&output), "{output:?}");
     }
 }

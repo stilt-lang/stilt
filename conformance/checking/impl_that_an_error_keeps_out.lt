@@ -1,0 +1,79 @@
+//~ rule: program.meeting-the-error-type, traits.unsatisfied-bounds, errors.root-causes
+
+type Bag = { n: i64 }
+
+type Pair<A> = { a: A, b: A }
+
+trait Reading {
+  fn read(self, i: i64) -> str
+}
+
+trait Writing {
+  fn write(self) -> str
+}
+
+trait Marking {}
+
+fn reads<T: Reading>(x: T) -> str { x.read(1) }
+
+fn writes<T: Writing>(x: T) -> str { x.write() }
+
+fn marks<T: Marking>(x: T) -> str { "marked" }
+
+// An impl whose type is an error is kept out of the program. What needs it is no second error,
+// whether it names the trait or gives a bound the type.
+impl Reading for List<i64> { //~ ERROR E0302
+  fn read(self, i: i64) -> str { "read {i}" }
+}
+
+impl<A: Reading> Reading for Pair<A> {
+  fn read(self, i: i64) -> str { self.a.read(i) }
+}
+
+fn named(xs: List<i64>) -> str { Reading.read(xs, 1) }
+
+fn bounded(xs: List<i64>) -> str { reads(xs) }
+
+fn inside(xs: List<i64>) -> str { reads(Pair { a: xs, b: xs }) }
+
+// Another type needs an impl of its own, and so does the same type for another trait.
+fn another_type(n: i64) -> str { reads(n) } //~ ERROR E0318
+
+fn another_trait(xs: List<i64>) -> str { writes(xs) } //~ ERROR E0318
+
+// Where the trait is unknown, the impl may be that of a trait that declares one of its members.
+impl Raeding for Bag { //~ ERROR E0211
+  fn read(self, i: i64) -> str { "read {i}" }
+}
+
+fn misspelled(b: Bag) -> str { reads(b) }
+
+fn without_the_member(b: Bag) -> str { writes(b) } //~ ERROR E0318
+
+// Where the type is unknown, it may be any type that an impl can name, which a tuple isn't.
+impl Marking for Bga {} //~ ERROR E0211
+
+fn of_a_record(b: Bag) -> str { marks(b) }
+
+fn of_a_tuple() -> str { marks((1, 2)) } //~ ERROR E0318
+
+fn of_a_function() -> str { marks(|x: i64| x) } //~ ERROR E0318
+
+// An impl outside the modules that may hold it is kept out too.
+impl Hash for f64 { //~ ERROR E0303
+  fn hash(self) -> u64 { 1 }
+}
+
+fn keyed() -> Map<f64, i64> {
+  var m: Map<f64, i64> = Map.new()
+  m.insert(1.5, 1)
+  m
+}
+
+fn keyed_by_a_tuple() -> Map<(f64, i64), i64> {
+  var m: Map<(f64, i64), i64> = Map.new()
+  m.insert((1.5, 1), 1)
+  m
+}
+
+fn main() {}

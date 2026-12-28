@@ -69,21 +69,25 @@ A type that the whole body leaves undecided is E0312, which asks for an annotati
 Tests: [expressions/if_let_hole.lt](../conformance/expressions/if_let_hole.lt), [expressions/undecided_types.lt](../conformance/expressions/undecided_types.lt), [types/undecided_type.lt](../conformance/types/undecided_type.lt).
 
 <a id="types.undecided-type-location"></a>
-The error is at the expression that introduced the undecided type. Three kinds of expression introduce one:
+The error is at the expression or pattern that introduced the undecided type. These introduce one:
 
 - a `[]`;
+- a hole, `?` ([declarations.typed-holes](10-declarations.md#declarations.typed-holes));
 - a closure parameter without an annotation;
-- a use of a generic function, variant or record type, which gives each of its type parameters a type to decide.
+- the body of a closure, when it has type `Never`, which leaves the closure's result type undecided;
+- a use of a generic function, variant or record type, in an expression or a pattern, which gives each of its type parameters a type to decide;
+- a list pattern, and each element of a tuple pattern, where the type matched isn't decided yet.
 
-Where inference makes several such types one, the error is at whichever of the expressions that introduced them starts first in source order. These examples follow the rule:
+Where inference makes several such types one, the error is at whichever expression or pattern that introduced them starts first in source order. These examples follow the rule:
 
 - `Some(Map.new())` is an error at `Map.new()`, because the type parameter of `Some` is decided as a `Map`.
 - For `type Cache<K, V> = { entries: Map<K, V> }`, `Cache { entries: Map.new() }` is an error at `Cache`, which introduces the types that those of `Map.new()` become.
 - `([], Map.new())` is two errors, at `[]` and at `Map.new()`, because the tuple introduces neither.
+- `|p| match p { (a, b) => 1 }` is two errors, at `a` and at `b`, because the tuple pattern decides the type of `p` as a tuple of two types. `|o| match o { Some(x) => 1, None => 2 }` is one, at `Some(x)`.
 
-An expression that introduced several undecided types is one error. So `let m = Map.new()`, with nothing else that uses `m`, is one error, at `Map.new()`. After `let xs = []`, the call `xs.len()` decides nothing, and the error is at `[]`.
+An expression or pattern that introduced several undecided types is one error. So `let m = Map.new()`, with nothing else that uses `m`, is one error, at `Map.new()`. After `let xs = []`, the call `xs.len()` decides nothing, and the error is at `[]`.
 
-Tests: [types/undecided_after_len.lt](../conformance/types/undecided_after_len.lt), [types/undecided_in_tuple.lt](../conformance/types/undecided_in_tuple.lt), [types/undecided_inside_call.lt](../conformance/types/undecided_inside_call.lt), [types/undecided_map_once.lt](../conformance/types/undecided_map_once.lt), [types/undecided_on_two_lines.lt](../conformance/types/undecided_on_two_lines.lt), [types/undecided_record_of_generic_type.lt](../conformance/types/undecided_record_of_generic_type.lt).
+Tests: [types/undecided_after_len.lt](../conformance/types/undecided_after_len.lt), [types/undecided_closure_result.lt](../conformance/types/undecided_closure_result.lt), [types/undecided_in_patterns.lt](../conformance/types/undecided_in_patterns.lt), [types/undecided_in_tuple.lt](../conformance/types/undecided_in_tuple.lt), [types/undecided_inside_call.lt](../conformance/types/undecided_inside_call.lt), [types/undecided_map_once.lt](../conformance/types/undecided_map_once.lt), [types/undecided_on_two_lines.lt](../conformance/types/undecided_on_two_lines.lt), [types/undecided_record_of_generic_type.lt](../conformance/types/undecided_record_of_generic_type.lt).
 
 <a id="types.closures-not-generalized"></a>
 A `let` that binds a closure gives it one type, which is never generalized. So after `let id = |x| x`, the calls `id(1)` and `id("s")` are a type mismatch at `"s"` (E0311).
@@ -263,16 +267,16 @@ Tests: [records/anonymous.lt](../conformance/records/anonymous.lt).
 Tests: [ported/swift_tuples.lt](../conformance/ported/swift_tuples.lt), [records/anonymous.lt](../conformance/records/anonymous.lt), [records/anonymous_errors.lt](../conformance/records/anonymous_errors.lt), [records/anonymous_never.lt](../conformance/records/anonymous_never.lt).
 
 <a id="records.anonymous-patterns"></a>
-`{ f, g: p }` matches an anonymous record. `{ f, .. }` matches any record whose type is known to have a field `f` ([records.record-bounds](#records.record-bounds)): a declared record, an anonymous one, or a type parameter whose bound names `f`. Without `..`, a pattern must name every field of the anonymous type it matches (E0316). So a pattern on a type parameter, whose bound never names every field, ends with `..`. A declared record's pattern is written `Name { … }` ([patterns.pattern-forms](09-patterns.md#patterns.pattern-forms)).
+A record pattern may leave out the name of the type. `{ f, g: p }` matches an anonymous record, and a declared record whose type is known. `{ f, .. }` matches any record whose type is known to have a field `f` ([records.record-bounds](#records.record-bounds)): a declared record, an anonymous one, or a type parameter whose bound names `f`. Without `..`, a pattern must name every field of the type it matches (E0316). So a pattern on a type parameter, whose bound never names every field, ends with `..`. A declared record's pattern may also name its type, as `Name { … }` ([patterns.pattern-forms](09-patterns.md#patterns.pattern-forms)).
 
-Tests: [records/catch_patterns.lt](../conformance/records/catch_patterns.lt), [records/update_advanced.lt](../conformance/records/update_advanced.lt), [records/update_errors.lt](../conformance/records/update_errors.lt).
+Tests: [records/bound_patterns_that_cover.lt](../conformance/records/bound_patterns_that_cover.lt), [records/bound_patterns_that_miss_a_value.lt](../conformance/records/bound_patterns_that_miss_a_value.lt), [records/catch_patterns.lt](../conformance/records/catch_patterns.lt), [records/patterns_without_a_name.lt](../conformance/records/patterns_without_a_name.lt), [records/patterns_without_a_name_errors.lt](../conformance/records/patterns_without_a_name_errors.lt), [records/update_advanced.lt](../conformance/records/update_advanced.lt), [records/update_errors.lt](../conformance/records/update_errors.lt).
 
 ## Record bounds
 
 <a id="records.record-bounds"></a>
 A bound may be a **record bound**, `P: { f: T, .. }`, alone or with traits, as in `P: { name: str, .. } + Show`. A record bound may stand on the type parameters of functions and impl blocks, and in a `where` clause on a member type ([traits.where](11-traits.md#traits.where)). A type meets it when it is a declared or anonymous record that has each field named, with exactly that type once the record's type arguments are substituted. So `Box<i64>`, declared `{ v: T }`, meets `{ v: i64, .. }`. Any other type is E0318, *unsatisfied bound*, which names the field, and so is a record that lacks a field or has it with another type.
 
-Tests: [checking/open_record_with_unknown_names.lt](../conformance/checking/open_record_with_unknown_names.lt), [records/bound_errors.lt](../conformance/records/bound_errors.lt), [records/bound_without_rest.lt](../conformance/records/bound_without_rest.lt), [records/bounds.lt](../conformance/records/bounds.lt).
+Tests: [checking/open_record_with_unknown_names.lt](../conformance/checking/open_record_with_unknown_names.lt), [records/bound_errors.lt](../conformance/records/bound_errors.lt), [records/bound_patterns_that_cover.lt](../conformance/records/bound_patterns_that_cover.lt), [records/bound_patterns_that_miss_a_value.lt](../conformance/records/bound_patterns_that_miss_a_value.lt), [records/bound_without_rest.lt](../conformance/records/bound_without_rest.lt), [records/bounds.lt](../conformance/records/bounds.lt), [records/commas_before_rest.lt](../conformance/records/commas_before_rest.lt).
 
 <a id="records.bound-fields"></a>
 A field reached through a record bound behaves as a record's field does. It is read, written through an `inout` or `var` place ([modes.what-can-be-modified](13-modes.md#modes.what-can-be-modified)), and read through an `Option` ([types.fields-through-option](#types.fields-through-option)). A record bound's `..` is required: `P: { f: T }` is E0341, whose fix adds it. Such a bound is read as if it had its `..`. So a field it names is reached through it with no other diagnostic, and a type that lacks the field doesn't meet it.
@@ -340,7 +344,7 @@ Three expressions take a pack tuple apart by mapping over it:
 
 The arguments of a call of a function type with a spread have, together, the type of a tuple of them, which must be the tuple of its parameters. So in the body that declares the pack, plain arguments, as in `g(1, 2)` or `g()` for `g: fn(..Ts) -> i64`, are E0311, *mismatched types*, whatever their number.
 
-Tests: [checking/spread_into_a_broken_parameter.lt](../conformance/checking/spread_into_a_broken_parameter.lt), [variadics/dynamic_call.lt](../conformance/variadics/dynamic_call.lt), [variadics/errors.lt](../conformance/variadics/errors.lt), [variadics/hole_called_with_a_spread.lt](../conformance/variadics/hole_called_with_a_spread.lt), [variadics/spread_of_no_pack.lt](../conformance/variadics/spread_of_no_pack.lt), [variadics/spreads.lt](../conformance/variadics/spreads.lt).
+Tests: [checking/spread_into_a_broken_parameter.lt](../conformance/checking/spread_into_a_broken_parameter.lt), [variadics/dynamic_call.lt](../conformance/variadics/dynamic_call.lt), [variadics/errors.lt](../conformance/variadics/errors.lt), [variadics/hole_called_with_a_spread.lt](../conformance/variadics/hole_called_with_a_spread.lt), [variadics/spread_of_no_pack.lt](../conformance/variadics/spread_of_no_pack.lt), [variadics/spreads.lt](../conformance/variadics/spreads.lt), [variadics/spreads_in_closures.lt](../conformance/variadics/spreads_in_closures.lt).
 
 <a id="variadics.spread-checks"></a>
 A spread expression must name at least one pack tuple. All the pack tuples it names must have types that spread one pack, so that they have the same length (E0343). Naming one of them inside a closure literal or a nested spread in `e` is E0343. A spread that names no pack tuple still has its `e` checked, as any `e` is, with no expected type. So a mistake of its own in `e` is reported too. A spread's effects are those of `e`, once for each element, in order. So a `raise` in `e` passes through as in any expression, and `try` marks the calls in it ([effects.marking](12-effects.md#effects.marking)).
@@ -386,9 +390,9 @@ Wherever a type is written, a type with value parameters takes a value argument 
 - A constant, named by its path, of the parameter's type (E0311).
 - A value parameter in scope, of the parameter's type (E0311).
 
-Arithmetic, as in `Array<i64, n + 1>`, is a syntax error (E0100).
+Arithmetic isn't one of these. `Array<i64, n + 1>` and `Array<i64, ROWS * COLS>` are syntax errors at the operator (E0100). A constant can hold the second, as `const CELLS: i64 = ROWS * COLS` does ([declarations.constant-arithmetic](10-declarations.md#declarations.constant-arithmetic)).
 
-Tests: [generics/argument_errors.lt](../conformance/generics/argument_errors.lt), [generics/placement_errors.lt](../conformance/generics/placement_errors.lt), [generics/value_arguments](../conformance/generics/value_arguments/).
+Tests: [generics/argument_errors.lt](../conformance/generics/argument_errors.lt), [generics/computed_size_errors.lt](../conformance/generics/computed_size_errors.lt), [generics/computed_sizes.lt](../conformance/generics/computed_sizes.lt), [generics/placement_errors.lt](../conformance/generics/placement_errors.lt), [generics/private_constant_sizes/](../conformance/generics/private_constant_sizes/), [generics/private_constants_passed_over/](../conformance/generics/private_constants_passed_over/), [generics/trait_constant_sizes.lt](../conformance/generics/trait_constant_sizes.lt), [generics/unread_constants.lt](../conformance/generics/unread_constants.lt), [generics/value_arguments](../conformance/generics/value_arguments/).
 
 <a id="generics.value-argument-names"></a>
 Whether an argument is for a type parameter or a value parameter is read from the declaration of its constructor. An `Upper` path there is looked up as a constant for a value parameter, and as a type for a type parameter. A `lower` name is looked up among the primitive type names, then the value parameters in scope, then every other name in scope where the type is written, locals included. A name found anywhere but where its position needs it is E0347 at the argument. These are such names:
@@ -403,12 +407,12 @@ Tests: [generics/argument_errors.lt](../conformance/generics/argument_errors.lt)
 <a id="generics.equal-types"></a>
 Two types are equal when their constructors are equal and their arguments are pairwise equal. Type arguments are compared as types, and value arguments by value. So `Mod<PRIME>` and `Mod<1_000_000_007>` are one type when `PRIME` is `1_000_000_007`. A value parameter is equal only to itself, whatever value a call gives it. So in the body of `f<n: i64, m: i64>`, `Array<i64, n>` is neither `Array<i64, 3>` nor `Array<i64, m>` (E0311), even when every call gives `3`. A diagnostic shows a value argument as its value, in decimal, or as the name of the value parameter it is.
 
-Tests: [generics/equal_type_errors.lt](../conformance/generics/equal_type_errors.lt), [generics/equal_types.lt](../conformance/generics/equal_types.lt), [generics/value_arguments](../conformance/generics/value_arguments/).
+Tests: [generics/computed_sizes.lt](../conformance/generics/computed_sizes.lt), [generics/equal_type_errors.lt](../conformance/generics/equal_type_errors.lt), [generics/equal_types.lt](../conformance/generics/equal_types.lt), [generics/value_arguments](../conformance/generics/value_arguments/).
 
 <a id="generics.constant-arguments"></a>
-A constant given as a value argument is computed while the program is checked, once, for this alone. That computation is no use of its value, so a run still evaluates the constant at its first use ([declarations.constant-declarations](10-declarations.md#declarations.constant-declarations)). A constant whose computation would panic, as a unary `-` that overflows does, is E0347 at each argument that gives it.
+A constant given as a value argument is computed while the program is checked, once, for this alone. That computation is no use of its value, so a run still evaluates the constant at its first use ([declarations.constant-declarations](10-declarations.md#declarations.constant-declarations)). A constant whose computation would panic, as a unary `-` that overflows does, is E0347 at each argument that gives it. So is a constant whose value a macro use writes, in whole or in part, or that names such a constant: types are read before the macros of a constant's value are expanded. One that has an error of its own, as E0355, is no second error there.
 
-Tests: [checking/broken_constant_as_value_argument.lt](../conformance/checking/broken_constant_as_value_argument.lt), [generics/argument_errors.lt](../conformance/generics/argument_errors.lt), [generics/value_arguments](../conformance/generics/value_arguments/).
+Tests: [checking/broken_constant_as_value_argument.lt](../conformance/checking/broken_constant_as_value_argument.lt), [declarations/constant_arithmetic_elsewhere/](../conformance/declarations/constant_arithmetic_elsewhere/), [declarations/constant_operands_of_macros.lt](../conformance/declarations/constant_operands_of_macros.lt), [generics/argument_errors.lt](../conformance/generics/argument_errors.lt), [generics/computed_size_errors.lt](../conformance/generics/computed_size_errors.lt), [generics/computed_sizes.lt](../conformance/generics/computed_sizes.lt), [generics/macro_written_size.lt](../conformance/generics/macro_written_size.lt), [generics/trait_constant_sizes.lt](../conformance/generics/trait_constant_sizes.lt), [generics/unread_constants.lt](../conformance/generics/unread_constants.lt), [generics/value_arguments](../conformance/generics/value_arguments/).
 
 <a id="generics.value-parameter-inference"></a>
 A call writes no value arguments. Each use of a function with value parameters instantiates them afresh, as it does its type parameters ([types.no-type-arguments](#types.no-type-arguments)). They are found by unifying its parameters' types with its arguments' types, and its result type with the type the call is expected to have ([types.expected-types](#types.expected-types)). A value parameter that nothing determines at a use is E0312, as a type parameter is, as in `let z = array.fill(0)` with no annotation. A record literal or a variant of a type with value parameters gets them the same way, from the expected type, as `let a: Mod<7> = Mod { value: 3 }` does. A generic function named as a value takes them from the expected function type, as `let f: fn(Mod<7>, Mod<7>) -> Mod<7> = add` does.
@@ -435,12 +439,12 @@ The module `std.array` declares the native type `Array<T, n: i64>`, a sequence o
 
 `std.array` is not part of the prelude, so a module names it with `use std.array`, as in `array.Array<i64, 3>` ([program.what-use-binds](04-programs.md#program.what-use-binds)).
 
-Tests: [generics/array_fill_negative.lt](../conformance/generics/array_fill_negative.lt), [generics/array_functions.lt](../conformance/generics/array_functions.lt), [generics/declarations.lt](../conformance/generics/declarations.lt).
+Tests: [generics/array_fill_negative.lt](../conformance/generics/array_fill_negative.lt), [generics/array_functions.lt](../conformance/generics/array_functions.lt), [generics/arrays_of_values_without_fields.lt](../conformance/generics/arrays_of_values_without_fields.lt), [generics/declarations.lt](../conformance/generics/declarations.lt).
 
 <a id="generics.array-sizes"></a>
 An array's size is an `i64`. A negative integer literal or a constant below zero given as the size of `Array` is E0347 at the argument, so `Array<i64, -1>` is an error where it is written. A negative size can also reach `Array` through a value parameter, from an argument written for another type, as `Grid<-1>` does for `type Grid<k: i64> = { cells: Array<i64, k> }`. Such a size makes a type that no value has: no literal has its length, `from_list` gives `None`, and `fill` panics.
 
-Tests: [generics/array_errors.lt](../conformance/generics/array_errors.lt), [generics/array_fill_negative.lt](../conformance/generics/array_fill_negative.lt).
+Tests: [generics/array_errors.lt](../conformance/generics/array_errors.lt), [generics/array_fill_negative.lt](../conformance/generics/array_fill_negative.lt), [generics/arrays_without_values.lt](../conformance/generics/arrays_without_values.lt), [generics/computed_size_errors.lt](../conformance/generics/computed_size_errors.lt).
 
 <a id="generics.array-literals"></a>
 A list literal whose expected type is `Array<T, n>` makes an array. Its elements, written in order, must each have type `T`, and there must be exactly `n` of them, or the literal is E0311, which names both lengths. A spread among its elements ([variadics.spread-expressions](#variadics.spread-expressions)) is E0311. In the body of `f<n: i64>`, `[1, 2]` is no `Array<i64, n>` ([generics.equal-types](#generics.equal-types)). The right operand of an operator whose operands have one type is expected to have the left operand's type. So `v == [1, 2, 3]` compares two arrays. In `[1, 2, 3] == v`, the literal, which nothing expects to be an array, is a `List`, and `v` is E0311. Where no `Array` type is expected, a list literal is a `List`.
@@ -450,12 +454,12 @@ Tests: [generics/array_errors.lt](../conformance/generics/array_errors.lt), [gen
 <a id="generics.array-elements"></a>
 `a[i]` reads the element at index `i` of an array, for an `i64` index. It is a place, as a list's element is ([expressions.places](08-expressions.md#expressions.places)), so `a[i] = v`, `a[i] += 1` and `inout a[i]` write it. Each of these panics with `bounds` unless `0 ≤ i < n`, as a list's index does ([std.lists](17-std.md#std.lists)). An array has only the members of [generics.arrays](#generics.arrays) and its structural impls, so `a.get(0)` and `a.push(1)` are E0314. An array is a value ([values.value-semantics](05-values.md#values.value-semantics)). Copying one copies its elements, and writing one through a `var` or an `inout` parameter changes that copy only.
 
-Tests: [generics/array_bounds.lt](../conformance/generics/array_bounds.lt), [generics/array_errors.lt](../conformance/generics/array_errors.lt), [generics/array_values.lt](../conformance/generics/array_values.lt), [verification/order_block_length.lt](../conformance/verification/order_block_length.lt), [verification/range_arrays.lt](../conformance/verification/range_arrays.lt), [verification/range_arrays_rejected.lt](../conformance/verification/range_arrays_rejected.lt).
+Tests: [generics/array_bounds.lt](../conformance/generics/array_bounds.lt), [generics/array_errors.lt](../conformance/generics/array_errors.lt), [generics/array_values.lt](../conformance/generics/array_values.lt), [generics/arrays_of_values_without_fields.lt](../conformance/generics/arrays_of_values_without_fields.lt), [verification/order_block_length.lt](../conformance/verification/order_block_length.lt), [verification/range_arrays.lt](../conformance/verification/range_arrays.lt), [verification/range_arrays_rejected.lt](../conformance/verification/range_arrays_rejected.lt).
 
 <a id="generics.array-iteration"></a>
 A `for` over an `Array<T, n>` yields its elements, of type `T`, in order ([expressions.for-iterables](08-expressions.md#expressions.for-iterables)).
 
-Tests: [generics/array_values.lt](../conformance/generics/array_values.lt), [generics/in_body.lt](../conformance/generics/in_body.lt).
+Tests: [generics/array_values.lt](../conformance/generics/array_values.lt), [generics/arrays_of_values_without_fields.lt](../conformance/generics/arrays_of_values_without_fields.lt), [generics/in_body.lt](../conformance/generics/in_body.lt).
 
 <a id="generics.array-patterns"></a>
 A list pattern ([patterns.pattern-forms](09-patterns.md#patterns.pattern-forms)) matches an array when its length fits the array's size. `[p₁, …, pₖ]` fits when `k` is the size, and `[p₁, …, pₖ, ..]` when `k` is at most the size. The size is compared while the program is checked, as value arguments are ([generics.equal-types](#generics.equal-types)). So against `Array<i64, n>` only `[..]` fits, and `[x, y]` doesn't. A pattern whose length doesn't fit is E0311, and so is a rest that binds a name, as in `[x, ..rest]`.
@@ -465,7 +469,7 @@ Tests: [generics/array_errors.lt](../conformance/generics/array_errors.lt), [gen
 <a id="generics.array-exhaustiveness"></a>
 For exhaustiveness and unreachable arms ([patterns.algorithm](09-patterns.md#patterns.algorithm)), an array of size `k` is matched as a tuple of `k` elements. `[p₁, …, pⱼ, ..]` is matched as that tuple with `_` after its `j` patterns. So a list pattern on an array is irrefutable when its elements are ([patterns.irrefutable-positions](09-patterns.md#patterns.irrefutable-positions)). `let [x, y, z] = v` needs no `else`, and `let [x, y, z] = v else e` means `let [x, y, z] = (v else e)`, as for every irrefutable pattern ([patterns.let-else](09-patterns.md#patterns.let-else)).
 
-Tests: [generics/array_errors.lt](../conformance/generics/array_errors.lt), [generics/array_patterns.lt](../conformance/generics/array_patterns.lt).
+Tests: [generics/array_errors.lt](../conformance/generics/array_errors.lt), [generics/array_patterns.lt](../conformance/generics/array_patterns.lt), [generics/arrays_without_values.lt](../conformance/generics/arrays_without_values.lt).
 
 <a id="generics.array-traits"></a>
 An array has the structural impls of [traits.structural-impls](11-traits.md#traits.structural-impls) when its element type has them, as a list does:
@@ -475,7 +479,7 @@ An array has the structural impls of [traits.structural-impls](11-traits.md#trai
 - `Hash` hashes the elements in order.
 - `Show` writes an array as a list is written, as `[1, 2, 3]`.
 
-Tests: [generics/array_traits.lt](../conformance/generics/array_traits.lt).
+Tests: [generics/array_traits.lt](../conformance/generics/array_traits.lt), [generics/arrays_of_values_without_fields.lt](../conformance/generics/arrays_of_values_without_fields.lt).
 
 <a id="generics.large-arrays"></a>
 Implementations support every array type whose elements number at most 65,536 in all, each element of a nested array counted. So `Array<Array<i64, 300>, 300>` has 90,000. A larger one may end the run as running out of memory or stack does ([program.exit-statuses](04-programs.md#program.exit-statuses)), as a call deeper than [program.recursion-depth](04-programs.md#program.recursion-depth) asks may. No array holds more than 2^48 elements in any implementation, as no list does. Making one ends the run as running out of memory does, with status 134 ([facts.greatest-length](15-facts.md#facts.greatest-length)).

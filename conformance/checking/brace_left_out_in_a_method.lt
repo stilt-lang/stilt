@@ -1,0 +1,50 @@
+//~ rule: errors.broken-blocks, errors.root-causes
+
+// A method that leaves its `{` open ends at the next line that starts in the members' column with
+// a member's word. So the members after it are declared, and their uses are no error.
+type Square = { side: i64 }
+
+impl Square {
+  fn area(self) -> i64 {
+    self.side * self.side
+
+  fn name(self) -> str { "square" } //~ ERROR E0100
+
+  /// How many sides it has.
+  pub const SIDES: i64 = 4
+}
+
+trait Shape {
+  fn twice(self) -> i64 {
+    self.size() * 2
+
+  fn size(self) -> i64 //~ ERROR E0100
+}
+
+impl Shape for Square {
+  fn size(self) -> i64 { self.area() }
+}
+
+type Circle = { radius: i64 }
+
+// A `)` left out ends the same way, and the lines inside each later member end as usual.
+impl Circle {
+  fn area(self -> i64 { 3 } //~ ERROR E0100
+
+  fn name(self) -> str {
+    let name = "circle"
+    name
+  }
+
+  fn size(self) -> i64 { self.radius }
+}
+
+fn total<T: Shape>(shape: T) -> i64 { shape.size() + shape.twice() }
+
+fn main() / io {
+  let square = Square { side: 2 }
+  print("{square.name()} {Square.SIDES} {total(square)}")
+  let circle = Circle { radius: 1 }
+  let size: str = circle.size() //~ ERROR E0311
+  print("{circle.name()} {size}")
+}

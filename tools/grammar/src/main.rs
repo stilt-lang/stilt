@@ -7,6 +7,7 @@ mod copies;
 mod ebnf;
 mod expand;
 mod facts;
+mod formal;
 mod gbnf;
 mod heads;
 mod lark;
@@ -33,6 +34,8 @@ use std::time::Instant;
 use clap::{Parser, Subcommand};
 
 const GRAMMAR: &str = "reference/03-syntax.md";
+/// The chapter that holds the table of precedence.
+const EXPRESSIONS: &str = "reference/08-expressions.md";
 
 #[derive(Parser)]
 #[command(about = "Publishes the grammar of Stilt for constrained decoders, and checks it")]
@@ -67,6 +70,11 @@ enum Command {
         /// Directories of programs.
         programs: Vec<PathBuf>,
     },
+    /// Fails if the productions of the Lean model don't generate what those of the Reference do.
+    Model {
+        /// The productions that `stilt-syntax productions` prints.
+        productions: PathBuf,
+    },
     /// Feeds the bytes of programs to grammars in the Lark-like format, and fails if a
     /// prefix of one is not viable.
     Check {
@@ -99,6 +107,19 @@ fn run(command: Command) -> Result<(), String> {
     match command {
         Command::Generate { out, check } => generate(&out, check),
         Command::Sources { check } => sources::write(Path::new("."), check),
+        Command::Model { productions } => {
+            let read = |path: &Path| {
+                fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+            };
+            let model = read(&productions)?;
+            let count = formal::compare(
+                &read(GRAMMAR.as_ref())?,
+                &read(EXPRESSIONS.as_ref())?,
+                &model,
+            )?;
+            println!("{count} productions of the model generate what the Reference's do");
+            Ok(())
+        }
         Command::Programs {
             conformance,
             programs,

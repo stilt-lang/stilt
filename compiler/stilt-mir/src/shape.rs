@@ -57,6 +57,8 @@ pub const fn packed(bytes: u64, signed: bool) -> u64 {
 /// most [`MASK_WORDS`] words; a larger one's the runtime makes.
 #[must_use]
 pub fn of_words(heap: &[bool]) -> Option<u64> {
+    // The runtime reads a size of 0 as one word and compiled code as several (`crate::layout`).
+    debug_assert!(!heap.is_empty(), "every value has a word");
     if let [h] = heap {
         return Some(word(*h));
     }

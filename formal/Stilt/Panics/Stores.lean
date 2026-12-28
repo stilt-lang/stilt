@@ -60,7 +60,10 @@ theorem overflows_of_path {e : Expr} (hov : (lim.overflows || e.isVar) = true) {
     (h : Eval.path (eval D (Copy.memoryWith w) n) [.index e] s = .panicked k s') :
     lim.overflows = true := by
   cases he : eval D (Copy.memoryWith w) n e s with
-  | panicked k' s'' => exact overflows_of_var hov he
+  | ended why s'' =>
+    simp only [Eval.path, Eval.bind, Outcome.bind, bind, he] at h
+    cases h
+    exact overflows_of_var hov he
   | done v s'' =>
     cases v <;> simp [Eval.path, Eval.bind, Outcome.bind, bind, he, Eval.asInt, pure, Eval.pure,
       Eval.fail, Outcome.fault] at h

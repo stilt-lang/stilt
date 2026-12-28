@@ -1,0 +1,46 @@
+//~ rule: errors.rows-that-lack-a-raise, effects.missing-effects
+
+type Tape = { cells: List<i64>, at: i64 }
+
+type Off = | Before | After
+
+impl Tape {
+  fn of(cells: List<i64>) -> Tape {
+    if cells.is_empty() { raise After } //~ ERROR E0502
+    Tape { cells, at: 0 }
+  }
+
+  fn back(inout self) {
+    if self.at == 0 { raise Before } //~ ERROR E0502
+    self.at -= 1
+  }
+
+  fn len(self) -> i64 { self.cells.len() }
+}
+
+fn rewound(cells: List<i64>) -> i64 / raise<Off> {
+  var tape = try Tape.of(cells)
+  try tape.back()
+  tape.at
+}
+
+fn caught(cells: List<i64>) -> i64 {
+  var tape = try Tape.of(cells) catch {
+    Before => return 1
+    After => return 2
+  }
+  try tape.back() catch _ because "a tape at its start stays there" => ()
+  tape.at
+}
+
+// The row of `len` lacks nothing.
+fn counted(tape: Tape) -> i64 { try tape.len() } //~ WARN W0500
+
+test "back" {
+  assert Result.of(|| {
+    var tape = try Tape.of([1])
+    try tape.back()
+  }) == Err(Before)
+}
+
+fn main() {}

@@ -1,0 +1,86 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | 3 216 a name longer than a word, 3
+//~ | 2 84
+//~ | 0
+//~ | 2 5 1
+
+// Values of a recursive type with more parts than an object's first words can describe. What
+// each holds, a string and the next value, is released with it, and what something else holds
+// too stays.
+
+type Wide =
+  | End
+  | Row((i64, i64, i64, i64, i64, i64, i64, i64), (i64, i64, i64, i64, i64, i64, i64, i64), (i64, i64, i64, i64, i64, i64, i64, i64), (i64, i64, i64, i64, i64, i64, i64, i64), str, Wide)
+
+// A chain of small objects, each holding a large one.
+type Chain =
+  | Last
+  | Link(Wide, Chain)
+
+fn eight(n: i64) -> (i64, i64, i64, i64, i64, i64, i64, i64) { (n, n, n, n, n, n, n, n) }
+
+fn made(n: i64) -> Wide {
+  if n == 0 { return End }
+  Row(eight(n), eight(0), eight(n), eight(n), "a name longer than a word, {n}", made(n - 1))
+}
+
+fn count(w: Wide) -> i64 {
+  match w {
+    End => 0
+    Row(_, _, _, _, _, rest) => 1 + count(rest)
+  }
+}
+
+fn sum(w: Wide) -> i64 {
+  match w {
+    End => 0
+    Row(a, b, c, d, _, rest) => (a.0 + b.7 + c.3 + d.7) * 12 + sum(rest)
+  }
+}
+
+fn name(w: Wide) -> str {
+  match w {
+    End => ""
+    Row(_, _, _, _, s, _) => s
+  }
+}
+
+fn rest(w: Wide) -> Wide {
+  match w {
+    End => End
+    Row(_, _, _, _, _, rest) => rest
+  }
+}
+
+fn chain(n: i64) -> Chain {
+  if n == 0 { Last } else { Link(made(n), chain(n - 1)) }
+}
+
+fn rows(c: Chain) -> i64 {
+  match c {
+    Last => 0
+    Link(w, rest) => count(w) + rows(rest)
+  }
+}
+
+fn main() / io {
+  var w = made(3)
+  print("{count(w)} {sum(w)} {name(w)}")
+  w = rest(w)
+  w = match w {
+    End => End
+    Row(a, b, c, d, s, rest) => Row(eight(0), b, c, d, s, rest)
+  }
+  print("{count(w)} {sum(w)}")
+  w = End
+  print("{count(w)}")
+  var c = chain(2)
+  let kept = match c {
+    Last => End
+    Link(w, _) => w
+  }
+  let before = rows(c)
+  c = Last
+  print("{count(kept)} {before + count(kept)} {rows(c) + 1}")
+}

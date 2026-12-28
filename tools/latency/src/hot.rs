@@ -5,7 +5,8 @@
 //!
 //! The image holds every function of the project, not only those its entry reaches, since an
 //! edit may change any of them. An edit that leaves the program with errors patches nothing,
-//! and one that changes the layout of its values restarts it, which costs no compilation more.
+//! and one that changes what its code relies on, as a signature, restarts it, which costs no
+//! compilation more.
 //! The program is held in a database that records no query, as `run`'s is, since a database
 //! that records them is called back at each query it reads.
 
@@ -17,7 +18,9 @@ use salsa::{Durability, Setter as _};
 use stilt_codegen_clif::Image;
 use stilt_db::{Database, Program};
 use stilt_mir::mir::Function;
-use stilt_mir::{CheckErrors, FnRef, Layouts, every_function, layouts, reached_from};
+use stilt_mir::{
+    Answers, CheckErrors, FnRef, Interface, answers_of, every_function, interface_of, reached_from,
+};
 use stilt_rc::{Counted, Reach};
 
 use crate::clock::Clock;
@@ -34,7 +37,7 @@ pub(crate) struct HotStep {
     pub(crate) time: Duration,
     /// How many functions were compiled again.
     pub(crate) compiled: usize,
-    /// Whether the program starts again, its layouts changed.
+    /// Whether the program starts again, since what its code relies on changed.
     pub(crate) restarts: bool,
     /// Whether the edit leaves the program with errors, so that nothing is patched.
     pub(crate) errors: bool,
@@ -57,7 +60,8 @@ struct Held {
     image: Image,
     reach: Reach,
     counted: Counted,
-    layouts: Layouts,
+    interface: Arc<Interface>,
+    answers: Answers,
     /// The latest code given to the image of each function.
     given: HashMap<FnRef, Arc<Function>>,
 }
@@ -68,7 +72,8 @@ impl Held {
             image: Image::new()?,
             reach: Reach::default(),
             counted: Counted::default(),
-            layouts: layouts(db, program),
+            interface: interface_of(db, program),
+            answers: answers_of(db, program),
             given: HashMap::new(),
         };
         held.update(db, program)?;
@@ -85,7 +90,7 @@ impl Held {
     }
 
     /// Compiles the program's changed functions into the image, and tells how many there
-    /// were, whether the layouts changed, and what that cost.
+    /// were, whether the program starts again, and what that cost.
     fn update(&mut self, db: &Database, program: Program) -> Result<Update, String> {
         let start = Clock::own();
         let functions = self.counted(db, program);
@@ -95,9 +100,12 @@ impl Held {
             self.given.insert(f.name.clone(), f);
         }
         let start = Clock::own();
-        let now = layouts(db, program);
-        let restarts = now != self.layouts;
-        self.layouts = now;
+        let now = interface_of(db, program);
+        let answers = answers_of(db, program);
+        let answered = self.answers.changed(&answers, &self.interface);
+        let restarts = !self.interface.changes(&now, &answered).is_empty();
+        self.interface = now;
+        self.answers = answers;
         Ok(Update {
             compiled: loaded.compiled.len(),
             restarts,

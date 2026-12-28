@@ -1,0 +1,119 @@
+// The declarations of kinds.h for HOST, written by `stilt new`.
+
+use std.array
+use std.c
+
+/// C's `struct outside_pair`.
+pub type OutsidePair = { first: i32, second: i32 }
+
+/// Is in a directory below.
+pub extern fn kind_part() -> i32
+
+/// The most shapes.
+pub const KINDS_MAX: i32 = 16
+
+pub const KINDS_MASK: i32 = 15
+pub const KINDS_BIG: u32 = 4294967295
+pub const KINDS_LETTER: i32 = 107
+pub const COLOUR_RED: u32 = 0
+
+/// Between them.
+pub const COLOUR_GREEN: u32 = 5
+
+pub const COLOUR_BLUE: u32 = 6
+pub const COLOUR_FIRST: u32 = 0
+pub const LOOSE_ONE: i32 = 1
+pub const LOOSE_TWO: i32 = 2
+pub const LOOSE_LARGE: u32 = 2147483648
+pub const K_MODE_FAST: i32 = -1
+pub const K_MODE_SLOW: i32 = 0
+
+/// C's `Point`.
+pub type Point = { x: i32, y: i32 }
+
+/// C's `struct kind_node`.
+///
+/// A node.
+///
+/// `ex:` a line that would be a doc example
+pub type KindNode = {
+  next: c.Ptr<KindNode>,
+  name: c.Str,
+  colour: u32,
+  count: i64,
+  weights: array.Array<f64, 3>,
+  at: Point,
+  release: c.Ptr<()>,
+  type_: bool,
+}
+
+/// C's `struct kind_flags`, which isn't a C record: `on` is a bit-field.
+pub type KindFlags = {}
+
+/// C's `union kind_value`, which isn't a C record: it is a union.
+pub type KindValue = {}
+
+/// C's `kind_opaque`, whose members the header doesn't show.
+pub type KindOpaque = {}
+
+/// C's `struct kind_packed`, which isn't a C record: C puts its members where no record holds its fields.
+pub type KindPacked = {}
+
+/// C's `struct kind_tail`, which isn't a C record: `bytes` is an array without a length.
+pub type KindTail = {}
+
+/// C's `struct kind_shape`.
+///
+/// In C, `corners` points at `const` values.
+pub type KindShape = { size: KindShapeSize, corners: c.Ptr<i32> }
+
+/// The type of the member `size` of C's `struct kind_shape`.
+pub type KindShapeSize = { width: i32, height: i32 }
+
+/// C's `struct kind_either`, which isn't a C record: it has a member without a name.
+pub type KindEither = {}
+
+/// Makes a node.
+///
+/// `kindFree` frees it.
+pub extern fn kind_make(name: c.Str, count: i64) -> c.Ptr<KindNode> = "kindMake"
+
+pub extern fn kind_free(node: c.Ptr<KindNode>) = "kindFree"
+
+/// In C, `arg1` points at `const` values.
+pub extern fn x_kind_weight(arg1: c.Ptr<KindNode>, arg2: u64, type_: i32) -> f64 = "XKindWeight"
+
+pub extern fn kind_try(
+  buffer: c.Ptr<CHAR>,
+  end: c.Ptr<c.Ptr<u8>>,
+  loud: bool,
+  c_: i32,
+  escaping_: i32,
+) -> i32
+
+/// In C, `names` and `data` point at `const` values.
+pub extern fn kind_try_(names: c.Ptr<c.Str>, data: c.Ptr<()>) -> i32 = "kind_Try"
+
+pub extern fn type_(arg1: i8, arg2: i16, arg3: u64) -> f32 = "type"
+pub extern fn print_(pair: c.Ptr<OutsidePair>) -> i32 = "print"
+pub extern fn kind_flag(flags: c.Ptr<KindFlags>, value: c.Ptr<KindValue>, opaque: c.Ptr<KindOpaque>)
+pub extern fn kind_store(packed: c.Ptr<KindPacked>, tail: c.Ptr<KindTail>)
+
+/// C's `struct kind_later`, whose members the header doesn't show.
+pub type KindLater = {}
+
+pub extern fn kind_draw(shape: c.Ptr<KindShape>, either: c.Ptr<KindEither>, later: c.Ptr<KindLater>)
+
+// Left out:
+// - `KINDS_NAME` isn't an integer constant.
+// - `KINDS_HALF` isn't an integer constant.
+// - `KINDS_SQUARE` is a macro that takes arguments.
+// - `kind_each` takes a callback.
+// - `kind_printf` takes a variable number of arguments.
+// - `kind_vprintf` takes the type `va_list`, which Stilt doesn't have.
+// - `kind_origin` gives a struct by value.
+// - `kind_move` takes a struct by value.
+// - `kind_handler` gives the address of a function.
+// - `kind_wide` gives the type `__int128`, which Stilt doesn't have.
+// - `kind_twice` is an inline function, which no library holds.
+// - `kind_count` is a variable.

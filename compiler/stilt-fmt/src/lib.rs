@@ -94,7 +94,9 @@
 //! - **Uses.** A use's groups are written as they are, spaces and line breaks included. Each
 //!   line inside one keeps its indentation relative to the line where the group opens, none
 //!   when it has less, from the indentation of the line it is written on, a tab counting two
-//!   columns, and the spaces that end a line go. A trailing block is a space after the group
+//!   columns, and the spaces that end a line go. In a group that opens on a line inside an
+//!   earlier one, deeper than the code, each line goes at the code's indentation instead, so
+//!   that formatting again moves none. A trailing block is a space after the group
 //!   before it, and a construct that holds a group on several lines never goes on one line,
 //!   as one that holds a comment doesn't.
 //!

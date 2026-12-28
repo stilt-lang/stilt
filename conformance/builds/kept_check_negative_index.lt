@@ -1,0 +1,18 @@
+//~ rule: builds.dropped-checks
+//~ args: -1
+//~ stdout:
+//~ | start
+//~ panic: bounds
+//~ panic-at: kept_check_negative_index.lt:12:60
+
+// An index below the length may be negative, so the test proves nothing of `xs[i]`.
+
+use std.cli
+
+fn picks(xs: List<i64>, i: i64) -> i64 { if i < xs.len() { xs[i] } else { 0 } }
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 0
+  print("start")
+  print("{picks([1, 2, 3], k)}")
+}

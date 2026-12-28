@@ -1,0 +1,8 @@
+use tools
+
+fn nine() -> i64 { 9 }
+
+// A template that names a private item of its own module through its parent.
+pub syntax own {
+  () => tools.inner.nine()
+}

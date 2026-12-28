@@ -3,18 +3,8 @@
 open Check_state
 module T = Types
 
-let ptr = { Hir.home = "std.c"; name = "Ptr" }
-let str = { Hir.home = "std.c"; name = "Str" }
-
-let rec c_holds t =
-  match T.resolve t with
-  | T.Con (item, [ inner ]) when item = ptr -> pointee inner
-  (* errors.error-type: no diagnostic arises from the error type, at any depth. *)
-  | T.Error -> true
-  | t -> Option.is_some (T.numeric_name t) || t = T.bool
-
-(* What a [c.Ptr] may point at: what C holds, and [()] for [void]. *)
-and pointee t = c_holds t || T.resolve t = T.unit
+let ptr = Foreign_layout.ptr
+let str = Foreign_layout.str
 
 (* c.unsafe-operations: the operations that only an [unsafe] block may hold. *)
 let is_unsafe st (callee : Tast.callee) =
@@ -25,9 +15,11 @@ let is_unsafe st (callee : Tast.callee) =
   | _ -> false
 
 (* c.module-std-c, c.element-types and c.lending-buffer: the calls whose [T], their first type argument, C must hold:
-   reading, writing and moving through an address, and lending a list. *)
+   reading, writing and moving through an address, lending a list, and making a
+   value of zeros. *)
 let reads_c_memory (callee : Tast.callee) =
   match callee with
+  | Function { home = "std.c"; name = "zero" } -> true
   | Member (owner, ("read" | "write" | "read_list" | "offset")) -> owner = ptr
   | Member
       ({ home = "std.prelude"; name = "List" }, ("with_ptr" | "with_mut_ptr"))
@@ -50,15 +42,22 @@ let within st loc check =
   st.unsafe_depth <- st.unsafe_depth + 1;
   Fun.protect ~finally:(fun () -> st.unsafe_depth <- st.unsafe_depth - 1) check
 
+let because env t =
+  match Foreign_layout.refusal env t with
+  | Field (_, name, t) ->
+      Printf.sprintf ", because its field `%s` is a `%s`" name
+        (Check_state.show t)
+  | Whole ->
+      ": use an integer, a float, `bool`, a `c.Ptr`, a `c.Str` or a record of \
+       these"
+
 let fit st =
   List.iter
     (fun (t, loc) ->
       match T.resolve t with
       | T.Error | T.Var _ -> ()
-      | resolved when not (c_holds resolved) ->
-          error st Code.e0353 loc
-            "C doesn't hold a `%s` as Stilt does: use an integer, a float, \
-             `bool` or a `c.Ptr`"
-            (show t)
+      | resolved when Option.is_none (Foreign_layout.of_type st.env resolved) ->
+          error st Code.e0353 loc "C can't hold a `%s`%s" (show t)
+            (because st.env resolved)
       | _ -> ())
     (List.rev st.c_elements)

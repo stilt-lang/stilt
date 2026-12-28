@@ -1,0 +1,36 @@
+pub type Reading = {
+  station: str,
+  year: i64,
+  month: i64,
+  day: i64,
+  rain: i64,
+  wind: i64,
+  frost: bool,
+  checked: bool,
+}
+
+fn number(name: str, cell: str) -> i64 / raise<str> {
+  cell.to_i64() else raise "bad {name}: {cell}"
+}
+
+fn flag(name: str, cell: str) -> bool / raise<str> {
+  match cell {
+    "true" => true
+    "false" => false
+    _ => raise "bad {name}: {cell}"
+  }
+}
+
+pub fn parse_reading(cells: List<str>) -> Reading / raise<str> {
+  let [station, year, month, day, rain, wind, frost, checked] = cells else raise "expected 8 cells"
+  Reading {
+    station,
+    year: try number("year", year),
+    month: try number("month", month),
+    day: try number("day", day),
+    rain: try number("rain", rain),
+    wind: try number("wind", wind),
+    frost: try flag("frost", frost),
+    checked: try flag("checked", checked),
+  }
+}

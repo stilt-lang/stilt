@@ -64,7 +64,7 @@ a hash of its file's path, with no source text.
 ```text
 Start a package in a new directory.
 
-It writes the package's manifest, a program with a test, and a README, or with `--lib` a library with a test and a doc example. The directory's name is the package's.
+It writes the package's manifest, a program with a test, and a README, or with `--lib` a library with a test and a doc example. With `--header` it writes a library that declares what a C header declares. The directory's name is the package's.
 
 Usage: stilt new [OPTIONS] <PATH>
 
@@ -76,12 +76,19 @@ Options:
       --lib
           Write a library, with no `main`
 
+      --header <FILE>
+          Write a library that declares the functions, the types and the constants of the C header FILE, for this machine: a path, or a name that `#include <FILE>` finds. Clang reads the header once, and the package needs neither afterwards
+
+      --link <NAME>
+          Link the C library NAME, which the linker finds as `-lNAME`. It can be repeated
+
   -h, --help
           Print help (see a summary with '-h')
 
 Examples:
   stilt new hello
   stilt new --lib sums
+  stilt new zlib --header zlib.h --link z
 ```
 
 ## stilt run
@@ -296,7 +303,7 @@ Options:
           Print each macro use's expansion in its place, each name its template binds written with `#` and a number, as `tmp#1`
 
       --release
-          Print the release build's performance report of a function: the instantiations it is compiled for, the calls left on dictionaries, the reference counts its code still performs, the checks proved and kept, and the lines of the profile it dropped
+          Print the release build's performance report of a function: the instantiations it is compiled for, the calls left on dictionaries, the reference counts its code still performs, what it allocates, the checks proved and kept, and the lines of the profile it dropped
 
   -h, --help
           Print help

@@ -137,14 +137,26 @@ let add_unknown env site owner =
   }
 
 (* Records the members of an impl with an error, whose uses have the error
-   type (errors.declarations-with-errors). *)
+   type (errors.declarations-with-errors), and the impl, if it is a trait's
+   (program.meeting-the-error-type). *)
 let add_broken env site owner =
   let names =
-    List.map
-      (fun member -> (owner, (decl_name member).desc))
-      site.node.desc.members
+    List.map (fun member -> (decl_name member).desc) site.node.desc.members
   in
-  { env with broken = names @ env.broken }
+  let kept_out =
+    match site.node.desc.trait_ with
+    | None -> []
+    | Some { trait; _ } ->
+        let kept_trait =
+          match trait with Trait_ref t -> Some t | Trait_error -> None
+        in
+        [ { kept_owner = owner; kept_trait; kept_members = names } ]
+  in
+  {
+    env with
+    broken = List.map (fun name -> (owner, name)) names @ env.broken;
+    kept_out = kept_out @ env.kept_out;
+  }
 
 (* Adds an inherent impl, and returns its members with their modules and
    positions. An impl outside the type's home module adds no member, so it
@@ -270,13 +282,17 @@ let add_trait_impl d env site (owner : Hir.item) (trait : Hir.item) args =
         }
       in
       check_trait_methods d env site impl ~trait ~owner members;
-      (* traits.method-resolution *)
+      (* traits.name-clashes: a member that is private to another module clashes
+         with no trait's, and neither does what a release added to [std] in a
+         package where it yields (editions.added-methods). *)
       List.iter
         (fun (mb : member) ->
           if
             List.exists
               (fun tm -> tm.method_name = mb.name)
               (methods_of env trait)
+            && (mb.pub || owner.home = m.name)
+            && not (Editions.yields ~edition:m.edition owner mb.name)
           then
             report d m Code.e0308 site.node.loc
               "`%s` has an inherent member `%s`, which this impl of `%s` would \

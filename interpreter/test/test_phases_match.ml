@@ -134,7 +134,9 @@ let%expect_test "constructors that build no value aren't needed" =
      }";
   [%expect {| main.lt:6: W0301 |}]
 
-(* patterns.non-exhaustive-matches and patterns.unreachable-arms; errors.broken-parts *)
+(* patterns.non-exhaustive-matches and patterns.unreachable-arms;
+   errors.broken-parts. The error type has every variant, so it has [K1] too
+   (errors.error-type). *)
 let%expect_test "patterns on parts with errors cause nothing more" =
   main
     "type T = | A(Unknown) | B\n\
@@ -151,11 +153,9 @@ let%expect_test "patterns on parts with errors cause nothing more" =
      fn k(t: T) -> i64 {\n\
      match t { A(K1(5)) => 0, _ => 1 }\n\
      }";
-  [%expect
-    {|
+  [%expect {|
     main.lt:1: E0211
-    main.lt:2: E0211
-    main.lt:13: E0211 |}]
+    main.lt:2: E0211 |}]
 
 (* patterns.algorithm and patterns.unreachable-arms *)
 let%expect_test "an or-pattern over every constructor is a wildcard" =

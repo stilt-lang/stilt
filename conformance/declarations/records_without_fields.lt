@@ -1,0 +1,77 @@
+//~ rule: declarations.records, traits.structural-calls, effects.result, expressions.inout-arguments
+//~ stdout:
+//~ | true false Equal true
+//~ | [Mark {}, Mark {}] Some(Mark {}) (Mark {}, 3)
+//~ | Mark {} [Mark {}, Mark {}] (1, Mark {}, 3)
+//~ | (Mark {}, 7) (Mark {}, "s") Mark {}
+//~ | caught Mark {} fine
+//~ | Err(Mark {}) Ok(Mark {}) Some(Mark {})
+//~ | Leaf(Mark {}) Node(Leaf(Mark {}), Leaf(Mark {})) 2
+//~ | same
+
+// A record type may have no fields. Its one value is compared, passed, captured, written
+// through `inout`, raised and matched as any record's is.
+
+type Mark = {}
+
+type Tree = | Leaf(Mark) | Node(Tree, Tree)
+
+const MARK: Mark = Mark {}
+
+const MARKS: List<Mark> = [Mark {}, Mark {}]
+
+fn same_hash<T: Hash>(a: T, b: T) -> bool { a.hash() == b.hash() }
+
+fn swapped<A, B>(p: (A, B)) -> (B, A) { (p.1, p.0) }
+
+fn put<T>(inout at: T, x: T) { at = x }
+
+fn mark(inout m: Mark, inout n: i64) {
+  m = Mark {}
+  n += 1
+}
+
+fn check(n: i64) -> str / raise<Mark> {
+  if n < 0 { raise Mark {} }
+  "fine"
+}
+
+fn made(n: i64) -> Mark / raise<Mark> {
+  if n < 0 { raise MARK }
+  Mark {}
+}
+
+fn leaves(t: Tree) -> i64 {
+  match t {
+    Leaf(Mark {}) => 1
+    Node(a, b) => leaves(a) + leaves(b)
+  }
+}
+
+fn main() / io {
+  let m = Mark {}
+  print("{m == Mark {}} {m < Mark {}} {m.compare(Mark {})} {same_hash(m, Mark {})}")
+  print("{MARKS} {MARKS.get(1)} {(MARK, 3)}")
+  var own = Mark {}
+  put(inout own, m)
+  var marks = [m, m]
+  put(inout marks[1], m)
+  var triple = (1, m, 2)
+  mark(inout triple.1, inout triple.2)
+  print("{own} {marks} {triple}")
+  let n = 7
+  let held = || (m, n)
+  let id: fn(Mark) -> Mark = |x| x
+  print("{held()} {swapped(("s", m))} {id(m)}")
+  print("{try check(-1) catch { e => "caught {e}" }} {try check(1) catch { e => "caught {e}" }}")
+  let bad = Result.of(|| try made(-1))
+  let good = Result.of(|| try made(1))
+  print("{bad} {good} {good.ok()}")
+  let leaf = Leaf(m)
+  let tree = Node(leaf, Leaf(m))
+  print("{leaf} {tree} {leaves(tree)}")
+  match m {
+    MARK => print("same")
+    _ => print("different")
+  }
+}

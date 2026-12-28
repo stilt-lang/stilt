@@ -123,6 +123,7 @@ pub(super) fn function(
         locals,
         blocks,
         broken: false,
+        object: None,
     }
 }
 

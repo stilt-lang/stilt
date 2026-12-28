@@ -1,0 +1,5 @@
+// The digits after a `.` are decimal (lexical.digits-after-dot), so a field's number in another base
+// stands apart from its `.`.
+fn last(t: (i64, i64, (i64, i64))) -> i64 { t.1 + t. 0b1 + t. 0x2. 0b1 }
+
+fn seconds(pairs: List<(i64, i64)>) -> List<i64> { pairs.map(. 0x1) }

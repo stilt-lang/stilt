@@ -207,9 +207,12 @@ and beyond (r : T.row) (m : T.row) : T.row =
 and covers outer inner =
   let o = T.row_contents outer and i = T.row_contents inner in
   ((not i.io) || o.io)
-  && (Option.is_none i.raise || Option.is_some o.raise)
+  && (Option.is_none i.raise || Option.is_some o.raise || raises_error i)
   && List.for_all (fun (e, _) -> List.mem_assoc e o.effects) i.effects
   && List.for_all (holds (T.params outer)) (T.params inner)
+
+(* effects.error-type-raises: whether a row raises the error type, which fits every row. *)
+and raises_error (row : T.row) = Option.map T.resolve row.raise = Some Error
 
 (* Whether a row whose parameters are [ps] holds the parameter [p]. An
    implicit one that it lacks is no error of its own: it reaches the row only
@@ -256,17 +259,12 @@ and fit ?(handled = T.Nothing) actual expected =
    an open row grows to hold them, and any other row must hold them
    already. *)
 and add (a : T.row) expected =
-  (* effects.error-type-raises: a raise of the error type fits every row. *)
-  let a =
-    match Option.map T.resolve a.raise with
-    | Some Error -> { a with raise = None }
-    | _ -> a
-  in
   let e = T.row_contents expected in
   let raise_problems =
     match (a.raise, e.raise) with
     | Some u, Some t -> if unify u t then [] else [ Raise_mismatch (u, t) ]
-    | Some u, None when Option.is_none (open_var expected) ->
+    | Some u, None
+      when Option.is_none (open_var expected) && not (raises_error a) ->
         [ Missing_raise u ]
     | Some _, None | None, _ -> []
   in

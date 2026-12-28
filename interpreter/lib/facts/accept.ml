@@ -12,24 +12,22 @@ type verdict = R.verdict = Proved of R.rule | Unproved of string
 type table = (Ast.loc, (expr * verdict) list) Hashtbl.t
 type t = { checks : table; loops : table; recursion : verdict option }
 
-(* facts.terms: a constant whose value is written as an integer literal, with or
-   without a [-]. *)
+(* facts.known-signs: the numbers that literal constants stand for. *)
 let constants (program : program) =
-  let table = Hashtbl.create 16 in
-  let add key = function
-    | Code ({ desc = Int text; _ } as e) when C.is_int e.ty ->
-        Hashtbl.replace table key (C.num_of_literal text)
-    | Code ({ desc = Unary (Neg, { desc = Int text; _ }); _ } as e)
-      when C.is_int e.ty ->
-        Hashtbl.replace table key (C.negate (C.num_of_literal text))
-    | _ -> ()
+  let value = Constant_arithmetic.literal_constants program in
+  let num constant =
+    Option.map
+      (fun text ->
+        if text.[0] = '-' then
+          let digits = String.sub text 1 (String.length text - 1) in
+          C.negate (C.num_of_literal digits)
+        else C.num_of_literal text)
+      (value constant)
   in
-  List.iter (fun (i, d) -> add (i, None) d) program.constants;
-  List.iter (fun ((i, n), d) -> add (i, Some n) d) program.member_constants;
   fun (e : expr) ->
     match e.desc with
-    | Constant i -> Hashtbl.find_opt table (i, None)
-    | Member_constant (i, n, _) -> Hashtbl.find_opt table (i, Some n)
+    | Constant i -> num (Global i)
+    | Member_constant (i, n, _) -> num (Assoc (i, n))
     | _ -> None
 
 let record (table : table) (e : expr) v =

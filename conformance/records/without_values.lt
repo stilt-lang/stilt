@@ -1,0 +1,47 @@
+//~ tier: advanced
+//~ rule: patterns.types-without-values, patterns.empty-matches, patterns.unreachable-arms
+//~ stdout:
+//~ | 0 0
+//~ | 3
+
+// An anonymous record with a field of a type without values has none, and neither does a type
+// parameter whose bound names such a field.
+fn anonymous(r: { n: Never }) -> i64 { match r {} }
+
+fn optional(o: Option<{ n: Never, m: i64 }>) -> i64 {
+  match o {
+    None => 0
+    Some(_) => 1 //~ WARN W0301
+  }
+}
+
+fn bounded<P: { n: Never, .. }>(p: P) -> i64 { match p {} }
+
+fn optional_bounded<P: { n: Never, .. }>(o: Option<P>) -> i64 {
+  match o {
+    None => 0
+  }
+}
+
+// A record that holds a record of its own type can't be built.
+fn cyclic<P: { next: P, .. }>(o: Option<P>) -> i64 {
+  match o {
+    None => 0
+  }
+}
+
+type Stuck = { n: Never }
+
+// Any other type parameter may have values.
+fn open<P: { m: i64, .. }>(o: Option<P>) -> i64 {
+  match o {
+    None => 0
+    Some(p) => p.m
+  }
+}
+
+fn main() / io {
+  let stuck: Option<Stuck> = None
+  print("{optional(None)} {optional_bounded(stuck)}")
+  print("{open(Some({ m: 3 }))}")
+}

@@ -32,12 +32,16 @@ let empty =
   }
 
 (* The type of a ring's links, holding values of [t], the function that walks a
-   ring, and the one that makes [n] rings and lets them go. Each program gives
-   its walk a mark [k] of its own, so that the ten programs that
+   ring, and the one that makes [n] rings and lets them go, which [main] calls
+   for [spun] rings. That one makes its values anew for each ring, so they
+   call only functions that a budget of its own allows [spun] times. Each
+   program gives its walk a mark [k] of its own, so that the ten programs that
    [just differential] runs as one don't declare equal bodies, which W0302
    would report (docs.duplicate-bodies). *)
-let helpers b t k =
-  let value () = (Expr.expr b empty ~depth:2 ~known:true t).text in
+let helpers p t ~spun k =
+  let b = { p; budget = 20_000; spent = 0 } in
+  let turn = { empty with weight = spun } in
+  let value () = (Expr.expr b turn ~depth:2 ~known:true t).text in
   [
     line
       (Printf.sprintf
@@ -109,11 +113,11 @@ let uses p sc seed =
   let b = { p; budget = 4_000; spent = 0 } in
   let sc = { sc with weight = 1 } in
   let t = random_ty p ~maps:false 1 in
-  let helpers = helpers b t (Pick.mark p.r seed) in
+  let spun = Pick.between p.r 1 3_000 in
+  let helpers = helpers p t ~spun (Pick.mark p.r seed) in
   let rings =
     List.concat (Pick.times (Pick.between p.r 1 2) (fun () -> ring b sc t))
   in
-  let spun = Pick.between p.r 1 3_000 in
   ( helpers,
     rings @ line (Printf.sprintf "print(\"link spin: {link_spin(%d)}\")" spun)
   )

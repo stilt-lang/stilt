@@ -75,9 +75,9 @@ theorem CallAllowed.substTys_effects {sc : RowScope} {fx : Effects} {σ : Row}
 type, and survives a larger scope. -/
 theorem HandlerFits.substTys (hs : s.Fits D scope scope') {fx : Effects} {eff : EffectDecl}
     {fields : List (Name × Ty)} {c : Option Ty} (h : HandlerFits scope fx eff fields c) :
-    HandlerFits scope' (fx.substTys s) eff fields c := fun o A B ho =>
-  let ⟨ρ, h₁, h₂, h₃⟩ := h o A B ho
-  ⟨ρ, h₁, h₂, (hs.callAllowed h₃).substTys_effects s⟩
+    HandlerFits scope' (fx.substTys s) eff fields c := fun o A B r ho =>
+  let ⟨ρ, h₁, h₂, h₃, h₄⟩ := h o A B r ho
+  ⟨ρ, h₁, h₂, h₃, (hs.callAllowed h₄).substTys_effects s⟩
 
 /-- A use of a function, instantiated. -/
 theorem HasType.fnRef_substTys (hD : D.WellFormed) (hs : s.Fits D scope scope') {Γ : Ctx}
@@ -295,11 +295,12 @@ theorem HasType.substTys (hD : D.WellFormed) (hs : s.Fits D scope scope') :
   | _, _, _, _, .break h, _ => .break h
   | _, _, _, _, .continue h, _ => .continue h
   | _, _, _, _, .return he hfit, hfx => .return (HasType.substTys hD hs he hfx) (hfit.substTys s)
-  | _, _, _, _, .perform hne hop hA hB hm he hfit, hfx => by
+  | _, _, _, _, .perform hne hop hA hB hr hm he hfit, hfx => by
     have h := hfit.substTys s
     rw [Ty.substTys_of_params hA.2.1] at h
     rw [Ty.substTys_of_params hB.2.1]
-    exact .perform hne hop hA hB hm (HasType.substTys hD hs he hfx) h
+    exact .perform hne hop hA hB hr ((hs.callAllowed hm).substTys_effects s)
+      (HasType.substTys hD hs he hfx) h
   | _, _, _, _, .resume hr hB hR he hfit, hfx => by
     have h := hfit.substTys s
     rw [Ty.substTys_of_params hB.2.1] at h
@@ -429,7 +430,7 @@ theorem TypeArgsFit.fits (hD : D.WellFormed) {d : FnDecl} (hd : d ∈ D.fns) {sc
     (hscope : scope.types = []) {types : List Ty} (h : TypeArgsFit D scope d.typeParams types) :
     (d.typeArgs types).Fits D d.scope d.scope.instantiated := by
   refine ⟨fun p hp => ?_, fun p hp => ?_, fun p hp => ?_, fun _ h => h, fun _ _ h => h,
-    fun _ _ h => h, fun p hp σ hl fT hfT => ?_⟩
+    fun _ _ h => h, fun p hp σ hl fT hfT => ?_, fun p hp σ hl => ?_⟩
   · obtain ⟨-, hτ⟩ := List.of_mem_zip hp
     obtain ⟨_, _, hc, hw, _⟩ := Forall₂.exists_of_mem_right h hτ
     exact Ty.ground_of_wellFormed hc hw hscope
@@ -449,10 +450,16 @@ theorem TypeArgsFit.fits (hD : D.WellFormed) {d : FnDecl} (hd : d ∈ D.fns) {sc
     rw [FnDecl.typeArgs] at hl
     rw [hl] at hl'
     cases hl'
-    rcases (hb.2 fT hfT).2 with hr | ⟨q, hq, _⟩
+    rcases (hb.2.1 fT hfT).2 with hr | ⟨q, hq, _⟩
     · exact .inl hr
     · rw [hscope] at hq
       exact nomatch hq
+  · obtain ⟨τ, hl', _, _, hb⟩ := Forall₂.lookup_zip h (hD.typeParams d hd) hp
+    rw [FnDecl.typeArgs] at hl
+    rw [hl] at hl'
+    cases hl'
+    have := hb.2.2
+    rwa [hscope] at this
 
 /-- Closed type arguments have no row variable for an instantiation to replace. -/
 theorem TypeArgsFit.substRows {scope : RowScope} {ps : List TypeParam} {τs : List Ty}

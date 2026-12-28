@@ -1,0 +1,6 @@
+pub fn split_bill(total: i64, weights: List<i64>) -> List<i64> {
+  let whole = i64.sum(weights)
+  var shares = weights.map(|w| total * w / whole)
+  if i64.sum(shares) < total { shares[0] += 1 }
+  shares
+}

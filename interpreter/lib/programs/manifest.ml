@@ -17,6 +17,7 @@ type entry = {
 
 type t = {
   name : string option;
+  edition : string option;
   links : (string * int) list;
   declares : bool;
   entries : entry list;
@@ -227,7 +228,7 @@ let link r (v : Toml.value) =
       wrong r "`link`" "a list of strings" v;
       []
 
-let package r (name, links) (v : Toml.value) =
+let package r (name, edition, links) (v : Toml.value) =
   match v.kind with
   | Table t ->
       List.iter
@@ -238,13 +239,14 @@ let package r (name, links) (v : Toml.value) =
               problem r e.value.at
                 (Printf.sprintf "`%s` isn't a valid package name" s)
           | "name", _ -> wrong r "a package's name" "a string" e.value
-          (* editions.edition: the editions are 2027 alone. *)
-          | "edition", String "2027" -> ()
+          (* editions.edition *)
+          | "edition", String s when List.mem s Editions.all ->
+              edition := Some s
           | "edition", String s ->
               problem r e.value.at
                 (Printf.sprintf
-                   "this manifest's edition is `%s`, and the editions are 2027"
-                   s)
+                   "this manifest's edition is `%s`, and the editions are %s" s
+                   Editions.listed)
           | "edition", _ -> wrong r "a package's edition" "a string" e.value
           | "link", _ -> links := link r e.value
           | key, _ ->
@@ -275,6 +277,7 @@ let read text =
   | Error (at, why) ->
       {
         name = None;
+        edition = None;
         links = [];
         declares = false;
         entries = [];
@@ -283,11 +286,11 @@ let read text =
   | Ok root ->
       let r = { problems = [] } in
       let name = ref None and declares = ref true and entries = ref [] in
-      let links = ref [] in
+      let links = ref [] and edition = ref None in
       List.iter
         (fun (e : Toml.entry) ->
           match (e.key, e.value.kind) with
-          | "package", _ -> package r (name, links) e.value
+          | "package", _ -> package r (name, edition, links) e.value
           | "dependencies", Table t -> entries := dependencies r t
           | "dependencies", _ ->
               declares := false;
@@ -301,6 +304,7 @@ let read text =
         root.entries;
       {
         name = !name;
+        edition = !edition;
         links = !links;
         declares = !declares;
         entries = !entries;

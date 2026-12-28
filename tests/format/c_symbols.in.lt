@@ -1,0 +1,17 @@
+// A foreign function's C symbol stays on the line where the signature or its `without` clause ends,
+// and that line, with the symbol, fits in 100 columns: the clause goes to the next line, or the
+// parameter list breaks, when it doesn't.
+use std.c
+
+extern fn sdl_init(flags: u32)->i32="SDL_Init"
+
+pub extern fn sdl_quit()
+  without panic   =   "SDL_Quit"
+
+extern fn parser_create(encoding: c.Str, separator: i32, memory: c.Ptr<u8>, size: i64) -> i32 = "XM"
+
+extern fn parser_create(encoding: c.Str, separator: i32, memory: c.Ptr<u8>, size: i64) -> i32 = "XML"
+
+extern fn parser_reset(parser: c.Ptr<u8>, encoding: c.Str) -> bool without alloc, panic = "XML_Stop"
+
+extern fn parser_reset(parser: c.Ptr<u8>, encoding: c.Str) -> bool without alloc, panic = "XML_Reset"

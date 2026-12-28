@@ -76,7 +76,11 @@ let stored_entry = tag "index" [ var_e "m"; var_e "p" ]
 (* [m[k]]: the value of [k], or a panic with [missing-key] when it has no entry (std.maps),
    the panic of the calculus's own map, empty, at [()]. *)
 let index (at : at) cx k v m key =
-  let missing = map_op "index" [ map_op "new" []; unit_e ] in
+  let empty = Types.Con (map_item, [ Types.Tuple []; v ]) in
+  let missing =
+    let_e cx "none" empty (map_op "new" [])
+      (map_op "index" [ var_e "none"; unit_e ])
+  in
   let f =
     finding at cx "index" k v [] v (fun () ->
         tag "if" [ found; ty cx v; value_of stored_entry; missing ])

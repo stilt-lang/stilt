@@ -1,0 +1,21 @@
+title = "Balances after a list of operations"
+kind = "model"
+difficulty = 2
+function = "balances"
+params = [["operations", "list<Operation>"]]
+returns = "map<str, int>"
+raises = true
+statement = """
+Every account starts at 0. Apply the operations in order and give the balance of each account that
+an operation names. An amount is always positive.
+
+- A withdrawal or a transfer that would leave its account below 0 raises `overdraft: ACCOUNT`.
+- `Close` removes an account whose balance is 0. With any other balance, or for an account that no
+  operation has named, it raises `can't close: ACCOUNT`. An operation may name the account again
+  later, which opens it at 0.
+"""
+[types.Operation.variants]
+Deposit = { account = "str", amount = "int" }
+Withdraw = { account = "str", amount = "int" }
+Transfer = { source = "str", target = "str", amount = "int" }
+Close = { account = "str" }

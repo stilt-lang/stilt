@@ -1,0 +1,36 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | 500000
+//~ | leaf
+
+// Releasing a value takes no stack in proportion to its depth, so a tree half a million nodes
+// deep on its left goes when it is replaced, and the program goes on.
+
+type Tree = | Leaf | Node(Tree, i64, Tree)
+
+fn deep(n: i64) -> Tree {
+  var t = Leaf
+  for i in 0..n { t = Node(t, i, Leaf) }
+  t
+}
+
+fn left_depth(t: Tree) -> i64 {
+  var at = t
+  var n = 0
+  loop {
+    match at {
+      Leaf => { return n }
+      Node(l, _, _) => { at = l }
+    }
+    n += 1
+  }
+}
+
+fn name(t: Tree) -> str { match t { Leaf => "leaf", Node(_, _, _) => "node" } }
+
+fn main() / io {
+  var t = deep(500_000)
+  print("{left_depth(t)}")
+  t = Leaf
+  print(name(t))
+}

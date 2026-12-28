@@ -1,0 +1,24 @@
+//~ rule: builds.dropped-checks
+//~ args: 2
+//~ stdout:
+//~ | start
+//~ panic: bounds
+//~ panic-at: kept_check_list_replaced.lt:16:3
+
+// `i` is in bounds of the list that `xs` is given, and not of the one that replaces it, so the
+// test above proves nothing of `xs[i]`.
+
+use std.cli
+
+fn picks(inout xs: List<i64>, i: i64) -> i64 {
+  if i < 0 || i >= xs.len() { return 0 }
+  xs = [1]
+  xs[i]
+}
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 0
+  print("start")
+  var xs = [1, 2, 3]
+  print("{picks(inout xs, k)}")
+}

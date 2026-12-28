@@ -1,0 +1,47 @@
+//~ rule: builds.fusion
+//~ run-output: "200 50 580"
+
+// The code between two loops runs after the first. As one loop, it would run before: in `reads`
+// `k` would be 0, in `writes_what_the_first_reads` the first loop would multiply by 5, and in
+// `writes_what_the_first_writes` the last element, 4, would stay in `last`.
+
+fn reads(xs: List<i64>) -> i64 {
+  var out = []
+  var s = 0
+  for x in xs {
+    out.push(x)
+    s = s +% x
+  }
+  let k = s *% 2
+  var t = 0
+  for y in out { t = t +% y *% k }
+  t
+}
+
+fn writes_what_the_first_reads(xs: List<i64>) -> i64 {
+  var out = []
+  var k = 1
+  for x in xs { out.push(x *% k) }
+  k = 5
+  var t = 0
+  for y in out { t = t +% y *% k }
+  t
+}
+
+fn writes_what_the_first_writes(xs: List<i64>) -> i64 {
+  var out = []
+  var last = 7
+  for x in xs {
+    out.push(x)
+    last = x
+  }
+  last = 0
+  var t = 0
+  for y in out { t = t *% 3 +% y }
+  t *% 10 +% last
+}
+
+fn main() / io {
+  let xs = [1, 2, 3, 4]
+  print("{reads(xs)} {writes_what_the_first_reads(xs)} {writes_what_the_first_writes(xs)}")
+}

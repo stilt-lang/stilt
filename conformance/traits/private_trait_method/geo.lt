@@ -1,0 +1,27 @@
+pub type Job = { run: fn(i64) -> i64 }
+
+pub fn job() -> Job { Job { run: |n| n + 1 } }
+
+trait Twice {
+  const ZERO: i64
+
+  fn twice(self) -> i64
+}
+
+impl Twice for i64 {
+  const ZERO: i64 = 0
+
+  fn twice(self) -> i64 { self * 2 }
+}
+
+trait Hidden {
+  fn run(self, n: i64) -> i64
+
+  fn label(self) -> str
+}
+
+impl Hidden for Job {
+  fn run(self, n: i64) -> i64 { n * 100 }
+
+  fn label(self) -> str { "geo" }
+}

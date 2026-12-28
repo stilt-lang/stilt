@@ -1,0 +1,14 @@
+[
+  {"public": true, "args": ["x1 = 42"], "want": [{"Name": {"name": "x1"}}, {"Symbol": {"symbol": "="}}, {"Number": {"value": 42}}]},
+  {"public": true, "args": ["a <= \"hi # there\" # end"], "want": [{"Name": {"name": "a"}}, {"Symbol": {"symbol": "<="}}, {"Text": {"text": "hi # there"}}]},
+  {"args": [""], "want": []},
+  {"args": ["# only a comment"], "want": []},
+  {"args": ["1 # one\n2"], "want": [{"Number": {"value": 1}}, {"Number": {"value": 2}}]},
+  {"args": ["a==b!=c>=d<e"], "want": [{"Name": {"name": "a"}}, {"Symbol": {"symbol": "=="}}, {"Name": {"name": "b"}}, {"Symbol": {"symbol": "!="}}, {"Name": {"name": "c"}}, {"Symbol": {"symbol": ">="}}, {"Name": {"name": "d"}}, {"Symbol": {"symbol": "<"}}, {"Name": {"name": "e"}}]},
+  {"args": ["==="], "want": [{"Symbol": {"symbol": "=="}}, {"Symbol": {"symbol": "="}}]},
+  {"args": ["\"say \\\"hi\\\" \\\\ \\n\""], "want": [{"Text": {"text": "say \"hi\" \\ \\n"}}]},
+  {"args": ["\"\"(\"\")"], "want": [{"Text": {"text": ""}}, {"Symbol": {"symbol": "("}}, {"Text": {"text": ""}}, {"Symbol": {"symbol": ")"}}]},
+  {"args": ["x = \"open"], "raises": "unterminated text"},
+  {"args": ["\"ends with \\\""], "raises": "unterminated text"},
+  {"args": ["= ="], "want": [{"Symbol": {"symbol": "="}}, {"Symbol": {"symbol": "="}}]}
+]

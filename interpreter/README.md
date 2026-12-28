@@ -55,7 +55,7 @@ opam exec --switch=. -- dune build
 opam exec --switch=. -- dune test
 ```
 
-`just conformance` runs the [conformance suite](../conformance/) against it. Beside the commands of the protocol, `stilt-ref model PROGRAM` writes a program without errors as JSON in the Lean model's calculus, or ends with status 125 when the program uses something the calculus lacks, which it names, so that the model runs the suite's programs too ([formal/README.md](../formal/README.md#executable-semantics)).
+`just conformance` runs the [conformance suite](../conformance/) against it. Beside the commands of the protocol, `stilt-ref model PROGRAM [ARGS]` writes a program and the arguments it runs with as JSON in the Lean model's calculus, or ends with status 77 when the program uses something the calculus lacks, which it names, so that the model runs the suite's programs too ([formal/README.md](../formal/README.md#executable-semantics)).
 
 It calls C through libffi ([c.both-implementations](../reference/20-builds.md#c.both-implementations)), from stubs of its own (`lib/foreign_stubs.c`), the one C library it links: macOS's SDK holds it, and Linux's `libffi-dev` gives it. A lent list is copied into a C buffer, and back into the list after `with_mut_ptr`'s closure returns.
 

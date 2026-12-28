@@ -111,6 +111,28 @@ theorem eval_facts : ∀ n (c : Expr) (b : Bool) (s s' : Copy.State),
               subst hf
               exact ⟨a, vs, hl, hx, by simpa [Cmp.ints] using hlt⟩
             · cases hf
+          | lit c k xs left =>
+            obtain ⟨vs, hx, hr⟩ := hran
+            have hlt := Cmp.norm_ints hr.symm
+            intro f hf
+            simp only [testFacts] at hf
+            split at hf
+            · rename_i hc
+              simp only [beq_iff_eq] at hc
+              rw [hc] at hlt
+              simp only [List.mem_singleton] at hf
+              subst hf
+              exact ⟨vs, hx, by simpa [Cmp.ints] using hlt⟩
+            · split at hf
+              · rename_i _ hc
+                simp only [beq_iff_eq] at hc
+                rw [hc] at hlt
+                simp only [List.mem_singleton] at hf
+                subst hf
+                refine ⟨vs, hx, ?_⟩
+                simp only [Cmp.ints, decide_eq_true_eq] at hlt
+                omega
+              · cases hf
       · rename_i a k
         split
         · rename_i hb
@@ -125,6 +147,20 @@ theorem eval_facts : ∀ n (c : Expr) (b : Bool) (s s' : Copy.State),
             exact eval_contains_true hk h
           · exact Frame.Meets.nil _
         · exact Frame.Meets.nil _
+      · rename_i a
+        split
+        · exact Frame.Meets.nil _
+        · rename_i hb
+          simp only [Bool.not_eq_true] at hb
+          subst hb
+          cases ha : a.readVar? with
+          | none => exact Frame.Meets.nil _
+          | some xs =>
+            intro f hf
+            simp only [Option.map_some, Option.getD_some, List.mem_singleton] at hf
+            subst hf
+            rw [Expr.eq_of_readVar? ha] at h
+            exact eval_isEmpty_false h
       · exact Frame.Meets.nil _
     · exact Frame.Meets.nil _
 

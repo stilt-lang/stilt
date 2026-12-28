@@ -17,16 +17,21 @@ variable {runR run : Expr → Eval Copy.State Value}
 /-- A store in range of a list keeps every term but the value given. -/
 theorem nu_store {fr : Copy.Frame} {x : Name} {u₀ u u₁ : Value} {k : Int} {st : List Value}
     {v : Value} (hl : fr.lookup x = some u₀) (hs : u₀.set [.index k] u = .ok u₁) {t : Term}
-    (ht : (!t.isRes) = true) : Copy.Frame.nu (assocSet fr x u₁) st v t = fr.nu st v t := by
+    (ht : (!t.isRes) = true) (hc : t.keyClear x = true) :
+    Copy.Frame.nu (assocSet fr x u₁) st v t = fr.nu st v t := by
   have hx : (fr.lookup x).isSome = true := by simp [hl]
-  have hlen : u₁.intOr = u₀.intOr ∧ u₁.lenOr = u₀.lenOr := by
+  have hlist : ∃ vs vs', u₀ = .list vs ∧ u₁ = .list vs' ∧ vs'.length = vs.length := by
     cases u₀ <;> simp only [Value.set] at hs <;> try cases hs
     rename_i vs
     split at hs
     · simp only [Functor.map, Except.map, Except.ok.injEq] at hs
       subst hs
-      simp [Value.intOr, Value.lenOr]
+      exact ⟨vs, _, rfl, rfl, List.length_set⟩
     · cases hs
+  obtain ⟨vs, vs', rfl, rfl, hvl⟩ := hlist
+  have hlen : (Value.list vs').intOr = (Value.list vs).intOr ∧
+      (Value.list vs').lenOr = (Value.list vs).lenOr := by
+    simp [Value.intOr, Value.lenOr, hvl]
   cases t with
   | res | reslen => simp [Term.isRes] at ht
   | val y | len y =>
@@ -34,28 +39,46 @@ theorem nu_store {fr : Copy.Frame} {x : Name} {u₀ u u₁ : Value} {k : Int} {s
     · subst hy
       simp [Copy.Frame.nu, lookup_assocSet_self _ _ _ hx, hl, hlen.1, hlen.2]
     · simp [Copy.Frame.nu, lookup_assocSet_ne _ _ hy]
+  | has m k =>
+    simp only [Term.keyClear, decide_eq_true_eq] at hc
+    simp only [Copy.Frame.nu]
+    by_cases hm : m = x
+    · subst hm
+      have hp : ∀ fr' (ws : List Value), fr'.lookup m = some (.list ws) → k.present fr' m = false := by
+        intro fr' ws h
+        unfold KeyTerm.present
+        rw [h]
+        cases k.value fr' <;> rfl
+      rw [hp _ vs' (lookup_assocSet_self _ _ _ hx), hp _ vs hl]
+    · rw [KeyTerm.present_congr fun y hy => ?_]
+      have hy' : y ≠ x := by
+        rcases List.mem_cons.1 hy with rfl | hy
+        · exact hm
+        · exact fun e => hc (e ▸ hy)
+      exact lookup_assocSet_ne _ _ hy'
   | zero | opnd _ | opndLen _ => rfl
 
-theorem Facts.Holds.noResWithin {F : Facts} {ν ν' : Valuation} {d : Nat} (h : F.Holds ν)
-    (hk : ∀ t, (!t.isRes) = true → t.below d = true → ν' t = ν t) : (F.noRes.within d).Holds ν' := by
+theorem Facts.Holds.noResWithinKeep {F : Facts} {ν ν' : Valuation} {d : Nat} {p : Term → Bool}
+    (h : F.Holds ν) (hk : ∀ t, (!t.isRes) = true → t.below d = true → p t = true → ν' t = ν t) :
+    ((F.noRes.within d).restrict p).Holds ν' := by
   refine ⟨fun e he => ?_, fun t ht => ?_⟩
   · simp only [Facts.within, Facts.noRes, Facts.restrict, List.mem_filter, Bool.and_eq_true] at he
-    obtain ⟨⟨he, h1, h2⟩, h3, h4⟩ := he
+    obtain ⟨⟨⟨he, h1, h2⟩, h3, h4⟩, h5, h6⟩ := he
     have := h.1 e he
     simp only [Diff.Holds] at this ⊢
-    rw [hk _ h1 h3, hk _ h2 h4]; exact this
+    rw [hk _ h1 h3 h5, hk _ h2 h4 h6]; exact this
   · simp only [Facts.within, Facts.noRes, Facts.restrict, List.mem_filter] at ht
-    obtain ⟨⟨ht, h1⟩, h2⟩ := ht
-    rw [hk _ h1 h2]; exact h.2 t ht
+    obtain ⟨⟨⟨ht, h1⟩, h2⟩, h3⟩ := ht
+    rw [hk _ h1 h2 h3]; exact h.2 t ht
 
 /-- The step of a store, once the index and the value met their facts: `storeRes` holds. -/
 theorem storeStep_sat (w : WriteBack) {d : Nat} {ri rv : Res} {x : Name} {k : Int} {u : Value}
     {st : List Value} {fr : Copy.Frame} {wd : World} (hd : st.length = d)
     (hu : rv.post.Holds (fr.nu (st ++ [.int k]) u)) :
     ((Eval.update fun s => (Copy.memoryWith w).write s x [.index k] u) >>= fun _ =>
-        (Pure.pure Value.unit : Eval Copy.State Value)) (fr, wd) |>.Sat ((storeRes d ri rv).Done st)
-      (fun s => (storeRes d ri rv).brk.Holds (s.1.nu st .unit))
-      (fun s => (storeRes d ri rv).cont.Holds (s.1.nu st .unit)) := by
+        (Pure.pure Value.unit : Eval Copy.State Value)) (fr, wd) |>.Sat ((storeRes d x ri rv).Done st)
+      (fun s => (storeRes d x ri rv).brk.Holds (s.1.nu st .unit))
+      (fun s => (storeRes d x ri rv).cont.Holds (s.1.nu st .unit)) := by
   simp only [Bind.bind, Eval.bind, Eval.update]
   cases hl : fr.lookup x with
   | none => simp [Copy.memoryWith, Frames.withWorld, Copy.frames, Copy.write, hl, Outcome.bind, Outcome.fault, Functor.map, Except.map, Outcome.Sat]
@@ -68,9 +91,10 @@ theorem storeStep_sat (w : WriteBack) {d : Nat} {ri rv : Res} {x : Name} {k : In
       have hw : (Copy.memoryWith w).write (fr, wd) x [.index k] u = .ok (assocSet fr x u₁, wd) := by
         simp [Copy.memoryWith, Frames.withWorld, Copy.frames, Copy.write, hl, hs, Functor.map, Except.map]
       rw [hw]
-      have h : (rv.post.noRes.within d).Holds (Copy.Frame.nu (assocSet fr x u₁) st .unit) :=
-        hu.noResWithin fun t h1 h2 => by
-          rw [nu_store hl hs h1, Copy.Frame.nu_noRes h1 (v := .unit) (v' := u)]
+      have h : ((rv.post.noRes.within d).restrict (Term.keyClear x)).Holds
+          (Copy.Frame.nu (assocSet fr x u₁) st .unit) :=
+        hu.noResWithinKeep fun t h1 h2 h3 => by
+          rw [nu_store hl hs h1 h3, Copy.Frame.nu_noRes h1 (v := .unit) (v' := u)]
           subst hd
           exact (Copy.Frame.nu_push h2).symm
       exact ⟨h, fun _ => h, fun _ => h⟩
@@ -83,7 +107,7 @@ theorem agree_storeParts (w : WriteBack) (ih : AgreeRun runR run) {L : Bool} {d 
     (hd : st.length = d) (hF : F.Holds (s.1.nu st .unit))
     (hwr : ∀ s k u, (an L (d + 1) ((an L d F i).post.push d) v).post.Holds
       (s.1.nu (st ++ [.int k]) u) → wr' s [.index k] u = (Copy.memoryWith w).write s x [.index k] u) :
-    (storeRes d (an L d F i) (an L (d + 1) ((an L d F i).post.push d) v)).Agrees st
+    (storeRes d x (an L d F i) (an L (d + 1) ((an L d F i).post.push d) v)).Agrees st
       (do let p ← Eval.path runR [.index i]; let u ← runR v
           Eval.update fun s => wr' s p u
           Pure.pure .unit)

@@ -102,6 +102,19 @@ fn a_delta_whose_base_is_itself_is_corrupt() {
 }
 
 #[test]
+fn a_base_further_back_than_a_number_holds_is_corrupt() {
+    // Seven bits a byte: ten bytes make the largest `usize`, and an eleventh follows.
+    let mut delta = header(6, 3);
+    delta.extend([0xfe; 9]);
+    delta.extend([0xff, 0]);
+    delta.extend(compress_to_vec_zlib(&[0, 0, 0], 6));
+    let (data, offsets) = pack(&[delta]);
+    assert!(read_sent(&data).is_err());
+    let index = index(&[(id(1), offsets[0])]);
+    assert!(read_indexed(index, data).is_err());
+}
+
+#[test]
 fn deltas_based_on_each_other_end() {
     let delta_on = |base: Id| {
         let mut object = header(7, 3);
@@ -112,6 +125,23 @@ fn deltas_based_on_each_other_end() {
     let (data, offsets) = pack(&[delta_on(id(2)), delta_on(id(1))]);
     let index = index(&[(id(1), offsets[0]), (id(2), offsets[1])]);
     let error = read_indexed(index, data).unwrap_err();
+    assert!(error.contains("deep"), "{error}");
+}
+
+#[test]
+fn a_chain_past_4095_deltas_is_refused() {
+    // Each delta stands on the one before it, and inserts two bytes of its own.
+    let chain = |deltas: u16| {
+        let mut objects = vec![whole(3, &[0xff, 0xff])];
+        for n in 0..deltas {
+            let back = u8::try_from(objects.last().unwrap().len()).unwrap();
+            let [high, low] = n.to_be_bytes();
+            objects.push(offset_delta(back, &[2, 2, 2, high, low]));
+        }
+        pack(&objects).0
+    };
+    assert_eq!(read_sent(&chain(4095)), Ok(4096));
+    let error = read_sent(&chain(4096)).unwrap_err();
     assert!(error.contains("deep"), "{error}");
 }
 

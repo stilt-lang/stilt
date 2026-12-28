@@ -13,6 +13,7 @@ use crate::implements::{Bounds, implements_trait};
 use crate::ty::{Ty, instantiate};
 
 mod growth;
+pub use growth::grows;
 
 /// The depth of a type with no values.
 pub const INFINITE: u32 = u32::MAX;

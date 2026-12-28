@@ -47,9 +47,9 @@ private def fns : List FnDecl := [
       (.seq (.perform fail (.var "x")) (.assign ⟨"x", []⟩ (.int 0))), {}⟩]
 
 private def decls : Decls :=
-  ⟨[⟨"AroundAsk", [("ask", .fn [(.let, .unit)] .i64 controlRow)], []⟩,
-      ⟨"ToDefault", [("fail", .fn [(.let, .i64)] .i64 controlRow)], []⟩],
-    [], fns, [], [], [], [⟨"Ask", [("ask", .unit, .i64)]⟩, ⟨"Fail", [("fail", .i64, .i64)]⟩], []⟩
+  ⟨[⟨"AroundAsk", [("ask", .fn [(.let, .unit)] .i64 controlRow)], [], []⟩,
+      ⟨"ToDefault", [("fail", .fn [(.let, .i64)] .i64 controlRow)], [], []⟩],
+    [], fns, [], [], [], [⟨"Ask", [("ask", .unit, .i64, Row.pure)]⟩, ⟨"Fail", [("fail", .i64, .i64, Row.pure)]⟩], []⟩
 
 /-- `f(inout n)`. -/
 private def callInout (f : Name) : Expr := .call (.fnRef f [] []) [.inout ⟨"n", []⟩] .unit

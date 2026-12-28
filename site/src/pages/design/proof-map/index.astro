@@ -1,7 +1,8 @@
 ---
 // The proof map: the Lean model's one soundness theorem, what it covers of the Reference, and
-// every declaration behind it, all read from what `just proof-map` extracts from the compiled
-// model (src/lib/proofmap.ts), so nothing on this page is written by hand.
+// every declaration behind it, read from what `just proof-map` extracts from the compiled model
+// (src/lib/proofmap.ts): each name, statement, status and count is the model's. The citations, and
+// what they leave out, are their authors' words.
 import Explorer from "../../../components/ProofExplorer.astro";
 import Territory from "../../../components/ProofTerritory.astro";
 import Doc from "../../../layouts/Doc.astro";
@@ -9,8 +10,10 @@ import { escape } from "../../../lib/highlight";
 import { place } from "../../../lib/map";
 import { render } from "../../../lib/markdown";
 import { sidebar } from "../../../lib/nav";
+import { read } from "../../../lib/repo";
 import {
-  type Chapter, type Field, beside, counts, meaningChapters, paragraphHref, proofMap, sourceHref,
+  type Chapter, type Field, type Paragraph, beside, counts, labels, meaningChapters, modeled,
+  paragraphHref, proofMap, sourceHref, statable, statuses,
 } from "../../../lib/proofmap";
 
 const map = proofMap();
@@ -20,11 +23,25 @@ const doc = (text: string | undefined, from: string) => (text ? render(text, { f
 const sound = map ? map.decls[map.soundness] : null;
 const theorems = map ? map.decls.filter((d) => d.k === "theorem").length : 0;
 const reached = map ? map.decls.filter((d) => d.r).length : 0;
-const all = map ? map.chapters.flatMap((c) => c.paragraphs) : [];
 const parts = map ? meaningChapters(map) : { meaning: [], outside: [] };
-const meaning = counts(parts.meaning.flatMap((c) => c.paragraphs));
-const labels = { theorem: "In the theorem", model: "Modeled apart", described: "Described", none: "Not modeled" } as const;
-const statuses = ["theorem", "model", "described", "none"] as const;
+const all = map ? map.chapters.flatMap((c) => c.paragraphs) : [];
+const total = counts(all);
+const inPart = (ps: Paragraph[]) => ps.filter((p) => p.missing).length;
+const behind = all.filter((p) => p.status === "stated" || p.status === "used");
+const unused = map ? map.accepted.filter((f) => !f.u).length : 0;
+// The site shows formal/README.md as its lines, so the link names the heading's.
+const heading = read("formal/README.md").split("\n").indexOf("## Where the model departs from the Reference");
+if (heading < 0) throw new Error("formal/README.md no longer says where the model departs from the Reference");
+const departures = sourceHref({ f: "formal/README.md", l: heading + 1 });
+const about = {
+  stated: "a theorem that `soundness` rests on is about it, or a promise of `soundness` itself.",
+  used: "a definition that the proof rests on writes it down, as a rule of typing or a step of a run.",
+  checked: "only a check that the proof never uses asks for it. `soundness` promises nothing of it, and would be proved the same without it.",
+  apart: "declarations that `soundness` doesn't rest on write it down, or prove something of it on its own.",
+  described: "only a module's documentation names it.",
+  none: "nothing in the model names it, and something could.",
+  outside: "it is about what a command prints, another program, a limit or a release, so no theorem about programs could state it.",
+} as const;
 // The sections exist only with a map, so without one the page lists none of them.
 const headings = !map ? [] : [
   { depth: 2, id: "map", text: "The map" },
@@ -37,8 +54,9 @@ const headings = !map ? [] : [
 const decl = (i: number) => map!.decls[i];
 const link = (i: number) => `#decl=${encodeURIComponent(decl(i).n)}`;
 const share = (c: Chapter) => {
-  const n = counts(c.paragraphs);
-  return statuses.map((s) => ({ s, n: n[s], w: (100 * n[s]) / Math.max(1, c.paragraphs.length) }));
+  const could = statable(c.paragraphs);
+  const n = counts(could);
+  return statuses.map((s) => ({ s, n: n[s], w: (100 * n[s]) / Math.max(1, could.length) }));
 };
 ---
 
@@ -50,14 +68,20 @@ const share = (c: Chapter) => {
       <p>
         <a href={place("formal/README.md") ?? "/source/formal/"}>The Lean model</a> states a core
         calculus of Stilt and proves one theorem about it, <code>soundness</code>. This page is
-        generated from the compiled model each time the site is built: every statement, name and
-        citation below comes from the proofs themselves.
+        generated each time the site is built: every statement and name comes from the compiled
+        model; each citation is its author's, in the declaration's doc comment, and no tool checks
+        that the declaration says what the paragraph does.
+      </p>
+      <p>
+        The theorem is about the calculus, not about the compiler: no tool compares the compiler's
+        checks with these. The calculus also leaves out parts of the language, which{" "}
+        <a href={departures}>Where the model departs from the Reference</a> lists.
       </p>
       <div class="stats">
         <div><b>{map.decls.length.toLocaleString("en")}</b><span>declarations</span></div>
         <div><b>{theorems.toLocaleString("en")}</b><span>theorems</span></div>
         <div><b>{reached.toLocaleString("en")}</b><span>behind <code>soundness</code></span></div>
-        <div><b>{meaning.theorem}</b><span>paragraphs in the theorem</span></div>
+        <div><b>{behind.length}</b><span>paragraphs behind the theorem, {inPart(behind)} known to be in part</span></div>
         <div class={map.problems.length ? "bad" : "good"}><b>{map.problems.length ? map.problems.length : "0"}</b><span>{map.problems.length ? "problems" : "sorry, no axiom of its own"}</span></div>
       </div>
 
@@ -74,9 +98,10 @@ const share = (c: Chapter) => {
       <div class="split">
         <section>
           <h3>The checks <span class="sub">Program.Accepted</span></h3>
+          {unused > 0 && <p class="about">The proof uses {map.accepted.length - unused} of these {map.accepted.length} checks. No promise rests on the other {unused}, each marked so.</p>}
           {map.accepted.map((f: Field) => (
             <article class="field">
-              <h4><code>{f.n}</code></h4>
+              <h4><code>{f.n}</code>{!f.u && <span class="unused">no promise</span>}</h4>
               <div class="doc" set:html={doc(f.d, "formal/Stilt/Accepted.lean")} />
               <pre class="lean small"><code>{f.t}</code></pre>
               <p class="cites">{f.c.map((id) => <a class="chip" href={paragraphHref(map, id)}>{id}</a>)}</p>
@@ -100,11 +125,28 @@ const share = (c: Chapter) => {
 
       <h2 id="reference">The Reference</h2>
       <p>
-        Each paragraph of the Reference is <span class="key theorem">in the theorem</span> when a
-        declaration behind <code>soundness</code> cites it, <span class="key model">modeled apart</span>
-        when only declarations outside it do, <span class="key described">described</span> when only a
-        module's documentation does, and <span class="key none">not modeled</span> otherwise. The model
-        covers what programs mean; the chapters on their text, the tools and the builds are listed after.
+        How much the model says of a paragraph depends on the declarations whose doc comments cite it.
+        Each of the {all.length.toLocaleString("en")} paragraphs has the first of these that holds:
+      </p>
+      <ul class="statuses">
+        {statuses.map((s) => (
+          <li><span class={`key ${s}`}>{labels[s]}</span><span class="num">{total[s]}</span><span set:html={render(about[s], { from: "formal/README.md" }).html.replace(/<\/?p>/g, "")} /></li>
+        ))}
+      </ul>
+      <p>
+        So the model cites {modeled(all).length} of the {statable(all).length} paragraphs that a theorem
+        could state, and {total.none + total.described} are missing from it.
+      </p>
+      <p>
+        <span class="key stated part">A half-filled mark</span> says that a part of the paragraph is known
+        to be missing, and its entry names the part. {inPart(modeled(all))} paragraphs have one. A
+        paragraph without it may miss a part too: a reading of 60 paragraphs behind the theorem, drawn
+        at random, found a part missing from about four in ten. The marks so far come from that reading
+        and from what the model's authors list.
+      </p>
+      <p>
+        The model covers what programs mean. The chapters on their text, the tools and the builds are
+        listed after.
       </p>
       {[{ title: "What programs mean", chapters: parts.meaning, open: true }, { title: "Text, tools and builds", chapters: parts.outside, open: false }].map((group) => (
         <section class="chapters">
@@ -114,14 +156,16 @@ const share = (c: Chapter) => {
               <summary>
                 <span class="name">{c.title}</span>
                 <span class="bar">{share(c).map((x) => x.n > 0 && <i class={x.s} style={`width:${x.w}%`} title={`${x.n} ${labels[x.s].toLowerCase()}`} />)}</span>
-                <span class="num">{counts(c.paragraphs).theorem + counts(c.paragraphs).model}/{c.paragraphs.length}</span>
+                <span class="num" title="paragraphs that the model cites, of those that a theorem could state">{modeled(c.paragraphs).length}/{statable(c.paragraphs).length}</span>
               </summary>
               <ul class="paras">
                 {c.paragraphs.map((p) => (
                   <li>
-                    <i class={`dot ${p.status}`} title={labels[p.status]} />
+                    <i class={`dot ${p.status}${p.missing ? " part" : ""}`} title={`${labels[p.status]}${p.missing ? ", in part" : ""}`} />
                     <a href={paragraphHref(map, p.id)}><code>{p.id}</code></a>
                     <span class="text">{p.text}</span>
+                    {p.missing && <span class="missing">Missing: <Fragment set:html={render(p.missing.join(" "), { from: "formal/README.md" }).html.replace(/<\/?p>/g, "")} /></span>}
+                    {p.why && <span class="why">Not for a proof: {p.why}.</span>}
                     {p.by.length > 0 && <span class="by">{p.by.slice(0, 4).map((i) => <a href={link(i)} data-decl={decl(i).n}><code>{decl(i).n}</code></a>)}{p.by.length > 4 && <span class="more">+{p.by.length - 4}</span>}</span>}
                   </li>
                 ))}
@@ -186,12 +230,22 @@ const share = (c: Chapter) => {
   .field details summary { cursor: pointer; font-size: 0.8125rem; color: var(--muted); margin-top: 0.375rem; }
   .cites { margin: 0.5rem 0 0; font-size: 0.8125rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0.375rem; align-items: center; }
   .chip { font-family: var(--mono); font-size: 0.75rem; padding: 0.0625rem 0.4375rem; border-radius: 999px; background: var(--sky-wash); color: var(--sky); text-decoration: none; }
+  .unused { margin-left: 0.5rem; font-size: 0.75rem; font-weight: 400; color: var(--warning); }
+  .stated { --mark: var(--pass); }
+  .used { --mark: color-mix(in srgb, var(--pass) 50%, var(--ground)); }
+  .checked { --mark: var(--warning); }
+  .apart { --mark: var(--sky); }
+  .described { --mark: var(--muted); }
+  .none { --mark: var(--rule-firm); }
+  .outside { --mark: transparent; }
+  .key.outside::before, .dot.outside { box-shadow: inset 0 0 0 1px var(--rule-firm); }
   .key { font-weight: 500; white-space: nowrap; }
   .key::before { content: ""; display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 999px; margin-right: 0.3rem; vertical-align: 0.05rem; }
-  .key.theorem::before, .dot.theorem, .bar .theorem { background: var(--pass); }
-  .key.model::before, .dot.model, .bar .model { background: var(--sky); }
-  .key.described::before, .dot.described, .bar .described { background: var(--warning); }
-  .key.none::before, .dot.none, .bar .none { background: var(--rule-firm); }
+  .key::before, .dot, .bar i { background: var(--mark); }
+  .key.part::before, .dot.part { background: linear-gradient(90deg, var(--mark) 50%, transparent 50%); box-shadow: inset 0 0 0 1px var(--mark); }
+  .statuses { list-style: none; padding: 0; margin: 0.75rem 0; display: flex; flex-direction: column; gap: 0.375rem; }
+  .statuses li { display: grid; grid-template-columns: 12rem 2.5rem minmax(0, 1fr); gap: 0.75rem; align-items: baseline; font-size: 0.9375rem; line-height: 1.45; }
+  @media (max-width: 40rem) { .statuses li { grid-template-columns: minmax(0, 1fr) 2.5rem; } .statuses li > :last-child { grid-column: 1 / -1; } }
   .chapters h3, .beside h3 { font-size: 1.0625rem; margin: 1.75rem 0 0.5rem; }
   .chapter { border-bottom: 1px solid var(--rule); }
   .chapter summary { display: grid; grid-template-columns: minmax(0, 1fr) 10rem 3.5rem; gap: 0.75rem; align-items: center; padding: 0.5rem 0; cursor: pointer; font-size: 0.9375rem; }
@@ -202,6 +256,8 @@ const share = (c: Chapter) => {
   .paras li { display: grid; grid-template-columns: 0.75rem 15rem minmax(0, 1fr); gap: 0.5rem; align-items: baseline; font-size: 0.8125rem; line-height: 1.45; }
   .paras li > a code { background: none; padding: 0; font-size: 0.75rem; }
   .paras .text { color: var(--ink-soft); }
+  .paras .missing { grid-column: 3; color: var(--warning); }
+  .paras .why { grid-column: 3; color: var(--muted); }
   .paras .by { grid-column: 3; display: flex; flex-wrap: wrap; gap: 0.375rem; }
   .paras .by code { font-size: 0.6875rem; }
   .more { color: var(--muted); font-size: 0.75rem; }

@@ -1,0 +1,12 @@
+── FACT BEYOND A `without` LIMIT ──────────── E0204_lent_records.lt:8:3  [E0204]
+
+Lending a copy of these `Point`s to C allocates, but `draw` says `without
+alloc`:
+
+  7 │ fn draw(points: List<Point>) -> u64 without alloc {
+    │                                             ───── the limit
+  8 │   points.with_ptr(address)
+    │   ^^^^^^^^^^^^^^^^^^^^^^^^
+
+A list of numbers is lent without a copy. Hold these values as a list of
+numbers, or let the caller lend them and pass their `c.Ptr`.

@@ -1,0 +1,12 @@
+title = "Most frequent words"
+kind = "text"
+difficulty = 1
+function = "top_words"
+params = [["text", "str"], ["count", "int"]]
+returns = "list<(str, int)>"
+statement = """
+A word is a run of ASCII letters, as long as possible, and words that differ only in case are the
+same word. Give the most frequent words of the text in lower case, each with how many times it
+appears, the most frequent first. Words that appear equally often come in alphabetical order. Give
+at most `count` words, and fewer when the text has fewer.
+"""

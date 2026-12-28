@@ -106,15 +106,16 @@ end
 end ValueTyping
 
 /-- What type soundness promises of the outcome of a program whose `main` is
-checked against the row `ρ`: the value `()`, which `main` returns (program.main), a raise of the error type that `ρ` allows, a panic, or running out of
-fuel. Never `stuck`, and never a `break`, `continue` or `return` that escapes
-`main`'s body. An error has its type as `Value.Typed` reads it: a
-function value is one whose calls keep the promises of its type. -/
+checked against the row `ρ`: the value `()`, which `main` returns (program.main), a raise of the
+error type that `ρ` allows, a panic, a raise after a `resume` where the program can make one
+(handlers.raise-after-resume), or running out of fuel. Never `stuck`, and never a `break`,
+`continue` or `return` that escapes `main`'s body. An error has its type as `Value.Typed` reads
+it: a function value is one whose calls keep the promises of its type. -/
 def Outcome.Sound {σ : Type} (D : Decls) (ρ : Row) : Outcome σ Value → Prop
   | .done v _ => v = .unit
   | .raised e _ => ∃ E, ρ.raise = some E ∧ Value.Typed D e E.sem
   | .jumped _ _ => False
-  | .panicked _ _ => True
+  | .ended why _ => why = .raisedAfterResume → D.RaisesInControl
   | .performed .. => False
   | .outOfFuel => True
   | .stuck => False
@@ -122,8 +123,9 @@ def Outcome.Sound {σ : Type} (D : Decls) (ρ : Row) : Outcome σ Value → Prop
 /-! ## Statements -/
 
 /-- **Type soundness**. A well-typed program, run as the reference interpreter runs it,
-finishes with `()`, raises an error of the type its row allows, panics, or
-runs out of fuel.
+finishes with `()`, raises an error of the type its row allows, panics, ends by a raise after a
+`resume`, which takes an operation that raises and a handler that takes control of it
+(handlers.raise-after-resume), or runs out of fuel.
 
 Exclusivity isn't among the hypotheses: copy-in, copy-out is sound without it.
 Mutability, the other mode rule, is part of `Program.WellTyped`, and so is the

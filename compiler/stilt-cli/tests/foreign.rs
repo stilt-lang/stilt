@@ -103,23 +103,18 @@ const LENGTH: &str = "use std.c\n\nextern fn strlen(s: c.Str) -> u32\n\nfn main(
                       let n = unsafe because \"with_c_str ends s with a NUL\" {\n    \
                       \"hello\".with_c_str(|s| strlen(s))\n  }\n  print(\"{n}\")\n}\n";
 
-/// A program that links no library calls `strlen` from WASI's C library, whose `size_t` is 32
-/// bits, and from musl's in static x86-64 and aarch64 Linux executables (c.build-targets).
-#[test]
-fn a_program_that_links_none_calls_the_c_library_of_any_target() {
-    let path = common::file("foreign", "strlen", LENGTH);
-    let dir = path.parent().expect("a directory");
-    let linux = dir.join("linux");
-    let built = build(&path, &linux, &["--target", "x86_64-linux"]);
-    assert!(built.status.success(), "{built:?}");
-    let built = build(
-        &path,
-        &dir.join("linux-arm"),
-        &["--target", "aarch64-linux"],
-    );
-    assert!(built.status.success(), "{built:?}");
+/// Builds the program at `path` into `dir`, as static x86-64 and aarch64 Linux executables and as a
+/// WebAssembly module, which prints `expected`.
+fn runs_on_any_target(path: &Path, dir: &Path, expected: &str) {
+    for target in ["x86_64-linux", "aarch64-linux"] {
+        for profile in [&[][..], &["--release"]] {
+            let args = [&["--target", target], profile].concat();
+            let built = build(path, &dir.join(target), &args);
+            assert!(built.status.success(), "{args:?}: {built:?}");
+        }
+    }
     let module = dir.join("program.wasm");
-    let built = build(&path, &module, &["--target", "wasm32-wasip1"]);
+    let built = build(path, &module, &["--target", "wasm32-wasip1"]);
     assert!(built.status.success(), "{built:?}");
     let wasmtime =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/wasm-tools/wasmtime/wasmtime");
@@ -129,7 +124,39 @@ fn a_program_that_links_none_calls_the_c_library_of_any_target() {
         .output()
         .expect("wasmtime runs");
     assert!(ran.status.success(), "{ran:?}");
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "5\n");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+}
+
+/// A program that links no library calls `strlen` from WASI's C library, whose `size_t` is 32
+/// bits, and from musl's in static x86-64 and aarch64 Linux executables (c.build-targets).
+#[test]
+fn a_program_that_links_none_calls_the_c_library_of_any_target() {
+    let path = common::file("foreign", "strlen", LENGTH);
+    runs_on_any_target(&path, path.parent().expect("a directory"), "5\n");
+}
+
+const SHARED: &str = "use other\n\nextern fn abs(n: i32) -> u32\n\n\
+                      extern fn labs(n: i32) -> u32 = \"abs\"\n\n\
+                      fn main() / io {\n  let (a, b) = unsafe because \"any but the least\" {\n    \
+                      (abs(-3), labs(-4))\n  }\n  print(\"{a} {b} {other.magnitude(-5)}\")\n}\n";
+
+/// A static executable binds a symbol that two packages declare with other types once for each
+/// declaration, and one that a string gives by its C name (c.foreign-symbols).
+#[test]
+fn declarations_of_one_symbol_keep_their_types_on_any_target() {
+    let dir = common::directory("foreign", "shared");
+    let other = dir.join("deps/other/src");
+    fs::create_dir_all(&other).expect("the directory can be made");
+    fs::create_dir_all(dir.join("src")).expect("the directory can be made");
+    let write = |path: &str, text: &str| {
+        fs::write(dir.join(path), text).expect("the program can be written");
+    };
+    let grant = "other = { path = \"deps/other\", may = [\"unsafe\"] }";
+    write("stilt.toml", &format!("[dependencies]\n{grant}\n"));
+    write("src/main.lt", SHARED);
+    write("deps/other/stilt.toml", "[package]\nname = \"other\"\n");
+    write("deps/other/src/main.lt", WRAP);
+    runs_on_any_target(&dir, &dir, "3 4 5\n");
 }
 
 const WRAP: &str = "extern fn abs(n: i32) -> i32\n\npub fn magnitude(n: i32) -> i32 {\n  \

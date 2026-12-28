@@ -55,6 +55,10 @@ pub fn evaluate(entry: Entry, bindings: &[&Value], binds: &[Vec<bool>]) -> (Eval
     let start = frame.len();
     frame.resize(start + binds.iter().map(Vec::len).sum::<usize>(), 0);
     let evaluated = run_input(entry, frame.as_mut_ptr() as u64);
+    if matches!(evaluated, Evaluated::Raised(_)) {
+        // The session reports the error, on a line of its own as at a program's end.
+        crate::io::end_line();
+    }
     let mut made = Vec::new();
     // The entry writes the bound values only once the input's body has returned.
     if matches!(evaluated, Evaluated::Value(_)) {

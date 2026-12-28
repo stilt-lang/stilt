@@ -247,7 +247,7 @@ def Agree.relation {σ α β : Type} (Q : σ → σ → α → β → Prop) : Ou
   done a sw b sc := Q sw sc a b
   raised _ _ _ _ := False
   jumped _ _ _ _ := False
-  panicked k _ k' _ := k = k'
+  ended k _ k' _ := k = k'
   performed _ _ _ _ _ _ := False
   resume _ _ _ _ _ := False
 

@@ -179,7 +179,7 @@
       "required": true,
       "types": [
         {
-          "type": "list1_field",
+          "type": "field",
           "named": true
         },
         {
@@ -997,6 +997,10 @@
         },
         {
           "type": "sep",
+          "named": true
+        },
+        {
+          "type": "string",
           "named": true
         },
         {
@@ -2120,10 +2124,6 @@
           "named": true
         },
         {
-          "type": "quote",
-          "named": true
-        },
-        {
           "type": "string",
           "named": true
         }
@@ -2733,11 +2733,11 @@
           "named": true
         },
         {
-          "type": "fn_type",
+          "type": "field",
           "named": true
         },
         {
-          "type": "list1_field",
+          "type": "fn_type",
           "named": true
         },
         {
@@ -3052,6 +3052,10 @@
     "named": false
   },
   {
+    "type": "#",
+    "named": false
+  },
+  {
     "type": "$",
     "named": false
   },
@@ -3073,6 +3077,10 @@
   },
   {
     "type": "&=",
+    "named": false
+  },
+  {
+    "type": "'",
     "named": false
   },
   {
@@ -3213,6 +3221,10 @@
   },
   {
     "type": "?",
+    "named": false
+  },
+  {
+    "type": "@",
     "named": false
   },
   {

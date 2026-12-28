@@ -34,12 +34,10 @@ theorem Holds.assignTo {fr : Copy.Frame} {v u : Value} {x : Name} (h : G.Holds (
   unfold Facts.assignTo
   rw [holds_map]
   refine h.restrict fun t ht => ?_
-  simp only [bne_iff_ne, ne_eq] at ht
+  simp only [decide_eq_true_eq] at ht
   cases t with
   | res | reslen => simp [Copy.Frame.nu]
-  | val y | len y =>
-    have : (y == x) = false := by simpa [Term.name?] using ht
-    simp [Copy.Frame.nu, List.lookup_cons, this]
+  | val _ | len _ | has _ _ => exact Copy.Frame.nu_bind ht
   | zero | opnd _ | opndLen _ => rfl
 
 /-- An assignment to `x` of the value an expression gave (facts.bindings-and-assignments). -/
@@ -49,18 +47,21 @@ theorem Holds.assignSet {fr : Copy.Frame} {v u : Value} {x : Name} (h : G.Holds 
   unfold Facts.assignTo
   rw [holds_map]
   refine h.restrict fun t ht => ?_
-  simp only [bne_iff_ne, ne_eq] at ht
+  simp only [decide_eq_true_eq] at ht
   cases t with
   | res | reslen => simp [Copy.Frame.nu, lookup_assocSet_self _ _ _ hx]
   | val y | len y =>
-    have : y ≠ x := fun e => ht (by simp [Term.name?, e])
+    have : y ≠ x := fun e => ht (by simp [Term.reads, e])
     simp [Copy.Frame.nu, lookup_assocSet_ne _ _ this]
+  | has m k =>
+    simp only [Function.comp, Copy.Frame.nu]
+    rw [KeyTerm.present_congr fun y hy => lookup_assocSet_ne _ _ fun e => ht (by rw [← e]; exact hy)]
   | zero | opnd _ | opndLen _ => rfl
 
 theorem Holds.unbind {fr : Copy.Frame} {v u : Value} {x : Name}
     (h : G.Holds (Copy.Frame.nu ((x, u) :: fr) st v)) : (G.unbind x).Holds (fr.nu st v) :=
   h.restrict fun t ht => by
-    simp only [bne_iff_ne, ne_eq] at ht
+    simp only [decide_eq_true_eq] at ht
     exact (Copy.Frame.nu_bind ht).symm
 
 end Facts
@@ -90,21 +91,23 @@ theorem Outcome.meets_unbind (w : WriteBack) {x : Name} {v : Value} {fr : Copy.F
     exact Facts.holds_join (.inr h.unbind)
   | .jumped (.ret _) _, _, _ => trivial
   | .performed _ _ _ _, ⟨_, hk⟩, h => fun w' x' => Outcome.meets_unbind w (hk w' x') (h w' x')
-  | .raised _ _, _, _ | .panicked _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
+  | .raised _ _, _, _ | .ended _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
 
 /-- `let x = init` and the rest of its block: the binding's terms the value's, and dropped where
 its scope ends (facts.bindings-and-assignments). -/
 theorem agree_scope (w : WriteBack) (ih : AgreeRun runR run) (hk : KeepsRun run) {L : Bool}
-    {d : Nat} {F : Facts} {x : Name} {init body : Expr} {st : List Value} {s : Copy.State}
-    (hok : (scopeRes x (an L d F init) (an L d ((an L d F init).post.assignTo x) body)).ok = true)
+    {d : Nat} {F S : Facts} {x : Name} {init body : Expr} {st : List Value} {s : Copy.State}
+    (hS : ∀ v s₁, (an L d F init).Done st v s₁ → (run init s).Reaches v s₁ →
+      S.Holds (Copy.Frame.nu ((x, v) :: s₁.1) st .unit))
+    (hok : (scopeRes x (an L d F init) (an L d S body)).ok = true)
     (hd : st.length = d) (hF : F.Holds (s.1.nu st .unit)) :
-    (scopeRes x (an L d F init) (an L d ((an L d F init).post.assignTo x) body)).Agrees st
+    (scopeRes x (an L d F init) (an L d S body)).Agrees st
       (do let v ← runR init; Eval.withInit (Copy.memoryWith w) x init v (runR body))
       (do let v ← run init; Eval.withInit (Copy.memoryWith w) x init v (run body)) s := by
   simp only [scopeRes, Bool.and_eq_true] at hok
-  refine (ih L d F init st s hok.1 hd hF).bind (fun _ h => Facts.holds_join (.inl h))
-    (fun _ h => Facts.holds_join (.inl h)) fun v s₁ hv => ?_
-  have hb := ih L d _ body st ((x, v) :: s₁.1, s₁.2) hok.2 hd hv.1.assignTo
+  refine (ih L d F init st s hok.1 hd hF).withReach.bind (fun _ h => Facts.holds_join (.inl h))
+    (fun _ h => Facts.holds_join (.inl h)) fun v s₁ ⟨hv, hr⟩ => ?_
+  have hb := ih L d S body st ((x, v) :: s₁.1, s₁.2) hok.2 hd (hS v s₁ hv hr)
   refine ⟨?_, ?_⟩
   · show (runR body _).unbind _ = (run body _).unbind _
     rw [bindInit_copy, hb.1]
@@ -116,11 +119,9 @@ theorem agree_scope (w : WriteBack) (ih : AgreeRun runR run) (hk : KeepsRun run)
 /-- An assignment to a binding: its terms become the value's (facts.bindings-and-assignments). -/
 theorem agree_assign (w : WriteBack) (ih : AgreeRun runR run) {L : Bool} {d : Nat} {F : Facts}
     {x : Name} {v : Expr} {st : List Value} {s : Copy.State}
-    (hok : (an L d F (.assign ⟨x, []⟩ v)).ok = true) (hd : st.length = d)
-    (hF : F.Holds (s.1.nu st .unit)) :
-    (an L d F (.assign ⟨x, []⟩ v)).Agrees st
+    (hok : (an L d F v).ok = true) (hd : st.length = d) (hF : F.Holds (s.1.nu st .unit)) :
+    (assignRes ((an L d F v).post.assignTo x) (an L d F v)).Agrees st
       (Eval.assign (Copy.memoryWith w) runR x [] v) (Eval.assign (Copy.memoryWith w) run x [] v) s := by
-  simp only [an] at hok ⊢
   unfold Eval.assign
   refine Eval.Agree.bind (P := fun p s' => p = [] ∧ s' = s) (Eval.Agree.pure ⟨rfl, rfl⟩)
     (fun _ h => h) (fun _ h => h) fun p s' hp => ?_

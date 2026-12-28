@@ -13,9 +13,10 @@
 //! executable does, a line at a time (program.output-flushing). An edit is checked as `check`
 //! checks it, and one that leaves errors patches nothing. Every function whose MIR the edit changed
 //! is compiled again into the program's image, and each later call of it runs the new code, calls
-//! already under way included. An edit that changes the layout of the program's values, its types'
-//! declarations or its traits', stops the run and starts it again, since a value made before has no
-//! meaning after. When the program ends, `run` ends with its status.
+//! already under way included. An edit that changes what the running code relies on, as a type or a
+//! signature, stops the run and starts it again, since a value made before has no meaning after,
+//! nor has a call compiled before (run.starting-again; [`stilt_mir::Interface`]). When the program
+//! ends, `run` ends with its status.
 //!
 //! The program's code comes from its engine when one runs, which lowers it as `run` would and sends
 //! it, and then, at each look, what the edits since the last look change in the run (goal

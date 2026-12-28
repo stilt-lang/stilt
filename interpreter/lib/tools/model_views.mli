@@ -7,6 +7,10 @@ val view_item : Hir.item
 val viewed : Types.ty -> Types.ty option
 (** [Some t] for a view type [View<t>]. *)
 
+val copied : Tast.expr -> Tast.expr
+(** A view as [copy()] gives it, the part it reads; any other expression is
+    itself (views.functions-of-views). *)
+
 val view : Model_json.t list -> Model_json.t
 (** A view of its operands, the source first (views.making-view). *)
 

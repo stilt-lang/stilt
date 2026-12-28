@@ -242,8 +242,8 @@ let option_call cx (e : Tast.expr) (owner : Hir.item) name args =
    operands exported by [exported ()]: [print], [eprint], [io.write] and [io.ewrite], which
    append to the output or to standard error (std.io); [io.flush()], which changes only
    when the output reaches stdout, never what it holds, all that a run shows
-   (program.output-flushing); the reads of the input; [cli.args()], the program's
-   arguments, of which the model's runner gives none (std.cli); and the prelude's
+   (program.output-flushing); the reads of the input; [cli.args()], the arguments the run
+   is given, each maximal invalid UTF-8 subsequence one U+FFFD (std.cli); and the prelude's
    functions that panic, their message or detail evaluated first (effects.panic-kinds).
    None for any other function. *)
 let std_call cx (e : Tast.expr) (i : Hir.item) exported =
@@ -256,7 +256,9 @@ let std_call cx (e : Tast.expr) (i : Hir.item) exported =
   | "std.io", "flush" -> Some unit_e
   | "std.io", ("read_line" | "poll_line") -> Some (read_line cx e)
   | "std.io", "read_all" -> Some (read_all cx e)
-  | "std.cli", "args" -> Some (tag "list" [ Str "str"; Arr [] ])
+  | "std.cli", "args" ->
+      let arg a = str_lit (Strings.repair a) in
+      Some (tag "list" [ Str "str"; Arr (List.map arg cx.args) ])
   | "std.prelude", name when List.mem_assoc name panicking ->
       Some (op (tag "panic" [ Str (List.assoc name panicking) ]) (exported ()))
   | _ -> None

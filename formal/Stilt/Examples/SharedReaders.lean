@@ -3,7 +3,7 @@ import Stilt.Sharing.Names
 /-!
 # Readers of shared storage that the inference counts
 
-Four programs in which a write that the inference once called `unique` reached storage that
+Six programs in which a write that the inference once called `unique` reached storage that
 another binding read after it, so that the model of sharing (`Stilt.Sharing`) showed what copies
 don't. `stilt-model` found each one. The inference now calls each write shared:
 
@@ -17,6 +17,12 @@ don't. `stilt-model` found each one. The inference now calls each write shared:
   starts and reads `b` until it returns.
 * `captured`: `|| { var z = xs; z[0] = 9; xs[0] }`. The closure's body reads `xs`, which it
   captures, after the write; the walk of a closure's body reads its captures as parameters.
+* `heldAgain`: `var o = [1, 2]; let c = o; let d = o; o = t; o = c; o[0] = 9; d[0]`, and
+  `var o = [1, 2]; var z = o; let c = o; o = t; o = c; z[0] = 9; o[0]`. After `o = c`, `o`
+  holds a copy of its first value again, which `c`, `d` and `z` hold too, though `o = t` came
+  between, so its write reaches what `d` reads, and `z`'s what `o` reads
+  (modes.shared-self-parts). With `o = o` in place of `o = c`, `o` holds nothing of its first
+  value, and both writes are unique.
 
 Lists of `i64` stand for every copy-on-write type.
 -/
@@ -74,5 +80,24 @@ example : M.bodyShared [] (.letIn "t" lst (ints [1, 2]) (.varIn "a" lst (v "t")
 example : M.allShared [] (.letIn "xs" lst (ints [1, 2]) (.letIn "f" (.fn [] .i64 Row.pure)
     (.closure [] .i64 Row.pure (.varIn "z" lst (v "xs") (.seq (setFirst "z" 9) (first "xs"))))
     (.call (v "f") [] .i64))) = ["z"] := by decide +kernel
+
+/-- `var o = [1, 2]; let c = o; let d = o; let t = [7, 8]; o = t; o = source`, then `o[0] = 9; d[0]`
+when `own`, and otherwise with `var z = o` in place of `let d = o`, then `z[0] = 9; o[0]`. -/
+private def heldAgain (source : Name) (own : Bool) : Expr :=
+  .varIn "o" lst (ints [1, 2]) (.letIn "c" lst (v "o")
+    (if own then .letIn "d" lst (v "o") (rest (.seq (setFirst "o" 9) (first "d")))
+     else .varIn "z" lst (v "o") (rest (.seq (setFirst "z" 9) (first "o")))))
+where
+  rest (last : Expr) : Expr :=
+    .letIn "t" lst (ints [7, 8]) (.seq (.assign ⟨"o", []⟩ (v "t"))
+      (.seq (.assign ⟨"o", []⟩ (v source)) last))
+
+example : M.bodyShared [] (heldAgain "c" true) = ["o"] := by decide +kernel
+
+example : M.bodyShared [] (heldAgain "c" false) = ["z"] := by decide +kernel
+
+example : M.bodyShared [] (heldAgain "o" true) = [] := by decide +kernel
+
+example : M.bodyShared [] (heldAgain "o" false) = [] := by decide +kernel
 
 end Stilt.Examples.SharedReaders

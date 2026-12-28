@@ -1,0 +1,32 @@
+//~ tier: systems
+//~ rule: facts.allocation, c.lending-methods, facts.native-allocation, c.both-implementations
+//~ stdout:
+//~ | true true
+//~ | [8, 16, 24] 16
+
+// Lending a list of addresses adds no `alloc`, on any target: where a list doesn't hold them in the
+// target's width it lends a copy, which no fact counts. So these functions keep the limit, and the
+// addresses that C reads are the list's. Each `with_ptr` is given a function by its name, since a
+// closure literal allocates.
+
+use std.c
+
+fn lent<T>(p: c.Ptr<T>) -> bool without panic, alloc { !p.is_null() }
+
+fn pointers(xs: List<c.Ptr<u8>>) -> bool without panic, alloc { xs.with_ptr(lent) }
+
+fn strings(xs: List<c.Str>) -> bool without panic, alloc { xs.with_ptr(lent) }
+
+fn second(p: c.Ptr<c.Ptr<i64>>) -> u64 without panic, alloc {
+  unsafe because "p holds the three addresses of main's list" { p.offset(1).read().address() }
+}
+
+fn second_of(xs: List<c.Ptr<i64>>) -> u64 without panic, alloc { xs.with_ptr(second) }
+
+fn main() / io {
+  print("{pointers([c.null()])} {strings([c.zero()])}")
+  let start: c.Ptr<i64> = c.null()
+  let xs = [start.offset(1), start.offset(2), start.offset(3)]
+  let read = xs.with_ptr(|p| unsafe because "p holds three addresses" { p.read_list(3) })
+  print("{read.map(|p| p.address())} {second_of(xs)}")
+}

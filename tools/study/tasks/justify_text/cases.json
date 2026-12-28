@@ -1,0 +1,10 @@
+[
+  {"public": true, "args": ["the quick brown fox jumps", 11], "want": ["the   quick", "brown   fox", "jumps"]},
+  {"public": true, "args": ["a b c d", 6], "want": ["a  b c", "d"]},
+  {"args": ["", 10], "want": []},
+  {"args": ["  alone \n", 10], "want": ["alone"]},
+  {"args": ["wonderful is it", 10], "want": ["wonderful", "is it"]},
+  {"args": ["one two three", 13], "want": ["one two three"]},
+  {"args": ["aa bb cc dd ee", 12], "want": ["aa  bb cc dd", "ee"]},
+  {"args": ["to be or not\nto be that is", 10], "want": ["to  be  or", "not  to be", "that is"]}
+]

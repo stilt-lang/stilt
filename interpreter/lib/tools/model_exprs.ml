@@ -5,10 +5,11 @@ open Model_forms
 open Model_natives
 
 let rec expr cx (e : Tast.expr) =
+  let e = Model_reflection.desugar cx e in
   let e = Model_projections.desugar cx (Model_views.desugar e) in
   match e.desc with
-  | Int text when decimal_at_float e.ty text -> int_float e.ty text
-  | Unary (Neg, { desc = Int text; _ }) when decimal_at_float e.ty text ->
+  | Int text when float_kind e.ty <> None -> int_float e.ty text
+  | Unary (Neg, { desc = Int text; _ }) when float_kind e.ty <> None ->
       unary Neg e.ty (int_float e.ty text)
   | Int text -> int_lit e.ty text ~negated:false
   | Unary (Neg, { desc = Int text; _ }) -> int_lit e.ty text ~negated:true
@@ -18,7 +19,8 @@ let rec expr cx (e : Tast.expr) =
       (* projections.writable-bindings: a writable binding read is the view of its part. *)
       Model_writes.part_of (Option.get (writable_of cx v))
   | Local v -> tag "var" [ Str (var_name v) ]
-  | Interpolated segs -> op (Str "concat") (List.map (segment cx) segs)
+  | Interpolated segs ->
+      op (Str "concat") (List.map (Model_impls.segment ~expr:(expr cx) cx) segs)
   | Tuple [] -> unit_e
   | Tuple es -> op (Str "tuple") (List.map (expr cx) es)
   | Record (i, _, fields) when declared_record i ->
@@ -43,8 +45,20 @@ let rec expr cx (e : Tast.expr) =
   | Index (b, i) when is_array b.ty ->
       tag "index" [ elements (expr cx b); expr cx i ]
   | Index (b, i) -> tag "index" [ expr cx b; expr cx i ]
-  | Call (callee, targs, args, _) -> call cx e callee targs args
-  | Call_value (f, args) -> call_value cx f args e.ty
+  | Call (callee, targs, args, r) ->
+      marked_call cx r (fun () -> call cx e callee targs args)
+  | Call_value (f, args) ->
+      marked_call cx (fn_row f.ty) (fun () -> call_value cx f args e.ty)
+  | Unary _ | Binary _ -> operator cx e
+  | Closure (ps, _, body) -> closure cx e ps body
+  | Block b -> block cx b
+  | Comptime x -> expr cx x
+  | _ -> control cx e
+
+(* An operator on its operands: the calculus's, or the function of the impl it goes through
+   (traits.operators). *)
+and operator cx (e : Tast.expr) =
+  match e.desc with
   | Unary (_, x) when is_never x.ty ->
       (* declarations.never: an operand that never gives a value leaves the operator
          nothing to apply to, as in [-return x]. *)
@@ -60,10 +74,7 @@ let rec expr cx (e : Tast.expr) =
   | Binary (b, x, y) when Model_impls.through_impls cx b x.ty ->
       Model_impls.binary cx b x.ty (expr cx x) (expr cx y)
   | Binary (b, x, y) -> binary_at cx b x.ty y.ty (expr cx x) (expr cx y)
-  | Closure (ps, _, body) -> closure cx e ps body
-  | Block b -> block cx b
-  | Comptime x -> expr cx x
-  | _ -> control cx e
+  | _ -> outside "an operator"
 
 and control cx (e : Tast.expr) =
   let otherwise = function None -> unit_e | Some x -> expr cx x in
@@ -75,10 +86,10 @@ and control cx (e : Tast.expr) =
   | Match (x, arms) -> Model_match.match_e ~expr:(expr cx) cx e x arms
   | For (p, it, b) -> for_loop cx e p it b
   | Raise x -> tag "raise" [ expr cx x ]
-  | Try (x, None) -> tag "try" [ expr cx x ]
+  | Try (x, None) -> tag "try" [ marking cx true (fun () -> expr cx x) ]
   | Try (x, Some c) -> try_catch cx e x c
-  | While (c, b) -> tag "while" [ expr cx c; block cx b ]
-  | Loop b -> tag "loop" [ block cx b ]
+  | While (c, b) -> tag "while" [ expr cx c; block cx (loop_body b) ]
+  | Loop b -> tag "loop" [ block cx (loop_body b) ]
   | Break -> Str "break"
   | Continue -> Str "continue"
   | Return x -> tag "return" [ returned cx x ]
@@ -98,7 +109,7 @@ and control cx (e : Tast.expr) =
   | Callee (Function i, targs) when Model_fns.code cx (Function i) <> None ->
       if Model_writes.target_writes cx (Function i) <> None then
         outside "a function whose result writes, as a value";
-      Model_fns.value cx i targs
+      Model_fns.value cx i targs e.ty
   | Callee (c, ts) -> eta_closure cx e (fun a r -> Tast.Call (c, ts, a, r))
   | Constructor (i, ts) ->
       eta_closure cx e (fun a _ ->
@@ -121,7 +132,6 @@ and control cx (e : Tast.expr) =
       (* program.bodies-with-errors: code with an error panics where it is reached. *)
       op (tag "panic" [ Str "checkError" ]) []
   | Hole -> (* declarations.running-holes *) op (tag "panic" [ Str "hole" ]) []
-  | Reflect _ | Quote _ -> outside "reflection or a quote"
   | _ -> outside "an expression the model lacks"
 
 (* [try x catch { arms }]: [x] run where its raises are the catch's errors, and
@@ -129,25 +139,15 @@ and control cx (e : Tast.expr) =
 and try_catch cx (e : Tast.expr) x c =
   let error = { Hir.id = -1; name = "error"; loc = e.loc } in
   let operand () =
-    allowing cx { cx.allowed with raise = Some c.error } (fun () -> expr cx x)
+    allowing cx { cx.allowed with raise = Some c.error } (fun () ->
+        marking cx true (fun () -> expr cx x))
   in
   let scrutinee = tag "var" [ Str (var_name error) ] in
   let handler = Model_match.guarded ~expr:(expr cx) cx e.ty scrutinee c.arms in
   tag "tryCatch"
     [ operand (); ty cx c.error; Str (var_name error); handler; ty cx e.ty ]
 
-(* A constant's value, a constant expression of literals, tuples, lists,
-   records and variants (declarations.constant-expressions), stands where it is
-   read: evaluating it there gives the value, and the panic of a unary [-] that
-   overflows at its first use (declarations.constant-evaluation). *)
 and for_loop cx e p it b = Model_bodies.for_loop (bodies cx) cx e p it b
-
-and segment cx = function
-  | Tast.Text s -> str_lit s
-  | Splice (x, None) -> Model_impls.shown cx x.ty (expr cx x)
-  | Splice (x, Some spec) ->
-      let v = expr cx x in
-      formatted ~shown:(fun () -> Model_impls.shown cx x.ty v) x.ty spec v
 
 and call cx (e : Tast.expr) callee targs args =
   match (callee : Tast.callee) with
@@ -170,10 +170,11 @@ and call cx (e : Tast.expr) callee targs args =
     when owner = map_item && List.mem name Model_lists.map_natives ->
       Model_lists.map_call (callbacks cx) cx e name args
   | Member ({ home = "std.array"; name = "Array" }, name) -> (
-      let values = List.map (fun (a : Tast.arg) -> expr cx a.value) args in
-      match array_call name values with
-      | Some m -> m
-      | None -> outside "the function std.array.Array.%s" name)
+      let values () = List.map (fun (a : Tast.arg) -> expr cx a.value) args in
+      match (name, args, e.desc) with
+      | "map", [ v; f ], Call (_, _, _, row) ->
+          Model_lists.array_map (callbacks cx) cx e v f row
+      | _ -> array_call name (values ()))
   | Member (owner, name)
     when owner = list_item && List.mem name Model_lists.natives ->
       Model_lists.list_call (callbacks cx) cx e name args
@@ -203,14 +204,8 @@ and function_call cx (e : Tast.expr) (i : Hir.item) targs args =
         name = ("range" | "of_map" | "chars" | "bytes") as name;
       } ) ->
       Model_iters.view_call cx e name args (exported ())
-  | None, { home = "std.array"; name = "fill" } -> (
-      match args with
-      | [ x ] -> Model_lists.array_fill (callbacks cx) cx e x.value
-      | _ -> outside "the function std.array.fill")
-  | None, { home = "std.array"; name = "from_list" } -> (
-      match args with
-      | [ l ] -> Model_lists.array_from_list (callbacks cx) cx e l.value
-      | _ -> outside "the function std.array.from_list")
+  | None, { home = "std.array"; name } ->
+      Model_lists.array_made (callbacks cx) cx e name args
   | None, _
     when Model_fns.code cx (Function i) <> None
          && Model_writes.target_writes cx (Function i) <> None ->
@@ -225,6 +220,9 @@ and trait_call cx (e : Tast.expr) (t : Hir.item) name self targs args =
   (* traits.coherence: a type constructor has at most one impl of a trait,
      so a method at a known [Self] is that impl's function. *)
   match norm self with
+  | Con (owner, _)
+    when declared_record owner && Model_fns.unfinished cx t owner name ->
+      expr cx (after args (error_e e.loc))
   | Con (owner, _)
     when declared_record owner
          && Model_fns.code cx (Impl (t, owner, name)) <> None ->
@@ -246,18 +244,14 @@ and code_call ?(maps = false) ?self cx (e : Tast.expr) target targs args =
   let types = List.map (fun (a : Tast.arg) -> a.value.ty) args in
   let inst = Model_fns.instance ?self cx target targs types in
   let f = tag "fnRef" [ Str inst.fkey; Arr []; Arr [] ] in
+  let s = Model_fns.signature cx target in
+  let row = Model_fns.instantiated_row inst s.row in
   let make passed = call_e cx f passed e.ty in
-  (* projections.call-is-place: a call of a projection written for an access, a form of the
-     calculus, [["project", call]]. *)
-  let projected = function
-    | Function { home = "model.projection"; _ } -> true
-    | _ -> false
-  in
-  if projected target && not (Model_calls.has_map_inout args) then
+  marked_call cx row @@ fun () ->
+  if Model_fns.projected target && not (Model_calls.has_map_inout args) then
     tag "project" [ make (List.concat_map (passed cx) args) ]
   else if maps && Model_calls.has_map_inout args then
-    let s = Model_fns.signature cx target in
-    let _, raise = flat (Model_fns.instantiated_row inst s.row) in
+    let _, raise = flat row in
     let cb =
       { Model_calls.expr = expr cx; place = place cx; store = assign cx None }
     in
@@ -345,7 +339,7 @@ and block cx (stmts : Tast.block) =
   | [ { stmt = Expr e; _ } ] -> expr cx e
   | { stmt; at } :: rest -> (
       match stmt with
-      | Expr e -> tag "seq" [ expr cx e; block cx rest ]
+      | Expr e -> dropped cx at (expr cx e) e.ty (block cx rest)
       | Assign (_, { desc = Local w; _ }, _) when writable_of cx w <> None ->
           outside "a view assigned to the whole of a writable binding"
       | Assign (o, p, v) when Model_projections.rooted p ->
@@ -362,12 +356,14 @@ and block cx (stmts : Tast.block) =
               tag "if" [ expr cx c; ty cx (Types.Tuple []); unit_e; fail ];
               block cx rest;
             ]
-      | Yield p -> tag "seq" [ yield_ cx p; block cx rest ])
+      | Yield p ->
+          let access = marking cx true (fun () -> yield_ cx p) in
+          tag "seq" [ access; block cx rest ])
 
 (* [yield p] in a projection written for an access: the access called with [p] and the
    places it threads, [inout], its value added to the list kept, a form of the calculus:
-   [["yield", res, call]] (projections.when-projection-runs). A place through a map's element
-   goes through the map as a call's [inout] argument does. *)
+   [["yield", res, call]], which marks the call (projections.when-projection-runs). A place
+   through a map's element goes through the map as a call's [inout] argument does. *)
 and yield_ cx (p : Tast.expr) =
   match cx.yielding with
   | None -> outside "a yield"
@@ -416,6 +412,8 @@ and returned cx = function
 
 and binding cx form (b : Tast.binding) rest =
   match (b.pattern.pat, b.otherwise) with
+  | _, Some other when Model_shapes.is_shape b.value.ty ->
+      block cx (Model_shapes.let_else cx b other rest)
   | P_bind v, None
     when form = "varIn" && Model_views.viewed b.pattern.pty <> None ->
       Model_writes.binding (writing cx) cx v b.value rest
@@ -424,7 +422,9 @@ and binding cx form (b : Tast.binding) rest =
         [
           Str (var_name v); ty cx b.pattern.pty; expr cx b.value; block cx rest;
         ]
-  | P_wild, None -> tag "seq" [ expr cx b.value; block cx rest ]
+  | P_wild, None ->
+      let v = b.value in
+      dropped cx v.loc (expr cx v) v.ty (block cx rest)
   | _ -> (
       (* A pattern binds as a match's arm does, and a let-else's [else] runs on
          every other value, as the arm [_ => x] of that match (patterns.let-else);
@@ -446,6 +446,7 @@ and binding cx form (b : Tast.binding) rest =
       | None -> tag "match" [ value; t; Arr [ a ] ])
 
 and assign cx o (p : Tast.expr) (v : Tast.expr) =
+  let direct = Model_places.atomic_store cx p [ v ] in
   match o with
   | None when not (Model_places.through_map p) ->
       tag "assign" [ place cx p; expr cx v ]
@@ -454,7 +455,8 @@ and assign cx o (p : Tast.expr) (v : Tast.expr) =
         stored cx p [ v ] (fun _ vs -> match vs with [ x ] -> x | _ -> unit_e)
       in
       (* std.map-element-places: the calculus's form of [m[k].f = v]. *)
-      if Model_places.element_place cx p then tag "element" [ m ] else m
+      if Model_places.element_place cx p && not direct then tag "element" [ m ]
+      else m
   | Some b ->
       let m =
         stored cx p [ v ] (fun read vs ->
@@ -463,28 +465,36 @@ and assign cx o (p : Tast.expr) (v : Tast.expr) =
             | _ -> read)
       in
       (* values.compound-assignment-order: the calculus's form of [p op= e]. *)
-      if Model_places.compound_place cx p then tag "compound" [ m ]
+      if direct then m
+      else if Model_places.compound_place cx p then tag "compound" [ m ]
       else if Model_places.element_place cx p then tag "element" [ m ]
       else m
 
 (* A store into a place that also reads it, as [p op= e] and a call with an
    [inout self] receiver are: the place's index expressions are evaluated once,
    into temporaries, then the other operands, in order, then the place is read
-   (values.compound-assignment-order and values.inout-argument-order). *)
+   (values.compound-assignment-order and values.inout-argument-order). Of variables and
+   literals the order shows nothing, so a store made of them alone takes no temporaries. *)
 and stored cx (target : Tast.expr) operands make =
-  let lets, store, read = Model_places.receiver ~expr:(expr cx) cx target in
-  let named =
-    List.mapi
-      (fun i (x : Tast.expr) ->
-        (Printf.sprintf "operand/%d:%d/%d" x.loc.line x.loc.col i, x))
-      operands
+  let direct = Model_places.atomic_store cx target operands in
+  let lets, store, read =
+    Model_places.receiver ~direct ~expr:(expr cx) cx target
   in
-  let lets =
-    lets
-    @ List.map (fun (n, (x : Tast.expr)) -> (n, ty cx x.ty, expr cx x)) named
-  in
-  let vars = List.map (fun (n, _) -> tag "var" [ Str n ]) named in
-  let body = Model_places.write store (make read vars) in
-  List.fold_right
-    (fun (n, t, init) b -> tag "letIn" [ Str n; t; init; b ])
-    lets body
+  if direct then
+    Model_places.write store (make read (List.map (expr cx) operands))
+  else
+    let named =
+      List.mapi
+        (fun i (x : Tast.expr) ->
+          (Printf.sprintf "operand/%d:%d/%d" x.loc.line x.loc.col i, x))
+        operands
+    in
+    let lets =
+      lets
+      @ List.map (fun (n, (x : Tast.expr)) -> (n, ty cx x.ty, expr cx x)) named
+    in
+    let vars = List.map (fun (n, _) -> tag "var" [ Str n ]) named in
+    let body = Model_places.write store (make read vars) in
+    List.fold_right
+      (fun (n, t, init) b -> tag "letIn" [ Str n; t; init; b ])
+      lets body

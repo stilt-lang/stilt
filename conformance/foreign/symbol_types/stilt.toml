@@ -1,0 +1,2 @@
+[dependencies]
+other = { path = "deps/other" }

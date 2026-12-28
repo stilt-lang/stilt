@@ -180,7 +180,7 @@ and loose_arg ctx (a : Ast.ty) =
   | Ty_int _ | Ty_bool _ -> quiet
   | Ty_named ([ n ], []) when List.mem_assoc n.desc ctx.value_params -> quiet
   | Ty_named (path, [])
-    when Option.is_some (Resolve_values.constant_of ctx path) ->
+    when Option.is_some (Resolve_constants.constant_of ctx path) ->
       quiet
   | _ -> resolve_ty ctx a
 

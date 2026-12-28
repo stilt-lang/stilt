@@ -1273,6 +1273,7 @@ dependencies = [
  "serde",
  "stilt-db",
  "stilt-diag",
+ "stilt-pkg",
  "stilt-syntax",
 ]
 
@@ -1288,6 +1289,7 @@ dependencies = [
  "stilt-hir",
  "stilt-lsp",
  "stilt-mir",
+ "stilt-pkg",
  "stilt-rc",
  "stilt-runtime",
  "stilt-syntax",
@@ -1421,6 +1423,7 @@ name = "stilt-syntax"
 version = "2027.1.1"
 dependencies = [
  "rowan",
+ "rustc-hash 2.1.3",
  "stilt-diag",
 ]
 

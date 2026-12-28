@@ -1,0 +1,53 @@
+//~ tier: systems
+//~ rule: c.records, facts.allocation, declarations.recursive-types, c.both-implementations
+//~ stdout:
+//~ | 60
+//~ | 5 true
+//~ | true
+
+// A C record may hold a `c.Ptr` to its own type, as the node of a C list does. The address holds no
+// node, so the type isn't recursive, and making a node or reading one allocates nothing.
+
+use std.c
+
+type Node = { value: i64, next: c.Ptr<Node> }
+
+// Two records, one of which points at the other, which holds the first.
+type Owner = { first: c.Ptr<Pair>, id: i32 }
+type Pair = { owner: Owner, count: i64 }
+type Both = { owner: Owner, pair: Pair, last: i8 }
+
+/// Whether a `Both` is its first two members and 8 bytes, its last member and the padding after it.
+fn placed() -> bool {
+  let owner: c.Ptr<Owner> = c.null()
+  let pair: c.Ptr<Pair> = c.null()
+  let both: c.Ptr<Both> = c.null()
+  both.offset(1).address() == owner.offset(1).address() + pair.offset(1).address() + 8
+}
+
+fn end(value: i64) -> Node without alloc { Node { value: value, next: c.null() } }
+
+/// The sum of the values from `first` on.
+fn sum(first: c.Ptr<Node>) -> i64 without alloc {
+  var total = 0
+  var at = first
+  while !at.is_null() {
+    let node = unsafe because "each node's next is 0 or a node of the same list" { at.read() }
+    total += node.value
+    at = node.next
+  }
+  total
+}
+
+fn main() / io {
+  var nodes = [end(10), end(20), end(30)]
+  let total = nodes.with_mut_ptr(|p| unsafe because "p holds three nodes" {
+    p.write(Node { value: 10, next: p.offset(2) })
+    p.offset(2).write(Node { value: 30, next: p.offset(1) })
+    sum(p)
+  })
+  print("{total}")
+  let copy = end(5)
+  print("{copy.value} {copy.next.is_null()}")
+  print("{placed()}")
+}

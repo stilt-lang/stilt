@@ -1,6 +1,5 @@
 open Model_json
 open Model_types
-open Model_ops
 open Model_forms
 
 (* The calculus has [Set] as a type of its own (std.sets), shown and compared by its own

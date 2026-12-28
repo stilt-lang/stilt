@@ -183,7 +183,7 @@ let scope cb cx (v : Hir.var) (w : writable) ~src_root place rest =
   let body =
     Fun.protect
       ~finally:(fun () -> cx.writable <- saved)
-      (fun () -> cb.block rest)
+      (fun () -> marking cx false (fun () -> cb.block rest))
   in
   let param (n, t) = Arr [ Str "inout"; Str n; ty cx t; Null ] in
   let params = param (w.src, w.part) :: List.map param threaded in
@@ -267,6 +267,7 @@ let made_through cb cx (init : Tast.expr) (src : Tast.expr) (a : Tast.arg)
     [ (start, ty cx i64, cb.expr a.value); (stop, ty cx i64, cb.expr b.value) ]
   in
   let lets, place, root, read, part = inout_source cb cx src in
+  let view = Types.Con (Model_views.view_item, [ part ]) in
   match src.desc with
   | Local u when writable_of cx u <> None ->
       let o = Option.get (writable_of cx u) in
@@ -278,11 +279,15 @@ let made_through cb cx (init : Tast.expr) (src : Tast.expr) (a : Tast.arg)
           (e, ty cx i64, add (var_e o.start) (var_e stop));
         ]
       in
-      let wrap body = bound offsets (tag "seq" [ check; bound ends body ]) in
+      let wrap body =
+        bound offsets (dropped cx init.loc check view (bound ends body))
+      in
       { wrap; place; root; read = var_e o.src; start = s; stop = e; part }
   | _ ->
       let check = Model_views.view [ read; var_e start; var_e stop ] in
-      let wrap body = bound (lets @ offsets) (tag "seq" [ check; body ]) in
+      let wrap body =
+        bound (lets @ offsets) (dropped cx init.loc check view body)
+      in
       { wrap; place; root; read; start; stop; part }
 
 (* A call of a function whose result writes its [k]th argument: the arguments evaluated in

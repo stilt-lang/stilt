@@ -35,6 +35,17 @@ let form cx name ts rows args r =
       ty cx r;
     ]
 
+(* [it.fold(init, f)]: the form that calls the function of [Iter.fold], which the program declares
+   once for each type of elements, [t], and of results, [a], and each row, [rw], of [f], as the
+   model writes it ([FnDecl.iterFoldAt]). *)
+let fold cx t a rw args =
+  let at = [ ty cx t; ty cx a; rw ] in
+  let key = "std.view.Iter.fold<" ^ to_string (Arr at) ^ ">" in
+  if not (List.mem_assoc key cx.helpers) then
+    cx.helpers <- (key, tag "iterFold" (Str key :: at)) :: cx.helpers;
+  let args = List.map (fun a -> tag "value" [ a ]) args in
+  tag "iterFold" [ Str key; Arr args; ty cx a ]
+
 let int n = tag "int" [ Str n ]
 
 (* The row of a consumer's callback, which its implicit row variable takes. *)
@@ -89,8 +100,7 @@ let call ~expr cx (e : Tast.expr) name (args : Tast.arg list) =
   | ("collect" | "count" | "first" | "last"), [ _ ] ->
       form cx name [ self () ] [] values e.ty
   | "nth", [ _; _ ] -> form cx name [ self () ] [] values e.ty
-  | "fold", [ _; _; _ ] ->
-      form cx name [ self (); e.ty ] [ row_of 2 ] values e.ty
+  | "fold", [ _; _; _ ] -> fold cx (self ()) e.ty (row_of 2) values
   | ("any" | "all" | "find"), [ _; _ ] ->
       form cx name [ self () ] [ row_of 1 ] values e.ty
   | ("max" | "min"), [ it ] ->

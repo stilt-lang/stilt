@@ -1,0 +1,14 @@
+[
+  {"public": true, "args": ["*.txt", "notes.txt"], "want": true},
+  {"public": true, "args": ["a?c", "ac"], "want": false},
+  {"args": ["", ""], "want": true},
+  {"args": ["*", ""], "want": true},
+  {"args": ["?", ""], "want": false},
+  {"args": ["a*b*c", "aXbYbZc"], "want": true},
+  {"args": ["a*b*c", "aXbYbZ"], "want": false},
+  {"args": ["*ab", "aab"], "want": true},
+  {"args": ["notes", "notes.txt"], "want": false},
+  {"args": ["*.t?t", "a.tar.txt"], "want": true},
+  {"args": ["[a]+", "a"], "want": false},
+  {"args": ["*a*a*a*a*a*a*a*a*a*a*a*a*b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "want": false}
+]

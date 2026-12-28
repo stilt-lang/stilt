@@ -186,8 +186,12 @@ pub(super) fn fn_type(p: &mut Parser<'_>) {
     if p.at(SLASH) {
         row(p);
     }
-    if p.at_contextual(WITHOUT_KW) && p.nth(1) == L_CURLY {
-        type_limits(p);
+    if p.at_contextual(WITHOUT_KW) {
+        if p.nth(1) == L_CURLY {
+            type_limits(p);
+        } else {
+            p.hint_limits();
+        }
     }
     m.complete(p, FN_TYPE);
 }

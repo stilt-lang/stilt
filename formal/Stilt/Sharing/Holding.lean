@@ -58,7 +58,7 @@ theorem Corr.release {G : α → Prop} (cells : List (Name × Ty × Nat)) {s₀ 
     Corr.after hag hev fun _ _ hag' h => ⟨rfl, he, hag', h ▸ hev⟩
   | .jumped _ _, .jumped _ _, ⟨rfl, hj, hag, hev⟩ =>
     Corr.after hag hev fun _ _ hag' h => ⟨rfl, hj, hag', h ▸ hev⟩
-  | .panicked _ _, .panicked _ _, ⟨rfl, hag, hev⟩ =>
+  | .ended _ _, .ended _ _, ⟨rfl, hag, hev⟩ =>
     Corr.after hag hev fun _ _ hag' h => ⟨rfl, hag', h ▸ hev⟩
   | .performed _ _ _ _, .performed _ _ _ _, ⟨⟨rfl, rfl, hv, hag, hev⟩, hk⟩ =>
     Corr.after hag hev fun _ _ hag' h =>
@@ -75,7 +75,7 @@ theorem Corr.letGo {G : α → Prop} (before : World) {s₀ : State} :
     ⟨rfl, he, ⟨hag, hsh, rfl, hx.letGo before⟩, hev⟩
   | .jumped _ (_, _), .jumped _ (_, _), ⟨rfl, hj, ⟨hag, hsh, rfl, hx⟩, hev⟩ =>
     ⟨rfl, hj, ⟨hag, hsh, rfl, hx.letGo before⟩, hev⟩
-  | .panicked _ (_, _), .panicked _ (_, _), ⟨rfl, ⟨hag, hsh, rfl, hx⟩, hev⟩ =>
+  | .ended _ (_, _), .ended _ (_, _), ⟨rfl, ⟨hag, hsh, rfl, hx⟩, hev⟩ =>
     ⟨rfl, ⟨hag, hsh, rfl, hx.letGo before⟩, hev⟩
   | .performed _ _ _ _, .performed _ _ _ _, ⟨h, hk⟩ =>
     ⟨h, fun w x w' x' hw => Corr.letGo before (hk w x w' x' hw)⟩

@@ -1,0 +1,7 @@
+//~ rule: meta.shape-and-name, program.visibility
+//~ run-output: "Point private Size"
+
+use std.meta
+use geo
+
+fn main() / io { print("{geo.Point.name()} {geo.inside()} {geo.Size.name()}") }

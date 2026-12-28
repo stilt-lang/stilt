@@ -1,0 +1,87 @@
+//~ tier: advanced
+//~ rule: macros.expansion-size, macros.nested-expansions, macros.running
+
+// Uses expand in the order of the source, each with all that is nested in it before the next. So
+// a use whose expansions would pass both limits passes the one that comes first, and an error in
+// an expansion is reported with it only when it comes before it.
+syntax deep {
+  () => deep!() + 1
+}
+
+syntax l0 {
+  () => 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1
+}
+
+syntax l1 {
+  () => l0!() + l0!() + l0!() + l0!() + l0!() + l0!() + l0!() + l0!() + l0!() + l0!()
+}
+
+syntax l2 {
+  () => l1!() + l1!() + l1!() + l1!() + l1!() + l1!() + l1!() + l1!() + l1!() + l1!()
+}
+
+syntax l3 {
+  () => l2!() + l2!() + l2!() + l2!() + l2!() + l2!() + l2!() + l2!() + l2!() + l2!()
+}
+
+syntax large {
+  () => l3!() + l3!() + l3!() + l3!() + l3!() + l3!() + l3!() + l3!() + l3!() + l3!()
+}
+
+syntax deep_first {
+  () => deep!() + large!()
+}
+
+syntax large_first {
+  () => large!() + deep!()
+}
+
+// The template places its fragments, and the order is that of the code it gives.
+syntax swapped {
+  ($a: expr, $b: expr) => $b + $a
+}
+
+// A receiver, a function called and an indexed value come before what follows them.
+syntax receiver {
+  () => (deep!()).max(large!())
+}
+
+syntax called {
+  () => (|x: i64| x + large!())(deep!())
+}
+
+syntax indexed {
+  () => [large!()][deep!()]
+}
+
+syntax one {
+  () => 1
+}
+
+syntax wrong_first {
+  () => one!(2) + deep!()
+}
+
+syntax wrong_last {
+  () => deep!() + one!(2)
+}
+
+fn first() -> i64 { deep_first!() } //~ ERROR E0224
+
+fn second() -> i64 { large_first!() } //~ ERROR E0231
+
+fn third() -> i64 { swapped!(large!(), deep!()) } //~ ERROR E0224
+
+fn fourth() -> i64 { swapped!(deep!(), large!()) } //~ ERROR E0231
+
+fn fifth() -> i64 { receiver!() } //~ ERROR E0224
+
+fn sixth() -> i64 { called!() } //~ ERROR E0231
+
+fn seventh() -> i64 { indexed!() } //~ ERROR E0231
+
+fn eighth() -> i64 { wrong_first!() } //~ ERROR E0222 ERROR E0224
+
+fn ninth() -> i64 { wrong_last!() } //~ ERROR E0224
+
+fn main() {}

@@ -100,7 +100,7 @@ theorem Ty.Inhabited.of_substTys (hD : D.ParamsDeclared) (s : TySubst) {σ : Ty}
 /-- Whether `τ` has values when the declared types named in `known` do and no
 other declared type does. -/
 def Ty.hasValues (known : List Name) : Ty → Bool
-  | .never => false
+  | .never | .value _ => false
   | .tuple τs => tysHaveValues known τs
   | .record R _ | .variant R _ => known.contains R
   | _ => true
@@ -136,7 +136,7 @@ theorem Ty.hasValues_of_substTys (known : List Name) (s : TySubst) :
   | .tuple τs, h => by
     simp only [Ty.substTys, Ty.hasValues] at h ⊢
     exact tysHaveValues_of_substTys known s τs h
-  | .never, h => h
+  | .never, h | .value _, h => h
   | .record _ _, h | .variant _ _, h => h
   | .int _, _ | .float _, _ | .bool, _ | .str, _ | .unit, _ | .list _, _ | .map _ _, _
   | .set _, _ | .view _, _ | .shared _, _ | .param _, _ | .fn _ _ _, _ => rfl

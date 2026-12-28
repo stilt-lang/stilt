@@ -1,0 +1,26 @@
+//~ rule: types.undecided-type-location
+
+// A tuple pattern introduces a type at each of its elements.
+fn pair() {
+  let g = |p| match p {
+    (
+      a, //~ ERROR E0312
+      _, //~ ERROR E0312
+    ) => 1
+  }
+}
+
+// A generic variant introduces one in a pattern, as in an expression.
+fn option() {
+  let g = |o| match o {
+    Some(x) => 1 //~ ERROR E0312
+    None => 2
+  }
+}
+
+fn list() {
+  let g = |xs| match xs {
+    [x, ..] => 1 //~ ERROR E0312
+    _ => 2
+  }
+}

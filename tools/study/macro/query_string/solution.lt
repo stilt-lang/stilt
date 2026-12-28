@@ -1,0 +1,32 @@
+pub type Search = {
+  text: str,
+  author: str,
+  language: str,
+  min_pages: i64,
+  max_pages: i64,
+  year: i64,
+  in_stock: bool,
+  used: bool,
+  page: i64,
+  sort: str,
+}
+
+fn number(n: i64) -> str { if n == 0 { "" } else { "{n}" } }
+
+fn yes_no(b: bool) -> str { if b { "yes" } else { "no" } }
+
+pub fn query_string(search: Search) -> str {
+  let fields = [
+    ("text", search.text),
+    ("author", search.author),
+    ("language", search.language),
+    ("min_pages", number(search.min_pages)),
+    ("max_pages", number(search.max_pages)),
+    ("year", number(search.year)),
+    ("in_stock", yes_no(search.in_stock)),
+    ("used", yes_no(search.used)),
+    ("page", number(search.page)),
+    ("sort", search.sort),
+  ]
+  "&".join(fields.filter(|(_, value)| !value.is_empty()).map(|(name, value)| "{name}={value}"))
+}

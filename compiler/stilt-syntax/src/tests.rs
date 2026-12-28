@@ -229,6 +229,47 @@ fn contextual_keywords() {
 }
 
 #[test]
+fn a_limit_clause_follows_the_comma_of_a_where_clause() {
+    // syntax.contextual-keywords: a `without` begins the clause, unless a `.` follows it. A list
+    // may end with a comma (syntax.notation).
+    let tree = |bounds: &str, limits: &str| {
+        format!("(module (fn f ((C P)) () (tuple) (row) (where {bounds}){limits} (block)))")
+    };
+    assert_eq!(
+        sexp("fn f<C: P>() where C.I: Show, {}"),
+        tree("(C.I Show)", "")
+    );
+    assert_eq!(
+        sexp("fn f<C: P>() where C.I: Show, without panic {}"),
+        tree("(C.I Show)", " (without panic)")
+    );
+    assert_eq!(
+        sexp("fn f<C: P>() where C.I: Show, without.I: Show without panic {}"),
+        tree("(C.I Show) (without.I Show)", " (without panic)")
+    );
+    assert_eq!(
+        error("fn f<C: P>() where C.I: Show, without I: Show {}"),
+        ("E0100", 1, 39)
+    );
+    // An impl has no limit clause, so a `without` is a name there.
+    assert_eq!(
+        error("impl A where C.I: Show, without panic {}"),
+        ("E0100", 1, 33)
+    );
+}
+
+/// syntax.function-type-limits: after a function type, a `without` that starts no clause can only
+/// start the type's limits, so the error is at the token after it (syntax.grammar-errors).
+#[test]
+fn limits_of_a_type_without_a_brace() {
+    let at = |column| ("E0100", 1, column);
+    assert_eq!(error("fn f(g: fn() without 5) {}"), at(22));
+    assert_eq!(error("fn f() { let g: fn() without alloc = h }"), at(30));
+    assert_eq!(error("fn f() -> fn() without 5 {}"), at(24));
+    assert_eq!(error("fn f(g: i64 without 5) {}"), at(13));
+}
+
+#[test]
 fn limits() {
     // A second `without` in a header and a repeated limit parse; resolution rejects them.
     assert_eq!(

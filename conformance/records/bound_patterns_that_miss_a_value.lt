@@ -1,0 +1,65 @@
+//~ tier: advanced
+//~ rule: records.anonymous-patterns, records.record-bounds, patterns.algorithm, patterns.non-exhaustive-matches
+
+// A pattern on a type parameter tests the fields that its bound names, so a `match` on one leaves
+// the values whose fields no arm matches.
+
+type Read = { ok: bool, line: Option<i64> }
+
+fn flag<P: { x: bool, .. }>(o: P) -> i64 {
+  match o { //~ ERROR E0329
+    { x: true, .. } => 1
+  }
+}
+
+// An open parameter is a type parameter with the same bound.
+fn open(o: { x: bool, .. }) -> i64 {
+  match o { //~ ERROR E0329
+    { x: true, .. } => 1
+  }
+}
+
+fn line<R: { ok: bool, line: Option<i64>, .. }>(r: R) -> i64 {
+  match r { //~ ERROR E0329
+    { ok: false, .. } => 0
+    { line: Some(n), .. } => n
+  }
+}
+
+// A bounded parameter inside another type.
+fn inner<P: { x: bool, .. }>(o: Option<P>, last: bool) -> i64 {
+  match (o, last) { //~ ERROR E0329
+    (None, _) => 0
+    (Some({ x: true, .. }), _) => 1
+    (Some({ x: false, .. }), true) => 2
+  }
+}
+
+fn or_pattern<P: { x: bool, y: bool, .. }>(o: P) -> i64 {
+  match o { //~ ERROR E0329
+    { x: true, .. } | { y: true, .. } => 1
+  }
+}
+
+// The fields of two bounds.
+fn two<P: { x: bool, .. } + { y: bool, .. }>(o: P) -> i64 {
+  match o { //~ ERROR E0329
+    { x: true, .. } => 1
+    { y: true, .. } => 2
+  }
+}
+
+// A member type that a `where` clause bounds.
+trait Feed<T> {
+  fn next(self) -> T
+}
+
+fn member<F: Feed>(rows: F) -> i64 where F.T: { x: bool, .. } {
+  match rows.next() { //~ ERROR E0329
+    { x: true, .. } => 1
+  }
+}
+
+fn main() / io {
+  print("{line(Read { ok: true, line: None })}")
+}

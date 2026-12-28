@@ -1,0 +1,25 @@
+# The part of the nightly run that needs a hosted macOS runner. When GitHub has none to give, it
+# fails the job after 15 minutes, "not acquired by Runner of type hosted", with nothing run. Here
+# such a failure can't hide or stand for one of nightly.yml's, and nightly-macos-again.yml starts
+# the job again until it gets a runner. A failure of a job that had one is a bug, and stays.
+
+name: Nightly on macOS
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-macos
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release-builds:
+    name: release builds
+    uses: ./.github/workflows/release-builds.yml
+    with:
+      os: macos-26

@@ -26,6 +26,11 @@ val call_text : string -> string list -> string
 val method_on : code -> string -> string list -> code
 (** [method_on recv name args] is [recv.name(args)]. *)
 
+val tokens : string -> int
+(** A number of tokens that is at least what the lexer reads in the text
+    (lexical.tokens): a string counts as more than one, and so does an operator
+    of several characters. *)
+
 type line = int * string
 (** A line of code, with its depth of nesting. *)
 

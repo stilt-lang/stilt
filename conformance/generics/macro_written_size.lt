@@ -1,0 +1,30 @@
+//~ rule: generics.constant-arguments
+
+use std.array
+
+syntax four {
+  () => 4
+}
+
+// A macro's use writes these constants' values, in whole or in part, or those of a constant they
+// name. A type is read before the macro is expanded.
+const N: i64 = four!()
+const NEGATED: i64 = -four!()
+const NAMED: i64 = N
+
+type Square = { width: i64 }
+
+impl Square {
+  const SIDES: i64 = four!()
+}
+
+fn a() -> array.Array<i64, N> { array.fill(1) } //~ ERROR E0347
+fn b() -> array.Array<i64, 3> { a() }
+fn of_negated() -> array.Array<i64, NEGATED> { array.fill(1) } //~ ERROR E0347
+fn of_named() -> array.Array<i64, NAMED> { array.fill(1) } //~ ERROR E0347
+fn of_type() -> array.Array<i64, Square.SIDES> { array.fill(1) } //~ ERROR E0347
+
+// An expression names them as any other constant.
+fn total() -> i64 { N + NAMED }
+
+fn main() / io { print("{a().len()} {b().len()}") }

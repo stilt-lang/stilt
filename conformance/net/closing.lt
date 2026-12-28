@@ -1,0 +1,79 @@
+//~ rule: std.net-scopes
+//~ stdout:
+//~ | true words 3 wide
+//~ | -1 Other("inside") bye
+//~ | Other("unit") unit
+//~ | 7 x
+//~ | true true None
+//~ | first second
+
+use std.io
+use std.net
+
+// A stream to `listener`, and the one that it accepts.
+fn pair(inout listener: net.Listener) -> (net.Stream, net.Stream) / {io, raise<io.IoError>} {
+  let client = try net.connect("127.0.0.1", listener.port())
+  (client, try listener.accept())
+}
+
+// `closing` closes a stream that is already open however its callback ends, so the other end
+// reads to its end.
+fn main() / {io, raise<io.IoError>} {
+  var listener = try net.listen("127.0.0.1", 0)
+  let port = listener.port()
+  // The callback's value comes back, of one word or of several.
+  var (a, served) = try pair(inout listener)
+  let words = try served.closing(|inout s| {
+    try s.write("wide")
+    (s.id == served.id, "words", 3)
+  })
+  print("{words.0} {words.1} {words.2} {a.read_all()}")
+  // A raise that passes through the callback closes the stream first, whatever the callback gives.
+  var (b, raising) = try pair(inout listener)
+  let r = try raising.closing(|inout s| {
+    try s.write("bye")
+    if port > 0 { raise io.Other("inside") }
+    (1, "never")
+  })
+    catch e because "the test prints it" => (-1, "{e}")
+  print("{r.0} {r.1} {b.read_all()}")
+  var (c, unit) = try pair(inout listener)
+  let u = try {
+    unit.closing(|inout s| {
+      try s.write("unit")
+      if port > 0 { raise io.Other("unit") }
+    })
+    "returned"
+  }
+    catch e because "the test prints it" => "{e}"
+  print("{u} {c.read_all()}")
+  // A callback that closes the stream itself.
+  var (d, closed) = try pair(inout listener)
+  let k = try closed.closing(|inout s| {
+    try s.write("x")
+    s.close()
+    7
+  })
+  print("{k} {d.read_all()}")
+  // The stream that was closed keeps its number, reads as at its end, and can't be written.
+  let late = try {
+    closed.write("late")
+    false
+  }
+    catch _ because "the test sees the raise" => true
+  print("{late} {closed.id > 0} {closed.read_line()}")
+  // A callback that puts another stream in its parameter: the first is closed, and the other
+  // stays open.
+  var (e, first) = try pair(inout listener)
+  var (f, second) = try pair(inout listener)
+  var kept = try first.closing(|inout s| {
+    try s.write("first")
+    s = second
+    s
+  })
+  let one = e.read_all()
+  try kept.write("second")
+  kept.close()
+  print("{one} {f.read_all()}")
+  listener.close()
+}

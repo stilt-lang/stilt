@@ -1,0 +1,28 @@
+//~ tier: advanced
+//~ rule: macros.matching
+
+// A round of a repetition takes at least one token. So these matchers, which can match no token
+// at all, give no round where the use has none for them.
+syntax some {
+  ($( $($x: name)* )+) => 1
+}
+
+syntax any {
+  ($( $($x: name)* )*) => 1
+}
+
+syntax lists {
+  ($( $($x: name)* ),+) => 1
+}
+
+fn accepted(a: i64, b: i64) -> i64 {
+  some!(a b) + any!() + any!(a b) + lists!(a b, a)
+}
+
+fn rejected(a: i64, b: i64) -> i64 {
+  some!() + //~ ERROR E0222
+    lists!() + //~ ERROR E0222
+    lists!(a, , b) //~ ERROR E0222
+}
+
+fn main() {}

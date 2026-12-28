@@ -7,7 +7,7 @@
 //! status. A build compiles only the functions whose code changed since the build whose code
 //! it is given ([`Built`]), and defines the others from that code.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -26,8 +26,9 @@ use crate::target::Target;
 
 /// The object file of a program for `target`: its functions, the entry among them, and a C `main`,
 /// with their DWARF (goal debuggable-builds). `files` are the paths of the program's files as its
-/// panics report them, and `paths` where they are, which debuggers read. The code of each function
-/// that `built` holds from the same MIR is reused, and `built` then holds the code of this build's
+/// panics report them, and `paths` where they are, which debuggers read. A call of a foreign
+/// function of `missing`, which the target's C library lacks, ends the program
+/// (c.linked-functions). The code of each function that `built` holds from the same MIR is reused, and `built` then holds the code of this build's
 /// functions; the object is the same byte for byte whatever it held.
 ///
 /// # Errors
@@ -37,12 +38,13 @@ use crate::target::Target;
 pub fn object(
     (functions, guards): (&[Arc<Function>], stilt_mir::Guards),
     files: &[String],
-    paths: &[PathBuf],
+    (paths, missing): (&[PathBuf], BTreeSet<String>),
     (target, built): (Target, &mut Built),
 ) -> Result<Vec<u8>, String> {
     let isa = isa(target)?;
     let (mut module, mut reg) = module_for(OwnedTargetIsa::clone(&isa))?;
     reg.guards = Arc::new(guards);
+    reg.missing = Arc::new(missing);
     let facts = crate::reuse::compile(&mut module, &mut reg, functions, (built, target, &*isa))?;
     c_main(&mut module, &mut reg, files)?;
     let cie = module.isa().create_systemv_cie();

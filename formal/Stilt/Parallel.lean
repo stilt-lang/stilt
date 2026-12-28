@@ -33,7 +33,7 @@ variable {σ α : Type}
 /-- An outcome that leaves the frames of the state `s`, when it leaves a state,
 a performance's included, in any world. -/
 def Outcome.At (s : σ × World) : Outcome (σ × World) α → Prop
-  | .done _ s' | .raised _ s' | .jumped _ s' | .panicked _ s' => s'.1 = s.1
+  | .done _ s' | .raised _ s' | .jumped _ s' | .ended _ s' => s'.1 = s.1
   | .performed _ _ s' _ => s'.1 = s.1
   | .outOfFuel | .stuck => True
 
@@ -90,7 +90,7 @@ theorem inParallel_eq_sequentially (fr : σ) (W : World → Prop) :
       rfl
     | raised e s' => rfl
     | jumped j s' => rfl
-    | panicked k s' => rfl
+    | ended k s' => rfl
     | performed op v s' k => rw [hc] at hset; exact hset.elim
     | outOfFuel => rfl
     | stuck => rfl
@@ -124,7 +124,7 @@ theorem aside_eq_bind {task : Eval (σ × World) Value} {rest : Value → Eval (
   | performed op v s₁ k => rw [h] at hset; exact hset.elim
   | raised e s₁ => rfl
   | jumped j s₁ => rfl
-  | panicked k s₁ => rfl
+  | ended k s₁ => rfl
   | outOfFuel => rfl
   | stuck => rfl
 
@@ -173,7 +173,7 @@ theorem Copy.leaveWith_values {w : WriteBack} {caller callee : Copy.State}
 the call passed values alone. -/
 theorem Outcome.leaveCall_at {w : WriteBack} {bound : List (Name × Passed)} (hb : AllValues bound)
     (s : Copy.State) : ∀ (o : Outcome Copy.State Value), (o.leaveCall (Copy.memoryWith w) bound s).At s
-  | .done _ s' | .raised _ s' | .panicked _ s' | .jumped (.ret _) s' => by
+  | .done _ s' | .raised _ s' | .ended _ s' | .jumped (.ret _) s' => by
     simp only [Outcome.leaveCall, Copy.leaveWith_values hb, Outcome.At]
   | .jumped .brk _ | .jumped .cont _ | .outOfFuel | .stuck => trivial
   | .performed _ _ s' _ => by
@@ -182,7 +182,7 @@ theorem Outcome.leaveCall_at {w : WriteBack} {bound : List (Name × Passed)} (hb
 /-- A call's outcome is a performance only when its callee's is. -/
 theorem Outcome.leaveCall_settled {M : Memory σ} {bound : List (Name × Passed)} {s : σ} :
     ∀ {o : Outcome σ Value}, o.Settled → (o.leaveCall M bound s).Settled
-  | .done _ s', _ | .raised _ s', _ | .panicked _ s', _ | .jumped (.ret _) s', _ => by
+  | .done _ s', _ | .raised _ s', _ | .ended _ s', _ | .jumped (.ret _) s', _ => by
     simp only [Outcome.leaveCall]
     split
     · trivial

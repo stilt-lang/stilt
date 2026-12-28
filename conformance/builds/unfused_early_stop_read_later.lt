@@ -1,0 +1,22 @@
+//~ rule: builds.fusion
+//~ run-output: "1001"
+
+// The second loop stops at 2, and the code after both reads the sum that the first computed, which
+// is 10. As one loop, the first would stop there too, with a sum of 1.
+
+fn sums(xs: List<i64>) -> i64 {
+  var out = []
+  var s = 0
+  for x in xs {
+    out.push(x)
+    s = s +% x
+  }
+  var t = 0
+  for y in out {
+    if y == 2 { break }
+    t = t +% y
+  }
+  s *% 100 +% t
+}
+
+fn main() / io { print("{sums([1, 2, 3, 4])}") }

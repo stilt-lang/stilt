@@ -1,7 +1,7 @@
 //! Operators, and the types they are defined on (numbers.division-and-remainder,
 //! numbers.bitwise-operators and numbers.comparisons).
 
-use stilt_diag::{Edit, Fix, codes};
+use stilt_diag::{Diagnostic, Edit, Fix, codes};
 use stilt_hir::decls::prelude_item;
 use stilt_hir::hir::{self, BinaryOp};
 use stilt_syntax::{TextRange, TextSize};
@@ -213,6 +213,12 @@ impl State<'_> {
         if !matches!(first.kind, ExprKind::Binary(BinaryOp::Add, ..)) {
             return None;
         }
+        // Each `+` of a long sum asks, and few programs have such an error: without one there is
+        // no need to go down the chain.
+        let is_start = |d: &Diagnostic| d.code == codes::E0317 && !d.fixes.is_empty();
+        if !self.errors.iter().any(is_start) {
+            return None;
+        }
         while let ExprKind::Binary(BinaryOp::Add, l, _) = &first.kind
             && matches!(l.kind, ExprKind::Binary(BinaryOp::Add, ..))
         {
@@ -220,7 +226,7 @@ impl State<'_> {
         }
         self.errors
             .iter()
-            .rposition(|d| d.code == codes::E0317 && d.range == first.at && !d.fixes.is_empty())
+            .rposition(|d| is_start(d) && d.range == first.at)
     }
 
     /// The fix that writes a chain of `+` whose first operand is a string as one interpolated

@@ -30,10 +30,18 @@ val compound_place : Model_types.cx -> Tast.expr -> bool
 val write : store -> Model_json.t -> Model_json.t
 (** The store of a value. *)
 
+val atomic_store : Model_types.cx -> Tast.expr -> Tast.expr list -> bool
+(** Whether a store into a place of these operands is made of variables and
+    literals alone, into a variable or at such a key of a map that a variable
+    holds: evaluating it runs nothing, so it needs no temporaries, and the
+    model's facts read it (facts.counting-loops and facts.keys). *)
+
 val receiver :
+  ?direct:bool ->
   expr:(Tast.expr -> Model_json.t) ->
   Model_types.cx ->
   Tast.expr ->
   (string * Model_json.t * Model_json.t) list * store * Model_json.t
 (** A place's temporaries' bindings, how a value is stored into it, and the
-    expression that reads it. *)
+    expression that reads it. With [~direct], for an {!atomic_store}, a map's
+    key is written in the place, without a temporary. *)

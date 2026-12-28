@@ -83,6 +83,8 @@ let member_allocation_free (owner : Hir.item) name =
           "to_f64";
         ]
       || starts "is_ascii"
+  (* c.lending-methods: a [with_ptr] that may lend a copy allocates at its call,
+     which its site carries. *)
   | "std.prelude" when prelude "List" ->
       List.mem name [ "len"; "is_empty"; "get"; "with_ptr" ]
   | "std.prelude" when prelude "Map" ->
@@ -102,7 +104,7 @@ let function_allocation_free (item : Hir.item) =
   (* projections.writable-views: [into] and [split] allocate at their calls,
      where they aren't in place, which their sites carry (facts.writes-in-place). *)
   | "std.view" -> List.mem item.name [ "get"; "part"; "into"; "split" ]
-  | "std.c" -> item.name = "null"
+  | "std.c" -> List.mem item.name [ "null"; "zero" ]
   | "std.clock" -> List.mem item.name [ "unix_ms"; "monotonic_ns"; "sleep_ms" ]
   | "std.random" -> item.name = "entropy"
   | _ -> false

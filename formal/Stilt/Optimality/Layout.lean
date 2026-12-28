@@ -154,7 +154,7 @@ def recFields : Nat → List (Name × Ty)
   | b + 1 => (v, .i64) :: F.map fun f => (f, recTy b)
 
 /-- The declaration of the record type with budget `b` (declarations.records). -/
-def recDecl (b : Nat) : RecordDecl := ⟨recName b, recFields F v b, []⟩
+def recDecl (b : Nat) : RecordDecl := ⟨recName b, recFields F v b, [], []⟩
 
 /-- The declarations of the record types with budgets `K` down to `0`, with
 distinct names (declarations.records and declarations.unique-names). -/

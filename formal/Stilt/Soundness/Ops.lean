@@ -266,7 +266,9 @@ theorem Op.panic_apply {k : PanicKind} {σ : STy} : Applied D ((Op.panic k).appl
 the type it gives, or panics. -/
 theorem Op.Sig.apply {τs : List Ty} {τ : Ty} (h : o.Sig τs τ) (hio : ∀ k, o ≠ .world k)
     (hvs : ValuesAt D η vs τs) (hkey : ∀ κ v, κ ∈ o.keyTypes τs τ →
-      Value.Typed D v (κ.close η) → v.keyEq v = true) : Applied D (o.apply vs) (τ.close η) := by
+      Value.Typed D v (κ.close η) → v.keyEq v = true)
+    (hval : ∀ p, o.valueArg? = some p → p.1.valueOf [] p.2 = true) :
+    Applied D (o.apply vs) (τ.close η) := by
   have ofBits := IntTy.ofBits_contains
   cases h with
   | world _ => exact absurd rfl (hio _)
@@ -351,13 +353,19 @@ theorem Op.Sig.apply {τs : List Ty} {τ : Ty} (h : o.Sig τs τ) (hio : ∀ k, 
   | showValue =>
     obtain ⟨v, rfl, -⟩ := hvs.one_inv
     exact .inl ⟨_, rfl, .str⟩
-  | panic => exact Op.panic_apply
+  | panic _ => exact Op.panic_apply
   | structural =>
     obtain ⟨v, w, rfl, -, -⟩ := hvs.two_inv
     exact .inl ⟨_, rfl, .bool⟩
   | sameCell =>
     obtain ⟨v, w, rfl, -, -⟩ := hvs.two_inv
     exact .inl ⟨_, rfl, .bool⟩
+  | valueOf _ =>
+    obtain ⟨v, rfl, rfl, hf⟩ := Ty.valueOf_nil (hval _ rfl)
+    rw [hvs.nil_inv]
+    cases v with
+    | int k n => exact .inl ⟨_, rfl, .int (of_decide_eq_true hf)⟩
+    | bool b => exact .inl ⟨_, rfl, .bool⟩
   | sortedByKey =>
     obtain ⟨u, w, rfl, hu, hw⟩ := hvs.two_inv
     obtain ⟨ks, rfl, -⟩ := hu.list_inv
@@ -385,6 +393,12 @@ theorem WorldOp.Sig.run {k : WorldOp} {τs : List Ty} {τ : Ty} (h : k.Sig τs �
   | readAll =>
     rw [hvs.nil_inv]
     exact ⟨_, _, rfl, .str, hx⟩
+  | native =>
+    cases hvs with
+    | cons hv hnil =>
+      cases hnil
+      obtain ⟨s, rfl⟩ := hv.str_inv
+      exact ⟨_, _, rfl, .str, hx⟩
   | @sharedNew u hu =>
     cases hvs with
     | cons hv hnil =>
@@ -399,7 +413,7 @@ theorem WorldOp.Sig.run {k : WorldOp} {τs : List Ty} {τ : Ty} (h : k.Sig τs �
 value of the type it gives in a typed world, or panics. -/
 theorem Op.Sig.run {τs : List Ty} {τ : Ty} (h : o.Sig τs τ) (hvs : ValuesAt D η vs τs) {x : World}
     (hkey : ∀ κ v, κ ∈ o.keyTypes τs τ → Value.Typed D v (κ.close η) → v.keyEq v = true)
-    (hx : World.Typed D x) :
+    (hval : ∀ p, o.valueArg? = some p → p.1.valueOf [] p.2 = true) (hx : World.Typed D x) :
     (∃ v x', o.run vs x = .ok (v, x') ∧ Value.Typed D v (τ.close η) ∧ World.Typed D x') ∨
       ∃ k, o.run vs x = .error (.panic k) := by
   by_cases hio : ∃ k, o = .world k
@@ -408,7 +422,7 @@ theorem Op.Sig.run {τs : List Ty} {τ : Ty} (h : o.Sig τs τ) (hvs : ValuesAt 
     | world hk => exact .inl (hk.run hvs hx)
   · have ho : ∀ k, o ≠ .world k := fun k hk => hio ⟨k, hk⟩
     rw [Op.run_of_ne ho]
-    rcases h.apply ho hvs hkey with ⟨a, ha, hat⟩ | ⟨k, hk⟩
+    rcases h.apply ho hvs hkey hval with ⟨a, ha, hat⟩ | ⟨k, hk⟩
     · exact .inl ⟨a, x, by rw [ha]; rfl, hat, hx⟩
     · exact .inr ⟨k, by rw [hk]; rfl⟩
 
@@ -443,20 +457,23 @@ variable {D : Decls} {n : Nat} (hs : Sound D n) {scope : RowScope} {η : REnv}
   (hη : η.Respects scope) (θ : RowSubst) {Γ : Ctx} {fx : Effects}
 include hs hη
 
-/-- An operation that finds keys finds them of key types, whose values equal themselves. -/
+/-- An operation that finds keys finds them of key types, whose values equal themselves, and one
+that reads a value parameter reads, in an instance, a constant of its type. -/
 theorem op_ok {o : Op} {es : List Expr} {τs : List Ty} {τ : Ty} (hD : D.WellFormed)
-    (ho : o.Sig τs τ) (hes : ExprsFit D scope Γ fx es τs) (hk : o.KeysIn D τs τ) :
+    (ho : o.Sig τs τ) (hes : ExprsFit D scope Γ fx es τs) (hk : o.KeysIn D τs τ)
+    (hb : o.BoundsIn D scope τs) :
     Eval.Ok D Γ η (fx.exits D η) (fun v => Value.Typed D v (τ.close η))
       (eval D Copy.memory (n + 1) ((Expr.op o es).substRows θ)) :=
   Eval.Ok.bind (ExprsFit.ok hs hη θ hes) fun _ hvs => Eval.Ok.world fun _ hx =>
-    ho.run hvs (fun _ _ hκ hv => hv.keyEq_of_key hD (hk _ hκ)) hx
+    ho.run hvs (fun _ _ hκ hv => hv.keyEq_of_key hD (hk _ hκ))
+      (fun p hp => hη.types ▸ hb.2 p hp) hx
 
 theorem view_ok {es : List Expr} {τs : List Ty} {τ : Ty} (ho : Op.view.Sig τs τ)
     (hes : ExprsFit D scope Γ fx es τs) :
     Eval.Ok D Γ η (fx.exits D η) (fun v => Value.Typed D v (τ.close η))
       (eval D Copy.memory (n + 1) ((Expr.view es).substRows θ)) :=
   Eval.Ok.bind (ExprsFit.ok hs hη θ hes) fun _ hvs => Eval.Ok.ofExcept_panic (ho.apply (fun _ h => by cases h) hvs
-    fun _ _ h => by simp [Op.keyTypes] at h)
+    (fun _ _ h => by simp [Op.keyTypes] at h) fun _ h => nomatch h)
 
 theorem elem_ok {e : Expr} {τs : List Ty} {f : Name} {τ : Ty}
     (he : HasType D scope Γ fx e (.tuple τs)) (hf : (positions τs).lookup f = some τ) :

@@ -100,8 +100,8 @@ fn locals(db: &Database, program: Program, file: SourceFile) -> HashMap<(u32, u3
     let mut found = HashMap::new();
     for body in typed::bodies(db, program, file) {
         let mutable = body.mutable();
-        let mut params: Vec<_> = body.typed.params.iter().map(|(_, v)| *v).collect();
-        let inout: Vec<_> = (body.typed.params.iter())
+        let mut params: HashSet<_> = body.typed.params.iter().map(|(_, v)| *v).collect();
+        let inout: HashSet<_> = (body.typed.params.iter())
             .filter(|(m, _)| *m == Mode::Inout)
             .map(|(_, v)| *v)
             .collect();

@@ -58,6 +58,20 @@ theorem Holds.relateLin {i : Interval} {l : Option (Term × Int)} (h : H.Holds �
   | none => exact h
   | some p => obtain ⟨t, c⟩ := p; exact h.relate (hl t c rfl)
 
+theorem Facts.Holds.belowDivisor {d : Nat} (hG : G.Holds ν) (h : H.Holds ν) (hz : ν .zero = 0)
+    (hb : 0 ≤ ν (.opnd d) → 1 ≤ ν (.opnd (d + 1)) → ν .res < ν (.opnd (d + 1))) :
+    (belowDivisor G d H).Holds ν := by
+  unfold Stilt.belowDivisor
+  split
+  · rename_i hc
+    simp only [Bool.and_eq_true, Option.any_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨l, hl, hl0⟩, ⟨m, hm, hm1⟩⟩ := hc
+    have h₁ := (hG.interval hz (.opnd d)).1 l hl
+    have h₂ := (hG.interval hz (.opnd (d + 1))).1 m hm
+    have := hb (by omega) (by omega)
+    exact h.insert (by simp only [Diff.Holds]; omega)
+  · exact h
+
 /-- What `opValFacts` says of an operation's value holds of the value it computes. -/
 theorem opValFacts_holds {o : Op} {d : Nat} {lins : List (Option (Term × Int))} {vs : List Value}
     {r : Value} (hG : G.Holds ν) (hz : ν .zero = 0) (hlen : vs.length = lins.length)
@@ -107,18 +121,24 @@ theorem opValFacts_holds {o : Op} {d : Nat} {lins : List (Option (Term × Int))}
     · rw [hres, hz]; simpa using Interval.Has.mul ia ib
     · rw [hres, hz]; simpa using IntTy.interval_has hc
   · obtain ⟨x, y, rfl⟩ := length_two hlen
+    obtain ⟨ha, hb⟩ := two x y rfl
     obtain ⟨a, b, n, rfl, rfl, hn, rfl⟩ := arith_apply hr
-    simp only [Value.intOr] at hres
+    simp only [Value.intOr] at ha hb hres
+    rw [ha] at ia; rw [hb] at ib
     simp only [IntTy.arith, IntTy.within] at hn
     split at hn
     · split at hn
       · cases hn
       · obtain ⟨rfl, hc⟩ := IntTy.check_ok hn
-        exact hG.relate (by rw [hres, hz]; simpa using IntTy.interval_has hc)
+        refine (hG.relate ?_).relate ?_
+        · rw [hres, hz]; simpa using Interval.Has.quot ia ib
+        · rw [hres, hz]; simpa using IntTy.interval_has hc
     · cases hn
   · obtain ⟨x, y, rfl⟩ := length_two hlen
+    obtain ⟨ha, hb⟩ := two x y rfl
     obtain ⟨a, b, n, rfl, rfl, hn, rfl⟩ := arith_apply hr
-    simp only [Value.intOr] at hres
+    simp only [Value.intOr] at ha hb hres
+    rw [ha] at ia; rw [hb] at ib
     simp only [IntTy.arith, IntTy.within] at hn
     split at hn
     · rename_i hab
@@ -126,7 +146,10 @@ theorem opValFacts_holds {o : Op} {d : Nat} {lins : List (Option (Term × Int))}
       · cases hn
       · split at hn
         · cases hn
-          exact hG.relate (by rw [hres, hz]; simpa using IntTy.interval_has (IntTy.contains_tmod hab.1 b))
+          refine hG.belowDivisor ((hG.relate ?_).relate ?_) hz ?_
+          · rw [hres, hz]; simpa using Interval.Has.rem ia ib
+          · rw [hres, hz]; simpa using IntTy.interval_has (IntTy.contains_tmod hab.1 b)
+          · rw [hres, ha, hb]; exact fun h0 h1 => by have := (Interval.tmod_between (x := a) h1).2.2.2; omega
         · cases hn
     · cases hn
   · obtain ⟨x, rfl⟩ := length_one hlen

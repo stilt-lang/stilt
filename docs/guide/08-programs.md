@@ -112,7 +112,7 @@ These rules come up less often ([Imports](../../reference/04-programs.md#imports
 
 ## Visibility
 
-An item is private to its module unless it is marked `pub`. Naming another module's private item is E0213, *private item*. Fields and variants have their type's visibility, and the functions and constants of an inherent `impl` block need their own `pub`. The methods of a trait impl are visible wherever both the trait and the type are, and are written without `pub` ([program.visibility](../../reference/04-programs.md#program.visibility)).
+An item is private to its module unless it is marked `pub`. A name in another module passes over it, and is E0213, *private item*, when it names nothing else. Fields and variants have their type's visibility, and the functions and constants of an inherent `impl` block need their own `pub`. The methods of a trait impl are visible wherever both the trait and the type are, and are written without `pub` ([program.visibility](../../reference/04-programs.md#program.visibility)).
 
 A signature that other modules see can't name a private type, because they couldn't name it either. That is E0214, *private item in a public signature*, at the private type:
 
@@ -346,7 +346,7 @@ fn main() / io {
 the battle begins
 ```
 
-The compiler reports only **root causes**, so that one mistake gives one diagnostic ([Root causes](../../reference/18-errors.md#root-causes)). A name that doesn't resolve, or an expression that doesn't type-check, gets the **error type**, which fits everywhere and causes no further error. A body is checked in phases, and a later phase runs only when the earlier ones found nothing in that body ([Bodies and phases](../../reference/18-errors.md#bodies-and-phases)). So the misspelled `prase_hp` below is the only error, and the missing `try` before `parse_hp(a)` is reported once the name is fixed:
+The compiler reports only **root causes**, so that most mistakes give one diagnostic ([Root causes](../../reference/18-errors.md#root-causes)). A name that doesn't resolve, or an expression that doesn't type-check, gets the **error type**, which fits everywhere and causes no further error. A body is checked in phases, and a later phase runs only when the earlier ones found nothing in that body ([Bodies and phases](../../reference/18-errors.md#bodies-and-phases)). So the misspelled `prase_hp` below is the only error, and the missing `try` before `parse_hp(a)` is reported once the name is fixed:
 
 ```stilt E0211:5
 fn parse_hp(text: str) -> i64 / raise<str> { text.to_i64() else raise "not a number: {text}" }
@@ -357,7 +357,9 @@ fn total_hp(a: str, b: str) -> i64 / raise<str> {
 }
 ```
 
-E0211 is *unknown name*. A file with a syntax error is read a declaration at a time, so a mistake in one function leaves the rest of the file checked ([Reading a file in parts](../../reference/18-errors.md#reading-a-file-in-parts)). `stilt show E0211` explains any code, with examples. With `--json`, `check` and `test` write each diagnostic as an object with its `code`, `file` and `line`. The compiler adds its message, its fixes, and what would fit in its place, such as `parse_hp` for `prase_hp`.
+E0211 is *unknown name*. A function that raises without a `raise` in its row gets one error too, in its body, and none where it is called ([Root causes](../../reference/18-errors.md#errors.rows-that-lack-a-raise)). When there are several diagnostics, those of a function come before those of the code that calls it, so start with the first.
+
+A file with a syntax error is read a declaration at a time, so a mistake in one function leaves the rest of the file checked ([Reading a file in parts](../../reference/18-errors.md#reading-a-file-in-parts)). `stilt show E0211` explains any code, with examples. With `--json`, `check` and `test` write each diagnostic as an object with its `code`, `file` and `line`. The compiler adds its message, its fixes, and what would fit in its place, such as `parse_hp` for `prase_hp`.
 
 ## Programs with errors
 
@@ -418,7 +420,7 @@ panic: bounds: index 3 is out of bounds for a list of length 1
 "Embercat": str
 ```
 
-An input is checked as a test body is, so it can print, and raise with `try`. A raise or a panic ends only that input, and `exit` or the end of the input ends the session. Declarations stay in the program's files, so an input that declares an item is refused, and so is a `var`, an assignment or an `assert`. `:module NAME` moves the session to another module, whose private items the next inputs see. An edit that changes a type that a binding's type names drops the binding, with a note, since its value has the old layout.
+An input is checked as a test body is, so it can print, and raise with `try`. A raise or a panic ends only that input, and `exit` or the end of the input ends the session. Declarations stay in the program's files, so an input that declares an item is refused, and so is a `var`, an assignment or an `assert`. `:module NAME` moves the session to another module, whose private items the next inputs see. An edit that changes a type that a binding's type names drops the binding, with a note, since its value has the old layout. A binding that holds a function is dropped too when the edit changes a function's signature, since the function it holds may call that one with the old arguments.
 
 ## The canonical format
 
@@ -465,7 +467,7 @@ Every option of a formatter would make another canonical form, with noisier diff
 
 ## Packages and dependencies
 
-A **package** is a directory with a manifest, `stilt.toml`, and its modules under `src/`. `stilt new arena` writes one, with a `main` and a test, and `stilt new --lib roster` writes a library. The manifest names the package and the packages it depends on ([Packages](../../reference/04-programs.md#packages)):
+A **package** is a directory with a manifest, `stilt.toml`, and its modules under `src/`. `stilt new arena` writes one, with a `main` and a test, `stilt new --lib roster` writes a library, and `stilt new zlib --header zlib.h` a library that declares what a C header does ([Calling C](#calling-c)). The manifest names the package and the packages it depends on ([Packages](../../reference/04-programs.md#packages)):
 
 ```toml
 [package]
@@ -491,7 +493,7 @@ An entry holds `path` or `from`, not both. A dependency that can't be had, such 
 
 **Fetched versions.** If an entry gives `from` alone, the next command fetches the repository's highest version, and writes `version` and `hash` into the entry. If it gives `from` and `version`, the command writes the `hash`. An entry with all three never changes: to move to another version, write the new `version` and remove the `hash`. Every command checks the content against the hash, and content that doesn't match is E0602, *content that doesn't match its hash* ([Fetched dependencies](../../reference/04-programs.md#fetched-dependencies)).
 
-**Checked versions.** A version number must match the change in the package's API: its `pub` items, their signatures, and their facts that a `without` can name ([A package's API](../../reference/21-versions.md#a-packages-api)). Removing or changing any of them, or adding a method to a trait, needs a new major version. Any other addition, such as a new item, needs a new minor version, and an unchanged API needs only a new patch version. A version that understates its change is E0604, *version that understates its API change*. `stilt diff OLD NEW` shows what a new version needs:
+**Checked versions.** A version number must match the change in the package's API: its `pub` items, their signatures, and their facts that a `without` can name ([A package's API](../../reference/21-versions.md#a-packages-api)). Removing or changing any of them, adding a method to a trait, or adding something that existing code would call instead of what it calls, needs a new major version. Any other addition, such as a new item, needs a new minor version, and an unchanged API needs only a new patch version. A version that understates its change is E0604, *version that understates its API change*. `stilt diff OLD NEW` shows what a new version needs:
 
 ```text
 $ stilt diff ../roster-1.4.2 . --from 1.4.2
@@ -515,6 +517,8 @@ $ stilt migrate
 arena: edition 2027, the newest
 ```
 
+A release may add a method to a type of `std`, as `List.pop_at`. If a trait of yours gives the type a method of that name, your calls keep naming the trait's until the package moves to the method's first edition ([editions.added-methods](../../reference/04-programs.md#editions.added-methods)).
+
 ## Release builds
 
 `stilt build` writes a debug build, which compiles in milliseconds and keeps every check. `stilt build --release` lowers the program to C and compiles it with clang, which takes longer and runs faster. Both builds mean the same, with the same output, exit status and panic report. A release build drops each check that verification proves can't fail ([Release builds](../../reference/20-builds.md#release-builds)).
@@ -535,17 +539,18 @@ fn main() / io { print("{largest([3, 9, 4])} {largest(["b", "a"])}") }
 9 b
 ```
 
-`stilt show --release` prints what each function costs in the release build: the types it is compiled for, its reference-count operations, and the checks it keeps:
+`stilt show --release` prints what each function costs in the release build: the types it is compiled for, its reference-count operations, what it allocates, and the checks it keeps:
 
 ```text
 $ stilt show --release main.largest largest.lt
 fn largest<T: Ord>(xs: List<T>) -> T
   compiled for: T = i64, T = str
   references: 2 operations (line 3), no copy
+  allocations: none
   checks: 1 kept (bounds, line 2)
 ```
 
-The bounds check stays, because `xs` could be empty.
+The bounds check stays, because `xs` could be empty. A function that builds a list has a line such as `allocations: 1 list (line 4), 1 append (line 5)`. An append is listed because it may take more memory for its list.
 
 A release build may also run a chain such as `xs.map(f).filter(g)` as one loop, which makes no list between the steps. It does so only where nothing the program does can tell, so the program panics where its debug build would. The report then has a line such as `fused: 2 loops into one (lines 4 and 5)` ([Fusion](../../reference/20-builds.md#builds.fusion)).
 
@@ -634,6 +639,16 @@ extern fn crc32(crc: u64, buf: List<u8>, len: u32) -> u64
 fn main() {}
 ```
 
+**C symbols.** A foreign function is found by its name. Many C libraries name their functions in upper case, which a Stilt function's name can't be. Such a function takes a name of your own, and gives its C symbol as a string after `=` ([Foreign functions](../../reference/20-builds.md#c.foreign-symbols)):
+
+```stilt
+extern fn sdl_init(flags: u32) -> i32 = "SDL_Init"
+
+fn main() {}
+```
+
+A string that isn't a C name, such as `"sdl-init"`, is E0354, *wrong C symbol*. So are two declarations of one symbol in a package whose types disagree, when any of its declarations there gives that symbol as a string.
+
 **Unsafe operations.** Some operations are **unsafe**, such as calling a foreign function or reading through a `c.Ptr`. Each one must stand inside an `unsafe because "reason" { … }` block, or it is E0436, *unsafe operation outside `unsafe`*. A reason that is blank or interpolates is E0437, *`unsafe` with no reason* ([Unsafe code](../../reference/20-builds.md#unsafe-code)):
 
 ```stilt E0436:3
@@ -664,6 +679,48 @@ fn main() / io {
 [9, 9, 9, 4]
 ```
 
+**C records.** A `c.Ptr` can point at a record whose fields are numbers, `bool`, `c.Ptr`, `c.Str`, arrays or other such records. C reads and writes it as the struct with the same members in the same order ([Calls into C](../../reference/20-builds.md#c.records)). `c.zero()` makes a value whose bytes are all 0, for C to fill:
+
+```stilt
+use std.c
+
+/// C's `struct tm`, from `<time.h>`.
+type Tm = {
+  second: i32,
+  minute: i32,
+  hour: i32,
+  day: i32,
+  month: i32,
+  year: i32,
+  weekday: i32,
+  yearday: i32,
+  dst: i32,
+  offset: i64,
+  zone: c.Str,
+}
+
+extern fn gmtime_r(time: c.Ptr<i64>, tm: c.Ptr<Tm>) -> c.Ptr<Tm>
+
+fn date(seconds: i64) -> str {
+  var tm: List<Tm> = [c.zero()]
+  let found = tm.with_mut_ptr(
+    |out| [seconds].with_ptr(|time| {
+      unsafe because "out has room for one struct tm" { gmtime_r(time, out) }
+    }),
+  )
+  assert !found.is_null()
+  "{tm[0].year + 1900}-{tm[0].month + 1}-{tm[0].day}"
+}
+
+fn main() / io { print(date(1_700_000_000)) }
+```
+
+```output
+2023-11-14
+```
+
+Write the fields in the order of the C header, with its types: no check compares them. `stilt new --header` writes such records from the header itself, as the end of this section shows. A list of C records is lent as a copy, so `with_ptr` of one allocates. A record with no fields, as `type Database = {}`, stands for a struct that C doesn't show, and `c.Ptr<Database>` is its address.
+
 **What C code may do.** A call of a C function counts as one that can panic, allocates and might not end, and that has every capability when it performs `io`, since nothing reads C code. A wrapper has those facts, and so has each of its callers, so `without alloc` rejects a call of `c_length`. A declaration that ends with a `without` clause says what its C code doesn't do, and its calls then add none of it. That statement is trusted, not checked, and `stilt show` says so at each call ([Foreign functions](../../reference/20-builds.md#c.effects)):
 
 ```stilt
@@ -684,6 +741,36 @@ fn main() / io { print("{distance(3, 10)}") }
 **Facts.** A function whose own code holds an `unsafe` block has the fact `unsafe`, and the C functions it calls are its fact `foreign`. A caller of that function inherits neither, so a safe wrapper keeps its callers safe. `stilt show` prints both, with each block's reason. `without unsafe` on a module or a function makes each `unsafe` block of its own code E0204 ([The facts of unsafe code](../../reference/20-builds.md#the-facts-of-unsafe-code)).
 
 **Libraries.** `link` in the manifest's `[package]` names the C libraries that the foreign functions need, as `link = ["z"]`. A library that the system's loader doesn't find is E0611, *C library that isn't found*; checking looks for it without loading it, so none of its code runs until the program does. A dependency whose own code holds an `unsafe` block needs `unsafe` in its `may`, which `io` doesn't grant, or it is E0608. A program that links a library builds only for the machine's own target, and a build for another is E0612, *C libraries for another target* ([Packages that call C](../../reference/20-builds.md#packages-that-call-c)).
+
+**Other targets.** A program that links no library calls the C library of the target it is built for. On Linux and WebAssembly, `stilt build` names each function that your program calls and that this library lacks. The program runs until it calls one, and then ends with `fatal: no C function NAME`. On WebAssembly, the types must match too: C's `size_t` and `long` have 32 bits there, so a `strlen` declared with a `u64` result ends the program at its call. The build names these functions as well, with both types ([c.linked-functions](../../reference/20-builds.md#c.linked-functions)).
+
+**Declarations from a C header.** `stilt new` can write the declarations of a C library from its header ([A package from a C header](../../reference/20-builds.md#c.package-from-header)). `--header` takes the header's path, or a name that C's `#include <zlib.h>` finds, and each `--link` adds a library to the manifest's `link`:
+
+```sh
+stilt new zlib --header zlib.h --link z
+```
+
+The package's module declares the header's functions under Stilt names. It declares the structs they use as C records, or as types with no fields when a record can't hold them, and it makes a constant of each enumeration constant and each integer macro. It has declarations such as these:
+
+```text
+// The declarations of <zlib.h> for aarch64-macos, written by `stilt new`.
+
+/// C's `gz_header`.
+pub type GzHeader = {
+  text: i32,
+  time: u64,
+  …
+}
+
+pub const Z_OK: i32 = 0
+
+pub extern fn compress_bound(source_len: u64) -> u64 = "compressBound"
+
+// Left out:
+// - `gzprintf` takes a variable number of arguments.
+```
+
+The comment at its end lists what the module leaves out, such as a function that takes a callback, each with its reason. A doc comment says which addresses C declares `const`, so `with_ptr` can lend them. The types are those of the machine that runs the command, where a C `long` may be an `i64` or an `i32`. The package is yours to change: no later command reads the header again. Write its safe wrappers there. Then add what a header doesn't say: `/ io` to the functions that perform it, and a `without` clause to those that can't panic or allocate.
 
 ## Addresses and edits
 

@@ -166,6 +166,9 @@ impl Lower<'_> {
         if let Some(v) = self.array_call(callee, args, row, e) {
             return v;
         }
+        if let Some(v) = self.zero_call(callee, &e.ty) {
+            return v;
+        }
         let target = self.resolve(callee, targs);
         if let Target::Crossing(c) = &target {
             return self.call_crossing(c, args, row, e);
@@ -215,13 +218,14 @@ impl Lower<'_> {
     /// argument would grow its instances without end, within this function's cycle of the call
     /// graph, or is one of several words that the function reflects on (`super::bridge`).
     pub(crate) fn direct(&mut self, f: FnRef, targs: &[Ty]) -> Target {
-        if let FnRef::Function(item) = &f
-            && let Some(foreign) = self.foreign(item)
-        {
-            return Target::Direct(FnRef::Foreign(Box::new(foreign)), Vec::new());
+        if let Some(foreign) = self.foreign_ref(&f) {
+            return Target::Direct(foreign, Vec::new());
         }
         let sig = signature(&self.decls(), &f);
         let native = self.native(&f);
+        if let Some(hidden) = self.c_hidden(&f, targs) {
+            return Target::Direct(f, hidden);
+        }
         // A projection's access would cross with it, which the bridge doesn't convert: its
         // instances follow its type arguments.
         if let Some(sig) = &sig

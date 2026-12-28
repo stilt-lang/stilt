@@ -1,6 +1,6 @@
 //! The functions that keep their dictionaries in a release build (builds.what-stays-generic): every
-//! function of a recursive group in which a call passes type arguments other than the group's
-//! own (polymorphism.recursion), whose instantiations could grow without end.
+//! function of a recursive group (polymorphism.recursion) in which a call passes a type argument
+//! that grows, so that the group's instantiations could have no end.
 //!
 //! The groups are the strongly connected components of the call graph of `super::super::lower::keys`:
 //! a body reaches what it calls, and a trait, which stands for every method of its impls, so a

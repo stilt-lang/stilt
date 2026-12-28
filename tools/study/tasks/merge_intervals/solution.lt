@@ -1,0 +1,11 @@
+pub fn merge_intervals(intervals: List<(i64, i64)>) -> List<(i64, i64)> {
+  var merged = []
+  for (first, last) in intervals.sorted() {
+    match merged.pop() {
+      None => merged.push((first, last))
+      Some((start, end)) if first <= end + 1 => merged.push((start, end.max(last)))
+      Some(before) => merged.extend([before, (first, last)])
+    }
+  }
+  merged
+}

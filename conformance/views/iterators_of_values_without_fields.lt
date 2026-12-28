@@ -1,0 +1,35 @@
+//~ tier: advanced
+//~ rule: views.making-iterator, views.adapters, views.consumers
+//~ stdout:
+//~ | [(Mark {}, 1), (Mark {}, 2)] [(1, Mark {}), (2, Mark {})]
+//~ | [(Mark {}, "a"), (Mark {}, "b")] [("a", Mark {}), ("b", Mark {})]
+//~ | 3 11
+//~ | [(5, Mark {}), (6, Mark {})] [(Mark {}, 7), (Mark {}, 7)]
+//~ | [(Mark {}, Mark {}), (Mark {}, Mark {})] [Mark {}, Mark {}, Mark {}, Mark {}]
+//~ | [Tagged { mark: Mark {}, n: 7 }, Tagged { mark: Mark {}, n: 7 }] [Some(Mark {}), Some(Mark {})]
+//~ | Some(Mark {}) Some((Mark {}, 2)) Some((6, Mark {})) None
+//~ | [(Mark {}, 9)]
+
+// An iterator gives each element whole when a part of it, or the whole of it, has no fields.
+
+use std.view
+
+type Mark = {}
+
+type Tagged = { mark: Mark, n: i64 }
+
+fn main() / io {
+  let marks = view.Iter.of([Mark {}, Mark {}])
+  let numbers = view.Iter.of([1, 2, 3])
+  let names = view.Iter.of(["a", "b"])
+  print("{marks.zip(numbers).collect()} {numbers.zip(marks).collect()}")
+  print("{marks.zip(names).collect()} {names.zip(marks).collect()}")
+  print("{marks.zip(numbers).fold(0, |n, p| n + p.1)} {marks.enumerate(5).fold(0, |n, p| n + p.0)}")
+  print("{marks.enumerate(5).collect()} {marks.map(|m| (m, 7)).collect()}")
+  print("{marks.zip(marks).collect()} {marks.chain(marks).collect()}")
+  print("{marks.map(|m| Tagged { mark: m, n: 7 }).collect()} {marks.map(|m| Some(m)).collect()}")
+  print("{marks.first()} {marks.zip(numbers).last()} {marks.enumerate(5).nth(1)} {marks.nth(2)}")
+  var ages: Map<Mark, i64> = Map.new()
+  ages[Mark {}] = 9
+  print("{view.of_map(ages).collect()}")
+}

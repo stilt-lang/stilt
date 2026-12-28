@@ -1,9 +1,9 @@
 //! The names a debugger shows the words of a named value by (goal debuggable-builds): a value of
 //! one word under the source's name, and the words of a value held inline each under a name
-//! that says which part it is: `p.x` for a record's field, `t.0` for a tuple's element, and for
-//! a variant type, the tag under the value's own name, shown as the variant's name, then the
-//! payload's words, `o.0`, `o.1` and so on. An array held in memory is one word under its own
-//! name, shown element by element (generics.large-arrays).
+//! that says which part it is: `p.x` for a record's field, though it be the only one, `t.0` for a
+//! tuple's element, and for a variant type, the tag under the value's own name, shown as the
+//! variant's name, then the payload's words, `o.0`, `o.1` and so on. An array held in memory is one
+//! word under its own name, shown element by element (generics.large-arrays).
 
 use std::sync::Arc;
 
@@ -70,7 +70,7 @@ impl Lower<'_> {
     /// The names of the words of a value of type `ty` named `name`.
     fn part_names(&self, name: Name, ty: &Ty) -> Vec<Name> {
         let n = self.layout(ty).len();
-        if n == 1 && !self.tagged(ty) {
+        if n == 1 && !self.one_field(ty) {
             return vec![name];
         }
         if matches!(ty, Ty::Param(_) | Ty::SelfTy) {
@@ -94,11 +94,7 @@ impl Lower<'_> {
             } else {
                 format!("{name}.{label}").into()
             };
-            if f.at.len() == 1 {
-                out.push(part);
-            } else {
-                out.extend(self.part_names(part, &f.ty));
-            }
+            out.extend(self.part_names(part, &f.ty));
         }
         out
     }
@@ -124,19 +120,43 @@ impl Lower<'_> {
         matches!(ty, Ty::Con(item, _) if !self.templates.heap(item) && self.templates.of(item).tagged)
     }
 
-    /// What a debugger shows each word of a value of type `ty` as.
+    /// Whether a value of type `ty`, held inline in one word, is that of the only field it has.
+    fn one_field(&self, ty: &Ty) -> bool {
+        let inline = match ty {
+            Ty::Tuple(_) => true,
+            Ty::Con(..) if ty.arrayed().is_some() => self.array_in_memory(ty).is_none(),
+            Ty::Con(item, _) => !self.templates.heap(item) && self.record_fields(ty).is_some(),
+            _ => false,
+        };
+        inline && self.fields_of(ty, 0).all.len() == 1
+    }
+
+    /// The number of fields of a record type.
+    fn record_fields(&self, ty: &Ty) -> Option<usize> {
+        let Ty::Con(item, _) = ty else { return None };
+        match self.decls().type_info(item).map(|t| &t.def) {
+            Some(TypeDefInfo::Record(fields)) => Some(fields.len()),
+            _ => None,
+        }
+    }
+
+    /// What a debugger shows each word of a value of type `ty` as, or a pointer to its one word
+    /// as, with `by_ref`.
     fn shown_words(&self, ty: &Ty, by_ref: bool) -> Vec<Shown> {
         let n = self.layout(ty).len();
         if self.tagged(ty) {
             let mut out = vec![None; n];
-            out[0] = Some(self.tag_shown(ty));
+            out[0] = Some(Shown {
+                by_ref: by_ref && n == 1,
+                ..self.tag_shown(ty)
+            });
             self.payload_shown(ty, &mut out);
             return out
                 .into_iter()
                 .map(|s| s.unwrap_or_else(|| shown(&Ty::unit(), false)))
                 .collect();
         }
-        if n == 1 {
+        if n == 1 && !self.one_field(ty) {
             return vec![self.word_shown(ty, by_ref)];
         }
         if matches!(ty, Ty::Param(_) | Ty::SelfTy) {
@@ -145,20 +165,21 @@ impl Lower<'_> {
         let fields = self.fields_of(ty, 0);
         let mut out = Vec::with_capacity(n);
         for f in &fields.all {
-            if f.at.len() == 1 {
-                out.push(self.word_shown(&f.ty, false));
-            } else {
-                out.extend(self.shown_words(&f.ty, false));
-            }
+            out.extend(self.shown_words(&f.ty, by_ref && n == 1));
         }
         out
     }
 
     /// What a debugger shows the one word of a value of type `ty` as: an array held in memory
-    /// element by element, and any other value as its type says.
+    /// element by element, a record without fields as the 0 that holds it, and any other value as
+    /// its type says.
     fn word_shown(&self, ty: &Ty, by_ref: bool) -> Shown {
         let (Some(e), Some((elem, _))) = (self.array_in_memory(ty), ty.arrayed()) else {
-            return shown(ty, by_ref);
+            let mut shown = shown(ty, by_ref);
+            if self.record_fields(ty) == Some(0) {
+                shown.kind = ShownKind::Opaque;
+            }
+            return shown;
         };
         let names = self.part_names(Name::from(""), elem);
         let words = names
@@ -215,11 +236,7 @@ impl Lower<'_> {
                 {
                     continue;
                 }
-                let words = if f.at.len() == 1 {
-                    vec![self.word_shown(&f.ty, false)]
-                } else {
-                    self.shown_words(&f.ty, false)
-                };
+                let words = self.shown_words(&f.ty, false);
                 for (&at, word) in f.at.iter().zip(words) {
                     if let Some(slot @ None) = out.get_mut(at) {
                         *slot = Some(word);

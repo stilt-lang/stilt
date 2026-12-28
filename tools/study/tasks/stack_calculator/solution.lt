@@ -1,0 +1,36 @@
+use std.io
+
+fn apply(operator: str, a: i64, b: i64) -> i64 / raise<str> {
+  match operator {
+    "+" => a + b
+    "-" => a - b
+    "*" => a * b
+    _ => if b == 0 { raise "division by zero" } else { a / b }
+  }
+}
+
+fn evaluate(line: str) -> i64 / raise<str> {
+  var stack: List<i64> = []
+  for token in line.split_whitespace() {
+    if ["+", "-", "*", "/"].contains(token) {
+      if stack.len() < 2 { raise "missing operand" }
+      let b = stack.pop().unwrap()
+      let a = stack.pop().unwrap()
+      stack.push(try apply(token, a, b))
+    } else {
+      if token.starts_with("+") { raise "bad token {token}" }
+      stack.push(token.to_i64() else raise "bad token {token}")
+    }
+  }
+  let [value] = stack else raise "{stack.len()} values left"
+  value
+}
+
+fn main() / io {
+  for line in io.read_lines() {
+    match Result.of(|| try evaluate(line)) {
+      Ok(value) => print("{value}")
+      Err(why) => print("error: {why}")
+    }
+  }
+}

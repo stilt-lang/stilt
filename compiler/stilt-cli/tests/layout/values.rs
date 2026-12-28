@@ -87,3 +87,18 @@ fn a_constant_of_several_words_is_kept_in_its_words() {
     let mir = runs_as("constants", &source, "11 11 n\n");
     allocates_nothing(&mir, "main.far");
 }
+
+#[test]
+fn a_record_without_fields_is_one_word() {
+    let source = "type Mark = {}\n\ntype Tagged = { mark: Mark, n: i64 }\n\nfn keep(m: Mark, t: Tagged) -> (Tagged, Mark) { (t, m) }\n\nfn nth(xs: List<Mark>, i: i64) -> i64 {\n  match xs.get(i) {\n    Some(_) => i\n    None => -1\n  }\n}\n\nfn main() / io {\n  var marks = [Mark {}, Mark {}]\n  let (t, m) = keep(Mark {}, Tagged { mark: Mark {}, n: 7 })\n  print(\"{t.n} {m} {nth(marks, 1)} {nth(marks, 2)} {marks.pop()} {marks}\")\n}\n";
+    let mir = runs_as(
+        "without-fields",
+        source,
+        "7 Mark {} 1 -1 Some(Mark {}) [Mark {}]\n",
+    );
+    allocates_nothing(&mir, "main.keep");
+    allocates_nothing(&mir, "main.nth");
+    let keep = body(&mir, "main.keep")[0];
+    let words = ["_1", "_2", "_3"].map(|w| format!("{w}: Borrowed Scalar"));
+    assert!(keep.contains(&words.join(", ")), "{keep}");
+}

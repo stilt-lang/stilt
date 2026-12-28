@@ -1,0 +1,59 @@
+//~ tier: advanced
+//~ rule: tasks.std-task, tasks.scopes, tasks.scope-failure, shared.when, par.std-par
+//~ stdout:
+//~ | Mark {} Mark {} (Mark {}, 1)
+//~ | Ok((Mark {}, Mark {})) Err(Mark {})
+//~ | Mark {} Mark {} (Mark {}, 1)
+//~ | Ok((Mark {}, Mark {})) Err(Mark {})
+//~ | Mark {} (Mark {}, 2)
+//~ | Some(Mark {}) [(Mark {}, 1), (Mark {}, 2)] (Mark {}, 3) Mark {}
+//~ | [Mark {}, Mark {}] true
+
+// A record without fields is what a task ends with, what a scope raises, what a shared value
+// holds, and what the functions of `std.par` and a `Lazy` take and give.
+
+use std.lazy
+use std.par
+use std.sync
+use std.task
+
+type Mark = {}
+
+fn both(fails: bool) -> (Mark, Mark) / {io, async, raise<Mark>} {
+  try task.scope(|s| {
+    let a = try s.spawn(|| Mark {})
+    let b = try s.spawn(|| {
+      if fails { raise Mark {} }
+      Mark {}
+    })
+    (a.await(), b.await())
+  })
+}
+
+fn run(tasks: handler async) / io {
+  with tasks {
+    let one = task.spawn(|| Mark {})
+    let pair = task.spawn(|| (Mark {}, 1))
+    print("{one.await()} {one.await()} {pair.await()}")
+    print("{Result.of(|| try both(false))} {Result.of(|| try both(true))}")
+  }
+}
+
+fn main() / io {
+  run(task.threads())
+  run(task.sequential())
+  let mark = sync.Shared.new(Mark {})
+  let counted = sync.Shared.new((Mark {}, 1))
+  when mark, counted {
+    mark = Mark {}
+    counted.1 += 1
+  }
+  let (m, c) = when mark, counted { (mark, counted) }
+  print("{m} {c}")
+  var marks = par.map([1, 2], |n| Mark {})
+  let pairs = par.map([1, 2], |n| (Mark {}, n))
+  print("{marks.get(1)} {pairs} {par.both(|| Mark {}, || 3)} {par.fold(marks, Mark {}, |a, b| b)}")
+  par.each(inout marks, |inout m| { m = Mark {} })
+  let later = lazy.Lazy.new(|| Mark {})
+  print("{marks} {later.get() == later.get()}")
+}

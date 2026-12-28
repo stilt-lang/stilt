@@ -34,15 +34,18 @@ let emit st token ~offset =
   st.raw <- { token; line = st.c.line; col = column st.c offset } :: st.raw;
   st.last_end <- (st.c.line, column st.c st.c.pos)
 
-let unterminated ~quote_line ~quote_col =
+(* lexical.string-literals: a line leaves open the literal whose opening quote is given, or an
+   interpolation in it. It leaves open the literals around that one too, and the outermost comes
+   first. *)
+let unterminated st ~quote_line ~quote_col =
+  let line, col =
+    match List.rev st.interpolations with
+    | outermost :: _ -> (outermost.quote_line, outermost.quote_col)
+    | [] -> (quote_line, quote_col)
+  in
   raise
     (Error
-       {
-         code = Code.e0005;
-         line = quote_line;
-         col = quote_col;
-         message = "unterminated string literal";
-       })
+       { code = Code.e0005; line; col; message = "unterminated string literal" })
 
 (* lexical.identifiers and lexical.case: an identifier, a keyword or the wildcard. *)
 let lex_word st =
@@ -173,7 +176,7 @@ let lex_string_text st ~first ~offset ~quote_line ~quote_col =
   let c = st.c in
   let buffer = Buffer.create 16 in
   let rec loop () =
-    if at_end c || peek c 0 = '\n' then unterminated ~quote_line ~quote_col
+    if at_end c || peek c 0 = '\n' then unterminated st ~quote_line ~quote_col
     else
       match peek c 0 with
       | '"' ->
@@ -227,7 +230,7 @@ let lex_format st interpolation =
     advance c 1
   done;
   if peek c 0 <> '}' then
-    unterminated ~quote_line:interpolation.quote_line
+    unterminated st ~quote_line:interpolation.quote_line
       ~quote_col:interpolation.quote_col;
   let spec = String.sub c.src spec_start (c.pos - spec_start) in
   if Option.is_none (Format_spec.parse spec) then
@@ -294,7 +297,7 @@ let rec lex_code st =
   if at_end c then
     match innermost with
     | Some inner ->
-        unterminated ~quote_line:inner.quote_line ~quote_col:inner.quote_col
+        unterminated st ~quote_line:inner.quote_line ~quote_col:inner.quote_col
     | None ->
         (* The end of the file sits just after its last token (lexical.terminator-positions). *)
         let line, col = st.last_end in
@@ -303,7 +306,7 @@ let rec lex_code st =
     (match (peek c 0, innermost) with
     | (' ' | '\t'), _ -> advance c 1
     | '\n', Some inner ->
-        unterminated ~quote_line:inner.quote_line ~quote_col:inner.quote_col
+        unterminated st ~quote_line:inner.quote_line ~quote_col:inner.quote_col
     | '\n', None -> newline c
     | '/', _ when peek c 1 = '/' -> lex_comment st
     | ('a' .. 'z' | 'A' .. 'Z' | '_'), _ -> lex_word st
@@ -315,11 +318,13 @@ let rec lex_code st =
     | _ -> lex_punctuation st);
     lex_code st)
 
+let is_before ~line ~col at = compare at (line, col) < 0
+
 (* The tokens before a lexical error: those the file would have if it ended
    just before the error, so with no separator after the last of them (lexical.separators). Tokens lexed inside an interpolation that the error leaves open
    come after the error's position, and are dropped too. *)
 let prefix_before (raw : token list) ~line ~col =
-  let before (t : token) = compare (t.line, t.col) (line, col) < 0 in
+  let before (t : token) = is_before ~line ~col (t.line, t.col) in
   let sentinel = { token = Token.EOF; line; col } in
   List.rev (sentinel :: List.filter before raw)
   |> Lexer_separators.insert_separators
@@ -369,6 +374,9 @@ let tokenize ?(line = 1) ?(col = 1) ~file text =
           {
             tokens = prefix_before st.raw ~line ~col;
             written = written st.raw;
-            comments = comments ();
+            comments =
+              List.filter
+                (fun (c : comment) -> is_before ~line ~col (c.line, c.col))
+                (comments ());
             error = diagnostic code line col message;
           })

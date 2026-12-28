@@ -1,0 +1,92 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | filled 0: [1, 2, 3, 4] [1, 2, 3, 4]
+//~ | filled 2: [0, 0, 3, 4] [1, 2, 3, 4]
+//~ | evens: [1, 0, 3, 0] [1, 2, 3, 4]
+//~ | none over 9: [1, 2, 3, 4] [1, 2, 3, 4]
+//~ | grid 2 by 0: [1, 2, 3, 4] [1, 2, 3, 4]
+//~ | grid 2 by 2: [2, 3, 4, 5] [1, 2, 3, 4]
+//~ | until 1: [1, 2, 3, 4] [1, 2, 3, 4]
+//~ | until 3: [0, 0, 3, 4] [1, 2, 3, 4]
+//~ | rounds: 26 [1, 2, 3, 4]
+//~ | rows: [[7, 2], [7, 4]] [[1, 2], [3, 4]]
+
+// A list that something else holds is copied at the first write to it, wherever a build tests
+// whether it is shared: what the other holds never changes, whether a loop writes the list in
+// each iteration, in some, in none or in a loop of its own, or leaves before it writes.
+
+fn filled(inout xs: List<i64>, k: i64) {
+  for i in 0..k { xs[i] = 0 }
+}
+
+fn evens_cleared(inout xs: List<i64>) {
+  for i in 0..xs.len() {
+    if xs[i] % 2 == 0 { xs[i] = 0 }
+  }
+}
+
+fn cleared_over(inout xs: List<i64>, most: i64) {
+  for i in 0..xs.len() {
+    if xs[i] > most { xs[i] = 0 }
+  }
+}
+
+fn stepped(inout xs: List<i64>, rows: i64, columns: i64) {
+  for r in 0..rows {
+    for c in 0..columns { xs[r * columns + c] += 1 }
+  }
+}
+
+fn cleared_until(inout xs: List<i64>, stop: i64) {
+  for i in 0..xs.len() {
+    if xs[i] == stop { return }
+    xs[i] = 0
+  }
+}
+
+// Each round starts again from `xs`, so each round's first write copies it.
+fn rounds(xs: List<i64>, n: i64) -> i64 {
+  var ys = xs
+  var total = 0
+  for r in 0..n {
+    ys = xs
+    for i in 0..r { ys[i] = 0 }
+    total += ys.fold(0, |a, y| a + y)
+  }
+  total
+}
+
+fn first_of_each(inout rows: List<List<i64>>, x: i64) {
+  for i in 0..rows.len() { rows[i][0] = x }
+}
+
+fn main() / io {
+  let kept = [1, 2, 3, 4]
+  for k in [0, 2] {
+    var xs = kept
+    filled(inout xs, k)
+    print("filled {k}: {xs} {kept}")
+  }
+  var evens = kept
+  evens_cleared(inout evens)
+  print("evens: {evens} {kept}")
+  var over = kept
+  cleared_over(inout over, 9)
+  print("none over 9: {over} {kept}")
+  for columns in [0, 2] {
+    var grid = kept
+    stepped(inout grid, 2, columns)
+    print("grid 2 by {columns}: {grid} {kept}")
+  }
+  for stop in [1, 3] {
+    var until = kept
+    cleared_until(inout until, stop)
+    print("until {stop}: {until} {kept}")
+  }
+  // The rounds sum 1 + 2 + 3 + 4, then 2 + 3 + 4, then 3 + 4: 10, 9 and 7.
+  print("rounds: {rounds(kept, 3)} {kept}")
+  let rows = [[1, 2], [3, 4]]
+  var changed = rows
+  first_of_each(inout changed, 7)
+  print("rows: {changed} {rows}")
+}

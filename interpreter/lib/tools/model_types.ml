@@ -1,145 +1,20 @@
 open Model_json
-include Model_basics
-
-type instance = {
-  key : string;
-  item : Hir.item;
-  args : Types.ty list;
-  generic : bool;
-}
-
-type target =
-  | Function of Hir.item
-  | Member of Hir.item * string
-  | Impl of Hir.item * Hir.item * string
-  | Default of Hir.item * Hir.item * string
-
-type fn_instance = {
-  fkey : string;
-  target : target;
-  types_of : (Hir.var * Types.ty) list;
-  rows_of : (Hir.var * Types.row) list;
-}
-
-(* A projection's body written for one access (projections.when-projection-runs): its
-   [yield p] calls [k] with [p] and the places the access threads through it, [extras], all
-   [inout], and keeps what [k] gives in the one-element list [res], which the body ends
-   with. *)
-type access = {
-  res : string;
-  result : Types.ty;
-  k : Tast.expr;
-  extras : Tast.expr list;
-}
-
-(* What a writable binding stands for (projections.writable-bindings): the variable that
-   holds its source, an [inout] parameter of the closure that its scope is, or of the
-   function whose parameter it is, and the variables that hold its part's start and end
-   in the source. *)
-type writable = { src : string; start : string; stop : string; part : Types.ty }
-
-type cx = {
-  env : Env.t;
-  program : Tast.program;
-  mutable types : instance list;
-  mutable fns : fn_instance list;
-  mutable reads_input : bool;
-  mutable effects : (string * Model_json.t) list;
-  mutable handlers : (string * Model_json.t) list;
-  mutable lazy_met : bool;
-  mutable when_met : bool;
-      (* Whether the program has a lazy value, and a [when]
-         (polymorphism.lazy-waits-for-nothing). *)
-  mutable raises : Types.ty option;
-      (* The error type of the code being written. *)
-  mutable helpers : (string * Model_json.t) list;
-      (* The functions the export writes of its own: [par.fold]'s tree at each type. *)
-  mutable projections : (Hir.item * (Env.fn_sig * Tast.fn_def * access)) list;
-      (* The projections written for an access, each a function of its own. *)
-  mutable yielding : access option;
-      (* The access of the projection whose body is being written. *)
-  mutable writable : (string * writable) list;
-      (* The bindings of a view type that write their sources, by their names: [var]s
-         and [inout] parameters (projections.writable-bindings). *)
-  mutable consts : (string * Tast.expr) list;
-  mutable allowed : Types.row;
-      (* The row the code being written may perform: its function's or closure's, with
-         the effects of the [with]s around it and the error of a [catch] around it. *)
-}
-
-(* Runs [f] with [r] as the row the code it writes may perform. *)
-let allowing cx r f =
-  let saved = cx.allowed in
-  cx.allowed <- r;
-  Fun.protect ~finally:(fun () -> cx.allowed <- saved) f
-
-(* Runs [f] with [r]'s error type as the error type of the code it writes, and [r] as the
-   row that code may perform. *)
-let raises_in cx r f =
-  let saved = cx.raises in
-  cx.raises <- snd (flat r);
-  Fun.protect
-    ~finally:(fun () -> cx.raises <- saved)
-    (fun () -> allowing cx (Types.row_contents r) f)
-
-let params cx i =
-  match Env.type_info cx.env i with Some info -> info.params | None -> []
-
-let instantiated cx inst t =
-  Types.subst (List.combine (params cx inst.item) inst.args) [] t
-
-(* The calculus's key types (formal/Stilt/Maps.lean, [Ty.Key]), whose values a map compares
-   part by part: the integer types, [bool], [str] and [()], whose [Eq] and [Hash] are built in,
-   and the tuples, lists, records and variant types made of them whose impls are the
-   structural ones, which the program writes for none of them (traits.structural-impls). *)
-let key cx t =
-  let written i name =
-    Env.trait_impl cx.env ~trait:{ Hir.home = "std.prelude"; name } i <> None
-  in
-  let rec go seen t =
-    match norm t with
-    | Con ({ home = "std.prelude"; name }, []) ->
-        List.mem name Types.integer_types || name = "bool" || name = "str"
-    | Con ({ home = "std.prelude"; name = "List" }, [ e ]) -> go seen e
-    | Con (i, [ e; _ ]) when i = array_item -> go seen e
-    | Tuple ts -> List.for_all (go seen) ts
-    | Record fields -> List.for_all (fun (_, t) -> go seen t) fields
-    | Con (i, _) when List.mem i seen -> true
-    | Con (i, args) when not (written i "Eq" || written i "Hash") -> (
-        let sub t =
-          instantiated cx { key = ""; item = i; args; generic = false } t
-        in
-        let parts ts = List.for_all (fun t -> go (i :: seen) (sub t)) ts in
-        match Env.type_info cx.env i with
-        | Some { Env.def = Env.Record fields; _ } when declared_record i ->
-            parts (List.map snd fields)
-        | Some { Env.def = Env.Variants ctors; _ } ->
-            List.for_all (fun (_, ts) -> parts ts) ctors
-        | _ -> false)
-    | _ -> false
-  in
-  go [] t
-
-(* The writable binding a variable is, if it is one. *)
-let writable_of cx (v : Hir.var) = List.assoc_opt (var_name v) cx.writable
-
-(* Records a writable binding by what it stands for. *)
-let bind_writable cx (v : Hir.var) w =
-  cx.writable <- (var_name v, w) :: cx.writable
-
-(* Records an [inout] parameter of a view type as writable (projections.writable-bindings):
-   the calculus writes it as three parameters, its source's place, [inout], and its part's
-   start and end. *)
-let writes cx (m : Ast.mode) (v : Hir.var) t =
-  match (m, viewed t) with
-  | Ast.Inout, Some u ->
-      let n = var_name v in
-      bind_writable cx v
-        { src = n; start = n ^ "/start"; stop = n ^ "/end"; part = u }
-  | _ -> ()
+include Model_context
 
 let param = tag "param" [ Str "T" ]
 let pure = Arr [ Bool false; Null; Arr [] ]
+
+(* A type of [std.meta]. A shape and its accessors hold nothing that a run reads but the
+   position of a field or a case (meta.shapes, Model_reflection), and only a macro's run reads
+   code, so what a quote makes when the program runs is [()], and a name its text
+   (macros.tokens-and-code). *)
+let reflected = function
+  | "Field" | "Case" -> tag "int" [ Str "i64" ]
+  | "Name" -> Str "str"
+  | "Shape" | "Integer" | "Convert" | "Sized" | "Fields" | "Cases" | "Expr"
+  | "Pattern" | "Type" | "FieldInit" ->
+      Str "unit"
+  | _ -> outside "a type the model lacks"
 
 let rec ty cx (t : Types.ty) =
   match norm t with
@@ -181,6 +56,7 @@ let rec ty cx (t : Types.ty) =
   | Record fields -> tag "record" [ Str (anonymous cx fields) ]
   | Con (i, args) when i = array_item ->
       tag "record" [ Str (array_record cx args) ]
+  | Con ({ home = "std.meta"; name }, _) -> reflected name
   | Handler h -> tag "record" [ Str (handler_record cx h) ]
   | Con (i, args) -> (
       let named kind =
@@ -411,8 +287,6 @@ and is_ctor cx i =
 and row cx r =
   let io, raise = flat r in
   let raise = match raise with None -> Null | Some t -> ty cx t in
-  (* tasks.sequential-run: [async] performs nothing but what its tasks' calls do, so a row
-     that holds it holds [io] in the calculus, as one that holds an effect does. *)
   let user (e, _) = e <> async_item in
   match List.filter user (Types.row_contents r).effects with
   | [] -> Arr [ Bool io; raise; Arr [] ]
@@ -426,7 +300,8 @@ and row cx r =
 and operations cx (eff : Hir.item) args =
   match Env.effect_info cx.env eff with
   | Some info when List.length info.eparams = List.length args ->
-      let sub t = Types.subst (List.combine info.eparams args) [] t in
+      let at = List.combine info.eparams args in
+      let sub t = Types.subst at [] t in
       let param (_, t) = sub t in
       let one (name, (o : Env.operation_sig)) =
         let arg =
@@ -434,7 +309,7 @@ and operations cx (eff : Hir.item) args =
           | [ p ] -> param p
           | ps -> Types.Tuple (List.map param ps)
         in
-        (name, arg, sub o.op_ret)
+        (name, arg, sub o.op_ret, Types.subst_row at [] o.op_row)
       in
       List.map one info.ops
   | _ -> outside "the effect %s" (item_name eff)
@@ -451,29 +326,60 @@ and effect_key cx (eff : Hir.item) args =
   in
   if not (List.mem_assoc key cx.effects) then (
     cx.effects <- (key, Null) :: cx.effects;
-    let op (name, a, b) = Arr [ Str name; Arr [ ty cx a; ty cx b ] ] in
+    let op (name, a, b, r) =
+      Arr [ Str name; Arr [ ty cx a; ty cx b; row cx r ] ]
+    in
     let decl = Arr [ Str key; Arr (List.map op (operations cx eff args)) ] in
     cx.effects <- (key, decl) :: List.remove_assoc key cx.effects);
   key
 
+(* The row of a handler's body for an operation of the row [r]: the operation's, and what the
+   handler's type performs beyond it (handlers.handler-types). *)
+and body_row (h : Types.handler) r =
+  let own = Types.row_contents r and beyond = Types.row_contents h.hrow in
+  let news = List.filter (fun e -> not (List.mem e own.effects)) in
+  {
+    beyond with
+    io = own.io || beyond.io;
+    raise = own.raise;
+    effects = own.effects @ news beyond.effects;
+  }
+
+(* The row of the closure that such a body is in the calculus, which holds [resume] when the
+   handler takes control: a body raises its operation's error there, which its performance
+   raises (handlers.with). *)
+and clause_row cx (h : Types.handler) b r =
+  let resume =
+    match h.answer with None -> Null | Some a -> Arr [ ty cx b; ty cx a ]
+  in
+  match row cx (body_row h r) with
+  | Arr (io :: raise :: vars :: effects) ->
+      let effects = match effects with e :: _ -> e | [] -> Arr [] in
+      Arr [ io; raise; vars; effects; resume ]
+  | r -> r
+
 (* A handler type, which the calculus declares as a record of closures, one for each
-   operation under its name: each takes the operation's argument and gives its result, or the [with]'s for a handler that takes control, whose body's row
-   then holds [resume] (handlers.handler-types and handlers.resuming). *)
+   operation under its name: each takes the operation's argument and gives its result, or the
+   [with]'s for a handler that takes control (handlers.handler-types and handlers.resuming). *)
 and handler_record cx (h : Types.handler) =
   let eff = effect_key cx h.eff h.hargs in
   let answer = Option.map (ty cx) h.answer in
   let key =
     "handler " ^ eff
-    ^ match answer with Some r -> " -> " ^ Model_json.to_string r | None -> ""
+    ^ (match answer with
+      | Some r -> " -> " ^ Model_json.to_string r
+      | None -> "")
+    ^
+    match row cx h.hrow with
+    | Arr [ Bool false; Null; Arr [] ] -> ""
+    | r -> " / " ^ Model_json.to_string r
   in
   if not (List.mem_assoc key cx.handlers) then (
     cx.handlers <- (key, Null) :: cx.handlers;
-    let field (name, a, b) =
-      let b = ty cx b in
-      let resume = match answer with Some r -> Arr [ b; r ] | None -> Null in
-      let rw = Arr [ Bool true; Null; Arr []; Arr []; resume ] in
+    let field (name, a, b, r) =
+      let gives = Option.value h.answer ~default:b in
       let a = Arr [ Arr [ Str "let"; ty cx a ] ] in
-      Arr [ Str name; tag "fn" [ a; Option.value answer ~default:b; rw ] ]
+      Arr [ Str name; tag "fn" [ a; ty cx gives; clause_row cx h b r ] ]
     in
     let fields = List.map field (operations cx h.eff h.hargs) in
     cx.handlers <-
@@ -481,20 +387,3 @@ and handler_record cx (h : Types.handler) =
   key
 
 let with_args = function [] -> [] | args -> [ Arr args ]
-
-(* The list of an array's elements, the field of its record (generics.array-elements). *)
-let elements a = tag "field" [ a; Str array_field ]
-
-(* [len] and [to_list] of an array, read from its list (generics.arrays). *)
-let array_call name args =
-  match (name, args) with
-  | "len", [ a ] ->
-      Some (tag "op" [ tag "list" [ Str "len" ]; Arr [ elements a ] ])
-  | "to_list", [ a ] -> Some (elements a)
-  | _ -> None
-
-(* The array of type [t] whose elements are the list literal of [es]
-   (generics.array-literals). *)
-let array_of cx t es =
-  let list = tag "list" [ ty cx (elem t); Arr es ] in
-  tag "record" [ Str (record_name cx t); Arr [ Arr [ Str array_field; list ] ] ]

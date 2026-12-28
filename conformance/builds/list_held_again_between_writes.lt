@@ -1,0 +1,97 @@
+//~ rule: builds.same-meaning
+//~ run-output: "10 10 10 10 10 10 10 10 10"
+
+// Each function writes to `xs`, which leaves `xs` alone with its list, then gives the list a
+// second holder, or gives `xs` another's list, and writes to `xs` again. The second write must
+// copy the list, since the other holder keeps 10 as its first element.
+
+type Kept = { list: List<i64>, count: i64 }
+
+fn same(ys: List<i64>, n: i64) -> List<i64> { if n > 0 { same(ys, n - 1) } else { ys } }
+
+fn replace(inout xs: List<i64>, ys: List<i64>, n: i64) {
+  if n > 0 { replace(inout xs, ys, n - 1) } else { xs = ys }
+}
+
+fn keep(ys: List<i64>, n: i64) -> Kept {
+  if n > 0 { keep(ys, n - 1) } else { Kept { list: ys, count: 1 } }
+}
+
+fn copied(zs: List<i64>) -> i64 {
+  var xs = zs
+  xs[0] = 10
+  let other = xs
+  xs[0] = 2
+  other[0]
+}
+
+fn assigned(zs: List<i64>) -> i64 {
+  var xs = zs
+  xs[0] = 2
+  xs = zs
+  xs[0] = 3
+  zs[0] +% 9
+}
+
+fn stored(inout xs: List<i64>, zs: List<i64>) -> i64 {
+  xs[0] = 2
+  xs = zs
+  xs[0] = 3
+  zs[0] +% 9
+}
+
+fn in_a_value(zs: List<i64>) -> i64 {
+  var xs = zs
+  xs[0] = 10
+  let kept = Kept { list: xs, count: 1 }
+  xs[0] = 2
+  kept.list[0]
+}
+
+fn in_a_list(zs: List<i64>) -> i64 {
+  var xs = zs
+  var lists = []
+  xs[0] = 10
+  lists.push(xs)
+  xs[0] = 2
+  lists[0][0]
+}
+
+fn in_a_result(zs: List<i64>) -> i64 {
+  var xs = zs
+  xs[0] = 10
+  let kept = keep(xs, 2)
+  xs[0] = 2
+  kept.list[0]
+}
+
+fn from_a_call(zs: List<i64>) -> i64 {
+  var xs = zs
+  xs[0] = 2
+  xs = same(zs, 2)
+  xs[0] = 3
+  zs[0] +% 9
+}
+
+fn by_a_call(zs: List<i64>) -> i64 {
+  var xs = zs
+  xs[0] = 2
+  replace(inout xs, zs, 2)
+  xs[0] = 3
+  zs[0] +% 9
+}
+
+fn in_a_field(zs: List<i64>) -> i64 {
+  var xs = zs
+  var kept = Kept { list: zs, count: 1 }
+  xs[0] = 10
+  kept.list = xs
+  xs[0] = 2
+  kept.list[0]
+}
+
+fn main() / io {
+  let zs = [1, 2, 3]
+  var ys = [4, 5]
+  print("{copied(zs)} {assigned(zs)} {stored(inout ys, zs)} {in_a_value(zs)} {in_a_list(zs)} {in_a_result(zs)} {from_a_call(zs)} {by_a_call(zs)} {in_a_field(zs)}")
+}

@@ -1,0 +1,7 @@
+extern fn string_last(n: i32) -> i32
+
+extern fn given_first(n: i32) -> i32 = "string_first"
+
+extern fn wide_first(n: i64) -> i64
+
+extern fn plain(n: i32) -> i32

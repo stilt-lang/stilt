@@ -52,7 +52,7 @@ A reader needs the types at item boundaries, the effects a function performs (`i
 | --- | --- | --- | --- |
 | Aliasing | lifetimes, `&` and `&mut` | modes, from `inout` and how values are used | exclusivity, always ([modes.law](../../reference/13-modes.md#modes.law)) |
 | In-place update | `&mut` plumbing | consumed parameters, uniqueness, Perceus reuse | `without alloc`: in place, no allocation |
-| Layout | `Box`, `Vec<Struct>`, `#[repr]` | inline or on the heap | layout control, in the `systems` tier |
+| Layout | `Box`, `Vec<Struct>`, `#[repr]` | inline or on the heap | how C holds a record, in the `systems` tier |
 | Threads | `Send`, `Sync`, `'static`, `Pin` | thread safety, from modes | determinism (`par`), deadlock freedom (`when`) |
 | Authority | nothing | the capabilities below `io` | `without net`, and the like |
 | Generic cost | monomorphize everything | dictionaries in debug, every reached instantiation specialized in release | the release build's performance report |
@@ -265,7 +265,7 @@ Stilt is big, so it is split into tiers, and most application code should live i
 | `core` | Values, functions, records and ADTs, pattern matching, single-type traits, generics, `inout`, `io`, `raise` and `try`, function arguments whose effects pass through, inferred consumption and modes; in the library, deterministic `par` | Application developers |
 | `advanced` | Views and projections on the inferred modes, `Shared<T>` and `when`, structured `scope`, user-defined effects and one-shot handlers, `async`, trait parameters and constructor traits, polymorphic function types, anonymous records and record bounds, variadic generics, `Lazy<T>`, pattern macros | Library authors |
 | `meta` | Compile-time type and value parameters, staging annotations, reflection, procedural macros for syntax | Framework and DSL authors |
-| `systems` | `unsafe`, raw pointers, FFI and C header import, inline assembly, layout control and SIMD types, allocator handlers | Runtime and driver authors |
+| `systems` | `unsafe`, addresses, foreign functions, records as C holds them, and declarations written from C headers | Authors of bindings and of runtimes |
 
 No program names a tier, so none chooses or limits one: a module reaches a later tier by using its features, and stays in an earlier one by not using them.
 
@@ -306,7 +306,7 @@ The idea comes from Racket's teaching languages.
 | `syntax` | `advanced` | Declares a pattern macro |
 | `when` | `advanced` | Runs a block once it holds every `Shared<T>` it names, as in `when (a, b) { … }` |
 | `where` | `advanced` | States a bound that doesn't fit beside its parameter, on a member type such as `C.Item` or on a compile-time parameter |
-| `with` | `advanced` | Handles an effect for the length of a block, as in `with arena(…) { … }` |
+| `with` | `advanced` | Handles an effect for the length of a block, as in `with task.threads() { … }` |
 | `yield` | `advanced` | Hands the caller a place from a projection, and resumes once the caller is done with it |
 | `comptime` | `meta` | Marks an erasable staging annotation, such as `comptime for` and `comptime if` |
 | `macro` | `meta` | Declares a procedural macro |
@@ -321,7 +321,7 @@ Other words were weighed and left free:
 - **`ref`, `mut`, `move`, `static`.** No tier has first-class references, lifetimes or moves: values are copied, consumption is inferred, and constants are `const`. An agent that writes one out of habit gets a foreign-syntax diagnostic that names Stilt's form (goal `foreign-syntax-named`), which needs no reservation, and `move` and `static` stay free as names.
 - **`dyn`.** No tier has trait objects. A value of one of several types is a variant, and a value with behaviour is a record of functions; debug builds already pass method tables, so `dyn` would name a strategy.
 - **`own`, `sink`, `local`, `unique`, `once`, `portable`, `contended`.** Modes are inferred and shown, never written ([modes.fact-not-type](../../reference/13-modes.md#modes.fact-not-type)).
-- **`scope`, `spawn`, `par`, `Shared`, `arena`, `derive`.** Library names, not keywords: each is a function or a type, and a derive is a reflective library function.
+- **`scope`, `spawn`, `par`, `Shared`, `derive`.** Library names, not keywords: each is a function or a type, and a derive is a reflective library function.
 - **`import`.** `use` is Stilt's one import word, and `meta use` covers compile-time imports.
 
 ## Scorecard
@@ -341,7 +341,7 @@ Stilt gets close on all six, but matches none of the originals exactly. These ar
 
 These three can't be designed, but each can get a head start.
 
-- **Libraries.** C headers are imported directly, as in Zig, with safe wrappers generated where annotations allow, and simple functions cross the C ABI both ways. An embedded-Python bridge allows gradual adoption, like Rust's PyO3 or Mojo. LLM-assisted translation, checked by the compiler and the original test suite, makes porting popular libraries cheaper than ever.
+- **Libraries.** `stilt new --header` writes the declarations of a C header as a package, whose safe wrappers a person writes, and simple functions cross the C ABI both ways. An embedded-Python bridge allows gradual adoption, like Rust's PyO3 or Mojo. LLM-assisted translation, checked by the compiler and the original test suite, makes porting popular libraries cheaper than ever.
 - **Stability.** Rust-style editions.
   - Each package declares an edition.
   - Editions may change syntax and defaults, and code from all editions links together.

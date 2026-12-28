@@ -123,7 +123,7 @@ def Corr.relation (G : α → Prop) (s : State) :
   done a fr a' s' := a = a' ∧ G a ∧ AgreesIn fr s' ∧ Follows s s'.1
   raised e fr e' s' := e = e' ∧ e.Safe ∧ AgreesIn fr s' ∧ Follows s s'.1
   jumped j fr j' s' := j = j' ∧ j.Safe ∧ AgreesIn fr s' ∧ Follows s s'.1
-  panicked k fr k' s' := k = k' ∧ AgreesIn fr s' ∧ Follows s s'.1
+  ended k fr k' s' := k = k' ∧ AgreesIn fr s' ∧ Follows s s'.1
   performed op v fr op' v' s' := op = op' ∧ v = v' ∧ v.Safe ∧ AgreesIn fr s' ∧ Follows s s'.1
   resume _ w x w' x' := w = w' ∧ w.Safe ∧ x = x' ∧ x.All Value.Safe
 
@@ -171,10 +171,10 @@ theorem Corr.cases {G : α → Prop} {s : State} {o : Outcome Copy.State α}
         Follows s s'.1) ∨
       (∃ j fr s', o = .jumped j fr ∧ o' = .jumped j s' ∧ j.Safe ∧ AgreesIn fr s' ∧
         Follows s s'.1) ∨
-      (∃ k fr s', o = .panicked k fr ∧ o' = .panicked k s' ∧ AgreesIn fr s' ∧ Follows s s'.1) ∨
+      (∃ k fr s', o = .ended k fr ∧ o' = .ended k s' ∧ AgreesIn fr s' ∧ Follows s s'.1) ∨
       (∃ op v fr s' k k', o = .performed op v fr k ∧ o' = .performed op v s' k' ∧ v.Safe ∧
         AgreesIn fr s' ∧ Follows s s'.1 ∧
-          ∀ w x, w.Safe → x.All Value.Safe → Corr G s (k w x) (k' w x)) ∨
+          ∀ w x, w.Holds Value.Safe → x.All Value.Safe → Corr G s (k w x) (k' w x)) ∨
       (o = .outOfFuel ∧ o' = .outOfFuel) ∨
       (o = .stuck ∧ o' = .stuck) := by
   cases o <;> cases o' <;> (try exact absurd h id)
@@ -188,7 +188,8 @@ theorem Corr.cases {G : α → Prop} {s : State} {o : Outcome Copy.State α}
     exact .inr (.inr (.inr (.inl ⟨_, _, _, rfl, rfl, hag, hev⟩)))
   · obtain ⟨⟨rfl, rfl, hv, hag, hev⟩, hk⟩ := h
     exact .inr (.inr (.inr (.inr (.inl
-      ⟨_, _, _, _, _, _, rfl, rfl, hv, hag, hev, fun w x hw hx => hk w x w x ⟨rfl, hw, rfl, hx⟩⟩))))
+      ⟨_, _, _, _, _, _, rfl, rfl, hv, hag, hev, fun
+        | .value _, x, hw, hx | .error _, x, hw, hx => hk _ x _ x ⟨rfl, hw, rfl, hx⟩⟩))))
   · exact .inr (.inr (.inr (.inr (.inr (.inl ⟨rfl, rfl⟩)))))
   · exact .inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, rfl⟩)))))
 

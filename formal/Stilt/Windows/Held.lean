@@ -128,7 +128,7 @@ theorem putBack_rel (held : Bool) : ∀ (cells : List (Name × Ty × Nat)) {si :
 /-- Putting values back after an outcome, from states the simulation keeps. -/
 theorem Rel.after {α β : Type} {R : Outcome.Relation IState WState α β} {held : Bool}
     {cells : List (Name × Ty × Nat)} {si : IState} {sw : WState} (hp : Pre D c pend si sw)
-    (hfault : ∀ k, R.panicked k si k sw) {o : IState → Outcome IState α}
+    (hfault : ∀ k, R.ended k si k sw) {o : IState → Outcome IState α}
     {o' : WState → Outcome WState β}
     (ho : ∀ x, Pre D c pend (si.1, x) (sw.1, x) → (o (si.1, x)).Rel R (o' (sw.1, x))) :
     (Outcome.after (InPlace.memory.putBack held cells) si o).Rel R
@@ -164,7 +164,7 @@ theorem Rel.release {G : Value → Value → IState → WState → Prop}
     obtain ⟨hp, he, hj⟩ := h
     exact Rel.after (R := CorrG D c pend G env) hp (fun _ => ⟨hp, he, rfl⟩) fun _ hp' =>
       ⟨hp', he, hj⟩
-  | .panicked _ _, o', h => by
+  | .ended _ _, o', h => by
     cases o' <;> try exact absurd h id
     obtain ⟨hp, he, hk⟩ := h
     exact Rel.after (R := CorrG D c pend G env) hp (fun _ => ⟨hp, he, rfl⟩) fun _ hp' =>

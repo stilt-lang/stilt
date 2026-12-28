@@ -18,11 +18,10 @@ pub(crate) const GRAMMAR: &str = "editors/tree-sitter/grammar.js";
 /// The sets of rules between which tree-sitter's parser keeps both readings until the text tells
 /// them apart, as the productions are ambiguous on their own (syntax.ambiguities). `tree-sitter
 /// generate` names each set that a change of the productions needs.
-const CONFLICTS: [&[&str]; 19] = [
+const CONFLICTS: [&[&str]; 18] = [
     &["file"],
     &["sep"],
     &["lower_path"],
-    &["list1_field"],
     &["sep", "semicolons"],
     &["lower_path", "path"],
     &["path"],

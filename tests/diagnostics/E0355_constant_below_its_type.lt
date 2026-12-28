@@ -1,0 +1,2 @@
+const USED: u8 = 200
+const FREE: u8 = 100 - USED

@@ -33,18 +33,18 @@ theorem Outcome.KeepsIo.leaveCall {Xc : Exits} {bound : List (Name × Passed)} {
     (hO : Xc.Performs X) :
     ∀ {o : Outcome Copy.State Value} {c}, o.KeepsIo D Xc c →
       (o.leaveCall Copy.memory bound γ).KeepsIo D X c
-  | .done _ _, _, hk | .raised _ _, _, hk | .jumped (.ret _) _, _, hk | .panicked _ _, _, hk => by
+  | .done _ _, _, hk | .raised _ _, _, hk | .jumped (.ret _) _, _, hk | .ended _ _, _, hk => by
     simp only [Outcome.leaveCall]
     split
     · rename_i h
       exact (congrArg World.io (copy_leave_world h)).trans hk
     · exact Outcome.KeepsIo.fault hk
   | .jumped .brk _, _, _ | .jumped .cont _, _, _ => trivial
-  | .performed _ _ _ _, _, ⟨hc, hk⟩ => by
+  | .performed _ _ _ _, _, ⟨hc, hq, hk⟩ => by
     simp only [Outcome.leaveCall]
     split
     · rename_i h
-      exact ⟨(congrArg World.io (copy_leave_world h)).trans hc, fun w x hx hw =>
+      exact ⟨(congrArg World.io (copy_leave_world h)).trans hc, hq, fun w x hx hw =>
         Outcome.KeepsIo.leaveCall hO (hk w x hx fun τ ρ h' hv => hw τ ρ (hO _ _ _ h') hv)⟩
     · exact Outcome.KeepsIo.fault hc
   | .outOfFuel, _, _ | .stuck, _, _ => trivial

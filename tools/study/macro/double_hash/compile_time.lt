@@ -1,0 +1,15 @@
+type Mod<p: i64> = { value: i64 }
+
+impl<p: i64> Mod<p> {
+  fn step(self, byte: u8) -> Mod<p> { Mod { value: (self.value * 31 + byte.to_i64()) % p } }
+}
+
+fn hash<p: i64>(start: Mod<p>, text: str) -> i64 {
+  text.bytes().fold(start, |h, b| h.step(b)).value
+}
+
+pub fn double_hash(text: str) -> (i64, i64) {
+  let small: Mod<1000003> = Mod { value: 7 }
+  let large: Mod<998244353> = Mod { value: 7 }
+  (hash(small, text), hash(large, text))
+}

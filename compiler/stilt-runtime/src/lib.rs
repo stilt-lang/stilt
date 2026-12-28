@@ -21,13 +21,18 @@ macro_rules! exports {
 pub(crate) use exports;
 
 pub mod abi;
+mod c_layout;
 #[cfg(not(target_os = "wasi"))]
 pub mod c_libraries;
 mod constants;
 mod effects;
 mod entry;
+#[cfg(not(target_family = "wasm"))]
+pub mod faults;
 mod fiber;
 mod format;
+#[cfg(not(target_family = "wasm"))]
+pub mod freed;
 mod io;
 mod iter;
 pub mod layout;

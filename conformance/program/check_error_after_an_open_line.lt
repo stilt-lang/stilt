@@ -1,0 +1,14 @@
+//~ rule: program.panic-report, program.programs-with-errors, program.check-error-report
+//~ panic: check-error
+//~ panic-at: check_error_after_an_open_line.lt:9:4
+
+// The report of the panic is the last two lines of stderr in a program with errors too.
+
+use std.io
+
+fn broken() -> i64 { missing } //~ ERROR E0211
+
+fn main() / io {
+  io.ewrite("half")
+  print("{broken()}")
+}

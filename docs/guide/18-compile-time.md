@@ -372,6 +372,8 @@ The message names the type `fn(i64) -> i64`, the field `boost` that holds it, an
 
 The traits that a function's bound tests name are its **guards**. A type with an impl of a guard needs no shape, and the walk skips it and what it holds. This is how `std.json` writes a type that holds a function but implements `ToJson`.
 
+A type may hold itself at ever larger arguments, as `type Nested<T> = | Flat(T) | Nest(Nested<List<T>>)` does. It holds types without end, so it has no shape for a function that reflects on its parts, and it needs an impl of a guard too.
+
 A debug build compiles one copy of each function that reflects, which serves every type, and a release build makes a copy for each type ([how reflection is compiled](../../reference/rationale/16-meta.md#what-reflects)).
 
 ## JSON

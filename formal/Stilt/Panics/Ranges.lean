@@ -318,6 +318,45 @@ theorem index (n : Nat) {xs j : Name} {k : Int} {i : Expr} (hi : i.offset? = som
         simp [Eval.asInt, Pure.pure, Eval.pure, Eval.ofExcept, Value.get, he, Outcome.PanicFree, hel, hs,
           Outcome.bind]
 
+/-- An index by a literal `c` whose facts give `c ≤ k` and `k < xs.len()` reads an element
+(facts.guards). -/
+theorem indexLit (n : Nat) {xs : Name} {c k : Int} (hc : 0 ≤ c) (hkn : Known.longer xs k ∈ G)
+    (hck : c ≤ k) :
+    Eval.PanicFree lim G (Value.PanicFree lim) (eval D (Copy.memoryWith w) n (.index (.var xs) (.int c))) := by
+  rcases n with _ | m
+  · exact outOfFuel
+  · intro s hs hz
+    obtain ⟨ws, hw, hlt⟩ := hz _ hkn
+    have hlt' : c < ws.length := by omega
+    have hws : (Value.list ws).PanicFree lim := hs.1 _ (mem_of_lookup hw)
+    have hx : eval D (Copy.memoryWith w) m (.var xs) s = .outOfFuel ∨
+        eval D (Copy.memoryWith w) m (.var xs) s = .done (.list ws) s := by
+      rcases m with _ | m
+      · exact .inl rfl
+      · exact .inr (by simp [eval, Eval.inspect, Eval.ofExcept, Copy.memoryWith, Frames.withWorld, Copy.frames, Copy.read,
+          hw, Value.get])
+    have hi : eval D (Copy.memoryWith w) m (.int c) s = .outOfFuel ∨
+        eval D (Copy.memoryWith w) m (.int c) s = .done (.int c) s := by
+      rcases m with _ | m
+      · exact .inl rfl
+      · exact .inr rfl
+    show (Outcome.PanicFree lim) _ (Eval.bind (eval D (Copy.memoryWith w) m (.var xs)) (fun v =>
+      Eval.bind (Eval.bind (eval D (Copy.memoryWith w) m (.int c)) Eval.asInt)
+        fun idx => Eval.ofExcept (v.get [.index idx])) s)
+    unfold Eval.bind Outcome.bind
+    rcases hx with hx | hx <;> rw [hx]
+    · trivial
+    · dsimp only
+      rcases hi with h | h <;> rw [h]
+      · trivial
+      · have he : elemAt? ws c = some ws[c.toNat] := by
+          simp [elemAt?, hc]
+        have hel : ws[c.toNat].PanicFree lim := by
+          cases hws with
+          | list h => exact h _ (List.getElem_mem _)
+        simp [Eval.asInt, Pure.pure, Eval.pure, Eval.ofExcept, Value.get, he, Outcome.PanicFree, hel, hs,
+          Outcome.bind]
+
 end Eval.PanicFree
 
 end Stilt

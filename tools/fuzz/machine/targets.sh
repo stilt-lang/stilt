@@ -4,6 +4,18 @@
 set -uo pipefail
 . "$(dirname "$0")/env.sh"
 cd "$SRC"
+# Whether the input $2 of the target $1 is slow again when it runs alone: 10 s, libFuzzer's limit
+# for a slow unit, or no time at all, when it is stopped first. An input is timed by the clock,
+# so a machine that stalls makes any input slow, once.
+slow_again() {
+    local took
+    took=$(CARGO_TARGET_DIR=target/fuzz timeout 300 cargo +nightly fuzz run --fuzz-dir tools/fuzz \
+        "${flags[@]}" "$1" "$2" -- -rss_limit_mb=1500 -timeout=60 \
+        -artifact_prefix="$FUZZ/work/again-" 2>&1 \
+        | sed -nE 's/^Executed .* in ([0-9]+) ms$/\1/p' | tail -1)
+    rm -f "$FUZZ/work/again-"*
+    [ "${took:-10000}" -ge 10000 ]
+}
 while true; do
     for t in parse format check lsp pack; do
         mkdir -p "$CORPUS/$t" "$FUZZ/work/artifacts/$t"
@@ -16,6 +28,16 @@ while true; do
             > "$FUZZ/work/$t.log" 2>&1
         for a in "$FUZZ/work/artifacts/$t"/*; do
             [ -f "$a" ] || continue
+            # A slow input or a timeout that is quick alone was the machine, and is set aside.
+            case $(basename "$a") in
+                slow-unit-* | timeout-*)
+                    if ! slow_again "$t" "$a"; then
+                        mkdir -p "$FUZZ/stalls"
+                        mv "$a" "$FUZZ/stalls/$t-$(basename "$a")"
+                        continue
+                    fi
+                    ;;
+            esac
             f=$FINDINGS/$t-$(basename "$a")
             mkdir -p "$f"
             # libFuzzer names an artifact for what it found: a crash, a leak, a timeout, running

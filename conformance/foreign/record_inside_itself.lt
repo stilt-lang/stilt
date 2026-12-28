@@ -1,0 +1,59 @@
+//~ tier: systems
+//~ rule: c.records, c.types-c-takes, c.element-types, c.module-std-c, declarations.recursive-types
+
+// A record may hold itself through an array, but no size is enough for one, so it isn't a C record:
+// alone, with another record between, or inside a record that isn't part of the cycle. An address to
+// its own type ends the cycle.
+
+use std.array
+use std.c
+
+type Two = { x: i32, more: array.Array<Two, 2> }
+
+type Left = { x: i32, rights: array.Array<Right, 1> }
+
+type Right = { left: Left, y: i32 }
+
+type Outside = { left: Left }
+
+type Tree = { x: i64, kids: array.Array<c.Ptr<Tree>, 2> }
+
+extern fn two(p: c.Ptr<Two>) //~ ERROR E0353
+
+extern fn left(p: c.Ptr<Left>) //~ ERROR E0353
+
+extern fn right() -> c.Ptr<Right> //~ ERROR E0353
+
+extern fn outside(p: c.Ptr<c.Ptr<Outside>>) //~ ERROR E0353
+
+extern fn tree(p: c.Ptr<Tree>)
+
+fn blank() -> i32 {
+  let v: Two = c.zero() //~ ERROR E0353
+  v.x
+}
+
+fn blank_right() -> i32 {
+  let v: Right = c.zero() //~ ERROR E0353
+  v.y
+}
+
+fn after(p: c.Ptr<Two>) -> c.Ptr<Two> {
+  p.offset(1) //~ ERROR E0353
+}
+
+fn first(p: c.Ptr<Left>) -> i32 {
+  let v = unsafe because "never called" { p.read() } //~ ERROR E0353
+  v.x
+}
+
+fn lent(twos: List<Two>) -> bool {
+  twos.with_ptr(|p| p.is_null()) //~ ERROR E0353
+}
+
+fn root(p: c.Ptr<Tree>) -> c.Ptr<Tree> {
+  let v: Tree = c.zero()
+  p.offset(1).offset(v.x)
+}
+
+fn main() {}

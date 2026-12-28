@@ -16,8 +16,20 @@ let yielding cx access body =
       | None -> body ()
       | Some a -> tag "projection" [ Str a.res; ty cx a.result; body () ])
 
+(* The limits of a function's body that the calculus has, its own clause's and its module's,
+   by their names (facts.without). It has none for [locks] and [unsafe]. *)
+let limits cx (d : Tast.fn_def) =
+  let named = function
+    | (Ast.Locks | Unsafe : Ast.limit) -> None
+    | l -> Some (Str (Capability.limit_name l))
+  in
+  let of_module =
+    Option.value ~default:[] (List.assoc_opt d.home cx.module_limits)
+  in
+  Arr (List.filter_map named (List.sort_uniq compare (of_module @ d.limits)))
+
 (* A function at one instantiation: [name, typeParams, rowParams, params,
-   result, row, body]. *)
+   result, row, body, limits]. *)
 let fn_decl cx (inst : fn_instance) =
   let s = Model_fns.signature cx inst.target in
   let d, body =
@@ -65,6 +77,7 @@ let fn_decl cx (inst : fn_instance) =
       (if writes = None then at s.ret else ty cx Model_writes.offsets_ty);
       row cx (Model_fns.instantiated_row inst s.row);
       body;
+      limits cx d;
     ]
 
 (* Every function reached from [main], each once, in the order reached. *)
@@ -134,6 +147,7 @@ let main_expr cx (main : fn_instance) =
       (tag "fnRef" [ Str main.fkey; Arr []; Arr [] ])
       [] s.ret
   in
+  let call = Model_forms.marked_call cx s.row (fun () -> call) in
   let io, raise = flat s.row in
   let raise = match raise with None -> Null | Some e -> ty cx e in
   (Arr [ Bool io; raise; Arr [] ], call)
@@ -158,11 +172,16 @@ let nothing_to_run =
        ])
 
 (* The program as the calculus writes it. *)
-let written env program =
+let written env program ~hir ~args =
+  let limits (m : Hir.module_) =
+    (m.name, List.map (fun (l : Hir.limit Hir.node) -> l.desc) m.limits)
+  in
   let cx =
     {
       env;
       program;
+      args;
+      module_limits = List.map limits hir;
       types = [];
       fns = [];
       reads_input = false;
@@ -171,6 +190,7 @@ let written env program =
       lazy_met = false;
       when_met = false;
       raises = None;
+      marked = false;
       helpers = [];
       projections = [];
       yielding = None;
@@ -187,16 +207,24 @@ let written env program =
     outside "a lazy value in a program with a when";
   (cx, fns, records, variants, main_row, main)
 
+(* [main]'s limits, those of the program's own code (facts.without). *)
+let main_limits cx =
+  match Model_fns.code cx (Function main_item) with
+  | Some (d, _) -> limits cx d
+  | None -> Arr []
+
 (* A constant a pattern names, declared with its type and the expression of its value
    (declarations.constants). *)
 let const_decl cx (name, (value : Tast.expr)) =
   Arr [ Str name; ty cx value.ty; Model_exprs.expr cx value ]
 
-let export ?(erroneous = false) ?hir env (program : Tast.program) =
+let export ?(erroneous = false) ?hir ?(args = []) env (program : Tast.program) =
   if Env.function_sig env main_item = None then Ok nothing_to_run
   else
     try
-      let cx, fns, records, variants, main_row, main = written env program in
+      let cx, fns, records, variants, main_row, main =
+        written env program ~hir:(Option.value hir ~default:[]) ~args
+      in
       let fns = fns @ List.rev_map snd cx.helpers in
       let decls =
         Obj
@@ -226,6 +254,7 @@ let export ?(erroneous = false) ?hir env (program : Tast.program) =
           ("decls", decls);
           ("main", main);
           ("row", main_row);
+          ("limits", main_limits cx);
           ("input", Str input);
         ]
         @ kinds

@@ -102,6 +102,8 @@ val e0350 : t
 val e0351 : t
 val e0352 : t
 val e0353 : t
+val e0354 : t
+val e0355 : t
 val e0400 : t
 val e0401 : t
 val e0402 : t

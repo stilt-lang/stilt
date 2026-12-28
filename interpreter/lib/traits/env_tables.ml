@@ -90,6 +90,7 @@ type trait_info = {
   arity : int;
   methods : trait_method list;
   unknown_methods : string list;
+  public : bool;
 }
 
 type operation_sig = {
@@ -103,6 +104,12 @@ type effect_info = {
   ops : (string * operation_sig) list;
 }
 
+type kept_out = {
+  kept_owner : Hir.item option;
+  kept_trait : Hir.item option;
+  kept_members : string list;
+}
+
 type t = {
   types : type_info Imap.t;
   variants : (Hir.item * int * T.ty list) Imap.t;
@@ -113,13 +120,15 @@ type t = {
   trait_impls : impl Pmap.t;
   module_traits : Hir.item list Smap.t;
   broken : (Hir.item option * string) list;
+  kept_out : kept_out list;
   record_bounds : (string * T.ty) list Idmap.t;
       (** The fields of the record bounds of type parameters, by id
           (records.bound-fields). *)
   packs : Idset.t;  (** The type parameters that are packs (variadics.packs). *)
   effects : effect_info Imap.t;  (** The effects (handlers.declaring-effect). *)
-  foreign : unit Imap.t;
-      (** The foreign functions, which C gives (c.foreign-functions). *)
+  foreign : string Imap.t;
+      (** The C symbol of each foreign function, which C gives
+          (c.foreign-symbols). *)
 }
 
 let type_info env item = Imap.find_opt item env.types
@@ -129,6 +138,7 @@ let constant_type env item = Imap.find_opt item env.constants
 let trait_info env item = Imap.find_opt item env.traits
 let effect_info env item = Imap.find_opt item env.effects
 let is_foreign env item = Imap.mem item env.foreign
+let c_symbol env item = Imap.find_opt item env.foreign
 
 let inherent_members env item =
   Option.value (Imap.find_opt item env.inherent) ~default:[]
@@ -138,8 +148,48 @@ let trait_impl env ~trait item = Pmap.find_opt (trait, item) env.trait_impls
 let in_broken_impl env owner name =
   List.exists (fun (o, n) -> n = name && (o = None || o = owner)) env.broken
 
+let may_be_kept_out env owner trait =
+  let declares name =
+    match trait_info env trait with
+    | Some info -> List.exists (fun m -> m.method_name = name) info.methods
+    | None -> false
+  in
+  List.exists
+    (fun k ->
+      (k.kept_owner = None || k.kept_owner = Some owner)
+      &&
+      match k.kept_trait with
+      | Some t -> t = trait
+      | None -> List.exists declares k.kept_members)
+    env.kept_out
+
 let traits_of env module_ =
   Option.value (Smap.find_opt module_ env.module_traits) ~default:[]
+
+type row_owner =
+  | Function_row of Hir.item
+  | Member_row of Hir.item * string
+  | Trait_row of Hir.item * string
+
+let raising_error env owner =
+  let raising s = { s with row = { s.row with raise = Some T.Error } } in
+  let update item f map = Imap.update item (Option.map f) map in
+  match owner with
+  | Function_row item ->
+      { env with functions = update item raising env.functions }
+  | Member_row (item, name) ->
+      let member (m : member) =
+        if m.name = name then { m with signature = raising m.signature } else m
+      in
+      { env with inherent = update item (List.map member) env.inherent }
+  | Trait_row (item, name) ->
+      let own m =
+        if m.method_name = name then
+          { m with method_sig = raising m.method_sig }
+        else m
+      in
+      let trait info = { info with methods = List.map own info.methods } in
+      { env with traits = update item trait env.traits }
 
 let trait_bounds = List.map T.prelude_item [ "Eq"; "Ord"; "Hash"; "Show" ]
 let record_bound env (v : Hir.var) = Idmap.find_opt v.id env.record_bounds

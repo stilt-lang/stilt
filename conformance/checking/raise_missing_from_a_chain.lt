@@ -1,0 +1,45 @@
+//~ rule: errors.rows-that-lack-a-raise, effects.missing-effects, effects.error-type-raises
+
+fn half(n: i64) -> i64 {
+  if n % 2 != 0 { raise "{n} is odd" } //~ ERROR E0502
+  n / 2
+}
+
+// The rows of `quarter` and `eighth` lack a raise too, since what they pass on is what `half`
+// raises. No E0502 says so before the row of `half` names its error.
+fn quarter(n: i64) -> i64 { try half(try half(n)) }
+
+fn eighth(n: i64) -> i64 { try quarter(try half(n)) }
+
+fn or_zero(n: i64) -> i64 { try eighth(n) catch e => e.len() }
+
+test "eighth" { assert Result.of(|| try eighth(8)) == Ok(1) }
+
+// Two functions that call each other: the row of each lacks what `down` raises.
+fn down(n: i64) -> i64 {
+  if n < 0 { raise "below zero" } //~ ERROR E0502
+  try across(n - 2)
+}
+
+fn across(n: i64) -> i64 { if n == 0 { 0 } else { try down(n + 1) } }
+
+test "down" { assert Result.of(|| try across(4)) == Ok(0) }
+
+// A `raise` of its own is a mistake of its own, whatever type the error of `half` leaves it.
+fn again(n: i64) -> i64 {
+  match Result.of(|| try half(n)) {
+    Ok(m) => m
+    Err(e) => raise e //~ ERROR E0502
+  }
+}
+
+test "again" { assert Result.of(|| try again(4)) == Ok(2) }
+
+// A name with an error: `parse` raises the error type, so the row of `first` lacks a raise.
+fn parse(s: str) -> i64 / raise<ParseEror> { 0 } //~ ERROR E0211
+
+fn first(s: str) -> i64 { try parse(s) }
+
+test "first" { assert Result.of(|| try first("1")) == Ok(0) }
+
+fn main() {}

@@ -1,0 +1,27 @@
+//~ rule: std.heap, traits.prelude-traits, traits.map-equality
+//~ stdout:
+//~ | true true
+//~ | true false
+
+// Two heaps that compare as equal have one hash, though `Task`'s `compare` takes for equal two
+// elements that its `Hash` tells apart. So a map finds a key by an equal heap.
+
+use std.collections
+
+type Task = { priority: i64, name: str }
+
+impl Ord for Task {
+  fn compare(self, other: Task) -> Ordering { Ord.compare(self.priority, other.priority) }
+}
+
+fn heap(priority: i64, name: str) -> collections.Heap<Task> {
+  collections.Heap.from_list([Task { priority, name }])
+}
+
+fn main() / io {
+  let a = heap(1, "a")
+  let b = heap(1, "b")
+  print("{a == b} {a.hash() == b.hash()}")
+  let m = Map.from_entries([(a, 1)])
+  print("{m.contains(b)} {m.contains(heap(2, "a"))}")
+}

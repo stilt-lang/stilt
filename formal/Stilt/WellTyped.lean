@@ -1,3 +1,4 @@
+import Stilt.Declarations.ConstantArithmetic
 import Stilt.Lenient.Strict
 import Stilt.Weakening
 
@@ -149,7 +150,7 @@ theorem Decls.receivers_of_nil {D : Decls} (himpls : D.impls = [])
 /-- The scope of a trait's signatures: `Self` and the trait's own parameters, without bounds,
 and no row variable (traits.trait-parameters). -/
 def TraitDecl.scope (t : TraitDecl) : RowScope :=
-  ⟨[], fun _ _ => False, fun _ _ => False, ⟨selfParam, [], [], []⟩ :: t.params.map (⟨·, [], [], []⟩)⟩
+  ⟨[], fun _ _ => False, fun _ _ => False, ⟨selfParam, [], [], [], none⟩ :: t.params.map (⟨·, [], [], [], none⟩)⟩
 
 /-- A trait's functions are methods, which take `self` first, of type `Self`, and functions
 without `self` (traits.functions-without-self), and their signatures name no row variable
@@ -245,13 +246,14 @@ def Ty.EffectsIn (D : Decls) (τ : Ty) : Prop :=
 
 /-- The types that the declarations write name only effects of the program
 (handlers.effects-in-rows): those of record fields, variant payloads, function signatures,
-the operations of effects and the methods of traits. The types that a body writes are
+the operations of effects with their rows, and the methods of traits. The types that a body writes are
 outside this check. -/
 structure Decls.EffectsDeclared (D : Decls) : Prop where
   fields : ∀ r ∈ D.records, ∀ f ∈ r.fields, f.2.EffectsIn D
   payloads : ∀ t ∈ D.variants, ∀ c ∈ t.ctors, ∀ τ ∈ c.2, τ.EffectsIn D
   signatures : ∀ d ∈ D.fns, d.type.EffectsIn D
-  operations : ∀ e ∈ D.effects, ∀ o ∈ e.ops, o.2.1.EffectsIn D ∧ o.2.2.EffectsIn D
+  operations : ∀ e ∈ D.effects, ∀ o ∈ e.ops,
+    (Ty.fn [(.let, o.2.1)] o.2.2.1 o.2.2.2).EffectsIn D
   methods : ∀ t ∈ D.traits, ∀ m ∈ t.methods, m.2.EffectsIn D
 
 /-- The head of the record or variant type named `T`. -/
@@ -276,7 +278,7 @@ def Decls.traitFns (D : Decls) (Tr : Name) : List Name :=
 generic type when it would with every type parameter implementing `t` (traits.name-clashes). -/
 def Decls.StructurallyImplements (D : Decls) (T : Name) (t : PreludeTrait) : Prop :=
   ∃ τ ps, D.ownType? T = some (τ, ps) ∧
-    D.Implements ⟨[], fun _ _ => False, fun _ _ => False, ps.map (⟨·, [t.name], [], []⟩)⟩ t τ
+    D.Implements ⟨[], fun _ _ => False, fun _ _ => False, ps.map (⟨·, [t.name], [], [], none⟩)⟩ t τ
 
 /-- No inherent function of a type has the name of a function of a trait that the type
 implements, through an impl that the program writes or through a structural impl: either is
@@ -342,6 +344,9 @@ structure Decls.WellFormed (D : Decls) : Prop where
   constNames : (D.consts.map (·.name)).Nodup
   constTypes : ∀ c ∈ D.consts, c.type.params = []
   consts : D.ConstsTyped
+  /-- Each constant has a value: an integer operator that panics in one is E0355, whether or not
+  the program uses the constant (declarations.constant-arithmetic). -/
+  constValues : D.ConstsHaveValues
   /-- No inherent function hides a function of a trait that its type implements (E0308,
   traits.name-clashes). -/
   nameClashes : D.NoNameClashes

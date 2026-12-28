@@ -105,7 +105,7 @@ theorem HasType.erase_eq : ∀ {Γ fx e τ}, HasType D s Γ fx e τ → e.erase 
   | _, _, _, _, .field h _ _ _ | _, _, _, _, .elem h _ | _, _, _, _, .boundField _ h _
   | _, _, _, _, .raise _ h _
   | _, _, _, _, .try h | _, _, _, _, .loopBreaks h _ | _, _, _, _, .loopForever h _
-  | _, _, _, _, .return h _ | _, _, _, _, .perform _ _ _ _ _ h _
+  | _, _, _, _, .return h _ | _, _, _, _, .perform _ _ _ _ _ _ h _
   | _, _, _, _, .resume _ _ _ h _ => by
     simp [Expr.erase, HasType.erase_eq h]
   | _, _, _, _, .withH _ _ h₁ _ _ h₂ _ | _, _, _, _, .withControl _ _ h₁ _ _ h₂ _ _ _ => by

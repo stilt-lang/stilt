@@ -46,7 +46,7 @@ theorem release (w : WriteBack) (cells : List (Name × Ty × Nat)) :
   | _, .done _ _, h => after w h.2 fun _ hs => ⟨h.1, hs⟩
   | _, .raised _ _, h => after w h.2 fun _ hs => ⟨h.1, hs⟩
   | _, .jumped _ _, h => after w h.2 fun _ hs => ⟨h.1, hs⟩
-  | _, .panicked _ _, h => after w h fun _ hs => hs
+  | _, .ended _ _, h => after w h fun _ hs => hs
   | _, .performed _ _ _ _, h => after w h.2.1 fun _ hs => performed h.1 hs (fun hop => by
       have := h.2.2; simp only [hop, ↓reduceIte] at this; exact this.1)
       fun _ _ hu hx => release w cells (h.rest hu hx)
@@ -57,7 +57,7 @@ theorem letGo (w : WriteBack) (before : World) :
     ∀ {n : Nat} {o : Outcome Copy.State α}, o.OneShot P n →
       (o.letGo (Copy.memoryWith w) before).OneShot P n
   | _, .done _ _, h | _, .raised _ _, h | _, .jumped _ _, h => ⟨h.1, h.2.1, h.2.2.letGo before⟩
-  | _, .panicked _ _, h => ⟨h.1, h.2.letGo before⟩
+  | _, .ended _ _, h => ⟨h.1, h.2.letGo before⟩
   | _, .performed _ _ _ _, h => performed h.1 h.2.1 (fun hop => by
       have := h.2.2; simp only [hop, ↓reduceIte] at this; exact this.1)
       fun _ _ hu hx => letGo w before (h.rest hu hx)

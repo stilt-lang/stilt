@@ -122,6 +122,8 @@ Processes and sockets fail as files do, with an `io.IoError` that names what fai
 
 The client and the server are split into the halves of an exchange: `write_request`, `read_request`, `write_response` and `read_response`. One program can then be both ends of a connection, as the conformance suite's tests are. A program's sequential run can't both wait for an answer and give it.
 
+A line break in a header or in a target would end its line, so a text from a form or a URL could add a header, or a second message, that the program never wrote. `write_request` and `write_response` refuse such a message rather than repair it ([std.http-messages](../17-std.md#std.http-messages)): a value with its line breaks dropped is another value, and the program wouldn't know. They accept a name with other characters that RFC 9110 leaves out of names, such as a space, because `read_request` does, and a proxy writes what it read.
+
 ## Random numbers
 
 `Rng` is SplitMix64, specified to the bit and written in Stilt ([std.random](../17-std.md#std.random), [std.random-numbers](../17-std.md#std.random-numbers), [std.shuffling](../17-std.md#std.shuffling)). So a seed gives the same numbers in every implementation, and a test can rely on them. A cryptographically secure generator is the alternative, and doesn't fit `Rng`, whose point is a sequence that a seed reproduces. `entropy()` gives unpredictable numbers.
@@ -130,7 +132,7 @@ A draw changes the generator, so its methods take it `inout`. A closure can't ch
 
 ## Collections
 
-`Deque` and `Heap` are written in Stilt on lists ([std.deque](../17-std.md#std.deque), [std.heap](../17-std.md#std.heap)), so they need no native code. Their impls work on `to_list()`, so two collections with the same elements compare, hash and show the same however they were built.
+`Deque` and `Heap` are written in Stilt on lists ([std.deque](../17-std.md#std.deque), [std.heap](../17-std.md#std.heap)), so they need no native code. Their impls work on `to_list()`, so two collections with the same elements compare and show the same however they were built. A deque's `hash` works on it too. A heap's can't: a heap has only its elements' `Ord` to compare them by, and an `Ord` may take two elements for equal that `Hash` tells apart.
 
 ## Encodings and hashes
 
@@ -142,7 +144,7 @@ FNV-1a is the fast hash. A hash that a program stores must be the same in every 
 
 ## Unicode text
 
-Unicode's case mappings and properties are tables in Stilt ([std.text](../17-std.md#std.text)). As natives, they would come from OCaml's and Rust's Unicode data, of different versions, and the two implementations would disagree. The tables are written from Rust's `char`, whose version the toolchain pins, and a test fails when they fall behind it.
+Unicode's case mappings and properties are tables in Stilt ([std.text](../17-std.md#std.text)). As natives, they would come from OCaml's and Rust's Unicode data, of different versions, and the two implementations would disagree. The tables are written from the files of the Unicode Character Database, of the version that they name. Taking them from Rust's `char` is rejected: an update of the Rust that builds the toolchain would then change them, and with them what programs print ([Across releases of the toolchain](21-versions.md#across-releases-of-the-toolchain)). While Rust's version is the same, a test compares the two.
 
 The mappings are those without context, as Rust's `char::to_uppercase` gives them. The conditional ones of SpecialCasing.txt depend on the language of the text or on the scalar values around one, which a function of a scalar value can't see. The tests of properties take a text, as the ASCII tests of `str` do, since a scalar value is a one-character string ([lexical.no-characters](../02-lexical.md#lexical.no-characters)). They hold of no empty text.
 
@@ -154,7 +156,9 @@ The price is what a linear matcher can't do: backreferences and lookaround, whic
 
 Matches are leftmost-first, preferring alternatives and repetitions in the order written, as every widely used engine does. POSIX's leftmost-longest is the alternative. With leftmost-first, a pattern means what it means elsewhere.
 
-The module is written in Stilt, so both implementations share one matcher and its results. Offsets count bytes, as every offset of `str` does. Counts are bounded at 1,000 and programs at 100,000 instructions, so compiling a pattern is bounded too.
+A repetition that matched nothing ends its quantifier, as in Perl, so `(|a)*` matches nothing in `aa`. A machine that keeps one thread for each instruction, and no more, loses the difference between a repetition that has matched something and one that hasn't. So `std.regex` marks the start and the end of such a repetition, at the cost of a factor for each one inside another.
+
+The module is written in Stilt, so both implementations share one matcher and its results. Offsets count bytes, as every offset of `str` does. Counts are bounded at 1,000 and the sizes of patterns at 100,000, so compiling a pattern is bounded too.
 
 ## JSON
 

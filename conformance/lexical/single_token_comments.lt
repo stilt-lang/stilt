@@ -1,11 +1,17 @@
 //~ rule: lexical.commented-out-code.single-token, lexical.string-literals
 // "hello {name}"
 // ()
+// -()
+// --()
 // (unused)
 // - retries
 // ?
 // true
 // -1.5
+// --1
+// -(-1)
+// ((1)) //~ WARN W0001
+// (-()) //~ WARN W0001
 // i.e. done //~ WARN W0001
 // "a {x}" == "b" //~ WARN W0001
 

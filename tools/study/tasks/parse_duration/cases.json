@@ -1,0 +1,17 @@
+[
+  {"public": true, "args": ["1h30m"], "want": 5400},
+  {"public": true, "args": ["30m1h"], "raises": "bad duration: 30m1h"},
+  {"args": ["45s"], "want": 45},
+  {"args": ["2d"], "want": 172800},
+  {"args": ["1d2h3m4s"], "want": 93784},
+  {"args": ["0s"], "want": 0},
+  {"args": ["090m"], "want": 5400},
+  {"args": [""], "raises": "empty duration"},
+  {"args": ["15"], "raises": "bad duration: 15"},
+  {"args": ["h"], "raises": "bad duration: h"},
+  {"args": ["1m1m"], "raises": "bad duration: 1m1m"},
+  {"args": ["1h 5m"], "raises": "bad duration: 1h 5m"},
+  {"args": ["-5s"], "raises": "bad duration: -5s"},
+  {"args": ["+5s"], "raises": "bad duration: +5s"},
+  {"args": ["1h5"], "raises": "bad duration: 1h5"}
+]

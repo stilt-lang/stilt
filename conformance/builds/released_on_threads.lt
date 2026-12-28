@@ -1,0 +1,59 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | 1188000
+//~ | [1249975000, 4999950000, 11249925000, 19999900000] 19900
+
+// Tasks that run at once each make and release their own chains, and the threads of a parallel
+// map each make and release values that hold the same one. Each thread frees into its own memory.
+
+use std.par
+use std.task
+
+type Chain =
+  | End
+  | Link(i64, Chain)
+
+fn chain(n: i64) -> Chain {
+  var c = End
+  for i in 0..n { c = Link(i, c) }
+  c
+}
+
+fn total(c: Chain) -> i64 {
+  match c {
+    End => 0
+    Link(n, rest) => n + total(rest)
+  }
+}
+
+fn work(turns: i64) -> i64 {
+  var sum = 0
+  for t in 0..turns { sum += total(chain(100)) }
+  sum
+}
+
+fn first(c: Chain) -> i64 {
+  match c {
+    End => 0
+    Link(n, _) => n
+  }
+}
+
+// Each turn makes a value that holds the shared chain once more, and releases it.
+fn hold(c: Chain, turns: i64) -> i64 {
+  var sum = 0
+  for t in 0..turns { sum += first(Link(t, c)) }
+  sum
+}
+
+fn main() / io {
+  with task.threads() {
+    let one = task.spawn(|| work(60))
+    let two = task.spawn(|| work(60))
+    let three = task.spawn(|| work(60))
+    let own = work(60)
+    print("{one.await() + two.await() + three.await() + own}")
+  }
+  let c = chain(200)
+  print("{par.map([1, 2, 3, 4], |n| hold(c, 50000 * n))} {total(c)}")
+}

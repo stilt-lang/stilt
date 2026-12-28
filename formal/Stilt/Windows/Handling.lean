@@ -40,9 +40,12 @@ theorem SimP.perform {Q : IState → WState → Prop}
     {op : Operation} {v : Value} (hv : Free v) (hvv : v.Viewed D) :
     SimP D c pend Q G (Eval.perform InPlace.memory op v) (Eval.perform memory op v) := by
   intro si sw hp _ _
-  refine ⟨⟨hp, rfl, rfl, rfl, hv, hvv⟩, ?_⟩
-  rintro w x w' x' ⟨rfl, hw, hwv, rfl, hx⟩
-  exact ⟨hp.setWorld hx, rfl, hG _ _ _ (hp.setWorld hx) hw hwv⟩
+  exact ⟨⟨hp, rfl, rfl, rfl, hv, hvv⟩, fun
+    | .value _, _, .value _, _, ⟨rfl, hw, hwv, rfl, hx⟩ =>
+      ⟨hp.setWorld hx, rfl, hG _ _ _ (hp.setWorld hx) hw hwv⟩
+    | .error _, _, .error _, _, ⟨rfl, hw, hwv, rfl, hx⟩ =>
+      ⟨hp.setWorld hx, rfl, VRel.free hw, fun _ h => absurd (hw ▸ h) List.not_mem_nil, hwv⟩
+    | .value _, _, .error _, _, h | .error _, _, .value _, _, h => h.elim⟩
 
 /-! ## Clauses -/
 
@@ -166,7 +169,7 @@ def CorrH (D : Decls) (c : Ctx) (pend : List (Window × Value)) (env : List (Nam
     | .ret v, .ret w => FreeG D v w si sw
     | .brk, .brk | .cont, .cont => True
     | _, _ => False
-  panicked k si k' sw := Pre D c pend si sw ∧ sw.1.env = env ∧ k = k'
+  ended k si k' sw := Pre D c pend si sw ∧ sw.1.env = env ∧ k = k'
   performed op v si op' v' sw := Pre D c pend si sw ∧ sw.1.env = env ∧ op = op' ∧ v' = v ∧
     Free v ∧ v.Viewed D
   resume _ w x w' x' := w' = w ∧ Free w ∧ w.Viewed D ∧ x' = x ∧ x.All (Value.Viewed D)
@@ -270,7 +273,7 @@ theorem Rel.letGo {before before' : World} (hb : before' = before) {o : Outcome 
     cases o' with
     | performed op' v' t k' => exact ⟨h.1, fun w x w' x' hr => ih w x (h.2 w x w' x' hr)⟩
     | _ => exact absurd h id
-  | done | raised | jumped | panicked =>
+  | done | raised | jumped | ended =>
     cases o' <;> first | exact absurd h id | exact ⟨hw h.1, h.2.1, h.2.2⟩
   | _ => cases o' <;> first | exact absurd h id | exact h
 
@@ -342,6 +345,8 @@ theorem SimP.withHandler {E : Name} {ctl : Bool} {hv hv' : Value}
     (effect := E) (control := ctl) (fun _ _ _ _ _ _ h => h.2.2.1.symm) hcl
     (fun _ _ _ _ _ _ _ hf h => SimP.callH hcall hg hf h)
     (fun _ _ _ _ _ h => ⟨h.2.2.1, h.2.2.2.1, h.2.2.2.2, h.1.agree.world, h.1.agree.cells⟩)
+    (fun _ _ _ _ _ h => ⟨h.2.2.1, h.2.2.2.1, h.2.2.2.2, h.1.agree.world, h.1.agree.cells⟩)
+    (fun _ _ _ _ h => ⟨h.1, h.2.1, rfl⟩)
     (fun _ _ _ _ _ h => ⟨h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2, h.1.agree.world, h.1.agree.cells⟩)
     (fun _ _ _ _ h => CorrH.lifts h.1 h.2.1) (Rel.underHandler (hm si sw hp hg trivial))
   exact Rel.letGo hp.agree.world (Outcome.Rel.mono hh CorrH.sub)

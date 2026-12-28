@@ -1,0 +1,106 @@
+//~ tier: meta
+//~ rule: macros.failed-uses
+
+// A failed pattern binds nothing, but its macro could have bound any name that the use's arguments
+// write. In the scope it opens, such a name has the error type, whatever it names outside, and
+// nothing about it is reported. Every other name keeps its meaning, and its errors.
+meta use bad
+meta use broken
+
+fn count() -> i64 { 3 }
+
+fn a_variable(o: Option<str>) -> i64 {
+  let x = 1
+  match o {
+    bad.some!(x) if x.is_empty() => x.len() //~ ERROR E0225
+    _ => x
+  }
+}
+
+fn a_function(o: Option<str>) -> i64 {
+  match o {
+    bad.some!(count) => count.len() //~ ERROR E0225
+    _ => count()
+  }
+}
+
+fn the_rest_of_a_block(o: Option<str>) -> i64 {
+  let x = 1
+  let bad.some!(Named { first: x }) = o //~ ERROR E0225
+  x.len()
+}
+
+// `Text.lex` reads the names in a string literal, and they are the user's.
+fn in_a_string_literal(s: str) -> i64 {
+  let year = 1
+  match s {
+    bad.regex!("(?<year>[0-9]+)-.*") => year.len() //~ ERROR E0225
+    _ => 0
+  }
+}
+
+fn of_a_module_with_an_error(o: Option<str>) -> i64 {
+  let x = 1
+  match o {
+    broken.some!(x) => x.len()
+    _ => 0
+  }
+}
+
+// Only the second alternative binds `x`.
+fn in_an_alternative(o: Option<str>) -> i64 {
+  let x = 1
+  match o {
+    bad.some!(x) | Some(x) => x.len() //~ ERROR E0225
+    _ => 0
+  }
+}
+
+fn not_an_argument(o: Option<str>) -> i64 {
+  let x = 1
+  let y = 2
+  match o {
+    bad.some!(x) => { //~ ERROR E0225
+      y.len() //~ ERROR E0314
+    }
+    _ => x
+  }
+}
+
+fn part_of_a_longer_name(s: str) -> i64 {
+  let year = 1
+  match s {
+    bad.regex!("(?<years>.*)") => { //~ ERROR E0225
+      year.len() //~ ERROR E0314
+    }
+    _ => 0
+  }
+}
+
+fn bound_by_the_rest_of_the_pattern(o: Option<str>) -> i64 {
+  match (o, 1) {
+    (bad.some!(x), x) => { //~ ERROR E0225
+      x.len() //~ ERROR E0314
+    }
+    _ => 0
+  }
+}
+
+fn bound_again_inside(o: Option<str>) -> i64 {
+  match o {
+    bad.some!(x) => { //~ ERROR E0225
+      let x = 1
+      x.len() //~ ERROR E0314
+    }
+    _ => 0
+  }
+}
+
+fn after_the_scope(o: Option<str>) -> i64 {
+  let x = 1
+  let n = match o {
+    bad.some!(x) => 1 //~ ERROR E0225
+    _ => 0
+  }
+  n + x.len() //~ ERROR E0314
+}

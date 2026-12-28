@@ -1,9 +1,10 @@
 # 19. Properties, edits, the REPL and engines
 
-This chapter gives what the toolchain promises of four tools:
+This chapter gives what the toolchain promises of five tools:
 
 - properties, the doc lines whose cases `stilt test` generates and shrinks the same way in every implementation;
 - path-and-hash edits, which address a declaration or its body, and are refused when the code at that address has changed since its author read it;
+- `stilt run`, which takes in the edits of a program's files while the program runs;
 - the REPL, which evaluates inputs in a module's scope and keeps its bindings across edits of the program's files;
 - engines, the processes that hold a program's checks between commands.
 
@@ -48,10 +49,11 @@ Tests: [properties/generable.lt](../conformance/properties/generable.lt), [prope
 Whether a type holds infinitely many types is decided on a graph, without expanding any type. `Grow<i64>` holds infinitely many with `type Grow<T> = | Stop | More(Grow<List<T>>)`. The graph is this:
 
 - **Nodes.** Each type parameter of each type declaration that the type holds, directly or through other declarations.
+- **Held parameters.** What a field or a payload holds is read from its type as it is written: that type, its elements, and each argument that it gives to a parameter that its declaration holds. A declaration holds a parameter when one of its fields or payloads does. `type Tag<T> = | Tag` holds none, so `Tag<List<T>>` holds no `List<T>`.
 - **Edges.** Take a declaration `D<p1, …, pn>` whose fields or payloads hold `E<a1, …, am>`. For each argument `aj` and each parameter `pi` that occurs in `aj`, it gives an edge from `D.pi` to `E.j`. The edge **grows** when `pi` occurs strictly inside `aj`, as `T` does in `List<T>` or `(T, T)`, and doesn't when `aj` is `pi` itself. An argument that mentions no parameter gives no edge, so `type A<T> = | X | Y(A<i64>)` holds finitely many types.
 - **The test.** A type holds infinitely many types exactly when this graph has a cycle with a growing edge.
 
-Tests: [properties/generable.lt](../conformance/properties/generable.lt), [properties/ungenerable.lt](../conformance/properties/ungenerable.lt).
+Tests: [properties/generable.lt](../conformance/properties/generable.lt), [properties/ungenerable.lt](../conformance/properties/ungenerable.lt), [reflection/growing_types.lt](../conformance/reflection/growing_types.lt), [reflection/growing_types_accepted.lt](../conformance/reflection/growing_types_accepted.lt).
 
 ## Cases
 
@@ -190,17 +192,17 @@ Checked by: the tests of the `property` object, whose fields the conformance run
 <a id="edits.parts"></a>
 A **part** is a declaration of a module, or the body of one. The declarations are these:
 
-- the functions, types, traits, constants and tests at module level;
+- the functions, types, traits, effects, constants, macros and tests at module level;
 - the functions and constants of inherent impls;
-- the methods that traits declare;
-- the methods of trait impls.
+- the methods and constants that traits declare;
+- the methods and constants of trait impls.
 
 A `use` declaration, a module header and an `impl` block as a whole are not parts. A declaration that doesn't exist has no address. A file's imports and header change, and a declaration is added, by writing the file.
 
 Checked by: the toolchain's tests of `show --json` on each kind of declaration and body (`compiler/stilt-cli/tests/edits.rs`).
 
 <a id="edits.bodies"></a>
-The body of a function is its block, or its `= ?` ([declarations.typed-holes](10-declarations.md#declarations.typed-holes)). The body of a test is its block, and the body of a constant is its initializer, the expression after its `=`. These are the bodies of [errors.phases](18-errors.md#errors.phases), except doc examples and properties, which belong to their declaration. Types, traits, and a trait's method without a default body have no body.
+The body of a function or a macro is its block, or its `= ?` ([declarations.typed-holes](10-declarations.md#declarations.typed-holes)). The body of a test is its block, and the body of a constant is its initializer, the expression after its `=`. These are the bodies of [errors.phases](18-errors.md#errors.phases), except doc examples and properties, which belong to their declaration. Types, traits, effects, and a member that a trait declares without a default have no body.
 
 Checked by: the toolchain's tests of `show --json` on each kind of body (`compiler/stilt-cli/tests/edits.rs`).
 
@@ -214,13 +216,15 @@ A declaration's **path** is its module's name ([program.module-names](04-program
 
 | Declaration | Followed by | Example |
 | --- | --- | --- |
-| A function, type, trait or constant at module level | `.name` | `main.totals`, `orders.Order` |
+| A function, type, trait, effect, constant or macro at module level | `.name` | `main.totals`, `orders.Order` |
 | A test | `.` and its name as a string literal, quoted and escaped as `parse --sexp` prints strings ([syntax.tree-form](03-syntax.md#syntax.tree-form)) | `main."parses a line"` |
 | A function or constant of an inherent impl of the type `T` | `.T.name` | `main.Point.norm`, `main.Stack.LIMIT` |
-| A method that the trait `Tr` declares, with a default body or without one | `.Tr.name` | `main.Shape.area` |
-| A method of the impl of the trait `Tr` for the type constructor `T` | `.T.Tr.name` | `main.Point.Show.show` |
+| A method or constant that the trait `Tr` declares, with a default or without one | `.Tr.name` | `main.Shape.area` |
+| A method or constant of the impl of the trait `Tr` for the type constructor `T` | `.T.Tr.name` | `main.Point.Show.show` |
 
 `T` and `Tr` are the last names of the type constructor and the trait as the impl writes them, without a module's path. So `impl Pretty for orders.Order` in the module `pretty` gives `pretty.Order.Pretty.pretty`.
+
+A declaration of a module whose name is invalid (E0200, [program.module-names](04-programs.md#program.module-names)) has no path, and no command finds it. The addresses in its diagnostics have the file's path in the place of the module's name, as `Util.lt.f` for the function `f` of `Util.lt`, only to say where they are.
 
 Checked by: the toolchain's tests of paths: every kind of declaration, a test name that needs escapes, and the impls of other modules' types and of primitive types (`compiler/stilt-cli/tests/edits.rs`).
 
@@ -237,18 +241,18 @@ Checked by: the toolchain's tests of body addresses (`compiler/stilt-cli/tests/e
 <a id="edits.one-part-per-path"></a>
 A path names at most one declaration. Names are unique in each namespace of a module ([declarations.unique-names](10-declarations.md#declarations.unique-names)), across the inherent blocks of a type ([traits.inherent-names](11-traits.md#traits.inherent-names)) and among a module's tests ([program.test-declarations](04-programs.md#program.test-declarations)). A trait has at most one impl per type constructor ([traits.coherence](11-traits.md#traits.coherence)). There are three exceptions:
 
-- a type or a trait and a constant of one name, which live in different namespaces ([declarations.namespaces](10-declarations.md#declarations.namespaces));
-- two impls of one trait in one module, for type constructors of one name from different modules;
+- a type, a trait or an effect and a constant of one name, which live in different namespaces ([declarations.namespaces](10-declarations.md#declarations.namespaces));
+- two impls in one module whose traits have one name and whose type constructors have one name, where the two traits or the two type constructors come from different modules;
 - two declarations that break one of those rules, in a program with that error.
 
-Given a path that names two declarations, `stilt show` shows each of them, with its hash. An edit addressed by such a path applies to the one whose hash the address gives ([edits.hash](#edits.hash)), so the fix of a duplicate name can rename either declaration. The address is ambiguous only when both declarations have that hash, and an edit addressed by it is refused with E0702 ([edits.refusals](#edits.refusals)).
+Given a path that names two declarations, `stilt show` shows each of them, with its hash. An edit whose hash neither has is refused with an E0703 that shows both. An edit addressed by such a path applies to the one whose hash the address gives ([edits.hash](#edits.hash)), so the fix of a duplicate name can rename either declaration. The address is ambiguous only when both declarations have that hash, and an edit addressed by it is refused with E0702 ([edits.refusals](#edits.refusals)).
 
-Checked by: the toolchain's tests of paths that name two parts: a type and a constant, a trait and a constant, two impls for other modules' types of one name, and two functions of one name in a program with that error, shown and refused (`compiler/stilt-cli/tests/edits.rs`).
+Checked by: the toolchain's tests of paths that name two parts: a type and a constant, a trait and a constant, two impls for other modules' types of one name, two impls of traits of one name, and two functions of one name in a program with that error, shown and refused (`compiler/stilt-cli/tests/edits.rs`).
 
 ## Hashes
 
 <a id="edits.canonical-text"></a>
-A part's **canonical text** is the text that `stilt fmt` writes for its syntax tree and its comments ([syntax.format](03-syntax.md#syntax.format)) when the part stands alone. It starts at column 0, at the outermost level of indentation, with `\n` ending each line but the last, and no newline after it. It depends on the part alone: never on where the source breaks lines, on the part's indentation in its file, or on anything outside the part. So formatting a file, moving a method into another block or changing a signature leaves the body's hash unchanged.
+A part's **canonical text** is the text that `stilt fmt` writes for it ([syntax.format](03-syntax.md#syntax.format)) when the part stands alone. It starts at column 0, at the outermost level of indentation, with `\n` ending each line but the last, and no newline after it. It depends on the part alone: never on where the source breaks lines outside the groups of a macro's use, on the part's indentation in its file, or on anything outside the part. So formatting a file, moving a method into another block or changing a signature leaves the body's hash unchanged.
 
 Checked by: the toolchain's tests of canonical text (`compiler/stilt-edit/src/tests.rs`, `compiler/stilt-cli/tests/edits.rs`).
 
@@ -313,7 +317,7 @@ An edit is **refused**, with one of these codes, when it:
 | E0702, *ambiguous address* | names two parts ([edits.one-part-per-path](#edits.one-part-per-path)) |
 | E0703, *stale address* | carries a hash other than the part's current hash, since the part has changed since its author read it |
 | E0704, *edit that doesn't parse as its part* | has a text that doesn't parse as the part ([edits.new-text](#edits.new-text)) |
-| E0705, *overlapping edits* | overlaps another edit: both address one part, or one addresses a declaration and the other its body |
+| E0705, *overlapping edits* | overlaps another edit: both address one part, or one addresses a part inside the other's, as a declaration and its body, or a trait and one of its methods, do |
 
 The registry checks refusals under `refusal` ([errors.registry-phases](18-errors.md#errors.registry-phases)), before the program. Each comes with no diagnostic of the program, which none of them changes.
 
@@ -330,7 +334,7 @@ An edit replaces the part's source text with the new text, written as `stilt fmt
 Checked by: the toolchain's tests of writing, the bytes outside an edited part unchanged in a file that isn't canonical (`compiler/stilt-cli/tests/edit_apply.rs`).
 
 <a id="edits.concurrent-edits"></a>
-Between checking an edit's hash and writing its file, no other command writes the file. So of two commands that edit one part from one hash, one applies, and the other is refused with E0703.
+Between checking an edit's hash and writing its file, no other command writes the file. So of two commands that edit one part from one hash, one goes first, and the other finds the part as the first left it. The second is refused with E0703 when the first gave the part another canonical text, and with E0701 when the first renamed its declaration. It applies when the first left the part's canonical text as it was.
 
 Checked by: the toolchain's tests of two processes editing one part from one hash, of which exactly one applies (`compiler/stilt-cli/tests/edit_apply.rs`).
 
@@ -339,7 +343,7 @@ Each edit has a result. With `--json`, the results are the list `edits` of the o
 
 - `at`: the address as the edit gave it;
 - `applied`: `true` or `false`;
-- `now`: the part's address with its hash after the command, which is the new hash when the edit applies and the current one when it is refused. It is absent when no single part has the edit's path, after E0700, E0701 or E0702;
+- `now`: the part's address with its hash after the command, which is the new hash when the edit applies and the current one when it is refused. It is absent when no single part has the edit's path: after E0700, E0701 and E0702, and after E0703 and E0704 when the path names several parts;
 - `refused`: the code of the refusal, when the edit is refused;
 - `syntax`: after E0704, when the text has a syntax error, the `code`, `line` and `col` of its first one ([syntax.first-error](03-syntax.md#syntax.first-error)), counted within the text.
 
@@ -361,6 +365,23 @@ A fix has no edits when it changes text outside every part, as in a `use` declar
 
 Checked by: the toolchain's tests of fixes as edits (`compiler/stilt-cli/tests/edit_fixes.rs`), and every fix of every snapshot in `tests/diagnostics/`, applied through `--edit` (`compiler/stilt-cli/tests/snapshots.rs`).
 
+## Edits of a running program
+
+<a id="run.patches"></a>
+While a program runs, `stilt run` takes in the edits made to its files. An edit that leaves the program without errors and with its `main` is **patched** into it. The program keeps its state, and each later call of an edited function runs its new code, in the calls already under way too. An edit that leaves the program with errors, or without `main`, is reported on stderr and patches nothing. So the program goes on with the code of the last edit that was patched. `run --profile` takes in no edit ([builds.profiles](20-builds.md#builds.profiles)).
+
+Checked by: the toolchain's tests of edits of running programs (`compiler/stilt-cli/tests/run.rs`).
+
+<a id="run.starting-again"></a>
+The code already running, and the values it holds, rely on what the program declared when that code was compiled. So the program starts again after each edit that changes a type that holds code, by the list of [repl.bindings-across-edits](#repl.bindings-across-edits). It stops where it is, and `main` runs again from its start, with the same arguments. A note on stderr says what the edit changed. What the program wrote before it stopped stays written, the text of a line that it hadn't ended included, and so does everything else that it did outside its memory.
+
+Checked by: the toolchain's tests of edits of running programs, which change signatures, types, what a function reflects on and what `Hash` and `Ord` answer (`compiler/stilt-cli/tests/run.rs` and `compiler/stilt-cli/tests/run/again.rs`).
+
+<a id="run.closures-across-edits"></a>
+A closure of the running program takes the new code of the closure at the same place in its function's code, as long as both capture variables of the same types, in the same order, and have the same function type. Otherwise it keeps the code that it was made with, and the calls in that code reach the latest code of the functions they name. The closures that the function makes after the edit have the new code either way.
+
+Checked by: the toolchain's tests of edits of running programs (`compiler/stilt-cli/tests/run/again.rs`).
+
 ## The REPL
 
 <a id="repl.sessions"></a>
@@ -374,7 +395,7 @@ An input is checked in the scope of the session's module, `main` when the sessio
 Checked by: the toolchain's tests of sessions (`compiler/stilt-cli/tests/repl.rs`).
 
 <a id="repl.inputs"></a>
-Each line of standard input, without the spaces around it, is an **input**, numbered from 1 in the order read. An empty line is skipped. An input that starts with `:` is a command. `:module NAME` is the only command, and any other is refused with a message. Any other input must be one statement ([syntax.statements](03-syntax.md#syntax.statements)), with no separator after it but `;`, and the statement must be an expression or a `let`:
+Each line of standard input that holds more than spaces is an **input**, without the spaces around it. The inputs are numbered from 1 in the order read, and an empty line takes no number. An input that starts with `:` is a command, which takes a number as any other does. `:module NAME` is the only command, and any other is refused with a message. Any other input must be one statement ([syntax.statements](03-syntax.md#syntax.statements)), with no separator after it but `;`, and the statement must be an expression or a `let`:
 
 - **Declarations.** An input that parses as the declarations of a file is refused with a message. Declarations stay in the program's files, where the session reads them ([repl.program-edits](#repl.program-edits)).
 - **Other statements.** A `var`, an assignment or an `assert` is refused with a message.
@@ -400,12 +421,26 @@ An input without errors is compiled into the session's image, with the code of t
 Checked by: the toolchain's tests of sessions (`compiler/stilt-cli/tests/repl.rs`).
 
 <a id="repl.program-edits"></a>
-Before each input, the session takes in the edits made to the program's files since the input before, as `run` does. Every function of the program that the session's inputs reach is called through a slot that holds its latest code. So each later call of an edited function runs its new code. An edit that leaves the program with errors is taken in too. Its code with an error panics with `check-error` where it is reached ([program.bodies-with-errors](04-programs.md#program.bodies-with-errors)). The program's diagnostics are reported before the input's answer, once for each version of them that holds an error.
+Before each input, the session takes in the edits made to the program's files since the input before, as `run` does ([run.patches](#run.patches)). Every function of the program that the session's inputs reach is called through a slot that holds its latest code. So each later call of an edited function runs its new code. A closure keeps the code that it was made with, and the calls in that code reach the latest code of the functions they name. An edit that leaves the program with errors is taken in too. Its code with an error panics with `check-error` where it is reached ([program.bodies-with-errors](04-programs.md#program.bodies-with-errors)). The program's diagnostics are reported before the input's answer, once for each version of them that holds an error.
 
 Checked by: the toolchain's tests of sessions, which edit the program's files between inputs (`compiler/stilt-cli/tests/repl.rs`).
 
 <a id="repl.bindings-across-edits"></a>
-Bindings keep their values across edits, but a binding whose type changed is dropped, with a note on stderr that names it and its type. A binding's type changes when a declaration that it depends on is removed or changed. These are the declarations of the types that the type names, and of the types that their fields and payloads name in turn. A type that holds a function type changes with any change to the declaration of any type or trait. A closure holds values of types that its type doesn't name.
+Bindings keep their values across edits, but a binding whose type changed is dropped, with a note on stderr that names it and its type and says what changed. A binding's type changes when a declaration that it depends on is removed or changed. These are the declarations of the types that the type names, and of the types that their fields and payloads name in turn.
+
+A type **holds code** when it is a function type, a handler's type ([handlers.handler-types](12-effects.md#handlers.handler-types)), a `Lazy<T>` ([polymorphism.lazy-values](07-types.md#polymorphism.lazy-values)) or an `Iter<T>` ([views.std-view](13-modes.md#views.std-view)), and when a type argument, an element, a field or a payload of it holds code. Such a value relies on declarations that its type doesn't name. Its code holds values of other types, and calls functions of the program with the arguments that they took when it was compiled. So a type that holds code also changes with each of these edits, wherever in the program it is made:
+
+- a type, a trait or an effect is removed, or its declaration changes;
+- a function, or a member of an `impl` block, is removed, or its signature changes;
+- an `impl` of a trait is removed, or its type parameters, its bounds or its trait's arguments change;
+- a constant is removed, or its type changes;
+- a function, a method included, reflects on other type parameters than before ([meta.reflects](16-meta.md#meta.reflects)), or names others with `T.name()` ([meta.shape-and-name](16-meta.md#meta.shape-and-name)), or has other in-place parameters ([facts.in-place-parameters](15-facts.md#facts.in-place-parameters));
+- the program's bound tests name other traits, or name them in another order ([meta.bound-tests](16-meta.md#meta.bound-tests));
+- an `impl` of `Hash`, `Eq` or `Ord` **answers otherwise**, since a map or a set that the code holds was built with the old answers. The body of one of its members changes, or the body of a function that such a member calls, directly or through others, or the value of a constant that one of them reads. A type that gains such an `impl` where its structural one stood ([traits.structural-impls](11-traits.md#traits.structural-impls)), or that loses one, answers otherwise too. So does an `impl` whose members call, directly or through others, an `impl` of another trait that replaces a structural one or gives way to it: a `hash` that hashes `"{self}"` follows the type's `Show`.
+
+A map, a set and a heap ([std.heap](17-std.md#std.heap)) rely on those answers even when they hold no code. So a type that names a `Map<K, V>`, a `Set<K>` or a `Heap<K>`, itself or through the fields and payloads of the types it names, also changes when an `impl` for a type that `K` names answers otherwise. `K` names types in the same way, type arguments included, so a `Map<List<Key>, V>` relies on what `Hash` answers for `Key`. A list of such keys keeps its type, and its elements.
+
+Any other edit of a body, the new name of a parameter and any other new declaration change no type.
 
 Checked by: the toolchain's tests of sessions, which edit the program's files between inputs (`compiler/stilt-cli/tests/repl.rs`).
 

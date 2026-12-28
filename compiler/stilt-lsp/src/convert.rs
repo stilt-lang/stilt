@@ -52,10 +52,6 @@ pub(crate) fn diagnostic(text: &Lines, uri: &str, d: &Diagnostic) -> Value {
     shown
 }
 
-/// The kind of the code action that applies every fix of a file at once, which an editor may
-/// run on save.
-pub(crate) const FIX_ALL: &str = "source.fixAll.stilt";
-
 /// The code action of a fix of `d`, a quick fix that edits the file of `uri`. A diagnostic's
 /// only fix is its preferred one, which an editor applies on its own when asked to fix.
 pub(crate) fn action(text: &Lines, uri: &str, d: &Diagnostic, fix: &Fix) -> Value {
@@ -68,38 +64,8 @@ pub(crate) fn action(text: &Lines, uri: &str, d: &Diagnostic, fix: &Fix) -> Valu
     })
 }
 
-/// The action that applies, at once, the only fix of each diagnostic of a file that has one,
-/// leaving out a fix whose edits overlap those of a fix before it. None when there is none.
-pub(crate) fn fix_all(text: &Lines, uri: &str, diagnostics: &[Diagnostic]) -> Option<Value> {
-    // The byte past an edit's span, which for an empty edit holds the byte it is written at,
-    // counted wide enough for the last byte there can be.
-    let past = |e: &Edit| u64::from(e.end).max(u64::from(e.start) + 1);
-    let mut taken: Vec<&Edit> = Vec::new();
-    let mut fixed = Vec::new();
-    for d in diagnostics.iter().filter(|d| d.fixes.len() == 1) {
-        let fix = &d.fixes[0];
-        let clashes = fix.edits.iter().any(|e| {
-            (taken.iter()).any(|t| u64::from(e.start) < past(t) && u64::from(t.start) < past(e))
-        });
-        if !clashes {
-            taken.extend(&fix.edits);
-            fixed.push(diagnostic(text, uri, d));
-        }
-    }
-    if fixed.is_empty() {
-        return None;
-    }
-    let all: Vec<Edit> = taken.into_iter().cloned().collect();
-    Some(json!({
-        "title": "Apply every fix in the file",
-        "kind": FIX_ALL,
-        "diagnostics": fixed,
-        "edit": { "changes": { uri: edits(text, &all) } },
-    }))
-}
-
 /// Edits as the protocol writes them.
-fn edits(text: &Lines, edits: &[Edit]) -> Vec<Value> {
+pub(crate) fn edits(text: &Lines, edits: &[Edit]) -> Vec<Value> {
     edits
         .iter()
         .map(|e| json!({ "range": range(text, e.start, e.end), "newText": e.text }))
@@ -385,7 +351,7 @@ pub(crate) fn capabilities(client: Client) -> Value {
             "semanticTokensProvider": { "legend": tokens::legend(), "full": true },
             "foldingRangeProvider": true,
             "selectionRangeProvider": true,
-            "codeActionProvider": { "codeActionKinds": ["quickfix", FIX_ALL] },
+            "codeActionProvider": { "codeActionKinds": ["quickfix", crate::fix_all::FIX_ALL] },
         },
         "serverInfo": { "name": "stilt", "version": env!("CARGO_PKG_VERSION") },
     });
@@ -401,9 +367,9 @@ pub(crate) fn capabilities(client: Client) -> Value {
 mod tests {
     use serde_json::json;
 
-    use super::{diagnostic, fix_all, signature};
+    use super::{diagnostic, signature};
     use crate::text::Lines;
-    use crate::{Diagnostic, Edit, Fix, Signature};
+    use crate::{Diagnostic, Signature};
 
     fn lines(text: &str) -> Lines {
         Lines::new(text.to_owned())
@@ -456,27 +422,5 @@ mod tests {
         let params = &shown["signatures"][0]["parameters"];
         assert_eq!(params[0]["label"], json!([2, 8]));
         assert_eq!(params[1]["label"], json!([5, 7]));
-    }
-
-    #[test]
-    fn fixes_at_the_last_byte_there_can_be_clash() {
-        let at_end = |code: &str| Diagnostic {
-            fixes: vec![Fix {
-                title: "f".to_owned(),
-                edits: vec![Edit {
-                    start: u32::MAX,
-                    end: u32::MAX,
-                    text: "x".to_owned(),
-                }],
-            }],
-            ..warning(code)
-        };
-        let all = fix_all(
-            &lines("x\n"),
-            "file:///a.lt",
-            &[at_end("W0001"), at_end("W0002")],
-        );
-        let all = all.expect("the first fix is taken");
-        assert_eq!(all["diagnostics"].as_array().map(Vec::len), Some(1));
     }
 }

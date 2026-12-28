@@ -1,0 +1,61 @@
+//~ tier: systems
+//~ rule: c.foreign-symbols, c.foreign-functions, c.finding-functions, syntax.extern-functions, c.both-implementations
+//~ stdout:
+//~ | 5 5 5
+//~ | 7
+//~ | [1, 2] [3, 4]
+//~ | 9
+//~ | [3, 5] [4, 6]
+
+// A foreign function's C symbol is the string after `=`, and a program calls the function by its
+// Stilt name. Several functions may share a symbol, each with its own types of address, and a Stilt
+// name may be that of another function of C, also where the function is a value.
+
+use std.c
+
+extern fn length(s: c.Str) -> u64 = "strlen"
+
+pub extern fn bytes(s: c.Str) -> u64 without panic, alloc, div = "strlen"
+
+extern fn size(s: c.Ptr<u8>) -> u64
+  without panic = "strlen"
+
+extern fn strlen(n: i32) -> i32 = "abs"
+
+extern fn copy_bytes(to: c.Ptr<u8>, from: c.Ptr<u8>, n: u64) -> c.Ptr<u8> = "memmove"
+
+extern fn copy_numbers(to: c.Ptr<i32>, from: c.Ptr<i32>, n: u64) -> c.Ptr<i32> = "memmove"
+
+// The runtime allocates with C's `malloc` too: this one is the same function.
+extern fn allocated(n: u64) -> c.Ptr<u8> = "malloc"
+
+extern fn freed(p: c.Ptr<u8>) = "free"
+
+fn main() / io {
+  let (a, b) = "hello".with_c_str(|s| unsafe because "s ends with a NUL" { (length(s), bytes(s)) })
+  let ended: List<u8> = [104, 101, 108, 108, 111, 0]
+  let n = ended.with_ptr(|p| unsafe because "the list ends with a 0" { size(p) })
+  print("{a} {b} {n}")
+  print("{unsafe because "it takes any number but the least" { strlen(-7) }}")
+  var small: List<u8> = [0, 0]
+  let from_small: List<u8> = [1, 2]
+  var wide: List<i32> = [0, 0]
+  let from_wide: List<i32> = [3, 4]
+  small.with_mut_ptr(|to| from_small.with_ptr(|from| {
+    let _ = unsafe because "both hold 2 bytes" { copy_bytes(to, from, 2) }
+  }))
+  wide.with_mut_ptr(|to| from_wide.with_ptr(|from| {
+    let _ = unsafe because "both hold 8 bytes" { copy_numbers(to, from, 8) }
+  }))
+  print("{small} {wide}")
+  let held = unsafe because "the 1 byte is written before it is read, then freed once" {
+    let p = allocated(1)
+    p.write(9)
+    let held = p.read()
+    freed(p)
+    held
+  }
+  print("{held}")
+  let (count, positive) = unsafe because "each takes what it is given" { (length, strlen) }
+  print("{["one", "three"].map(|s| s.with_c_str(count))} {[-4, 6].map(positive)}")
+}

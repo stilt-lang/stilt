@@ -173,14 +173,14 @@ theorem release (w : WriteBack) (cells : List (Name × Ty × Nat)) {s₀ : Copy.
   | .done _ _, h => after fun _ h' => ⟨h.1, h' ▸ h.2⟩
   | .raised _ _, h => after fun _ h' => show Frame.Keeps _ _ _ _ from h' ▸ h
   | .jumped _ _, h => after fun _ h' => show Frame.Keeps _ _ _ _ from h' ▸ h
-  | .panicked _ _, _ => after fun _ _ => trivial
+  | .ended _ _, _ => after fun _ _ => trivial
   | .performed _ _ _ _, ⟨h, hk⟩ => after fun _ h' => ⟨h' ▸ h, fun w' x => release w cells (hk w' x)⟩
   | .outOfFuel, h | .stuck, h => h
 
 /-- Letting cells go writes no variable. -/
 theorem letGo (w : WriteBack) (before : World) {s₀ : Copy.Frame} :
     ∀ {o : Outcome Copy.State α}, o.Keeps W L P s₀ → (o.letGo (Copy.memoryWith w) before).Keeps W L P s₀
-  | .done _ (_, _), h | .raised _ (_, _), h | .jumped _ (_, _), h | .panicked _ (_, _), h => h
+  | .done _ (_, _), h | .raised _ (_, _), h | .jumped _ (_, _), h | .ended _ (_, _), h => h
   | .performed _ _ _ _, ⟨h, hk⟩ => ⟨h, fun w' x => letGo w before (hk w' x)⟩
   | .outOfFuel, h | .stuck, h => h
 
@@ -270,7 +270,9 @@ theorem eval_keeps (D : Decls) (w : WriteBack) : ∀ n, KeepsRun (eval D (Copy.m
     case «continue» => exact jump _
     case «return» e => exact bind (ih e W L hw hl) fun v _ => jump _
     case perform op e =>
-      exact bind (ih e W L hw hl) fun v _ s => ⟨.refl s.1, fun _ _ => ⟨trivial, .refl s.1⟩⟩
+      exact bind (ih e W L hw hl) fun v _ s => ⟨.refl s.1, fun
+        | .value _, _ => ⟨trivial, .refl s.1⟩
+        | .error _, _ => .refl s.1⟩
     case withH E c h b =>
       simp only [Expr.writes, Expr.resizes, List.append_subset] at hw hl
       exact bind (ih h W L hw.1 hl.1) fun hv _ s => Outcome.Keeps.letGo w _ <|

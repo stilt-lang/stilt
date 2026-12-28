@@ -1,6 +1,7 @@
 //! A use's tokens, each where the user sees it (macros.matching and macros.errors-in-expansions).
 
 use stilt_syntax::ast::{self, AstNode, MacroElem};
+use stilt_syntax::text::literal_value;
 use stilt_syntax::{SyntaxKind, SyntaxToken, TextRange};
 
 use super::super::Resolver;
@@ -22,6 +23,28 @@ impl Resolver<'_> {
             }
         }
         UseTokens::new(tokens, group_end)
+    }
+
+    /// The names that a pattern's use could bind, as its scope would hold them: each lowercase
+    /// name that its arguments write, and each that a string literal among them holds, which
+    /// `Text.lex` reads as the user's (macros.failed-uses and macros.tokens-and-code).
+    pub(super) fn bindable(&self, groups: &[ast::MacroGroup]) -> Vec<Name> {
+        let mut tokens = Vec::new();
+        for g in groups {
+            self.group_tokens(g, &mut tokens);
+        }
+        let mut names = Vec::new();
+        for t in tokens {
+            match t.kind {
+                SyntaxKind::LOWER_IDENT => names.push(self.marked(t.text, t.mark)),
+                SyntaxKind::STRING => {
+                    let value = literal_value(&t.text);
+                    names.extend(lower_words(&value).map(Name::from));
+                }
+                _ => {}
+            }
+        }
+        names
     }
 
     fn group_tokens(&self, g: &ast::MacroGroup, out: &mut Vec<Tok>) {
@@ -77,4 +100,14 @@ impl Resolver<'_> {
             mark: self.mark_of(range),
         }
     }
+}
+
+/// The words of `text` that are identifiers a variable may have (lexical.identifiers).
+fn lower_words(text: &str) -> impl Iterator<Item = &str> {
+    let in_a_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    text.split(move |c| !in_a_word(c)).filter(|word| {
+        let letter = word.chars().find(char::is_ascii_alphabetic);
+        !word.starts_with(|c: char| c.is_ascii_digit())
+            && letter.is_some_and(|c| c.is_ascii_lowercase())
+    })
 }

@@ -1,0 +1,8 @@
+[
+  {"public": true, "stdin": "09:00:00 INFO start\n09:14:02 ERROR disk full\n  at write\n09:15:00 INFO stop now\n", "stdout": "ERROR: 1\nWARN: 0\nINFO: 2\nskipped: 1\nlast error: disk full (09:14:02)\n"},
+  {"public": true, "stdin": "", "stdout": "ERROR: 0\nWARN: 0\nINFO: 0\nskipped: 0\n"},
+  {"stdin": "09:00:00 WARN low\n09:00:01 WARN lower\n", "stdout": "ERROR: 0\nWARN: 2\nINFO: 0\nskipped: 0\n"},
+  {"stdin": "10:00:00 ERROR one\n10:00:01 ERROR two  spaces\n10:00:02 WARN w\n", "stdout": "ERROR: 2\nWARN: 1\nINFO: 0\nskipped: 0\nlast error: two  spaces (10:00:01)\n"},
+  {"stdin": "10:00:00 DEBUG x\n1:00:00 INFO short\n10-00-00 INFO dashes\nERROR late\n10:00:00 ERRORS no\n", "stdout": "ERROR: 0\nWARN: 0\nINFO: 0\nskipped: 5\n"},
+  {"stdin": "10:00:00 INFO ERROR in the message\nab:cd:ef INFO letters\n", "stdout": "ERROR: 0\nWARN: 0\nINFO: 1\nskipped: 1\n"}
+]

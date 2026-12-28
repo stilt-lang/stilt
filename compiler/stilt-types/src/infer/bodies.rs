@@ -34,15 +34,25 @@ pub(crate) enum BodyKind<'s> {
     Const(&'s hir::Ty),
 }
 
-/// Checks a body, of a module of the standard library if `std`, and returns its elaboration
-/// and its type errors. A function's body is checked where its signature's type parameters
+/// What a function's body raises into the function's own row, the error type included
+/// (errors.rows-that-lack-a-raise).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Raised {
+    /// Whether it raises.
+    pub(crate) raises: bool,
+    /// Its E0502, if the row lacks that raise.
+    pub(crate) error: Option<Box<Diagnostic>>,
+}
+
+/// Checks a body, of a module of the standard library if `std`, and returns its elaboration,
+/// what it raises and its type errors. A function's body is checked where its signature's type parameters
 /// have their bounds, after those of `env`.
 pub(crate) fn check_body(
     mut env: Env<'_>,
     body: &hir::Body,
     kind: BodyKind<'_>,
     std: bool,
-) -> (TypedBody, Vec<Diagnostic>) {
+) -> (TypedBody, Raised, Vec<Diagnostic>) {
     let sig = match kind {
         BodyKind::Fn(s) | BodyKind::Hole(s) => Some(Sig::of(s, None)),
         BodyKind::Test | BodyKind::Example | BodyKind::Const(_) => None,
@@ -59,8 +69,7 @@ pub(crate) fn check_body(
                 .map(|(v, t, args)| (Ty::Param(v.clone()), t.clone(), args.clone())),
         );
     }
-    let names = body.locals.iter().map(|l| l.name).collect();
-    let mut st = State::new(env, names);
+    let mut st = State::new(env, body);
     st.unsafe_blocks = body.unsafe_blocks.iter().map(|u| u.whole).collect();
     let params = match &sig {
         Some(s) => body
@@ -98,7 +107,7 @@ pub(crate) fn check_body(
         renamed: std::mem::take(&mut st.renamed),
         code,
     };
-    (typed, st.errors)
+    (typed, st.raised, st.errors)
 }
 
 /// A function's parameters that pass their arguments' effects through
@@ -114,31 +123,6 @@ fn passing(body: &hir::Body, s: &Sig) -> Vec<hir::LocalId> {
 
 fn is_hole(body: &hir::Body) -> bool {
     matches!(&body.value, BodyValue::Expr(e) if e.kind == ExprKind::Hole)
-}
-
-/// declarations.constant-expressions: the first part of a constant's value, in evaluation order,
-/// that a constant expression can't hold. A trait's constant, which `constant` tells, is read as a
-/// constant is (traits.trait-constants), though a use of it calls the impl's member.
-fn non_constant<'e>(
-    e: &'e tast::Expr,
-    constant: &dyn Fn(&tast::Callee) -> bool,
-) -> Option<&'e tast::Expr> {
-    use tast::ExprKind as E;
-    let each = |es: &'e [tast::Expr]| es.iter().find_map(|e| non_constant(e, constant));
-    match &e.kind {
-        E::Int(_)
-        | E::Float(_)
-        | E::Str(_)
-        | E::Bool(_)
-        | E::Constant(_)
-        | E::MemberConstant(..)
-        | E::Error => None,
-        E::Call(callee, _, args, _) if args.is_empty() && constant(callee) => None,
-        E::Unary(hir::UnaryOp::Neg, operand) => non_constant(operand, constant),
-        E::Tuple(es) | E::List(es) | E::Construct(_, _, es) => each(es),
-        E::Record(_, _, fields) => fields.iter().find_map(|(_, e)| non_constant(e, constant)),
-        _ => Some(e),
-    }
 }
 
 impl State<'_> {
@@ -211,8 +195,9 @@ impl State<'_> {
                 scope: &self.env.bound_args,
                 table: &self.table,
             };
-            let met = traits.implements(&self.env.bounds, &ty, trait_item) != Answer::No
-                && self.gives_args(&ty, trait_item, args);
+            let answer = traits.implements(&self.env.bounds, &ty, trait_item);
+            let met = answer != Answer::No && self.gives_args(&ty, trait_item, args);
+            self.broken |= answer == Answer::KeptOut;
             if !met {
                 let message = format!(
                     "`{}` doesn't implement `{}`, which this `where` clause asks of it",
@@ -256,12 +241,21 @@ impl State<'_> {
         let (mut b, _) = self.block_expr(&mut cx, body.at, Some(&ret), block);
         // handlers.no-effect-reaches-main, and tasks.sequential-run: no user-defined effect reaches
         // `main`, which runs under `task.sequential()`.
-        if self.env.main {
-            self.settle_handled(&cx.effects, &s.row, (true, true), &sequential());
+        let mut error = if self.env.main {
+            self.settle_handled(&cx.effects, &s.row, (true, true), &sequential())
         } else {
-            self.settle(&cx.effects, &s.row, true);
+            self.settle(&cx.effects, &s.row, true)
+        };
+        if error.is_none() {
+            error = self.env.kept.cloned();
+            self.errors.extend(error.clone());
         }
         self.finish();
+        let raises = |(row, _): &(Row, _)| self.table.row_contents(row).raise.is_some();
+        self.raised = Raised {
+            raises: cx.effects.iter().any(raises),
+            error: error.map(Box::new),
+        };
         self.outcome(body, |f| {
             f.block(&mut b);
             Code::Block(b)
@@ -337,21 +331,5 @@ impl State<'_> {
             ..tested
         };
         (code, tested)
-    }
-
-    fn constant(&mut self, body: &hir::Body, ty: &hir::Ty, value: &hir::Expr) -> Definition<Code> {
-        let ty = Ty::from_hir(ty, None);
-        let mut cx = Cx::new(ty.clone());
-        let mut v = self.check(&mut cx, &ty, value);
-        self.finish();
-        if let Some(part) = non_constant(&v, &|c| self.is_trait_constant(c)) {
-            let message = "a constant's value is built only from literals, constants, tuples, \
-                           lists, records and variants";
-            self.error(codes::E0326, part.at, message.to_owned());
-        }
-        self.outcome(body, |f| {
-            f.expr(&mut v);
-            Code::Expr(Box::new(v))
-        })
     }
 }

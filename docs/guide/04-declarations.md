@@ -72,7 +72,7 @@ fn egg() -> Creature { Creature { name: "Egg", element: Fire, hp: 1 } }
 
 Reading a field the record doesn't have is E0313, *no such field*. A record type's name isn't a value, so `Creature(…)` is E0212, *wrong kind of name* ([declarations.wrong-kind-of-name](../../reference/10-declarations.md#declarations.wrong-kind-of-name)). A record may have no fields, as in `type Marker = {}`.
 
-A `{` starts a record literal only after an uppercase name, `Self`, or a path that ends in one, such as `arena.Creature`. In the head of an `if`, `while`, `match` or `for`, the first `{` always opens the body, so a literal there goes in parentheses ([expressions.struct-literals](../../reference/08-expressions.md#expressions.struct-literals)).
+A `{` starts a record literal only after an uppercase name, `Self`, or a path that ends in one, such as `arena.Creature`. In the head of an `if`, `while`, `match` or `for`, a `{` after a name opens the body, so a literal there goes in parentheses ([expressions.struct-literals](../../reference/08-expressions.md#expressions.struct-literals)).
 
 Records are **nominal**: a record type is its declaration, not its list of fields. Two record types with the same fields are different types, and a function that takes a `Creature` takes nothing else. A function over any record with a `name` field, or a record type written inline, belongs to the advanced tier ([Records and variadic generics](15-records.md)).
 
@@ -223,10 +223,33 @@ fn main() / io { print("{FLAME_POUNCE.name} {STARTERS} {MAX_HP} {i64.MAX}") }
 Flame Pounce ["Embercat", "Mossling", "Tidepup"] 99 9223372036854775807
 ```
 
-A constant's value is a **constant expression**: literals, unary `-`, other constants, and tuples, lists, records and variants built from those. Anything else, such as arithmetic, a call or an interpolated string, is E0326, *constant's value isn't a constant expression*:
+A constant's value is a **constant expression**: literals, unary `-`, the integer operators, other constants, and tuples, lists, records and variants built from those. Anything else, such as a call, arithmetic on floats or an interpolated string, is E0326, *constant's value isn't a constant expression*:
 
 ```stilt E0326:1
-const MAX_HP: i64 = 3 * 33
+const MAX_HP: i64 = "99".len()
+```
+
+The integer operators are computed while the program is checked. So a constant can hold a size that others give, and be the size of an array. An operation that would panic is E0355, *constant that has no value*, even if nothing uses the constant ([declarations.constant-arithmetic](../../reference/10-declarations.md#declarations.constant-arithmetic)):
+
+```stilt
+use std.array
+
+const ROWS: i64 = 3
+const COLS: i64 = 4
+const CELLS: i64 = ROWS * COLS
+
+fn main() / io {
+  let board: array.Array<i64, CELLS> = array.fill(0)
+  print("{board.len()}")
+}
+```
+
+```output
+12
+```
+
+```stilt E0355:1
+const BRIGHTEST: u8 = 255 + 1
 ```
 
 Constants can refer to one another, but not in a cycle, which is E0327, *constants in a cycle*. A constant is evaluated the first time the program uses it ([declarations.constant-evaluation](../../reference/10-declarations.md#declarations.constant-evaluation)). A constant can also belong to a type, declared in its `impl` block and read as `Type.NAME`, as `i64.MAX` is ([Inherent methods](06-traits.md#inherent-methods)). Because a constant's name is uppercase, it can stand in a pattern ([Patterns](#patterns)).

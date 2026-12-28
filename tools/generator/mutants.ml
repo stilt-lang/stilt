@@ -150,7 +150,9 @@ let files seed m place text =
    Macro_mistakes: in a use, among the uses of its macros, or in its module of
    macros, whose macros it then doesn't use, since a failed type use leaves
    the value it annotates to be typed alone, and a literal deep in it to the
-   type its kind defaults to, where it may not fit (macros.failed-uses; numbers.literal-defaults). *)
+   type its kind defaults to, where it may not fit (macros.failed-uses; numbers.literal-defaults).
+   The first mistake of some of the other programs is a [raise] missing from a
+   row, with callers of its function (Raise_mistakes). *)
 let mutant ?(count = 1) seed =
   let m =
     if Csmith_macros.wanted seed then Some (Macro_module.make seed) else None
@@ -168,10 +170,17 @@ let mutant ?(count = 1) seed =
     | 0, Some (Macro_mistakes.Use lines) -> lines
     | _ -> annotated ~signature ((seed * count) + i)
   in
+  let raise = Option.is_none m && Raise_mistakes.wanted seed in
   let first, targets =
     match macro with
     | Some (Macro_mistakes.Module _) -> (1, targets items seed (count - 1))
+    | None when raise -> (1, targets items seed (count - 1))
     | _ -> (0, targets items seed count)
+  in
+  let raising planted =
+    if raise then
+      Raise_mistakes.scatter seed (Raise_mistakes.items seed) planted
+    else planted
   in
   let plant item =
     let rec find i = function
@@ -186,4 +195,4 @@ let mutant ?(count = 1) seed =
     | _ -> item
   in
   files seed m macro
-    (String.concat "\n" (List.map render (List.map plant items)))
+    (String.concat "\n" (List.map render (raising (List.map plant items))))

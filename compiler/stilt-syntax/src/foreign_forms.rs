@@ -165,7 +165,7 @@ fn membership(cx: &Cx<'_>) -> Option<Foreign> {
     let negated = cx.word(start) == "not" || cx.kind(start) == BANG;
     let left = if negated { start + 1 } else { start };
     let mut depth = 0usize;
-    let end = (at + 1..cx.token_count()).find(|&i| match cx.kind(i) {
+    let end = (at + 1..=cx.token_count()).find(|&i| match cx.kind(i) {
         L_PAREN | L_BRACK => {
             depth += 1;
             false
@@ -312,7 +312,7 @@ fn tuple_return(cx: &Cx<'_>) -> Option<Foreign> {
         return None;
     }
     let mut depth = 0usize;
-    let end = (at..cx.token_count()).find(|&i| match cx.kind(i) {
+    let end = (at..=cx.token_count()).find(|&i| match cx.kind(i) {
         L_PAREN | L_BRACK | L_CURLY => {
             depth += 1;
             false
@@ -366,27 +366,27 @@ fn loops(cx: &Cx<'_>) -> Option<Foreign> {
             replaced("Stilt loops while a condition holds with `while`", "while")
         }
         L_CURLY if at == start + 1 => replaced("Stilt loops forever with `loop`", "loop"),
-        COMMA if at == start + 2 => range_loop(cx, start),
+        COMMA if at == start + 2 => Some(range_loop(cx, start)),
         _ => None,
     }
 }
 
 /// `for i, x := range xs {` and `for i, x in enumerate(xs):`.
-fn range_loop(cx: &Cx<'_>, start: usize) -> Option<Foreign> {
+fn range_loop(cx: &Cx<'_>, start: usize) -> Foreign {
     let found = Foreign::new(
         "Stilt loops with each index as `for (i, x) in xs.enumerate(0)`",
         "A `for` takes one pattern, here a tuple of the index and the element.",
     );
-    let open = (start..cx.token_count()).find(|&i| matches!(cx.kind(i), L_CURLY | SEP | EOF))?;
+    let open = cx.find(start, |kind| matches!(kind, L_CURLY | SEP | EOF));
     let range = (start..open).find(|&i| cx.word(i) == "range");
     let (Some(range), L_CURLY) = (range, cx.kind(open)) else {
-        return Some(found);
+        return found;
     };
     let pattern = text(cx, start + 1, start + 3);
     let source = operand(text(cx, range + 1, open - 1));
     let written = format!("({pattern}) in {source}.enumerate(0)");
     let edit = Edit::replace(cx.through(start + 1, open - 1), written);
-    Some(found.fix("write `enumerate`", vec![edit]))
+    found.fix("write `enumerate`", vec![edit])
 }
 
 /// `catch (e) {`, the `catch` of JavaScript, Java and C++.

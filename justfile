@@ -19,15 +19,19 @@ specialized := "conformance/builds conformance/generics conformance/staging conf
 grammar-tool := "target/bin/stilt-grammar"
 # A Linux executable is static and loads no library (c.build-targets): a program that links one
 # doesn't build there, and a C function no library defines fails the link rather than its first
-# call (c.finding-functions). The built and release runs leave those two tests out on Linux;
+# call (c.finding-functions). The built and release runs leave those tests out on Linux;
 # `run` and `test` still check them, and compiler/stilt-cli/tests/foreign.rs the static builds.
-static-skips := if os() == "linux" { "--skip foreign/zlib --skip foreign/missing.lt" } else { "" }
+static-skips := if os() == "linux" { "--skip foreign/zlib --skip foreign/missing.lt --skip foreign/symbol_missing.lt" } else { "" }
 # The goals of the project's own loop, quick-suite and quick-ci, are the time a developer waits,
 # which another program on the machine stretches, so their wall-time budgets are judged only on
 # a machine that nothing else shares: set STILT_DEDICATED=1 there, as hosted CI's runners do.
 # Elsewhere the times are printed (Goals, Timing).
 dedicated := env_var_or_default("STILT_DEDICATED", "")
 suite-budget := if dedicated == "1" { "--budget 60" } else { "" }
+# How the pinned archives are fetched. A server that refuses a request at times, as GitHub's do
+# with a 403, answers it a little later: curl waits 1 s before the first retry, and twice as long
+# before each next, a minute in all. Without --retry-all-errors it doesn't retry a 403.
+fetch := "curl -fsSL --retry 6 --retry-all-errors"
 
 # List the recipes.
 [private]
@@ -432,7 +436,7 @@ _pinned-clang:
     mkdir -p target
     work=$(mktemp -d target/.pinned-clang.XXXXXX)
     trap 'rm -rf "$work"' EXIT
-    curl -fsSL --retry 3 -o "$work/archive" "$url"
+    {{ fetch }} -o "$work/archive" "$url"
     found=$({ sha256sum "$work/archive" 2> /dev/null || shasum -a 256 "$work/archive"; } \
         | cut -d' ' -f1)
     if [ "$found" != "$sha256" ]; then
@@ -470,7 +474,7 @@ _wasm-tool name +members:
     mkdir -p target/wasm-tools
     work=$(mktemp -d target/wasm-tools/.fetch.XXXXXX)
     trap 'rm -rf "$work"' EXIT
-    curl -fsSL --retry 3 -o "$work/archive" "$url"
+    {{ fetch }} -o "$work/archive" "$url"
     found=$({ sha256sum "$work/archive" 2> /dev/null || shasum -a 256 "$work/archive"; } \
         | cut -d' ' -f1)
     if [ "$found" != "$sha256" ]; then
@@ -517,6 +521,17 @@ fmt:
             {{ dune }} format-dune-file "$file" > "$file.formatted"; \
             mv "$file.formatted" "$file"; \
         done
+
+# Write the tables of std/text.lt from the files of a version of the Unicode Character Database,
+# such as 18.0.0, and print what changes from the version that they held, for the release's notes
+# (versions.unicode-kept). The files come from unicode.org, and are checked against
+# compiler/stilt-db/tests/unicode_tables/digests.txt.
+[doc('Write the tables of std.text from the files of a version of Unicode, and list what changes.')]
+[group('build')]
+unicode version: build
+    STILT_UNICODE={{ version }} cargo test -q -p stilt-db --test unicode_tables -- \
+        --ignored --exact --nocapture write
+    {{ compiler }} fmt std/text.lt
 
 # Fail if any code is not formatted.
 [group('test')]
@@ -1098,7 +1113,7 @@ sanitizers *paths: build
             --time-limit 60 --logs target/sanitize-logs $suite
     else
         docker exec "$container" target/linux/debug/stilt-test --impl "$sanitized" \
-            --diff target/linux/debug/stilt --time-limit 60 --logs target/sanitize-logs \
+            --diff target/linux/debug/stilt --tests --time-limit 60 --logs target/sanitize-logs \
             {{ paths }}
     fi
 
@@ -1129,16 +1144,20 @@ debuggers: build
     docker exec "$container" "$tests" --ignored x86_64
 
 # The nightly run (goals debug-runs-like-interpreter, release-runs-like-debug, no-memory-errors and debuggable-builds): a million generated programs under
-# the debug back end and the reference interpreter, a tenth of them under the release back end too, every run
-# test of the conformance suite as a release build, commands answered by engines, the whole
-# matrix of hosts and targets, the conformance suite and the generated programs under the
-# sanitizers, and the debuggers on Linux.
+# the debug back end and the reference interpreter, a tenth of them under the release back end too, 20,000
+# programs of loops and of writes in place under the release back end, every run
+# test of the conformance suite as a release build, commands answered by engines, the Lean model
+# of the syntax, programs with a mistake in the Lean model, the whole matrix of hosts and targets, the
+# conformance suite and the generated programs under the sanitizers, and the debuggers on Linux.
 [doc('Run the long checks: a million generated programs, the matrix, sanitizers and debuggers.')]
 [group('differential')]
 nightly count="1000000":
     just differential {{ count }} 1 10
     {{ runner }} --impl tools/runner/release.sh --kinds run --logs target/run-logs
     just engine
+    just formal-syntax
+    just formal-mutants
+    just formal-sharing
     just cross
     just sanitizers
     STILT_SANITIZER=thread just sanitizers
@@ -1156,7 +1175,10 @@ nightly count="1000000":
 # tests, doc examples and properties are compared as they would be alone, and a failure's log
 # names the program, whose output follows its name. A bundle's release build compiles some
 # 4 MB of C, about 4 s of clang's time across the machine's cores, which counts in the time of
-# its run, so a run's limit is 60 s.
+# its run, so a run's limit is 60 s. For every fifty of these programs, it generates one more of
+# 36 functions made of what the optimizer rewrites, loops over lists and writes in place, and
+# compares the release build of each with the reference interpreter: only a release build
+# optimizes, so none of them is left to the debug back end.
 [doc('Generate programs and check that the compiler runs each as the reference interpreter does.')]
 [group('differential')]
 differential count="5000" seed="1" release="25": build
@@ -1180,6 +1202,12 @@ differential count="5000" seed="1" release="25": build
         | awk -v n={{ release }} '(NR - 1) % n == 0' > target/differential-released
     xargs {{ runner }} --impl "$wrapper" --diff {{ interpreter }} --cache target/interpreter-cache \
         --time-limit 60 --logs target/differential-logs < target/differential-released
+    # The programs of loops and of writes in place, every one as a release build.
+    rm -rf target/differential-loops
+    {{ generator }} loops --seed {{ seed }} --count $(( ({{ count }} + 49) / 50 )) \
+        --out target/differential-loops
+    {{ runner }} --impl "$wrapper" --diff {{ interpreter }} --cache target/interpreter-cache \
+        --time-limit 60 --logs target/differential-logs target/differential-loops
 
 # Generate programs from consecutive seeds and check that the reference interpreter accepts each
 # one, and that two runs of it print the same thing (goal deterministic-interpreter). They
@@ -1411,7 +1439,8 @@ covered: build
 [doc('Build the Lean model, and run the conformance suite in it.')]
 [group('test')]
 formal: build
-    cd formal && lake build --wfail Stilt stilt-model
+    python3 tools/proof-map/reached.py formal
+    cd formal && lake build --wfail Stilt stilt-model stilt-syntax
     if git grep -nwE 'axiom' -- 'formal/*.lean'; then \
         echo "ERROR the model above declares an axiom"; exit 1; \
     fi
@@ -1425,6 +1454,55 @@ formal: build
     {{ runner }} --impl tools/runner/model.sh --declines 77 --locations absent --time-limit 90 \
         --known-declines tools/runner/model-declines.txt --kinds run --logs target/model-logs
     just proof-map --check
+
+# Check the Lean model of the syntax against the Reference and the compiler: that the productions
+# of formal/Stilt/Grammar/Productions.lean generate what those of reference/03-syntax.md do
+# (`stilt-grammar model`), and that the model's lexer and parser (`stilt-syntax`) print the
+# compiler's syntax trees, and report each part's first syntax error where the compiler does, on the
+# files of `just parse`. Those of conformance/packages and two others are left out: which files a
+# package with a faulty manifest has isn't a matter of syntax. The model's formatter writes what the
+# outputs of tests/format/ hold, with the tree of the input, and changes nothing the second time.
+# `just nightly` runs it.
+[doc('Check the Lean model of the syntax against the Reference and the compiler.')]
+[group('differential')]
+formal-syntax: build
+    cd formal && lake build --wfail stilt-syntax
+    formal/.lake/build/bin/stilt-syntax productions > target/formal-productions.ebnf
+    {{ grammar-tool }} model target/formal-productions.ebnf
+    {{ runner }} --impl {{ compiler }} --parse formal/.lake/build/bin/stilt-syntax --logs target/formal-syntax-logs \
+        $(ls -d conformance/*/* | grep -v -e /packages/ -e capabilities/malformed -e foreign/link_names)
+    {{ runner }} --impl {{ compiler }} --parse formal/.lake/build/bin/stilt-syntax --examples target/formal-syntax-examples \
+        --logs target/formal-syntax-logs docs/guide
+    rm -rf target/formal-syntax-generated target/formal-syntax-broken
+    {{ generator }} csmith --seed 1 --count 1000 --out target/formal-syntax-generated
+    {{ generator }} syntax --seed 1 --count 2000 --from conformance \
+        --from target/formal-syntax-examples --out target/formal-syntax-broken
+    {{ runner }} --impl {{ compiler }} --parse formal/.lake/build/bin/stilt-syntax --logs target/formal-syntax-logs \
+        target/formal-syntax-generated target/formal-syntax-broken
+    rm -rf target/formal-format && mkdir -p target/formal-format
+    for f in tests/format/*.in.lt; do cp "$f" "target/formal-format/$(basename "$f" .in.lt).lt"; done
+    formal/.lake/build/bin/stilt-syntax fmt target/formal-format/*.lt
+    for f in tests/format/*.out.lt; do diff "$f" "target/formal-format/$(basename "$f" .out.lt).lt.model" || exit 1; done
+
+# Check that the Lean model refuses programs with a mistake: tools/runner/mutants puts one fault of each
+# kind in the programs of the suite that the reference interpreter exports and the model derives
+# accepted, and `stilt-mutants` judges each. It fails for a program that is still derived, unless
+# tools/runner/mutants/explained.txt gives the reason. `just nightly` runs it.
+[doc('Check that the Lean model refuses programs with one mistake each.')]
+[group('differential')]
+formal-mutants *options: build
+    cd formal && lake build --wfail stilt-mutants
+    python3 -B tools/runner/mutants _build/install/default/bin/stilt-ref formal/.lake/build/bin/stilt-mutants {{ options }}
+
+# Run every program of a few small sizes twice in the Lean model: with copies, and with shared storage
+# where only the writes that the inference calls shared copy first (modes.shared-writes). Both must
+# print the same. It fails too for a size in which no program would show that every write was called
+# unique. It takes about 25 seconds, and `--long`, with larger sizes, some minutes.
+[doc('Check in the Lean model that no write which is shared in a small program is called unique.')]
+[group('differential')]
+formal-sharing *options:
+    cd formal && lake build --wfail stilt-sharing
+    formal/.lake/build/bin/stilt-sharing {{ options }}
 
 # Map the Lean model (tools/proof-map/README.md) into target/proof-map/map.json, which
 # the site's proof map shows: every declaration with what its statement and proof use,
@@ -1495,6 +1573,15 @@ snapshots-accept:
 [group('test')]
 diagnostics-tokens: build
     uv run tests/diagnostics/tokens.py {{ compiler }}
+
+# Check the studies' tooling: its unit tests, each task and mistake in each language, and the
+# tokens of the agent guide (goal guide-fits-context). It calls no model.
+[group('performance')]
+study-check: build
+    npm ci --ignore-scripts --prefix tools/study/typescript
+    uv run tools/study/study.py test
+    uv run tools/study/study.py check
+    uv run tools/study/study.py guide
 
 # Check the token-cost programs and recount their tokens.
 [group('performance')]

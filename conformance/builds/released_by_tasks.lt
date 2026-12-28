@@ -1,0 +1,43 @@
+//~ tier: advanced
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | 1000 1000
+//~ | 1000
+//~ | 3000
+
+// A value that tasks hold lasts until the last of them and of the code that started them lets
+// it go, and a task releases values of its own.
+
+use std.task
+
+type Chain = | End | Link(i64, Chain)
+
+fn chain(n: i64) -> Chain {
+  var c = End
+  for _ in 0..n { c = Link(1, c) }
+  c
+}
+
+fn total(c: Chain) -> i64 {
+  match c {
+    End => 0
+    Link(v, rest) => v + total(rest)
+  }
+}
+
+fn main() / io {
+  with task.threads() {
+    var c = chain(1000)
+    let one = task.spawn(|| total(c))
+    let two = task.spawn(|| total(c))
+    print("{one.await()} {two.await()}")
+    let last = task.spawn(|| total(c))
+    c = End
+    print("{last.await()}")
+    // Each task makes a chain and releases it, and one holds what another task made.
+    let made = task.spawn(|| chain(1000))
+    let held = Link(0, made.await())
+    let own = task.spawn(|| total(chain(1000)) + total(held))
+    print("{own.await() + total(held)}")
+  }
+}

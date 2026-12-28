@@ -1,0 +1,26 @@
+use geo
+
+trait Named {
+  const LIMIT: i64
+
+  fn label(self) -> str
+}
+
+// `Job`'s own `LIMIT` and `label` are private to `geo`, so they clash with no
+// member of this impl.
+impl Named for geo.Job {
+  const LIMIT: i64 = 7
+
+  fn label(self) -> str { "main" }
+}
+
+fn main() / io {
+  let j = geo.job()
+  // The field `run`, and the members that this module's impl gives `Job`.
+  print("{j.run(3)} {j.label()} {geo.Job.LIMIT} {geo.Job.label(j)}")
+  // The module `geo.shapes` beside a private function `shapes`, and the constant
+  // `UNIT` beside a private type.
+  print("{geo.shapes.area()} {geo.UNIT.doubled()}")
+  // In `geo` itself, each name means the private item.
+  print("{j.inside()} {geo.shapes_inside()} {geo.unit_inside()}")
+}

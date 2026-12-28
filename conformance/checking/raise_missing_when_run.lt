@@ -1,0 +1,25 @@
+//~ rule: errors.rows-that-lack-a-raise, errors.running
+//~ run-output: "0"
+//~ panic: check-error
+//~ panic-at: raise_missing_when_run.lt:13:4
+
+fn half(n: i64) -> i64 {
+  if n % 2 != 0 { raise "odd" } //~ ERROR E0502
+  n / 2
+}
+
+// Against the row of `half` as it is written, the type of the error is undecided here. So this
+// body has an error when the program runs, though none is reported in it.
+fn is_even(n: i64) -> bool { Result.of(|| try half(n)).is_ok() }
+
+// The `try` that marks nothing is no error, so this body runs.
+fn halved(ns: List<i64>) -> i64 / raise<str> {
+  var sum = 0
+  for n in ns { sum += try half(n) }
+  sum
+}
+
+fn main() / {io, raise<str>} {
+  print("{try halved([])}")
+  print("{is_even(2)}")
+}

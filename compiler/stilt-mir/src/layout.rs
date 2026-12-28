@@ -282,11 +282,14 @@ fn consecutive(fields: &[Vec<Class>]) -> (Vec<Class>, Vec<Vec<usize>>) {
     (words, positions)
 }
 
+/// A record's one variant. A record without fields that is held inline takes one word all the
+/// same, which holds 0 as `()`'s does, so that every value has a word: code that asks whether a
+/// value has one word and code that asks whether it has several then agree.
 fn record(heap: bool, words: Vec<Class>, fields: Vec<Vec<usize>>) -> Template {
-    let (words, object) = if heap {
-        (Vec::new(), words)
-    } else {
-        (words, Vec::new())
+    let (words, object) = match (heap, words.is_empty()) {
+        (true, _) => (Vec::new(), words),
+        (false, true) => (vec![Class::Scalar], Vec::new()),
+        (false, false) => (words, Vec::new()),
     };
     Template {
         heap,

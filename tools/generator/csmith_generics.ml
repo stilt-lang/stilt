@@ -43,22 +43,20 @@ let impl_types p =
   in
   pick (Pick.between p.r 2 3) all
 
-(* The impl of the trait for [t]: [weight]'s body drawn with [self] in scope,
-   plus the program's mark [k], so that the ten programs that
-   [just differential] runs as one don't declare equal bodies, which W0302
-   would report (docs.duplicate-bodies). *)
-let impl b t k =
+(* The impl of the trait for [t]: [weight]'s body, drawn with [self] in
+   scope. *)
+let impl b t =
   let body =
     (Expr.expr b (method_scope t) ~depth:3 ~known:true (Ty.Int Ty.I64)).text
   in
   block_lines
     (Printf.sprintf "impl Weigh for %s {" (Ty.to_string t))
-    (block_lines "fn weight(self) -> i64 {"
-       (line (Printf.sprintf "(%s) +%% %d" body k))
-       "}")
+    (block_lines "fn weight(self) -> i64 {" (unlike b.p (line body)) "}")
     "}"
 
-(* The trait and the generic functions that call it. *)
+(* The trait and the generic functions that call it. The program's mark [k]
+   keeps [weigh_all] unlike that of the other programs that [just differential]
+   runs with this one (docs.duplicate-bodies). *)
 let generic k =
   [
     block_lines "trait Weigh {" (line "fn weight(self) -> i64") "}";
@@ -87,11 +85,12 @@ let calls b sc t =
          (value ()))
 
 let uses p sc seed =
-  let p = { p with r = Pick.make (Hashtbl.hash (seed, "generics")) } in
+  let r = Pick.make (Hashtbl.hash (seed, "generics")) in
+  let p = { p with r; marks = Some (Pick.marks ~first:4_000 seed) } in
   let b = { p; budget = 2_000; spent = 0 } in
   let k = Pick.mark p.r seed in
   let types = impl_types p in
-  let impls = List.map (fun t -> impl b t k) types in
+  let impls = List.map (fun t -> impl b t) types in
   let main =
     List.concat_map (fun t -> block_lines "{" (calls b sc t) "}") types
   in

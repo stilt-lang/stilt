@@ -1,0 +1,15 @@
+//~ tier: systems
+//~ rule: c.foreign-symbols, c.finding-functions, c.both-implementations
+//~ exit: 134
+//~ stderr:
+//~ | fatal: no C function No_Such_Function
+
+// A symbol that no library defines ends the program at the first call, which names the symbol and not
+// the Stilt function, though the C library has a function of that name.
+
+extern fn abs(n: i32) -> i32 = "No_Such_Function"
+
+fn main() / io {
+  let n = unsafe because "it takes any i32" { abs(1) }
+  print("{n}")
+}

@@ -1,0 +1,27 @@
+use std.c
+
+type Handle = {}
+
+extern fn add(a: i32, b: i32) -> i32 = "Lib_Add"
+
+extern fn add_wide(a: i64, b: i32) -> i32 = "Lib_Add" //~ ERROR E0354
+
+extern fn add_unsigned(a: i32, b: i32) -> u32 = "Lib_Add" //~ ERROR E0354
+
+extern fn add_one(a: i32) -> i32 = "Lib_Add" //~ ERROR E0354
+
+extern fn add_quietly(a: i32, b: i32) = "Lib_Add" //~ ERROR E0354
+
+extern fn handled(p: c.Ptr<c.Ptr<Handle>>, on: bool) = "Lib_First"
+
+extern fn texts(s: c.Str, on: bool) = "Lib_First"
+
+extern fn numbered(p: u64, on: bool) = "Lib_First" //~ ERROR E0354
+
+extern fn unheld(p: List<u8>, on: bool) = "Lib_First" //~ ERROR E0353
+
+extern fn cbrt(x: f32) -> f32
+
+extern fn root(x: f64) -> f64 = "sqrt"
+
+extern fn narrow(x: f32) -> f32 = "sqrt" //~ ERROR E0354

@@ -1,0 +1,5 @@
+// The comment comes after the quote of the literal that its line leaves open, so it isn't read as a
+// misplaced doc comment.
+fn half(n: str) -> str {
+  "half: {n /// 2}" //~ ERROR E0005
+}

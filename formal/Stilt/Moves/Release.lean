@@ -70,7 +70,7 @@ theorem MCorr.release (cells : List (Name × Ty × Nat)) {mk : List Bool} {s₀ 
   | .done _ _, .done _ _, ⟨rfl, hG, hp⟩ => MCorr.after hp hL hlive fun _ _ hp' => ⟨rfl, hG, hp'⟩
   | .raised _ _, .raised _ _, ⟨rfl, he, hp⟩ => MCorr.after hp hL hlive fun _ _ hp' => ⟨rfl, he, hp'⟩
   | .jumped _ _, .jumped _ _, ⟨rfl, hj, hp⟩ => MCorr.after hp hL hlive fun _ _ hp' => ⟨rfl, hj, hp'⟩
-  | .panicked _ _, .panicked _ _, ⟨rfl, hp⟩ => MCorr.after hp hL hlive fun _ _ hp' => ⟨rfl, hp'⟩
+  | .ended _ _, .ended _ _, ⟨rfl, hp⟩ => MCorr.after hp hL hlive fun _ _ hp' => ⟨rfl, hp'⟩
   | .performed _ _ _ _, .performed _ _ _ _, ⟨⟨rfl, rfl, hv, hp⟩, hk⟩ =>
     MCorr.after hp hL hlive fun _ _ hp' =>
       ⟨⟨rfl, rfl, hv, hp'⟩, fun w x w' x' hw => MCorr.release cells hL hlive (hk w x w' x' hw)⟩
@@ -89,7 +89,7 @@ theorem MCorr.letGo (before : World) {mk : List Bool} {s₀ : State} :
   | .done _ (_, _), .done _ (_, _), ⟨rfl, hG, hp⟩ => ⟨rfl, hG, hp.letGo before⟩
   | .raised _ (_, _), .raised _ (_, _), ⟨rfl, he, hp⟩ => ⟨rfl, he, hp.letGo before⟩
   | .jumped _ (_, _), .jumped _ (_, _), ⟨rfl, hj, hp⟩ => ⟨rfl, hj, hp.letGo before⟩
-  | .panicked _ (_, _), .panicked _ (_, _), ⟨rfl, hp⟩ => ⟨rfl, hp.letGo before⟩
+  | .ended _ (_, _), .ended _ (_, _), ⟨rfl, hp⟩ => ⟨rfl, hp.letGo before⟩
   | .performed _ _ _ _, .performed _ _ _ _, ⟨h, hk⟩ =>
     ⟨h, fun w x w' x' hw => MCorr.letGo before (hk w x w' x' hw)⟩
   | .outOfFuel, .outOfFuel, _ | .stuck, .stuck, _ => trivial

@@ -93,31 +93,31 @@ theorem bind {f : α → σ → Outcome σ β} (hf : ∀ a s, (f a s).Exits loop
   | .done a s, _ => hf a s
   | .performed _ _ _ _, h => fun w x => bind hf (h w x)
   | .jumped _ _, h => h
-  | .raised _ _, h | .panicked _ _, h | .outOfFuel, h | .stuck, h => h
+  | .raised _ _, h | .ended _ _, h | .outOfFuel, h | .stuck, h => h
 
 theorem handle {h : Value → σ → Outcome σ α} (hh : ∀ e s, (h e s).Exits loops rets) :
     ∀ {o : Outcome σ α}, o.Exits loops rets → (o.handle h).Exits loops rets
   | .raised e s, _ => hh e s
   | .performed _ _ _ _, h' => fun w x => handle hh (h' w x)
   | .jumped _ _, h' => h'
-  | .done _ _, h' | .panicked _ _, h' | .outOfFuel, h' | .stuck, h' => h'
+  | .done _ _, h' | .ended _ _, h' | .outOfFuel, h' | .stuck, h' => h'
 
 /-- A loop's turn takes in its body's `break`s and `continue`s. -/
 theorem turn : ∀ {o : Outcome σ Value}, o.Exits true rets → o.turn.Exits loops rets
   | .performed _ _ _ _, h => fun w x => turn (h w x)
   | .jumped (.ret _) _, h => h
-  | .jumped .cont _, _ | .jumped .brk _, _ | .done _ _, _ | .raised _ _, _ | .panicked _ _, _
+  | .jumped .cont _, _ | .jumped .brk _, _ | .done _ _, _ | .raised _ _, _ | .ended _ _, _
   | .outOfFuel, _ | .stuck, _ => trivial
 
 theorem unbind (M : Memory σ) : ∀ {o : Outcome σ α}, o.Exits loops rets → (o.unbind M).Exits loops rets
   | .performed _ _ _ _, h => fun w x => unbind M (h w x)
   | .jumped _ _, h => h
-  | .done _ _, h | .raised _ _, h | .panicked _ _, h | .outOfFuel, h | .stuck, h => h
+  | .done _ _, h | .raised _ _, h | .ended _ _, h | .outOfFuel, h | .stuck, h => h
 
 /-- A call takes in every jump of its body. -/
 theorem leaveCall (M : Memory σ) (bound : List (Name × Passed)) (s : σ) :
     ∀ o : Outcome σ Value, (o.leaveCall M bound s).Exits loops rets
-  | .done _ s' | .raised _ s' | .jumped (.ret _) s' | .panicked _ s' => by
+  | .done _ s' | .raised _ s' | .jumped (.ret _) s' | .ended _ s' => by
     simp only [Outcome.leaveCall]
     split <;> first | trivial | exact fault _ _
   | .performed _ _ s' k => by
@@ -130,18 +130,29 @@ theorem leaveCall (M : Memory σ) (bound : List (Name × Passed)) (s : σ) :
 theorem lift (M : Memory σ) (s : σ) : ∀ {o : Outcome σ α}, o.Exits loops rets → (o.lift M s).Exits loops rets
   | .performed _ _ _ _, h => fun w x => lift M s (h w x)
   | .jumped _ _, h => h
-  | .done _ _, h | .raised _ _, h | .panicked _ _, h | .outOfFuel, h | .stuck, h => h
+  | .done _ _, h | .raised _ _, h | .ended _ _, h | .outOfFuel, h | .stuck, h => h
 
-theorem runBody (M : Memory σ) {resume : Value → World → Outcome σ Value}
+theorem answer {f : Answer → σ → Outcome σ β} (hf : ∀ a s, (f a s).Exits loops rets) :
+    ∀ {o : Outcome σ Value}, o.Exits loops rets → (o.answer f).Exits loops rets
+  | .done a s, _ => hf (.value a) s
+  | .raised e s, _ => hf (.error e) s
+  | .performed _ _ _ _, h => fun w x => answer hf (h w x)
+  | .jumped _ _, h => h
+  | .ended _ _, h | .outOfFuel, h | .stuck, h => h
+
+theorem runBody (M : Memory σ) {resume : Answer → World → Outcome σ Value}
     (hr : ∀ u x, (resume u x).Exits loops rets) :
-    ∀ {o : Outcome σ Value}, o.Exits loops rets → (o.runBody M resume).Exits loops rets
-  | .performed op u s k, h => by
+    ∀ {resumed : Bool} {o : Outcome σ Value},
+      o.Exits loops rets → (o.runBody M resume resumed).Exits loops rets
+  | true, .raised _ _, _ => trivial
+  | false, .raised _ _, _ => hr _ _
+  | _, .performed op u s k, h => by
     unfold Outcome.runBody
     split
-    · exact bind (fun r s' => lift M s' (runBody M hr (h r _))) (hr u _)
+    · exact bind (fun r s' => lift M s' (runBody M hr (h (.value r) _))) (hr (.value u) _)
     · exact fun w x => runBody M hr (h w x)
-  | .jumped _ _, h => h
-  | .done _ _, h | .raised _ _, h | .panicked _ _, h | .outOfFuel, h | .stuck, h => h
+  | _, .jumped _ _, h => h
+  | _, .done _ _, h | _, .ended _ _, h | _, .outOfFuel, h | _, .stuck, h => h
 
 /-- A `with` whose block and clauses' calls end with no jump but those allowed ends with none. -/
 theorem handleWith (M : Memory σ) {effect : Name} {control : Bool} {handler : Value}
@@ -155,10 +166,10 @@ theorem handleWith (M : Memory σ) {effect : Name} {control : Bool} {handler : V
       · trivial
       · split
         · exact runBody M (fun u x => handleWith M hcall (h u x)) (hcall _ v s)
-        · exact bind (fun w _ => handleWith M hcall (h w _)) (hcall _ v s)
+        · exact answer (fun w _ => handleWith M hcall (h w _)) (hcall _ v s)
     · exact fun w x => handleWith M hcall (h w x)
   | .jumped _ _, h => h
-  | .done _ _, h | .raised _ _, h | .panicked _ _, h | .outOfFuel, h | .stuck, h => h
+  | .done _ _, h | .raised _ _, h | .ended _ _, h | .outOfFuel, h | .stuck, h => h
 
 theorem after {f : σ → Except Fault σ} {s : σ} {o : σ → Outcome σ α}
     (ho : ∀ s', (o s').Exits loops rets) : (Outcome.after f s o).Exits loops rets := by
@@ -171,14 +182,14 @@ theorem release (M : Memory σ) (cells : List (Name × Ty × Nat)) :
     ∀ {o : Outcome σ α}, o.Exits loops rets → (o.release M cells).Exits loops rets
   | .performed _ _ _ _, h => after fun _ w x => release M cells (h w x)
   | .jumped _ _, h => after fun _ => h
-  | .done _ _, _ | .raised _ _, _ | .panicked _ _, _ => after fun _ => trivial
+  | .done _ _, _ | .raised _ _, _ | .ended _ _, _ => after fun _ => trivial
   | .outOfFuel, h | .stuck, h => h
 
 theorem letGo (M : Memory σ) (before : World) :
     ∀ {o : Outcome σ α}, o.Exits loops rets → (o.letGo M before).Exits loops rets
   | .performed _ _ _ _, h => fun w x => letGo M before (h w x)
   | .jumped _ _, h => h
-  | .done _ _, h | .raised _ _, h | .panicked _ _, h | .outOfFuel, h | .stuck, h => h
+  | .done _ _, h | .raised _ _, h | .ended _ _, h | .outOfFuel, h | .stuck, h => h
 
 end Outcome.Exits
 
@@ -433,7 +444,9 @@ theorem eval_exits {σ : Type} (D : Decls) (M : Memory σ) : ∀ n, ExitsRun (ev
     case «break» => exact jump hc
     case «continue» => exact jump hc
     case «return» e => exact bind (ih _ _ e hc.2) fun v => jump hc.1
-    case perform op e => exact bind (ih _ _ e hc) fun v _ w _ => trivial
+    case perform op e => exact bind (ih _ _ e hc) fun v _ => fun
+        | .value _, _ => trivial
+        | .error _, _ => trivial
     case withH E c h b =>
       exact bind (ih _ _ h hc.1) fun _ s => Outcome.Exits.letGo M _
         (Outcome.Exits.handleWith M (fun f v s' => callAs M D _ c f _ s') (ih _ _ b hc.2 s))

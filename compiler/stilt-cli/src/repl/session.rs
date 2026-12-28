@@ -30,7 +30,7 @@ impl Session {
     /// use, and are at `paths` for debuggers.
     pub(super) fn new(files: Vec<String>, paths: Vec<PathBuf>) -> Result<Self, String> {
         stilt_runtime::prepare_session(files);
-        let mut image = Image::new()?;
+        let mut image = Image::session()?;
         image.set_files(paths);
         Ok(Self {
             image,

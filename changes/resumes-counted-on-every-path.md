@@ -1,0 +1,3 @@
+kind: fix
+
+A handler that may resume twice is E0514 in three places where it wasn't: after a let-else, in an arm of a `catch` whose operand resumed and then raised, and in a spread. After the first two, the second `resume` stopped the handler's code, and the `with` gave a wrong value. This corrects a fault, against the paragraph `handlers.resume-at-most-once`, so a program that checked before may not check now. In a handler's body, `let Some(r) = first(resume(1)) else { return 0 }` followed by `resume(r)` was accepted, and is now an error at the second `resume`. An arm of a `catch` may resume when its operand raises only before it resumes, which was E0514.

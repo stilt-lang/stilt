@@ -1,0 +1,18 @@
+title = "Evaluate an expression tree"
+kind = "model"
+difficulty = 2
+function = "evaluate"
+params = [["expression", "Expression"], ["values", "map<str, int>"]]
+returns = "int"
+raises = true
+statement = """
+Give the value of the expression, where `values` holds the value of each variable. A variable that
+isn't there raises the error `unknown variable: NAME`. When several aren't there, the error names
+the leftmost one.
+"""
+[types.Expression.variants]
+Number = { value = "int" }
+Variable = { name = "str" }
+Negate = { inner = "Expression" }
+Add = { left = "Expression", right = "Expression" }
+Multiply = { left = "Expression", right = "Expression" }

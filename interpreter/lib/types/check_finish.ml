@@ -75,12 +75,18 @@ let rec elements ((ty, trait, loc, bounds) as obligation) =
    source order, and the traits missing at one use in one diagnostic. *)
 let missing_impls st =
   let position (_, _, (loc : Ast.loc)) = (loc.line, loc.col) in
+  let missing (ty, (trait : Hir.item), loc, bounds) =
+    match Env.implements st.env bounds ty trait with
+    | No -> Some (shown ty, trait.name, loc)
+    (* program.meeting-the-error-type *)
+    | Kept_out ->
+        st.broken <- true;
+        None
+    | Yes | Unknown -> None
+  in
   let firsts =
-    List.filter
-      (fun (ty, trait, _, bounds) -> Env.implements st.env bounds ty trait = No)
-      (List.concat_map elements (List.rev st.obligations))
-    |> List.map (fun (ty, (trait : Hir.item), loc, _) ->
-        (shown ty, trait.name, loc))
+    List.concat_map elements (List.rev st.obligations)
+    |> List.filter_map missing
     |> List.stable_sort (fun a b -> compare (position a) (position b))
     |> List.fold_left
          (fun firsts ((ty, trait, _) as use) ->
@@ -160,9 +166,12 @@ let unknown_types st =
 (* Decides the rules that wait for every type of the body. *)
 let finish st =
   (* effects.catch: a [catch] whose operand raises nothing catches
-     [Never]. *)
+     [Never], and one whose operand raises the error type catches that. *)
   List.iter
-    (fun t -> if Option.is_some (T.unsolved t) then T.solve t T.never)
+    (fun t ->
+      match T.unsolved t with
+      | Some v -> T.solve t (if v.tainted then T.Error else T.never)
+      | None -> ())
     st.catch_errors;
   (* numbers.literal-defaults *)
   List.iter

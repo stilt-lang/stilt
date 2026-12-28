@@ -2,6 +2,8 @@
 //! and pattern with its span in the file, the variables the code names, and the type a node
 //! has, as the declaration's path of its head (edits.paths).
 
+use std::collections::HashSet;
+
 use stilt_db::{Database, Program, SourceFile};
 use stilt_hir::hir::LocalId;
 use stilt_syntax::{TextRange, TextSize};
@@ -94,9 +96,9 @@ impl<'a> Body<'a> {
 
     /// The variables bound by `var`, which code may change, and the names of `when`s, writable
     /// as a `var` is (shared.when).
-    pub(super) fn mutable(&self) -> Vec<LocalId> {
+    pub(super) fn mutable(&self) -> HashSet<LocalId> {
         let Definition::Code(code) = &self.typed.code else {
-            return Vec::new();
+            return HashSet::new();
         };
         let mut bound: Vec<&Pat> = Vec::new();
         let mut held: Vec<LocalId> = Vec::new();

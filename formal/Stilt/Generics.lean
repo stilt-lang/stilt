@@ -165,7 +165,7 @@ mutual
 /-- An instantiation that names none of a type's parameters leaves it as it is. -/
 theorem Ty.substTys_eq_self (s : TySubst) :
     ∀ τ : Ty, (∀ T ∈ τ.params, s.lookup T = none) → τ.substTys s = τ
-  | .int _, _ | .float _, _ | .bool, _ | .str, _ | .unit, _ | .never, _ => rfl
+  | .int _, _ | .float _, _ | .bool, _ | .str, _ | .unit, _ | .never, _ | .value _, _ => rfl
   | .param T, h => by simp [Ty.substTys, h T (by simp [Ty.params])]
   | .list τ, h => by rw [Ty.substTys, Ty.substTys_eq_self s τ h]
   | .tuple τs, h => by rw [Ty.substTys, substTyList_eq_self s τs h]
@@ -239,7 +239,7 @@ mutual
 
 theorem Ty.mem_rows_substTys (s : TySubst) {ρ : Row} :
     ∀ τ : Ty, ρ ∈ (τ.substTys s).rows → ρ ∈ τ.rows ∨ ∃ p ∈ s, ρ ∈ p.2.rows
-  | .int _, h | .float _, h | .bool, h | .str, h | .unit, h | .never, h => .inl h
+  | .int _, h | .float _, h | .bool, h | .str, h | .unit, h | .never, h | .value _, h => .inl h
   | .record _ τs, h | .variant _ τs, h => tysRows_substTys s τs h
   | .param T, h => by
     simp only [Ty.substTys] at h
@@ -291,7 +291,7 @@ type parameter leaves none. -/
 theorem Ty.params_substTys (s : TySubst) :
     ∀ τ : Ty, (∀ T ∈ τ.params, ∃ σ, s.lookup T = some σ ∧ σ.params = []) →
       (τ.substTys s).params = []
-  | .int _, _ | .float _, _ | .bool, _ | .str, _ | .unit, _ | .never, _ => rfl
+  | .int _, _ | .float _, _ | .bool, _ | .str, _ | .unit, _ | .never, _ | .value _, _ => rfl
   | .record _ τs, h | .variant _ τs, h => tysParams_substTys s τs h
   | .param T, h => by
     obtain ⟨σ, hl, hσ⟩ := h T (by simp [Ty.params])
@@ -343,7 +343,7 @@ mutual
 /-- An instantiation by types whose views are viewable keeps a type's views viewable. -/
 theorem Ty.ViewsViewable.substTys (s : TySubst) (hs : ∀ p ∈ s, p.2.ViewsViewable) :
     ∀ τ : Ty, τ.ViewsViewable → (τ.substTys s).ViewsViewable
-  | .int _, h | .float _, h | .bool, h | .str, h | .unit, h | .never, h => h
+  | .int _, h | .float _, h | .bool, h | .str, h | .unit, h | .never, h | .value _, h => h
   | .record _ _, h | .variant _ _, h => h
   | .param T, h => by
     simp only [Ty.substTys]

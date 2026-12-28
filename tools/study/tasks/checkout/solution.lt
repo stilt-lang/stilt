@@ -1,0 +1,26 @@
+pub type Line = { name: str, count: i64 }
+
+pub type Product = { price: i64, left: i64 }
+
+pub fn checkout(
+  basket: List<Line>,
+  shelf: Map<str, Product>,
+  coupon: Option<str>,
+) -> i64 / raise<str> {
+  if basket.is_empty() { raise "empty basket" }
+  var asked = Map.with_default(0)
+  var total = 0
+  for { name, count } in basket {
+    let product = shelf.get(name) else raise "unknown product: {name}"
+    if count < 1 { raise "bad count: {name}" }
+    asked[name] += count
+    if asked[name] > product.left { raise "out of stock: {name}" }
+    total += count * product.price
+  }
+  match coupon {
+    None => total
+    Some("HALF") => total / 2
+    Some("TEN") => (total - 1000).max(0)
+    Some(code) => raise "unknown coupon: {code}"
+  }
+}

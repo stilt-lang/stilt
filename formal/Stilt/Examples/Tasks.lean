@@ -19,9 +19,9 @@ task's function that captures a view.
 
 namespace Stilt.Examples.Tasks
 
-private def task : RecordDecl := ⟨taskName, [("value", .param "T")], ["T"]⟩
-private def scope : RecordDecl := ⟨scopeName, [], ["T"]⟩
-private def lazy : RecordDecl := ⟨lazyName, [("get", .fn [] (.param "T") Row.pure)], ["T"]⟩
+private def task : RecordDecl := ⟨taskName, [("value", .param "T")], ["T"], []⟩
+private def scope : RecordDecl := ⟨scopeName, [], ["T"], []⟩
+private def lazy : RecordDecl := ⟨lazyName, [("get", .fn [] (.param "T") Row.pure)], ["T"], []⟩
 
 private def decls (fns : List FnDecl := []) : Decls := ⟨[task, scope, lazy], [], fns, [], [], [], [], []⟩
 

@@ -1,0 +1,49 @@
+//~ tier: systems
+//~ rule: c.records, c.module-std-c, c.both-implementations
+//~ stdout:
+//~ | true 0
+//~ | 3 4
+//~ | 9 4
+//~ | 16
+//~ | 7
+
+// Generic code holds, passes and tests a `c.Ptr<T>` whatever its `T`, which an instance may make a C
+// record. What reads through the address knows the record: a closure or a method of a trait's impl
+// that the generic code is given.
+
+use std.c
+
+type Point = { x: i32, y: i64 }
+
+trait Stored {
+  fn load(p: c.Ptr<Self>) -> Self
+}
+
+impl Stored for Point {
+  fn load(p: c.Ptr<Point>) -> Point { unsafe because "p holds a point" { p.read() } }
+}
+
+impl Stored for i64 {
+  fn load(p: c.Ptr<i64>) -> i64 { unsafe because "p holds an i64" { p.read() } }
+}
+
+fn none<T>() -> c.Ptr<T> { c.null() }
+
+fn distance<T>(p: c.Ptr<T>, q: c.Ptr<T>) -> u64 { q.address() - p.address() }
+
+fn using<T, R>(p: c.Ptr<T>, f: fn(c.Ptr<T>) -> R) -> R { f(p) }
+
+fn loaded<T: Stored>(p: c.Ptr<T>) -> T { T.load(p) }
+
+fn main() / io {
+  let nothing: c.Ptr<Point> = none()
+  print("{nothing.is_null()} {nothing.address()}")
+  var points = [Point { x: 3, y: 4 }]
+  let p = points.with_ptr(|p| using(p, |q| unsafe because "q holds a point" { q.read() }))
+  print("{p.x} {p.y}")
+  points.with_mut_ptr(|p| using(p, |q| unsafe because "q holds a point" { q.write(Point { x: 9, y: 4 }) }))
+  let q = points.with_ptr(|p| loaded(p))
+  print("{q.x} {q.y}")
+  print("{points.with_ptr(|p| distance(p, p.offset(1)))}")
+  print("{[7].with_ptr(|p| loaded(p))}")
+}

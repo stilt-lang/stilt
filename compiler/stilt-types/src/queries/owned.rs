@@ -2,6 +2,7 @@
 
 use crate::infer::BodyKind;
 use crate::owners::{BodyOwner, Place};
+use crate::params::{BoundArgs, scope_of};
 
 use super::ModuleInfo;
 
@@ -21,6 +22,15 @@ pub(super) fn body_kind(owner: &BodyOwner) -> BodyKind<'_> {
         BodyOwner::Const(ty, _) => BodyKind::Const(ty),
         BodyOwner::Test => BodyKind::Test,
         BodyOwner::Example => BodyKind::Example,
+    }
+}
+
+/// The arguments that the bounds of the type parameters of a body's function give
+/// (traits.bound-arguments and records.bound-fields).
+pub(super) fn bounds_given(owner: &BodyOwner) -> BoundArgs {
+    match owner {
+        BodyOwner::Fn { signature, .. } => scope_of(&signature.bound_args),
+        BodyOwner::Const(..) | BodyOwner::Test | BodyOwner::Example => BoundArgs::new(),
     }
 }
 

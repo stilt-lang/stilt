@@ -3,9 +3,10 @@
 
 mod asked;
 mod data;
+mod foreign;
 mod guard;
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use cranelift_codegen::ir::{AbiParam, Signature, Type, types::I64};
@@ -180,6 +181,8 @@ pub(crate) struct Registry {
     pub(crate) asked: Option<Vec<(Asked, Answer)>>,
     /// The functions that the check of `without alloc` guards ([`crate::guards`]).
     pub(crate) guards: Arc<stilt_mir::Guards>,
+    /// The foreign functions that the target's C library lacks (c.linked-functions).
+    pub(crate) missing: Arc<BTreeSet<String>>,
 }
 
 impl Registry {
@@ -200,6 +203,7 @@ impl Registry {
             next_function: 0,
             asked: None,
             guards: Arc::default(),
+            missing: Arc::default(),
         }
     }
 
@@ -371,30 +375,6 @@ impl Registry {
         let id = self.import_of(module, name, sig)?;
         self.ask(
             || Asked::Import(name.to_owned(), sig.clone()),
-            Answer::Function(id),
-        );
-        Ok(id)
-    }
-
-    /// A foreign function that an object imports by its name, from the target's C library or a
-    /// library the program links (c.build-targets), with C's signature `sig`.
-    pub(crate) fn foreign(
-        &mut self,
-        module: &mut dyn Module,
-        name: &str,
-        sig: &Signature,
-    ) -> Result<FuncId, String> {
-        let id = if let Some(&id) = self.imports.get(name) {
-            id
-        } else {
-            let id = module
-                .declare_function(name, Linkage::Import, sig)
-                .map_err(|e| format!("cannot import {name}: {e}"))?;
-            self.imports.insert(name.to_owned(), id);
-            id
-        };
-        self.ask(
-            || Asked::Foreign(name.to_owned(), sig.clone()),
             Answer::Function(id),
         );
         Ok(id)

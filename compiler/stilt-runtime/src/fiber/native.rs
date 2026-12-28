@@ -36,10 +36,10 @@ impl Stack {
                 -1,
                 0,
             );
-            if base == libc::MAP_FAILED {
-                crate::panic::panic(0, 0, "no memory left for a handler's stack");
+            // A stack with no guard would let an overflow write into other memory unseen.
+            if base == libc::MAP_FAILED || libc::mprotect(base, GUARD, libc::PROT_NONE) != 0 {
+                crate::entry::fatal("out of memory");
             }
-            libc::mprotect(base, GUARD, libc::PROT_NONE);
             Self(base as usize)
         }
     }
@@ -96,6 +96,13 @@ impl Context {
             fiber: super::tsan::Fiber::new(),
             stack: Some(stack),
         }
+    }
+
+    /// Whether `address` is in the guard below the context's stack, when it has one of its own.
+    pub(crate) fn guards(&self, address: usize) -> bool {
+        self.stack
+            .as_ref()
+            .is_some_and(|stack| (stack.0..stack.0 + GUARD).contains(&address))
     }
 
     /// Gives back the stack of a context that will never run again. Under the sanitizers, its

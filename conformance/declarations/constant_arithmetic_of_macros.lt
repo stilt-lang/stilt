@@ -1,0 +1,19 @@
+//~ rule: declarations.constant-arithmetic
+//~ stdout:
+//~ | 9 16 -4 [5, 80]
+
+syntax four {
+  () => 4
+}
+
+syntax above {
+  ($x: expr) => $x + 1
+}
+
+const FOUR: i64 = four!()
+const NINE: i64 = above!(FOUR * 2)
+const AREA: i64 = FOUR * four!()
+const BELOW: i64 = -FOUR
+const LIST: List<i64> = [above!(FOUR), AREA * above!(4)]
+
+fn main() / io { print("{NINE} {AREA} {BELOW} {LIST}") }

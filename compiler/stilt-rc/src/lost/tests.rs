@@ -77,6 +77,7 @@ fn caller(args: Vec<Arg>, after: bool) -> Function {
             },
         ],
         broken: false,
+        object: None,
     }
 }
 

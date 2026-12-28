@@ -1,0 +1,10 @@
+── CONSTANT THAT HAS NO VALUE ────────── E0355_division_by_zero.lt:2:20  [E0355]
+
+This divides by zero:
+
+  2 │ const SHARE: i64 = 100 / ROWS
+    │                    ^^^^^^^^^^
+
+A constant's integer operators are computed while the program is checked, so
+each result must fit the constant's type. Give the constant a wider type, or
+change its operands.

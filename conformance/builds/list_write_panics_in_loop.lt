@@ -1,0 +1,28 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | none
+//~ | write 0
+//~ | write 1
+//~ | write 2
+//~ panic: bounds
+//~ panic-at: list_write_panics_in_loop.lt:17:5
+
+// The write past the end panics in its own iteration, after what the earlier ones print,
+// though a build may test whether the list is shared before the loop. The loop's bound comes
+// from a parameter, so that no build knows that the write fails.
+
+fn marked(inout xs: List<i64>, n: i64) / io {
+  for i in 0..n {
+    print("write {i}")
+    xs[i] = 0
+  }
+}
+
+fn main() / io {
+  let kept = [5, 6]
+  var xs = kept
+  marked(inout xs, 0)
+  print(if xs == kept { "none" } else { "some" })
+  marked(inout xs, kept.len() + 1)
+  print("{xs} {kept}")
+}

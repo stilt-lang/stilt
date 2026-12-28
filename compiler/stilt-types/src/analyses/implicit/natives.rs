@@ -78,6 +78,7 @@ fn member_allocation_free(owner: &stilt_hir::hir::Item, name: &str) -> bool {
         ) || name.starts_with("is_ascii")
             || STR_PARSERS.contains(&name);
     }
+    // c.lending-methods: a `with_ptr` of a list of C records allocates at its call (`super::sites`).
     if is_prelude(owner, "List") {
         return matches!(name, "len" | "is_empty" | "get" | "with_ptr");
     }
@@ -108,7 +109,7 @@ fn function_allocation_free(home: &str, name: &str) -> bool {
     match home {
         "std.math" | "std.array" | "std.meta" => true,
         "std.view" => matches!(name, "get" | "part"),
-        "std.c" => name == "null",
+        "std.c" => matches!(name, "null" | "zero"),
         "std.clock" => matches!(name, "unix_ms" | "monotonic_ns" | "sleep_ms"),
         "std.random" => name == "entropy",
         _ => false,

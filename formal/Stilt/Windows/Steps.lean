@@ -44,7 +44,7 @@ def CorrG (D : Decls) (c : Ctx) (pend : List (Window × Value)) (G : α → β �
     | .ret v, .ret w => Leaving D c env si sw v w
     | .brk, .brk | .cont, .cont => True
     | _, _ => False
-  panicked k si k' sw := Pre D c pend si sw ∧ sw.1.env = env ∧ k = k'
+  ended k si k' sw := Pre D c pend si sw ∧ sw.1.env = env ∧ k = k'
   performed op v si op' v' sw := Pre D c pend si sw ∧ sw.1.env = env ∧ op = op' ∧ v' = v ∧
     Free v ∧ v.Viewed D
   resume _ w x w' x' := w' = w ∧ Free w ∧ w.Viewed D ∧ x' = x ∧ x.All (Value.Viewed D)

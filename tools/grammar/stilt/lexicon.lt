@@ -22,8 +22,9 @@ const CLASSES: List<str> = [
 pub fn is_class(name: str) -> bool { CLASSES.contains(name) || name == "SEP" || name == "TOKEN" }
 
 /// The groups of lexical.tokens whose tokens a `TOKEN` of macros.patterns may not be: the brackets,
-/// which group matchers, `$`, which starts a fragment, and the reserved tokens.
-const LEFT_OUT: List<str> = ["Brackets", "Macros and quotes", "Reserved"]
+/// which group matchers, and `$`, which starts a fragment. The reserved tokens may be one
+/// (lexical.reserved-tokens).
+const LEFT_OUT: List<str> = ["Brackets", "Macros and quotes"]
 
 /// The tokens that a `TOKEN` of macros.patterns may be, from the table of lexical.tokens in the
 /// lexical chapter's text, `markdown`: those of its other groups but `;`, a separator, with the `_`

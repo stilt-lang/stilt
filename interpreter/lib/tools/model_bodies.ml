@@ -40,6 +40,7 @@ let for_loop cb cx (e : Tast.expr) (p : Tast.pattern) (it : Tast.iterable) b =
         let range = tag "list" [ tag "range" [ Bool incl ] ] in
         (op range [ cb.expr a; cb.expr z ], p.pty)
   in
+  let b = loop_body b in
   let body = cb.block b in
   let name, body =
     match p.pat with
@@ -103,8 +104,8 @@ let closure cb cx (e : Tast.expr) ps body =
 let rec result_block cb cx p (stmts : Tast.block) =
   match stmts with
   | [ { stmt = Expr e; _ } ] -> Model_writes.offsets cb.writing cx p e
-  | { stmt = Expr e; _ } :: rest ->
-      tag "seq" [ cb.expr e; result_block cb cx p rest ]
+  | { stmt = Expr e; at } :: rest ->
+      dropped cx at (cb.expr e) e.ty (result_block cb cx p rest)
   | {
       stmt =
         Let { pattern = { pat = P_bind v; pty; _ }; value; otherwise = None; _ };

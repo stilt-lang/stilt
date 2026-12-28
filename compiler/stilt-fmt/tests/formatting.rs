@@ -86,6 +86,21 @@ fn each_input_formats_to_its_output() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// A long line takes a time that grows with it: 20,000 arguments take tenths of a second, and
+/// reading the list again for each argument, or the line again for each use, would take from
+/// fifteen seconds to a minute.
+#[test]
+fn a_long_line_is_read_once() {
+    for argument in ["a", "a!(1)"] {
+        let arguments = vec![argument; 20_000].join(", ");
+        let source = format!("fn main() {{\n  f({arguments})\n}}\n");
+        let started = std::time::Instant::now();
+        assert!(stilt_fmt::format(source.as_bytes()).is_ok());
+        let took = started.elapsed();
+        assert!(took.as_secs_f64() < 5.0, "{argument}: {took:?}");
+    }
+}
+
 /// How formatting a suite went.
 #[derive(Debug, Default)]
 struct Tally {

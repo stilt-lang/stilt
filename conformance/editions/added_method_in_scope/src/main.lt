@@ -1,0 +1,11 @@
+use library
+use taking
+
+// `taking` is in scope, so `pop_at` is its trait's.
+fn main() / io {
+  var xs = [1, 2, 3]
+  let taken = xs.pop_at(0)
+  print("{taken} {xs}")
+  print(library.first([1, 2, 3]))
+  print(library.past([1, 2, 3]))
+}

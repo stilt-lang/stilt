@@ -92,6 +92,23 @@ impl Place {
         File::open(&self.lock)
             .is_ok_and(|file| matches!(file.try_lock(), Err(TryLockError::WouldBlock)))
     }
+
+    /// Whether the engine that listened at the place died: one that ends by itself removes its
+    /// socket first, and one that died left it, and no longer holds the lock file. The system
+    /// closes a dead process's files one after another, so the lock is given a moment.
+    pub(super) fn abandoned(&self) -> bool {
+        let since = Instant::now();
+        while self.socket.exists() {
+            if !self.held() {
+                return true;
+            }
+            if since.elapsed() > PATIENCE {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        false
+    }
 }
 
 /// Which compiler this is: its version, and the path and time of change of its executable, so

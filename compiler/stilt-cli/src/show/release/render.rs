@@ -5,6 +5,7 @@
 //! fn totals<K: Hash + Eq>(rows: List<Row>, key: fn(Row) -> K) -> Map<K, f64>
 //!   compiled for: K = str, K = i64
 //!   references: 4 operations (lines 12 and 15), 2 copies (line 15)
+//!   allocations: 1 list (line 9), 2 appends (line 12)
 //!   checks: 3 proved and dropped (bounds, lines 9 and 10; overflow, line 11), 1 kept (missing-key, line 14)
 //!   fused: 3 loops into one (line 16)
 //! ```
@@ -13,6 +14,7 @@ use std::fmt::Write as _;
 
 use serde_json::{Value, json};
 
+use super::allocations::Kind;
 use super::costs::Check;
 use super::{Compiled, Entry};
 
@@ -32,6 +34,7 @@ pub(super) fn text(entries: &[Entry]) -> String {
             let _ = writeln!(out, "  dictionaries: {}", calls.join("; "));
         }
         let _ = writeln!(out, "  references: {}", references(&e.costs.references));
+        let _ = writeln!(out, "  allocations: {}", allocations(&e.costs.allocations));
         let _ = writeln!(out, "  checks: {}", checks(&e.costs.proved, &e.costs.kept));
         if !e.fused.is_empty() {
             let loops: Vec<String> = (e.fused.iter())
@@ -102,6 +105,22 @@ fn references(ops: &[(u32, bool)]) -> String {
         }
     }
     out
+}
+
+/// What the code allocates, each kind with its lines.
+fn allocations(made: &[(u32, Kind)]) -> String {
+    let mut kinds: Vec<&Kind> = made.iter().map(|(_, k)| k).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    let each = |kind: &Kind| {
+        let of = made.iter().filter(|(_, k)| k == kind);
+        let at: Vec<u32> = of.map(|(l, _)| *l).collect();
+        format!("{} ({})", kind.counted(at.len()), lines(&at))
+    };
+    if kinds.is_empty() {
+        return "none".to_owned();
+    }
+    kinds.into_iter().map(each).collect::<Vec<_>>().join(", ")
 }
 
 /// The checks proved and dropped and those kept, each by kind and lines.
@@ -191,6 +210,13 @@ fn record(e: &Entry) -> Value {
             _ => by_line.push((line, 1, usize::from(copy))),
         }
     }
+    let mut allocated: Vec<(u32, &Kind, usize)> = Vec::new();
+    for (line, kind) in &e.costs.allocations {
+        match allocated.last_mut() {
+            Some((l, k, n)) if l == line && *k == kind => *n += 1,
+            _ => allocated.push((*line, kind, 1)),
+        }
+    }
     let check = |cs: &[Check]| -> Vec<Value> {
         cs.iter()
             .map(|(kind, line)| json!({ "kind": kind, "line": line }))
@@ -207,8 +233,41 @@ fn record(e: &Entry) -> Value {
         "instantiations": instantiations,
         "calls": e.dictionaries.iter().map(|(line, reason)| json!({ "line": line, "reason": reason })).collect::<Vec<_>>(),
         "references": by_line.iter().map(|(line, n, c)| json!({ "line": line, "operations": n, "copies": c })).collect::<Vec<_>>(),
+        "allocations": allocated.into_iter().map(|(line, kind, n)| allocation(line, kind, n)).collect::<Vec<_>>(),
         "checks": { "proved": check(&e.costs.proved), "kept": check(&e.costs.kept) },
         "fused": e.fused.iter().map(|at| json!({ "loops": at.len(), "lines": at })).collect::<Vec<_>>(),
         "dropped": e.dropped.iter().map(crate::profile::Line::text).collect::<Vec<_>>(),
     })
+}
+
+/// `n` allocations of a kind at a line, a call of a native with the native it calls.
+fn allocation(line: u32, kind: &Kind, n: usize) -> Value {
+    let mut record = json!({ "line": line, "kind": kind.name(), "count": n });
+    if let Kind::Native(f) = kind {
+        record["of"] = json!(f);
+    }
+    record
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Kind, allocations};
+
+    #[test]
+    fn the_allocations_are_told_by_kind_with_their_lines() {
+        let native = |name: &str| Kind::Native(name.to_owned());
+        assert_eq!(allocations(&[]), "none");
+        assert_eq!(
+            allocations(&[
+                (3, Kind::List),
+                (4, Kind::Append),
+                (4, Kind::Append),
+                (5, native("Map.new")),
+                (9, Kind::List),
+                (9, native("List.sort")),
+            ]),
+            "2 lists (lines 3 and 9), 2 appends (line 4), 1 call of `List.sort` (line 9), \
+             1 call of `Map.new` (line 5)"
+        );
+    }
 }

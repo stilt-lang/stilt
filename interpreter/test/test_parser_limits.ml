@@ -104,3 +104,33 @@ let%expect_test "capabilities are limits only after without" =
     {| (module (fn net (fs) ((clock i64) (escaping f (fn () (tuple) (row fs)))) i64 (row fs) (block (let env clock) env))) |}];
   show "fn f() without files {}";
   [%expect {| t.lt:1:16: E0100: unexpected `files` |}]
+
+(* syntax.contextual-keywords: after the comma of a [where] clause, a [without] begins the limit
+   clause, unless a [.] follows it. A list may end with a comma (syntax.notation). *)
+let%expect_test "limits after the comma of a where clause" =
+  show "fn f<C: P>() where C.I: Show, {}";
+  [%expect
+    {| (module (fn f ((C P)) () (tuple) (row) (where (C.I Show)) (block))) |}];
+  show "fn f<C: P>() where C.I: Show, without panic {}";
+  [%expect
+    {| (module (fn f ((C P)) () (tuple) (row) (where (C.I Show)) (without panic) (block))) |}];
+  show "fn f<C: P>() where C.I: Show, without.I: Show without panic {}";
+  [%expect
+    {| (module (fn f ((C P)) () (tuple) (row) (where (C.I Show) (without.I Show)) (without panic) (block))) |}];
+  show "fn f<C: P>() where C.I: Show, without I: Show {}";
+  [%expect {| t.lt:1:39: E0100: unexpected `I` |}];
+  (* An impl has no limit clause, so a [without] is a name there. *)
+  show "impl A where C.I: Show, without panic {}";
+  [%expect {| t.lt:1:33: E0100: unexpected `panic` |}]
+
+(* syntax.function-type-limits: after a function type, a [without] that starts no clause can only
+   start the type's limits, so the error is at the token after it (syntax.grammar-errors). *)
+let%expect_test "a function type's limits without a brace" =
+  show "fn f(g: fn() without 5) {}";
+  [%expect {| t.lt:1:22: E0100: unexpected the number `5` |}];
+  show "fn f() { let g: fn() without alloc = h }";
+  [%expect {| t.lt:1:30: E0100: unexpected `alloc` |}];
+  show "fn f() -> fn() without 5 {}";
+  [%expect {| t.lt:1:24: E0100: unexpected the number `5` |}];
+  show "fn f(g: i64 without 5) {}";
+  [%expect {| t.lt:1:13: E0100: unexpected `without` |}]

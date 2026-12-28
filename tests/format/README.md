@@ -43,6 +43,7 @@ An output changes only in a January release ([versions.formatting-kept](../../re
 | `return_type_breaks` | A signature whose return type still doesn't fit once its parameter list breaks |
 | `limited_function_types` | A function type's limits in braces after its row, `without {alloc, locks}`, on a record's line and on a field's, after a parenthesized and a nested function type, and on the line of the return type of a function type whose parameter list breaks ([syntax.function-type-limits](../../reference/03-syntax.md#syntax.function-type-limits)) |
 | `without_clauses` | A `without` clause on its signature's line when it fits, at the boundary of 100 columns, and otherwise on the next line, a level in: after a signature on one line, a hole body, a method in an impl and a broken parameter list ([lexical.continuation-lines](../../reference/02-lexical.md#lexical.continuation-lines)) |
+| `c_symbols` | A foreign function's C symbol on the line where its signature or its `without` clause ends, and at the boundary of 100 columns, past which the clause goes to the next line or the parameter list breaks ([syntax.format.signatures](../../reference/03-syntax.md#syntax.format.signatures)) |
 | `wrapped_patterns` | Variant, record and list patterns and alternatives that don't fit, and an ending `..` |
 | `wrapped_operators` | Binary operators, `else`, `>` and conditions that continue |
 | `method_chains` | A chain on one line, one broken at each call, one whose last call's arguments break |
@@ -51,6 +52,7 @@ An output changes only in a January release ([versions.formatting-kept](../../re
 | `if_let` | `if let`, with `else if let`, a record pattern in its head, and a head that breaks before its `else` |
 | `negation` | A `-` apart from its number, which stays apart |
 | `trailing_commas` | A trailing comma where a list breaks and nowhere else, and in a tuple of one element |
+| `limits_after_where` | A `without` clause after the comma of a `where` clause, which goes, on the line of the signature and on the next one ([syntax.contextual-keywords](../../reference/03-syntax.md#syntax.contextual-keywords)) |
 | `literal_list` | Lists of literals that fill their lines: negated numbers, a `-` apart from its number, strings and booleans, and one that fits |
 | `mixed_list` | A list that mixes literals and a call, one element per line |
 | `literal_rows` | A list of lists of literals, one row per line, and a row that fills its own lines |
@@ -60,6 +62,7 @@ An output changes only in a January release ([versions.formatting-kept](../../re
 | `projections` | A projection's result `-> inout T`, and `yield e` as a statement ([projections.show](../../reference/13-modes.md#projections.show)) |
 | `macro_declarations` | Macro declarations formatted token by token ([macros.formatting](../../reference/16-meta.md#macros.formatting)): badly spaced arms one per line, fragments, repetitions with `,`, `;` and no separator, a trailing block, a `pub` documented macro, `{ … }` templates laid out as blocks, a `;` after a template that ends with `*`, a `-` apart from its number, and an empty macro |
 | `macro_uses` | Uses' groups kept as written ([macros.formatting](../../reference/16-meta.md#macros.formatting)): as expressions, statements and patterns, in an interpolation, with a path, with a trailing block, and groups on several lines whose indentation follows the code around them |
+| `macro_uses_continued` | A use's group that opens on a line inside an earlier group of its line, deeper than the code around it: its lines go at the code's indentation, so that formatting again moves none ([macros.formatting](../../reference/16-meta.md#macros.formatting)) |
 | `procedural_macros` | Procedural macros ([macros.formatting](../../reference/16-meta.md#macros.formatting)): a badly spaced `meta use` and macro declaration formatted as a function, a quote of each form whose contents are formatted as the form they hold, a block quote of two statements on lines of its own, splices and spreads written against their `$`, and a use in a type whose group stays as written |
 | `when` | `when` with its handles separated by `, ` and its block laid out as every block is, and `without locks` ([shared.when](../../reference/14-tasks.md#shared.when) and [shared.locks](../../reference/14-tasks.md#shared.locks)) |
 | `value_parameters` | Value parameters written `name: T` among generics, and value arguments with their `-` against the literal ([generics.value-parameters](../../reference/07-types.md#generics.value-parameters) and [generics.value-arguments](../../reference/07-types.md#generics.value-arguments)) |

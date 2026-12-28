@@ -1,0 +1,9 @@
+{
+  "name": "stilt-study-typescript",
+  "private": true,
+  "description": "The TypeScript compiler that the studies check TypeScript solutions with.",
+  "devDependencies": {
+    "@types/node": "22.19.0",
+    "typescript": "6.0.3"
+  }
+}

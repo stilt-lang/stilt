@@ -131,7 +131,7 @@ example : agree (program [after] .i64
     (.raised (.int 3)) := ⟨rfl, rfl⟩
 
 /-- `type P = { x: i64, y: i64 }`. -/
-private def pointType : RecordDecl := ⟨"P", [("x", .i64), ("y", .i64)], []⟩
+private def pointType : RecordDecl := ⟨"P", [("x", .i64), ("y", .i64)], [], []⟩
 
 /-- `fn swap(inout a: i64, inout b: i64) { let t = a; a = b; b = t }`. -/
 private def swap : FnDecl :=
@@ -202,7 +202,7 @@ private def send (T m : Name) (recv : Arg) (args : List Arg) (result : Ty := .un
   Expr.methodCall T m [] recv args result
 
 /-- `type Counter = { n: i64 }`. -/
-private def counterType : RecordDecl := ⟨"Counter", [("n", .i64)], []⟩
+private def counterType : RecordDecl := ⟨"Counter", [("n", .i64)], [], []⟩
 
 /-- `fn bumped(self) -> Counter { var c = self; c.n = 5; c }`: it changes its
 copy of the receiver, rebound with `var` (modes.what-can-be-modified). -/
@@ -282,7 +282,7 @@ example : agree (program [] .i64 (records := [counterType]) (impls := [counterIm
 
 /-- `type Pair = { x: Counter, y: Counter }`. -/
 private def pairType : RecordDecl :=
-  ⟨"Pair", [("x", .record "Counter" []), ("y", .record "Counter" [])], []⟩
+  ⟨"Pair", [("x", .record "Counter" []), ("y", .record "Counter" [])], [], []⟩
 
 /-- The write-back of a receiver and an `inout` argument: `var p = Pair { x:
 Counter { n: 1 }, y: Counter { n: 2 } }; p.x.swap(inout p.y); raise p` raises

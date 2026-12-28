@@ -1,0 +1,98 @@
+// What each function's release code allocates (builds.performance-report): a function for each kind
+// of allocation that code without dictionaries makes, and some that allocate nothing. Where a
+// function allocates once its calls are inlined and its loops fused is the compiler's own, so
+// `allocations.references` pins it. Each function here has a type parameter, an `inout` one, a
+// closure or a call of itself, so that the build doesn't inline it into `main`.
+
+use std.view
+
+type Tree<T> = | Leaf | Node(Tree<T>, T, Tree<T>)
+
+effect Ask {
+  fn ask() -> i64
+}
+
+// It reads the tree, and makes nothing.
+fn total(t: Tree<i64>) -> i64 { //~ ONCE
+  match t {
+    Leaf => 0
+    Node(l, v, r) => total(l) + v + total(r) //~ KEPT overflow
+  }
+}
+
+// A value of a recursive type.
+fn single<T>(v: T) -> Tree<T> { Node(Leaf, v, Leaf) } //~ FOR T = i64
+
+// The parts are constants, so the value is part of the program, and the code allocates nothing.
+fn reset(inout t: Tree<i64>) { t = Node(Leaf, 1, Leaf) } //~ ONCE
+
+// Each node goes where the one it was read from was, when nothing else holds that one.
+fn raised(t: Tree<i64>, by: i64) -> Tree<i64> { //~ ONCE
+  match t {
+    Leaf => Leaf
+    Node(l, v, r) => Node(raised(l, by), v + by, raised(r, by)) //~ KEPT overflow
+  }
+}
+
+// A closure that holds `by`, and is returned.
+fn adder(by: i64) -> fn(i64) -> i64 { //~ ONCE
+  |x| x + by //~ KEPT overflow
+}
+
+// A list, and the appends of its elements.
+fn pair<T>(a: T, b: T) -> List<T> { [a, b] } //~ FOR T = i64
+
+// A list, and an append that may take more memory for it.
+fn repeated<T>(x: T, n: i64) -> List<T> { //~ FOR T = i64
+  var out = []
+  for i in 0..n { out.push(x) }
+  out
+}
+
+// A string, and that of the value in it.
+fn greeting<T: Show>(name: T) -> str { "Hello, {name}!" } //~ FOR T = i64
+
+// The write copies the list when something else holds it too.
+fn first_set(inout xs: List<i64>, to: i64) { //~ ONCE
+  if !xs.is_empty() { xs[0] = to } //~ PROVED bounds
+}
+
+// A map, which a native makes, and a store that may take more memory for it.
+fn ages<T>(name: str, age: T) -> Map<str, T> { //~ FOR T = i64
+  var m: Map<str, T> = Map.new()
+  m[name] = age
+  m
+}
+
+// A native makes the list and its parts.
+fn words(inout out: List<str>, text: str) { out = text.split(" ") } //~ ONCE
+
+// Natives make the iterators, and the loop keeps its state.
+fn evens(xs: List<i64>) -> i64 { //~ ONCE
+  var n = 0
+  for x in view.Iter.of(xs).filter(|x| x % 2 == 0) { n = n + x } //~ KEPT overflow PROVED divide-by-zero PROVED overflow
+  n
+}
+
+// It performs an operation.
+fn asked<T>(x: T) -> (T, i64) / Ask { (x, Ask.ask()) } //~ FOR T = i64
+
+// It installs a handler.
+fn answered(inout n: i64) { //~ ONCE
+  let one = handler Ask { fn ask() -> i64 { 1 } }
+  n = with one { asked(n).1 }
+}
+
+fn main() / io { //~ ONCE
+  var t = raised(single(2), 1)
+  print("{total(t)}")
+  reset(inout t)
+  var xs = repeated(4, 3)
+  first_set(inout xs, 7)
+  print("{total(t)} {adder(1)(2)} {pair(1, 2)} {xs} {greeting(5)}")
+  var ws = []
+  words(inout ws, "a b")
+  var n = evens(xs)
+  answered(inout n)
+  print("{ages("Ann", 30)["Ann"]} {ws} {n}") //~ KEPT missing-key
+}

@@ -1,0 +1,9 @@
+── WRONG C SYMBOL ──────────── E0354_declarations_that_disagree.lt:7:40  [E0354]
+
+`parser_create` declares the C function `XML_ParserCreate` with other types:
+
+  7 │ extern fn parser_utf8() -> c.Ptr<u8> = "XML_ParserCreate"
+    │                                        ^^^^^^^^^^^^^^^^^^
+
+One C function has one signature. Give both declarations the header's types: the
+same numbers in the same places, though a `c.Ptr` may point at another type.

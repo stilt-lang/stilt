@@ -1,0 +1,18 @@
+//~ rule: builds.dropped-checks
+//~ args: 0
+//~ stdout:
+//~ | start
+//~ panic: divide-by-zero
+//~ panic-at: kept_check_divisor_zero.lt:12:47
+
+// A divisor of at least 0 may be 0, so the test proves nothing of the division.
+
+use std.cli
+
+fn ratio(a: i64, d: i64) -> i64 { if d >= 0 { a / d } else { 0 } }
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 0
+  print("start")
+  print("{ratio(7, k)}")
+}

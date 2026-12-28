@@ -1,0 +1,39 @@
+use std.meta
+
+pub type Reading = {
+  station: str,
+  year: i64,
+  month: i64,
+  day: i64,
+  rain: i64,
+  wind: i64,
+  frost: bool,
+  checked: bool,
+}
+
+fn parse_cell<T>(name: str, cell: str) -> T / raise<str> {
+  match T.shape() {
+    Int(n) => n.parse(cell) else raise "bad {name}: {cell}"
+    Str(c) => c.make(cell)
+    Bool(c) => match cell {
+      "true" => c.make(true)
+      "false" => c.make(false)
+      _ => raise "bad {name}: {cell}"
+    }
+    _ => raise "no cell holds a {T.name()}"
+  }
+}
+
+fn parse_row<T>(cells: List<str>) -> T / raise<str> {
+  match T.shape() {
+    Record(fields) => {
+      var count = 0
+      for _ in fields { count += 1 }
+      if cells.len() != count { raise "expected {count} cells" }
+      try fields.build(|f| try parse_cell(f.name(), cells[f.index()]))
+    }
+    _ => raise "{T.name()} isn't a record"
+  }
+}
+
+pub fn parse_reading(cells: List<str>) -> Reading / raise<str> { try parse_row(cells) }

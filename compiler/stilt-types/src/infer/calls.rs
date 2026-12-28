@@ -6,7 +6,8 @@ use stilt_hir::hir::{self, Arg, ExprKind, Ident, Item, Mode};
 use stilt_syntax::TextRange;
 
 use super::fields::{checked_place, may_be_place, not_a_place};
-use super::members::{Ambiguous, Found};
+use super::lookup::Found;
+use super::members::Ambiguous;
 use super::types::{Instance, Sig};
 use super::{Cx, State, error_node, node};
 use crate::tast::{self, Callee};
@@ -29,14 +30,15 @@ fn call_node(callee: Callee, inst: Instance, args: Vec<tast::Arg>, at: TextRange
 
 impl State<'_> {
     /// A call of the prelude's `print` or `eprint` with several arguments, as Python's and
-    /// JavaScript's print takes them: E0315 says that one string holds the values.
-    fn printing_several(&mut self, item: &Item, first: usize, args: &[Arg]) {
+    /// JavaScript's print takes them: E0315 says that one string holds the values. `at` is the
+    /// call's range, which tells its error from those of the calls in its arguments.
+    fn printing_several(&mut self, at: TextRange, item: &Item, first: usize, args: &[Arg]) {
         if !(is_prelude(item, "print") || is_prelude(item, "eprint")) {
             return;
         }
         let fix = self.one_string(args);
         for d in &mut self.errors[first..] {
-            if d.code == codes::E0315 {
+            if d.code == codes::E0315 && d.range == at {
                 let name = &item.name;
                 let message = format!(
                     "`{name}` takes one string, which holds the values, as `{name}(\"a is {{a}}\")`"
@@ -237,8 +239,10 @@ impl State<'_> {
         m: &MemberInfo,
         args: &[Arg],
     ) -> tast::Expr {
+        let seen = self.require_visible(name, m);
         let mode = match m.kind {
             MemberKindInfo::Method(mode) => mode,
+            _ if !seen => return self.give_up(cx, at, args),
             MemberKindInfo::Function => {
                 let message = format!(
                     "`{0}` takes no `self`, so it is called as `{1}.{0}(…)`",
@@ -256,7 +260,6 @@ impl State<'_> {
                 return self.give_up(cx, at, args);
             }
         };
-        self.require_visible(name, m);
         let inst = self.instantiate(name.at, &Sig::of(&m.signature, None), None, at);
         let (self_ty, rest) = match inst.params.split_first() {
             Some(((_, t), rest)) => (t.clone(), rest),
@@ -367,7 +370,7 @@ impl State<'_> {
         let Some((kind, field_ty)) = field else {
             if !self.left_out(ty, &name.name) {
                 let message = format!("`{}` has no method `{}`", self.show(ty), name.name);
-                let methods = self.method_names(ty, true);
+                let methods = self.method_names(ty, name.at, true);
                 self.not_found(codes::E0314, name, message, methods.iter().map(|n| &**n));
             }
             return self.give_up(cx, at, args);
@@ -406,7 +409,7 @@ impl State<'_> {
             return self.give_up(cx, at, args);
         };
         let name = &self.edition_name(&ty, name);
-        match self.find_method(&ty, &name.name) {
+        match self.find_called(&ty, name) {
             Found::Inherent(m) => self.inherent_call(cx, at, receiver, r, &ty, name, m, args),
             Found::ViaTrait(t, m) => self.trait_call(cx, at, receiver, r, &ty, name, (t, m), args),
             Found::Ambiguous(traits) => {
@@ -437,7 +440,7 @@ impl State<'_> {
                 let inst = self.instantiate(callee.at, &Sig::of(s, None), None, callee.at);
                 let first = self.errors.len();
                 let call_args = self.arguments(cx, at, &inst.params, &inst.passing, args);
-                self.printing_several(item, first, args);
+                self.printing_several(at, item, first, args);
                 self.perform_call(cx, inst.row.clone(), at);
                 let target = Callee::Function(item.clone());
                 self.c_use(&target, &inst.targs, at);

@@ -20,6 +20,8 @@ type P<T> = | Z | S(P<(T, T)>)
 
 type Via<T> = { next: Option<Grow<T>> }
 
+type Nameless<T> = | Last(T) | Again({ next: Nameless<List<T>> })
+
 impl Eq for Name {
   fn eq(self, other: Name) -> bool { self.n == other.n }
 }
@@ -37,5 +39,6 @@ impl Eq for Name {
 /// prop: |p: Ping<i64>| true //~ ERROR E0333
 /// prop: |p: P<bool>| true //~ ERROR E0333
 /// prop: |v: Via<u8>| true //~ ERROR E0333
+/// prop: |n: Nameless<i64>| true //~ ERROR E0333
 /// prop: |x: i64| x == x
 fn documented() {}

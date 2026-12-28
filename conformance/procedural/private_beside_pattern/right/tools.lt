@@ -1,0 +1,7 @@
+pub syntax two {
+  () => 2
+}
+
+pub syntax ten {
+  ($e: expr) => 10
+}

@@ -206,15 +206,17 @@ let map_natives =
 
 let list_op name operands = op (tag "list" [ Str name ]) operands
 
+(* [0 <= k < len] of the list [xs], both of the calculus. *)
+let inside xs k =
+  let i64 = prelude_ty "i64" and bool = prelude_ty "bool" in
+  binary And bool bool
+    (binary Le i64 i64 (int_lit i64 "0" ~negated:false) k)
+    (binary Lt i64 i64 k (list_op "len" [ xs ]))
+
 (* [xs.get(i)]: [None] unless [0 <= i < len] (std.lists). *)
 let get (on : callbacks) cx (e : Tast.expr) (l : Tast.expr) (i : Tast.expr) =
   let xs = temp "get-list" e.loc and k = temp "get-index" e.loc in
-  let i64 = prelude_ty "i64" and bool = prelude_ty "bool" in
-  let inside =
-    binary And bool bool
-      (binary Le i64 i64 (int_lit i64 "0" ~negated:false) (var_e k))
-      (binary Lt i64 i64 (var_e k) (list_op "len" [ var_e xs ]))
-  in
+  let inside = inside (var_e xs) (var_e k) in
   let some = option cx e.ty "Some" [ tag "index" [ var_e xs; var_e k ] ] in
   let pick = tag "if" [ inside; ty cx e.ty; some; option cx e.ty "None" [] ] in
   let inner = tag "letIn" [ Str k; ty cx i.ty; on.expr i; pick ] in
@@ -242,6 +244,26 @@ let pop (on : callbacks) cx (e : Tast.expr) receiver =
   let empty = binary Eq i64 i64 (var_e n) zero in
   let pick = tag "if" [ empty; ty cx e.ty; option cx e.ty "None" []; some ] in
   tag "letIn" [ Str n; ty cx i64; list_op "len" [ on.expr receiver ]; pick ]
+
+(* [xs.pop_at(i)]: [Some] of element [i], the list stored without it, or [None]
+   unless [0 <= i < len], the list as it was (std.list-changes). *)
+let pop_at (on : callbacks) cx (e : Tast.expr) receiver (i : Tast.expr) =
+  let k = temp "pop-index" e.loc and x = temp "popped" e.loc in
+  let shortened =
+    on.stored receiver [] (fun read _ -> list_op "removeAt" [ read; var_e k ])
+  in
+  let some =
+    tag "letIn"
+      [
+        Str x;
+        ty cx (option_payload e.ty);
+        tag "index" [ on.expr receiver; var_e k ];
+        tag "seq" [ shortened; option cx e.ty "Some" [ var_e x ] ];
+      ]
+  in
+  let inside = inside (on.expr receiver) (var_e k) in
+  let pick = tag "if" [ inside; ty cx e.ty; some; option cx e.ty "None" [] ] in
+  tag "letIn" [ Str k; ty cx i.ty; on.expr i; pick ]
 
 (* The stable sort of the list [xs] by the keys [ks], both of the calculus,
    ascending or descending by [Ord.compare] on keys of type [k], whose [Ord]
@@ -323,7 +345,16 @@ let sort_call (on : callbacks) cx (e : Tast.expr) name (args : Tast.arg list) =
 
 let natives =
   [
-    "new"; "len"; "is_empty"; "push"; "pop"; "get"; "slice"; "insert"; "remove";
+    "new";
+    "len";
+    "is_empty";
+    "push";
+    "pop";
+    "pop_at";
+    "get";
+    "slice";
+    "insert";
+    "remove";
   ]
   @ [ "sorted"; "sorted_desc"; "sorted_by"; "sorted_desc_by" ]
   @ [ "sort"; "sort_desc"; "sort_by"; "sort_desc_by" ]
@@ -365,6 +396,7 @@ let list_call (on : callbacks) cx (e : Tast.expr) name args =
             [ Str n; ty cx e.ty; element; tag "seq" [ store; var_e n ] ];
         ]
   | "pop", [ { value = receiver; _ } ] -> pop on cx e receiver
+  | "pop_at", [ { value = receiver; _ }; i ] -> pop_at on cx e receiver i.value
   | _ -> outside "the function List.%s" name
 
 (* The length [n] of the array type [Array<T, n>] that a call gives. *)
@@ -421,3 +453,24 @@ let array_from_list (on : callbacks) cx (e : Tast.expr) (l : Tast.expr) =
       in
       tag "letIn" [ Str xs; ty cx l.ty; on.expr l; pick ]
   | None -> outside "an array of a length the model doesn't hold"
+
+(* [v.map(f)] at [Array<T, n>], a call of the row [row]: the array of what the list's [map]
+   gives of its elements, [f] called on each in order (generics.arrays). *)
+let array_map (on : callbacks) cx (e : Tast.expr) (v : Tast.arg) f row =
+  let list t = Types.Con (list_item, [ t ]) in
+  let t = elem v.value.ty and u = elem e.ty in
+  let xs = Tast.Call (Member (array_item, "to_list"), [], [ v ], row) in
+  let xs = { v with value = { v.value with desc = xs; ty = list t } } in
+  let mapped =
+    Tast.Call (Member (list_item, "map"), [ t; u ], [ xs; f ], row)
+  in
+  let mapped = on.expr { e with desc = mapped; ty = list u } in
+  let fields = Arr [ Arr [ Str array_field; mapped ] ] in
+  tag "record" [ Str (record_name cx e.ty); fields ]
+
+(* A function of [std.array] that makes an array: [fill] and [from_list]. *)
+let array_made on cx e name (args : Tast.arg list) =
+  match (name, args) with
+  | "fill", [ x ] -> array_fill on cx e x.value
+  | "from_list", [ xs ] -> array_from_list on cx e xs.value
+  | _ -> outside "the function std.array.%s" name

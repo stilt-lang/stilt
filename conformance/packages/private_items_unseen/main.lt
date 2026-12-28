@@ -1,0 +1,5 @@
+//~ rule: program.visibility, program.child-modules, traits.method-resolution, traits.name-clashes, traits.qualified-calls
+//~ stdout:
+//~ | 4 main 7 main
+//~ | 3 6
+//~ | 401 5 1

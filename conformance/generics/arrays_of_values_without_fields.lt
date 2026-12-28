@@ -1,0 +1,36 @@
+//~ tier: meta
+//~ rule: generics.arrays, generics.array-elements, generics.array-iteration, generics.array-traits
+//~ stdout:
+//~ | [Mark {}, Mark {}, Mark {}] Mark {} 3 true
+//~ | [(Mark {}, 1), (Mark {}, 5)] (Mark {}, 5)
+//~ | Mark {} 40 Some(Mark {}) true
+//~ | Some([Mark {}, Mark {}]) [1, 1, 1]
+//~ | Some([]) [] 0
+//~ | Mark {}
+//~ | Mark {}
+
+// An array's elements may have no fields, whether its words fit in registers, are held in
+// memory or are none.
+
+use std.array
+
+type Mark = {}
+
+fn at<T, n: i64>(a: array.Array<T, n>, i: i64) -> T { a[i] }
+
+fn main() / io {
+  var marks: array.Array<Mark, 3> = [Mark {}, Mark {}, Mark {}]
+  let last = marks.len() - 1
+  marks[last] = Mark {}
+  print("{marks} {marks[last]} {marks.len()} {marks == marks}")
+  var pairs: array.Array<(Mark, i64), 2> = [(Mark {}, 1), (Mark {}, 2)]
+  pairs[1] = (Mark {}, 5)
+  print("{pairs} {at(pairs, 1)}")
+  let many: array.Array<Mark, 40> = array.fill(Mark {})
+  print("{at(many, 39)} {many.len()} {many.to_list().get(39)} {many == many}")
+  let two: Option<array.Array<Mark, 2>> = array.from_list([Mark {}, Mark {}])
+  print("{two} {marks.map(|m| 1)}")
+  let none: array.Array<Mark, 0> = []
+  print("{[none].get(0)} {none} {none.len()}")
+  for m in two.unwrap() { print("{m}") }
+}

@@ -121,7 +121,8 @@ theorem update (x : Name) (p : Path) (v : Value) :
 
 theorem perform (op : Operation) (v : Value) :
     Eval.KeepsHeld k (Eval.perform F.withWorld op v) := fun ⟨_, w⟩ hk =>
-  ⟨World.Extends.refl w, hk, fun _ w' _ hk' => ⟨World.Extends.refl w', hk'⟩⟩
+  ⟨World.Extends.refl w, hk, fun
+    | .value _, w', _, hk' | .error _, w', _, hk' => ⟨World.Extends.refl w', hk'⟩⟩
 
 theorem invoke (captured : List (Name × Value)) (params : List Param) (passed : List Passed)
     {body : Eval (τ × World) Value} (hb : Eval.KeepsHeld k body) :

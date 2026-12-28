@@ -1,7 +1,9 @@
 //! The fix of a duplicate body (docs.duplicate-body-fix): the later body replaced by a call of the
-//! first, when the two have one signature but for their names and their parameters' names, and the
-//! later's module can call the first without a new `use`.
+//! first, when the two have one signature but for their names and their parameters' names, the
+//! later's module can call the first without a new `use`, the first wouldn't call the later back, and
+//! the call gives each type parameter.
 
+use std::cell::RefCell;
 use std::fmt::Write as _;
 
 use stilt_db::{Db, Program};
@@ -12,7 +14,7 @@ use stilt_hir::{module_body, module_hir};
 
 use super::{Body, block};
 use crate::owners::{BodyOwner, Place};
-use crate::queries::{body_owner, generic_name, module_info};
+use crate::queries::{body_owner, body_summary, generic_name, module_info};
 
 /// The fix that makes `later` call `first`, whose path is `first_path`, if there is one.
 pub(super) fn call(
@@ -40,6 +42,9 @@ pub(super) fn call(
     };
     let names = |id: &GenericId| *generic_name(db, program, id.clone());
     if signature_text(signature, &names) != signature_text(later_signature, &names) {
+        return None;
+    }
+    if names_itself(db, program, later) || !determined(signature, &names) {
         return None;
     }
     let head = callee(db, program, first, later, *name, place)?;
@@ -72,6 +77,32 @@ pub(super) fn call(
         format!("call `{first_path}`, whose body this is"),
         vec![Edit::replace(range, text)],
     ))
+}
+
+/// Whether a function's body names the function, called or as a value, by its name or through its
+/// impl's trait. The same body names the later function in the first too, so a call of the first
+/// from the later would make the two call each other, which has `div` (facts.shrinking-recursion).
+fn names_itself(db: &dyn Db, program: Program, body: Body) -> bool {
+    body_summary(db, program, body.file, body.index)
+        .as_ref()
+        .is_some_and(|s| s.names.contains(&s.key))
+}
+
+/// Whether a call of a function gives each of its type and value parameters, its impl block's among
+/// them: each is in the type of a parameter or in the result type.
+fn determined(sig: &FnSig, names: &dyn Fn(&GenericId) -> Name) -> bool {
+    let given = RefCell::new(Vec::new());
+    let note = |id: &GenericId| {
+        given.borrow_mut().push(id.clone());
+        names(id)
+    };
+    let mut text = String::new();
+    for (_, ty) in &sig.params {
+        hir_ty(&mut text, ty, &note);
+    }
+    hir_ty(&mut text, &sig.ret, &note);
+    let given = given.borrow();
+    sig.type_params.iter().all(|(id, _)| given.contains(id))
 }
 
 /// How the later's module names the first function, `name` of `place`: by its name, or its

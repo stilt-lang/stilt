@@ -30,8 +30,14 @@ theorem Term.steady_nu {x : Name} {W Ls : List Name} {lower : Bool} {t : Term}
   cases t <;> simp_all [Term.steady, Copy.Frame.nu]
 
 theorem Term.steady_ne {x : Name} {W Ls : List Name} {lower : Bool} {t : Term}
-    (h : t.steady x W Ls lower = true) : t.name? ≠ some x := by
-  cases t <;> simp_all [Term.steady, Term.name?]
+    (h : t.steady x W Ls lower = true) : x ∉ t.reads := by
+  intro hx
+  cases t with
+  | val y | len y =>
+    simp only [Term.reads, List.mem_singleton] at hx
+    subst hx
+    simp [Term.steady] at h
+  | _ => simp [Term.steady] at h <;> simp [Term.reads] at hx
 
 theorem lenOr_nonneg (v : Value) : 0 ≤ v.lenOr := by
   cases v <;> simp [Value.lenOr]
@@ -270,7 +276,7 @@ theorem Outcome.sat_and {α : Type} {P P' : α → Copy.State → Prop} {B C B' 
   | .jumped .cont _, h, h' => ⟨h, h'⟩
   | .jumped (.ret _) _, _, _ => trivial
   | .performed _ _ _ _, h, h' => fun w x => Outcome.sat_and (h w x) (h' w x)
-  | .raised _ _, _, _ | .panicked _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
+  | .raised _ _, _, _ | .ended _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
 
 theorem Outcome.sat_trivial {α : Type} {P : α → Copy.State → Prop} {B C : Copy.State → Prop}
     (hP : ∀ a s, P a s) (hB : ∀ s, B s) (hC : ∀ s, C s) : ∀ {o : Outcome Copy.State α}, o.Sat P B C
@@ -279,7 +285,7 @@ theorem Outcome.sat_trivial {α : Type} {P : α → Copy.State → Prop} {B C : 
   | .jumped .cont _ => hC _
   | .jumped (.ret _) _ => trivial
   | .performed _ _ _ _ => fun _ _ => Outcome.sat_trivial hP hB hC
-  | .raised _ _ | .panicked _ _ | .outOfFuel | .stuck => trivial
+  | .raised _ _ | .ended _ _ | .outOfFuel | .stuck => trivial
 
 /-- A `for`'s iterable: its facts after it, and, over a range, the bounds its values lie
 within. -/
@@ -306,7 +312,7 @@ theorem agree_forIter {n : Nat} (hall : ∀ k ≤ n, AgreeRun (evalR D M k) (eva
       | zero => trivial
       | succ k =>
         have hok : (anOps L d F es).ok = true := by
-          simpa [an, opRes_ok] using he
+          simpa [an, keyRes_ok, midRes_ok, opRes_ok] using he
         rw [forLo_range, forHi_range]
         exact range_iter (hall k (by omega)) hok hd hF
     · have hlo : forLo L d F x body e = none := by

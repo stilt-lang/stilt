@@ -1,0 +1,208 @@
+# The mistakes of the error-tax study, each in Stilt and in Rust.
+#
+# A `planted` mistake is one of the generator's mutation suite (tools/generator/mutants.ml). Its
+# lines go at the top of the task's function in the reference solution. A mistake of the suite that
+# is no error in Rust has a `reason` in place of its Rust lines, and no pair.
+#
+# A `woven` mistake replaces the text `old` of the reference solution by `new`. Its code is what the
+# compiler reports, or `tests` when the program compiles and its tests fail.
+
+[[planted]]
+name = "type_of_let"
+task = "merge_intervals"
+stilt = { code = "E0311", lines = ["let planted: str = true"] }
+rust = { code = "E0308", lines = ["let planted: String = true;"] }
+
+[[planted]]
+name = "unknown_name"
+task = "coin_change"
+stilt = { code = "E0211", lines = ["let planted = missing"] }
+rust = { code = "E0425", lines = ["let planted = missing;"] }
+
+[[planted]]
+name = "tuple_field"
+task = "grid_path"
+stilt = { code = "E0313", lines = ["let planted = (1, 2).2"] }
+rust = { code = "E0609", lines = ["let planted = (1, 2).2;"] }
+
+[[planted]]
+name = "unknown_method"
+task = "build_order"
+stilt = { code = "E0314", lines = ['let planted = "text".shout()'] }
+rust = { code = "E0599", lines = ['let planted = "text".shout();'] }
+
+[[planted]]
+name = "missing_argument"
+task = "run_length"
+stilt = { code = "E0315", lines = ['let planted = "text".contains()'] }
+rust = { code = "E0061", lines = ['let planted = "text".starts_with();'] }
+
+[[planted]]
+name = "operator_on_text"
+task = "top_words"
+stilt = { code = "E0317", lines = ['let planted = "a" * "b"'] }
+rust = { code = "E0369", lines = ['let planted = "a" * "b";'] }
+
+[[planted]]
+name = "literal_out_of_range"
+task = "justify_text"
+stilt = { code = "E0320", lines = ["let planted: u8 = 256"] }
+rust = { code = "out of range", lines = ["let planted: u8 = 256;"] }
+
+[[planted]]
+name = "missing_case"
+task = "glob_match"
+stilt = { code = "E0329", lines = ["let planted = match true { true => 1 }"] }
+rust = { code = "E0004", lines = ["let planted = match true { true => 1 };"] }
+
+[[planted]]
+name = "if_without_else"
+task = "region_totals"
+stilt = { code = "E0323", lines = ["let planted = if true { 1 }"] }
+rust = { code = "E0317", lines = ["let planted = if true { 1 };"] }
+
+[[planted]]
+name = "type_left_open"
+task = "leaderboard"
+stilt = { code = "E0312", lines = ["let planted = []"] }
+rust = { code = "E0282", lines = ["let planted = Vec::new();"] }
+
+[[planted]]
+name = "name_bound_twice"
+task = "mean_deviation"
+stilt = { code = "E0208", lines = ["let (planted, planted) = (1, 2)"] }
+rust = { code = "E0416", lines = ["let (planted, planted) = (1, 2);"] }
+
+[[planted]]
+name = "name_of_a_type"
+stilt = { code = "E0210", lines = ["let i64 = 1"] }
+reason = "Rust lets a variable have the name of a primitive type"
+
+[[planted]]
+name = "key_path_without_a_type"
+stilt = { code = "E0324", lines = ["let planted = .len()"] }
+reason = "Rust has no key paths"
+
+[[planted]]
+name = "assignment_to_a_value"
+stilt = { code = "E0401", lines = ["(1, 2).0 = 3"] }
+reason = "Rust assigns to the field of a temporary value"
+
+[[planted]]
+name = "assignment_to_let"
+task = "parse_duration"
+stilt = { code = "E0403", lines = ["let planted = 1", "planted = 2"] }
+rust = { code = "E0384", lines = ["let planted = 1;", "planted = 2;"] }
+
+[[planted]]
+name = "list_changed_in_its_loop"
+task = "parse_config"
+stilt = { code = "E0404", lines = ["var planted = [1, 2]", "for item in planted { planted.push(item) }"] }
+rust = { code = "E0502", lines = ["let mut planted = vec![1, 2];", "for item in &planted { planted.push(*item); }"] }
+
+[[planted]]
+name = "break_outside_a_loop"
+task = "bank_ledger"
+stilt = { code = "E0216", lines = ["if true { break }"] }
+rust = { code = "E0268", lines = ["if true { break; }"] }
+
+[[planted]]
+name = "unused_value"
+stilt = { code = "E0322", lines = ['"text".len()'] }
+reason = "Rust only warns about an unused value"
+
+[[woven]]
+name = "error_not_passed_on"
+task = "evaluate_expression"
+stilt = { code = "E0505", old = "try evaluate(left, values) + evaluate(right, values)", new = "evaluate(left, values) + evaluate(right, values)" }
+rust = { code = "E0369", old = "evaluate(left, values)? + evaluate(right, values)?", new = "evaluate(left, values) + evaluate(right, values)" }
+
+[[woven]]
+name = "arm_left_out"
+task = "bank_ledger"
+stilt = { code = "E0329", old = "      Withdraw(account, amount) => try take(inout accounts, account, amount)\n", new = "" }
+rust = { code = "E0004", old = "            Operation::Withdraw { account, amount } => add(&mut accounts, account, -amount)?,\n", new = "" }
+
+[[woven]]
+name = "element_of_the_wrong_type"
+task = "merge_intervals"
+stilt = { code = "E0311", old = "None => merged.push((first, last))", new = "None => merged.push(first)" }
+rust = { code = "E0308", old = "_ => merged.push((first, last))", new = "_ => merged.push(first)" }
+
+[[woven]]
+name = "variable_not_declared_as_one"
+task = "coin_change"
+stilt = { code = "E0403", old = "var fewest", new = "let fewest" }
+rust = { code = "E0596", old = "let mut fewest", new = "let fewest" }
+
+[[woven]]
+name = "method_of_another_library"
+task = "parse_config"
+stilt = { code = "E0314", old = 'line.split_once("=")', new = 'line.partition("=")' }
+rust = { code = "E0599", old = ".split_once('=')", new = ".partition('=')" }
+
+[[woven]]
+name = "misspelt_field"
+task = "region_totals"
+stilt = { code = "E0313", old = "s.units * s.price", new = "s.unit * s.price" }
+rust = { code = "E0609", old = "sale.units * sale.price", new = "sale.unit * sale.price" }
+
+[[woven]]
+name = "option_used_as_its_value"
+task = "checkout"
+stilt = { code = "E0311", old = '''shelf.get(name) else raise "unknown product: {name}"''', new = "shelf.get(name)" }
+rust = { code = "E0609", old = '''shelf.get(name).ok_or_else(|| format!("unknown product: {name}"))?''', new = "shelf.get(name)" }
+
+[[woven]]
+name = "failure_not_in_the_signature"
+task = "parse_duration"
+stilt = { code = "E0502", old = "-> i64 / raise<str>", new = "-> i64" }
+rust = { code = "E0308", old = "-> Result<i64, String>", new = "-> i64" }
+
+[[woven]]
+name = "argument_left_out"
+task = "justify_text"
+stilt = { code = "E0315", old = "spread(line, width))", new = "spread(line))" }
+rust = { code = "E0061", old = "spread(&line, width)", new = "spread(&line)" }
+
+[[woven]]
+name = "module_not_imported"
+task = "log_summary"
+stilt = { code = "E0211", old = "use std.io\n", new = "" }
+rust = { code = "E0425", old = "use std::io::read_to_string;\n", new = "" }
+
+[[woven]]
+name = "integer_among_floats"
+task = "mean_deviation"
+stilt = { code = "E0311", old = "xs.len().to_f64()", new = "xs.len()" }
+rust = { code = "E0277", old = ".max(1) as f64", new = ".max(1)" }
+
+[[woven]]
+name = "unknown_variant"
+task = "evaluate_expression"
+stilt = { code = "E0211", old = "    Negate(inner) =>", new = "    Minus(inner) =>" }
+rust = { code = "E0599", old = "Expression::Negate { inner } =>", new = "Expression::Minus { inner } =>" }
+
+[[woven]]
+name = "text_used_as_a_list"
+task = "glob_match"
+stilt = { code = "E0314", old = "let chars = name.chars()", new = "let chars = name" }
+rust = { code = "E0308", old = "name.chars().collect()", new = "name" }
+
+[[woven]]
+name = "brace_left_open"
+task = "build_order"
+stilt = { code = "E0100", old = '''{ raise "unknown target: {need}" }''', new = '''{ raise "unknown target: {need}"''' }
+rust = { code = "unclosed delimiter", old = "    while !left.is_empty() {", new = "    while !left.is_empty() {{" }
+
+[[woven]]
+name = "rank_counted_from_zero"
+task = "leaderboard"
+stilt = { code = "tests", old = "(ahead + 1, p.name)", new = "(ahead, p.name)" }
+rust = { code = "tests", old = "(ahead as i64 + 1, p.name.clone())", new = "(ahead as i64, p.name.clone())" }
+
+[[woven]]
+name = "order_reversed"
+task = "top_words"
+stilt = { code = "tests", old = "(-n, w)", new = "(n, w)" }
+rust = { code = "tests", old = "(Reverse(*n), word.clone())", new = "(*n, word.clone())" }

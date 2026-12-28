@@ -75,6 +75,9 @@ pub struct FnSig {
     pub row: Row,
     /// Whether it is a foreign function, which C gives (c.foreign-functions).
     pub foreign: bool,
+    /// The C symbol of a foreign function that a string gives it (c.foreign-symbols), and none when
+    /// it is the function's name.
+    pub symbol: Option<String>,
     /// What a foreign function's `without` clause says its C code doesn't do, which a call of it
     /// then doesn't add (c.effects); none for any other function.
     pub trusted: crate::hir::Limits,
@@ -134,6 +137,17 @@ pub struct ImplInfo {
     pub members: Vec<MemberInfo>,
 }
 
+/// An impl of a trait that an error keeps out of the program (program.meeting-the-error-type).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptOut {
+    /// Its type constructor, where the error leaves it known.
+    pub owner: Option<Item>,
+    /// Its trait, where the error leaves it known.
+    pub trait_item: Option<Item>,
+    /// The names of its members.
+    pub members: Vec<Name>,
+}
+
 /// What a type is defined as.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TypeDefInfo {
@@ -187,6 +201,8 @@ impl TraitMethod {
 /// A trait (traits.declaring-trait).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TraitInfo {
+    /// Whether other modules may name it.
+    pub is_pub: bool,
     /// Its parameters, whose arguments each impl gives (traits.trait-parameters).
     pub params: Vec<GenericId>,
     /// The number of type arguments its `Self` takes: 0 for a trait over types, and the arity
@@ -274,6 +290,8 @@ pub struct Declarations {
     /// The members of impl blocks with errors, whose uses have the error type (errors.error-type),
     /// by type constructor where it is known.
     pub broken: Vec<(Option<Item>, Name)>,
+    /// The impls of traits that an error keeps out of the program.
+    pub kept_out: Vec<KeptOut>,
     pub(crate) problems: Vec<DeclProblem>,
 }
 
@@ -321,6 +339,7 @@ pub fn declarations(db: &dyn Db, program: Program) -> Declarations {
             file,
             path: file.path(db),
             hir: module_hir(db, program, file),
+            edition: stilt_db::edition_of(db, program, file),
         })
         .collect();
     let mut builder = Builder {

@@ -226,18 +226,24 @@ pub(crate) fn lexical(text: &str, code: Code, at: usize) -> Option<Foreign> {
     })
 }
 
-/// Whether `//` stands inside an interpolation of the string that starts `line`.
+/// Whether `//` begins a comment inside the string that starts `line`: in an interpolation, and not
+/// in the text of a string that the interpolation holds.
 fn comment_in_interpolation(line: &str) -> bool {
     let bytes = line.as_bytes();
-    let mut depth = 0usize;
+    // The strings open at `i`, each by the braces open in its interpolation: 0 in its text.
+    let mut strings = vec![0usize];
     let mut i = 1;
     while i < bytes.len() {
-        match bytes[i] {
-            b'\\' => i += 1,
-            b'{' => depth += 1,
-            b'}' => depth = depth.saturating_sub(1),
-            b'/' if depth > 0 && bytes.get(i + 1) == Some(&b'/') => return true,
-            b'"' if depth == 0 => return false,
+        match (bytes[i], strings.last_mut()) {
+            (_, None) => return false,
+            (b'\\', Some(0)) => i += 1,
+            (b'"', Some(0)) => {
+                strings.pop();
+            }
+            (b'"', Some(_)) => strings.push(0),
+            (b'{', Some(braces)) => *braces += 1,
+            (b'}', Some(braces)) => *braces = braces.saturating_sub(1),
+            (b'/', Some(1..)) if bytes.get(i + 1) == Some(&b'/') => return true,
             _ => {}
         }
         i += 1;
@@ -270,4 +276,19 @@ pub(crate) fn power(cx: &Cx<'_>) -> Option<Foreign> {
         "write `pow`",
         vec![Edit::replace(cx.through(base, exponent), written)],
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_comment_begins_in_an_interpolation_only() {
+        assert!(comment_in_interpolation(r#""{a // 2}""#));
+        assert!(comment_in_interpolation(r#""a{"b"} {c // 2}""#));
+        assert!(comment_in_interpolation(r#""a{"b{c // 2}"}""#));
+        assert!(!comment_in_interpolation(r#""a{"b // c"#));
+        assert!(!comment_in_interpolation(r#""a{"b"} // c"#));
+        assert!(!comment_in_interpolation(r#""\{a // c"#));
+    }
 }

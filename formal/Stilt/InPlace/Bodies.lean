@@ -146,7 +146,7 @@ theorem HasType.distinctParams :
     simpa [Expr.distinctParams] using HasType.distinctParams hb
   | _, _, _, _, .break _ | _, _, _, _, .continue _ => rfl
   | _, _, _, _, .return he _ => by simpa [Expr.distinctParams] using HasType.distinctParams he
-  | _, _, _, _, .perform _ _ _ _ _ he _ | _, _, _, _, .resume _ _ _ he _ => by
+  | _, _, _, _, .perform _ _ _ _ _ _ he _ | _, _, _, _, .resume _ _ _ he _ => by
     simpa [Expr.distinctParams] using HasType.distinctParams he
   | _, _, _, _, .withH _ _ hh _ _ hb _ | _, _, _, _, .withControl _ _ hh _ _ hb _ _ _ => by
     simp [Expr.distinctParams, HasType.distinctParams hh, HasType.distinctParams hb]

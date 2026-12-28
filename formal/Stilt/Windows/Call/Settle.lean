@@ -115,7 +115,7 @@ theorem Outcome.Rel.settle {env' : List (Name × Ref)} (hL : Leaves D c c' pend 
     obtain ⟨w', hres, hg⟩ := leaving_settle hL.length hL.params hG
     simp only [Outcome.leaveCall, leave_inPlace, leave_windows, Outcome.settle, hres]
     exact ⟨hp'.leave' hL, rfl, hg⟩
-  | .panicked k si', .panicked k' sw', ⟨hp', he, hG⟩ => by
+  | .ended k si', .ended k' sw', ⟨hp', he, hG⟩ => by
     subst he
     simp only [Outcome.leaveCall, leave_inPlace, leave_windows, Outcome.settle]
     exact ⟨hp'.leave' hL, rfl, hG⟩
@@ -126,20 +126,20 @@ theorem Outcome.Rel.settle {env' : List (Name × Ref)} (hL : Leaves D c c' pend 
       Outcome.Rel.settle hL hS' bound bound' (k w x) (k' w' x') (hk w x w' x' hr)⟩
   | .outOfFuel, .outOfFuel, _ => trivial
   | .stuck, .stuck, _ => trivial
-  | .done .., .raised .., h | .done .., .jumped .., h | .done .., .panicked .., h
+  | .done .., .raised .., h | .done .., .jumped .., h | .done .., .ended .., h
   | .done .., .performed .., h | .done .., .outOfFuel, h | .done .., .stuck, h
-  | .raised .., .done .., h | .raised .., .jumped .., h | .raised .., .panicked .., h
+  | .raised .., .done .., h | .raised .., .jumped .., h | .raised .., .ended .., h
   | .raised .., .performed .., h | .raised .., .outOfFuel, h | .raised .., .stuck, h
-  | .jumped .., .done .., h | .jumped .., .raised .., h | .jumped .., .panicked .., h
+  | .jumped .., .done .., h | .jumped .., .raised .., h | .jumped .., .ended .., h
   | .jumped .., .performed .., h | .jumped .., .outOfFuel, h | .jumped .., .stuck, h
-  | .panicked .., .done .., h | .panicked .., .raised .., h | .panicked .., .jumped .., h
-  | .panicked .., .performed .., h | .panicked .., .outOfFuel, h | .panicked .., .stuck, h
+  | .ended .., .done .., h | .ended .., .raised .., h | .ended .., .jumped .., h
+  | .ended .., .performed .., h | .ended .., .outOfFuel, h | .ended .., .stuck, h
   | .performed .., .done .., h | .performed .., .raised .., h | .performed .., .jumped .., h
-  | .performed .., .panicked .., h | .performed .., .outOfFuel, h | .performed .., .stuck, h
+  | .performed .., .ended .., h | .performed .., .outOfFuel, h | .performed .., .stuck, h
   | .outOfFuel, .done .., h | .outOfFuel, .raised .., h | .outOfFuel, .jumped .., h
-  | .outOfFuel, .panicked .., h | .outOfFuel, .performed .., h | .outOfFuel, .stuck, h
+  | .outOfFuel, .ended .., h | .outOfFuel, .performed .., h | .outOfFuel, .stuck, h
   | .stuck, .done .., h | .stuck, .raised .., h | .stuck, .jumped .., h
-  | .stuck, .panicked .., h | .stuck, .performed .., h | .stuck, .outOfFuel, h => nomatch h
+  | .stuck, .ended .., h | .stuck, .performed .., h | .stuck, .outOfFuel, h => nomatch h
 
 end Windows
 

@@ -1,0 +1,105 @@
+//~ tier: systems
+//~ rule: c.types-c-takes, c.records, c.element-types, c.lending-buffer, c.module-std-c
+
+// A record in a `c.Ptr` is a C record, whose fields C holds, or a handle type. C takes its address
+// and not the record. Nothing is read, written, moved or lent through the address of a handle type,
+// whose size C doesn't show.
+
+use std.array
+use std.c
+
+type User = { id: u32, name: str }
+
+type Scores = { values: List<i32> }
+
+type Pair<T> = { first: T, second: T }
+
+type Nothing = { bytes: array.Array<u8, 0> }
+
+type Unit = { id: i32, nothing: () }
+
+type Holder = { user: c.Ptr<User> }
+
+type Deep = { id: u8, holder: Holder }
+
+type Opened = { file: File }
+
+type File = {}
+
+type Choice = | Left | Right
+
+type Chosen = { choice: Choice }
+
+type Point = { x: f64, y: f64 }
+
+type Polygon = { points: c.Ptr<Point>, corners: array.Array<array.Array<Point, 2>, 3>, name: c.Str, file: c.Ptr<File> }
+
+extern fn text(user: c.Ptr<User>) -> i32 //~ ERROR E0353
+
+extern fn list(scores: c.Ptr<Scores>) -> i32 //~ ERROR E0353
+
+extern fn generic(pair: c.Ptr<Pair<i32>>) -> i32 //~ ERROR E0353
+
+extern fn empty(nothing: c.Ptr<Nothing>) -> i32 //~ ERROR E0353
+
+extern fn unit(unit: c.Ptr<Unit>) -> i32 //~ ERROR E0353
+
+extern fn through(holder: c.Ptr<Holder>) -> i32 //~ ERROR E0353
+
+extern fn deep(deep: c.Ptr<c.Ptr<Deep>>) -> i32 //~ ERROR E0353
+
+extern fn opened(opened: c.Ptr<Opened>) -> i32 //~ ERROR E0353
+
+extern fn chosen(chosen: c.Ptr<Chosen>) -> i32 //~ ERROR E0353
+
+extern fn elements(all: c.Ptr<array.Array<Point, 4>>) -> i32 //~ ERROR E0353
+
+extern fn by_value(point: Point) -> f64 //~ ERROR E0353
+
+extern fn given(id: i32) -> Point //~ ERROR E0353
+
+extern fn handle(file: File) //~ ERROR E0353
+
+extern fn area(polygon: c.Ptr<Polygon>, names: c.Ptr<c.Str>, file: c.Ptr<File>) -> f64
+
+fn read(file: c.Ptr<File>) -> File {
+  unsafe because "file is open" { file.read() } //~ ERROR E0353
+}
+
+fn write(user: c.Ptr<User>, value: User) {
+  unsafe because "user has room for one" { user.write(value) } //~ ERROR E0353
+}
+
+fn moved(file: c.Ptr<File>) -> c.Ptr<File> {
+  file.offset(1) //~ ERROR E0353
+}
+
+fn second<T>(p: c.Ptr<T>) -> c.Ptr<T> {
+  p.offset(1) //~ ERROR E0353
+}
+
+fn lent(files: List<File>) -> bool {
+  files.with_ptr(|p| p.is_null()) //~ ERROR E0353
+}
+
+fn changed(inout users: List<User>) -> bool {
+  users.with_mut_ptr(|p| p.is_null()) //~ ERROR E0353
+}
+
+fn blank() -> User {
+  c.zero() //~ ERROR E0353
+}
+
+fn blank_of<T>() -> T {
+  c.zero() //~ ERROR E0353
+}
+
+fn accepted(points: List<Point>, p: c.Ptr<Point>, names: List<c.Str>) -> f64 {
+  let origin: Point = c.zero()
+  let none: c.Str = c.zero()
+  let lent = points.with_ptr(|q| q.address() == p.offset(1).address())
+  let named = names.with_ptr(|q| q.is_null())
+  if lent || named || none.is_null() { origin.x } else { 1.0 }
+}
+
+fn main() {}

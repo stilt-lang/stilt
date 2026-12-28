@@ -23,6 +23,12 @@ theorem Row.io_not_mem_withRaise {η : REnv} {ρ : Row} {E : Ty} (h : STy.io ∉
     STy.io ∉ (ρ.withRaise E).close η := fun hm =>
   h (Row.labels_withRaise _ hm trivial)
 
+/-- The row of an operation, its effect added, that fits within a row without `io` holds none. -/
+theorem Row.Within.silent {η : REnv} {ρ r : Row} {E : Name} (hw : (r.withEffect E).Within ρ)
+    (h : STy.io ∉ ρ.close η) : r.io = false :=
+  Bool.eq_false_iff.2 fun hr =>
+    h (hw.close η _ (Row.mem_close.2 (.inr (.inr (.inr (.inr ⟨hr, rfl⟩))))))
+
 /-- A row and the row of a `with`'s block built from it hold the same `io`. -/
 theorem Row.io_not_mem_withEffect {η : REnv} {ρ : Row} {E : Name} (h : STy.io ∉ ρ.close η) :
     STy.io ∉ (ρ.withEffect E).close η := fun hm => by

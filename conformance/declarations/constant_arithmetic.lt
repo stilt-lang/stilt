@@ -1,0 +1,85 @@
+//~ rule: declarations.constant-arithmetic, declarations.constant-expressions, numbers.integer-panics, numbers.division-and-remainder, numbers.wrapping, numbers.shifts, numbers.shift-amounts, numbers.bitwise-operators
+//~ stdout:
+//~ | 255 -128 -32 -3 -1
+//~ | 4 254 -56
+//~ | 1024 -128 1 -1
+//~ | 2 15 12 240 -1
+//~ | 12 11 -12 4 -3
+//~ | 16 32
+//~ | 9223372036854775806 9223372036854775807
+//~ | 4096 8
+//~ | (4, 250) [3, 6] Grid { cells: 12 } Some(2)
+
+// Each result is at an edge of its type, or shows how the operator rounds, wraps or shifts.
+const TOP: u8 = 200 + 55
+const LOW: i8 = -100 - 28
+const AREA: i32 = -4 * 8
+const HALF: i64 = -7 / 2
+const REST: i64 = -7 % 2
+
+const AROUND: u8 = 250 +% 10
+const UNDER: u8 = 3 -% 5
+const TWICE: i8 = 100 *% 2
+
+const KIB: i64 = 1 << 10
+const TOP_BIT: i8 = 1 << 7
+const LAST_BIT: u64 = 18446744073709551615 >> 63
+const SIGN: i8 = -128 >> 7
+
+const BOTH: u8 = 0b1010 & 0b0110
+const EITHER: u8 = 0b1010 | 0b0101
+const ONE_OF: u8 = 0b1010 ^ 0b0110
+const HIGH: u8 = !0b1111
+const NONE_SET: i64 = !0
+
+const ROWS: i64 = 3
+const COLS: i64 = 4
+const CELLS: i64 = ROWS * COLS
+const LAST: i64 = (ROWS - 1) * COLS + COLS - 1
+const BACK: i64 = ROWS * -COLS
+const NEXT: i64 = ROWS - -1
+const MINUS: i64 = -(1 + 2)
+
+// The amount of a shift has a type of its own.
+const WIDTH: u8 = 4
+const WIDE: i64 = 1 << WIDTH
+const WIDER: i64 = 1 << (WIDTH + 1)
+
+const NEAR: i64 = i64.MAX - 1
+const MIDDLE: u64 = u64.MAX / 2
+
+type Page = { at: i64 }
+
+impl Page {
+  const BITS: i64 = 12
+  const SIZE: i64 = 1 << Page.BITS
+}
+
+trait Sided {
+  const SIDES: i64
+}
+
+impl Sided for Page {
+  const SIDES: i64 = 4
+}
+
+const CORNERS: i64 = Page.SIDES * 2
+
+type Grid = { cells: i64 }
+
+const PAIR: (i64, u8) = (ROWS + 1, 255 - 5)
+const SIZES: List<i64> = [ROWS, ROWS * 2]
+const GRID: Grid = Grid { cells: ROWS * COLS }
+const FOUND: Option<i64> = Some(1 + 1)
+
+fn main() / io {
+  print("{TOP} {LOW} {AREA} {HALF} {REST}")
+  print("{AROUND} {UNDER} {TWICE}")
+  print("{KIB} {TOP_BIT} {LAST_BIT} {SIGN}")
+  print("{BOTH} {EITHER} {ONE_OF} {HIGH} {NONE_SET}")
+  print("{CELLS} {LAST} {BACK} {NEXT} {MINUS}")
+  print("{WIDE} {WIDER}")
+  print("{NEAR} {MIDDLE}")
+  print("{Page.SIZE} {CORNERS}")
+  print("{PAIR} {SIZES} {GRID} {FOUND}")
+}

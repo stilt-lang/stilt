@@ -1,0 +1,58 @@
+//~ rule: builds.same-meaning
+//~ run-output: "12 3 1 1 6"
+
+// A loop that writes to `xs` may test once, before it starts, whether something else holds the
+// list, only if nothing in the loop gives the list a second holder. The first keeps a list of each
+// turn, whose first elements are 0, 1 and 2. In the second, `xs` is `zs` again at each turn. In the
+// last three, only some ways to the write leave `xs` alone with its list.
+
+fn kept_each_turn(zs: List<i64>) -> i64 {
+  var xs = zs
+  var lists = []
+  for i in 0..3 {
+    xs[0] = i
+    lists.push(xs)
+  }
+  lists[0][0] *% 100 +% lists[1][0] *% 10 +% lists[2][0]
+}
+
+fn assigned_each_turn(zs: List<i64>) -> i64 {
+  var s = 0
+  for i in 0..3 {
+    var xs = zs
+    s = s +% xs[0]
+    xs[0] = i +% 5
+  }
+  s
+}
+
+fn in_one_branch(zs: List<i64>, k: i64) -> i64 {
+  var xs = zs
+  if k > 0 { xs[0] = 7 }
+  xs[0] = 2
+  zs[0]
+}
+
+fn in_a_loop_never_run(zs: List<i64>, k: i64) -> i64 {
+  var xs = zs
+  for i in 0..k { xs[0] = i }
+  xs[0] = 2
+  zs[0]
+}
+
+fn given_back(zs: List<i64>) -> i64 {
+  var xs = zs
+  var s = 0
+  for i in 0..3 {
+    if i == 1 { xs = zs }
+    s = s +% zs[0] +% zs[1] -% 1
+    xs[0] = 4
+    xs[1] = 4
+  }
+  s
+}
+
+fn main() / io {
+  let zs = [1, 2, 3]
+  print("{kept_each_turn(zs)} {assigned_each_turn(zs)} {in_one_branch(zs, 0)} {in_a_loop_never_run(zs, 0)} {given_back(zs)}")
+}

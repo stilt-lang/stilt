@@ -19,8 +19,10 @@ namespace Sim
 /-- A performance of a safe value (handlers.performing-operation). -/
 theorem perform (shared : Name → Bool) {op : Operation} {v : Value} (hv : v.Safe) :
     Sim Value.Safe (Eval.perform Copy.memory op v) (Eval.perform (memory shared) op v) :=
-  fun _ s hs => ⟨⟨rfl, rfl, hv, hs, Follows.refl s.1⟩, fun _ _ _ _ ⟨hw, hws, hx⟩ =>
-    ⟨hw, hws, ⟨hs.1, hs.2.1, hx⟩, Follows.refl s.1⟩⟩
+  fun _ s hs => ⟨⟨rfl, rfl, hv, hs, Follows.refl s.1⟩, fun
+    | .value _, _, .value _, _, ⟨hw, hws, hx⟩ | .error _, _, .error _, _, ⟨hw, hws, hx⟩ =>
+      ⟨hw, hws, ⟨hs.1, hs.2.1, hx⟩, Follows.refl s.1⟩
+    | .value _, _, .error _, _, h | .error _, _, .value _, _, h => h.elim⟩
 
 /-- What the two runs relate from `s` they relate at the frames of a state of each model that
 agree and follow from `s`, in the worlds they relate. -/
@@ -49,6 +51,7 @@ theorem handleWith {D : Decls} (shared : Name → Bool) {run : Expr → Eval Cop
   refine Outcome.Rel.handleWith (R := Corr.relation Value.Safe s.1)
     (C := fun c c' => c = c' ∧ c.Safe)
     (fun _ _ _ _ _ _ h => h.1.symm) (fun n => ?_) ?_ (fun _ _ _ _ _ h => ⟨h.1, h.2.1, h.2.2.1.2.2⟩)
+    (fun _ _ _ _ _ h => ⟨h.1, h.2.1, h.2.2.1.2.2⟩) (fun _ _ _ _ h => ⟨rfl, h.2.2⟩)
     (fun _ _ _ _ _ h => ⟨h.2.1, h.2.2.1, h.2.2.2.1.2.2⟩)
     (fun _ _ _ _ h => lifts shared h.2.2.1 h.2.2.2) (hm fr s hs)
   · unfold ClauseRel

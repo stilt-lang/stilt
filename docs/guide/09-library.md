@@ -274,6 +274,8 @@ STRASSE οδοσ STRAßE
 true true true
 ```
 
+A January release can move the tables to a later version of Unicode, and no other release changes them ([versions.unicode-kept](../../reference/21-versions.md#versions.unicode-kept)). Results then change only for text that holds a character the later version adds or corrects. If you store data made from the tables, such as keys folded by `text.lower`, store `text.unicode_version()` beside it. Make the data again when the two differ.
+
 `text.upper` leaves out the mappings that depend on the language or the surrounding text, so every final `Σ` lowercases to `σ` ([std.text](../../reference/17-std.md#std.text)).
 
 ### Regular expressions
@@ -319,7 +321,7 @@ These are the methods of `List<T>`, by job:
 | --- | --- |
 | `List.new`, `List.repeat`, `List.generate` | Build a list. A literal such as `[a, b]` builds one too |
 | `len`, `is_empty`, `get`, `first`, `last` | Read the length or an element. `xs[i]` reads one and panics out of range |
-| `push`, `pop`, `insert`, `remove`, `swap`, `extend`, `clear`, `truncate`, `retain`, `dedup` | Change the list in place |
+| `push`, `pop`, `insert`, `remove`, `pop_at`, `swap`, `extend`, `clear`, `truncate`, `retain`, `dedup` | Change the list in place |
 | `map`, `filter`, `filter_map`, `flat_map`, `fold`, `scan`, `reduce` | Transform the elements |
 | `any`, `all`, `find`, `find_index`, `index_of`, `contains`, `count` | Search |
 | `min`, `max`, `min_by`, `max_by` | The smallest or largest element |
@@ -328,6 +330,8 @@ These are the methods of `List<T>`, by job:
 | `take`, `skip`, `take_last`, `skip_last`, `take_while`, `skip_while`, `split_at`, `slice`, `chunks`, `windows` | Cut out a part |
 | `partition`, `group_by`, `count_by`, `distinct`, `deduped` | Group the elements |
 | `concat`, `zip`, `enumerate`, `reversed`, `List.flatten`, `List.unzip` | Combine and rearrange |
+
+`xs.remove(i)` gives element `i` and panics out of range. `xs.pop_at(i)` gives it in an `Option`, and is `None` there.
 
 Some methods need more of the element type. `contains`, `index_of`, `dedup` and `deduped` need `Eq`, `distinct` needs `Eq` and `Hash`, and `sorted`, `min`, `max` and `binary_search` need `Ord`. A key path such as `.hp` can stand for a callback that reads a field ([Key paths](03-expressions.md#key-paths)):
 
@@ -827,7 +831,7 @@ Embercat, Tidepup
 127 no no-such-tool
 ```
 
-A **status** is the code the program exited with, from 0 to 255, or `-n` when signal `n` ended it. A program name without a `/` is looked up in `PATH`. A program that can't start raises an `IoError`, such as `NotFound` with its name ([std.process-starting](../../reference/17-std.md#std.process-starting)).
+A **status** is the code the program exited with, from 0 to 255, or `-n` when signal `n` ended it. A program name without a `/` is looked up in `PATH`. A program that can't start raises an `IoError` with its name: `NotFound` when there is no such file, and `Other` when the file is there but can't run, as a script whose interpreter is missing ([std.process-starting](../../reference/17-std.md#std.process-starting)).
 
 A `Child` runs beside the program that started it, and its methods take it `inout`. `wait` closes its input, waits for it to end and gives its status, and keeps the rest of its output for later reads:
 
@@ -867,6 +871,7 @@ A **listener** waits for connections on a port, and a **stream** is one connecti
 | `write`, `write_bytes`, `read_line`, `read_bytes`, `read_all`, `set_timeout`, `close_write` | Write to and read from a stream |
 | `net.socket`, `send_to`, `receive` | Send and receive UDP datagrams |
 | `net.with_connection`, `net.with_listener`, `net.with_socket` | Open a handle for a callback, and close it however the callback ends |
+| `closing` | Give an open stream, as one that `accept` gave, to a callback, and close it however the callback ends |
 
 A failed connect, listen or write raises an `IoError` that names the address, such as `Other("127.0.0.1:8080")` for a refused connection. A read gives `None` or the text so far at the end of the connection, and the same when it fails or times out. The system holds what a stream writes until the other end reads it, so one program can be both ends:
 
@@ -889,7 +894,7 @@ fn main() / {io, raise<io.IoError>} {
 Some("Embercat enters the arena")
 ```
 
-A handle stays open until `close()`, and a raise between opening and closing skips the close. `net.with_connection` and its two siblings close the handle when their callback returns, and when a raise passes through it, so the connection never outlives its use:
+A handle stays open until `close()`, and a raise between opening and closing skips the close. `net.with_connection` and its two siblings close the handle when their callback returns, and when a raise passes through it, so the connection never outlives its use. `closing` does the same for a stream that is already open:
 
 ```stilt
 use std.io
@@ -899,7 +904,7 @@ fn main() / {io, raise<io.IoError>} {
   var listener = try net.listen("127.0.0.1", 0)
   try net.with_connection("127.0.0.1", listener.port(), |inout s| { try s.write("Embercat") })
   var server = try listener.accept()
-  print(server.read_all())
+  server.closing(|inout s| print(s.read_all()))
 }
 ```
 
@@ -973,7 +978,7 @@ fn main() / {io, raise<io.IoError>} {
 }
 ```
 
-An `http.Error` is `Io` for a connection that failed, `Url` for a URL the client can't fetch, or `Message` for a message that isn't HTTP/1.1. The client speaks no TLS, so it fetches `http://` URLs only, and an `https://` URL raises `Url`. Each connection carries one request and closes after the answer, so `serve` answers one client at a time ([std.http](../../reference/17-std.md#std.http)).
+An `http.Error` is `Io` for a connection that failed, `Url` for a URL the client can't fetch, or `Message` for a message that isn't HTTP/1.1. A request or a response with a line break in its target or in a header isn't, so writing it raises `Message` and sends nothing. The client speaks no TLS, so it fetches `http://` URLs only, and an `https://` URL raises `Url`. Each connection carries one request and closes after the answer, so `serve` answers one client at a time ([std.http](../../reference/17-std.md#std.http)).
 
 ## Random numbers
 

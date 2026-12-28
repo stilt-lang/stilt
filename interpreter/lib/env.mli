@@ -95,6 +95,7 @@ type trait_info = {
       (** The methods that a syntax error leaves without a signature: every use
           of them has the error type, and an impl may hold them or not
           (errors.broken-parts). *)
+  public : bool;  (** Whether other modules may name it (program.visibility). *)
 }
 
 type operation_sig = Env_tables.operation_sig = {
@@ -136,6 +137,9 @@ val effect_info : t -> Hir.item -> effect_info option
 val is_foreign : t -> Hir.item -> bool
 (** Whether a function is foreign, which C gives (c.foreign-functions). *)
 
+val c_symbol : t -> Hir.item -> string option
+(** A foreign function's C symbol (c.foreign-symbols). *)
+
 val inherent_members : t -> Hir.item -> member list
 (** The members of every inherent impl of a type constructor. *)
 
@@ -163,6 +167,17 @@ val record_fields : t -> Types.ty -> (string * Types.ty) list option
 
 val is_pack : t -> Hir.var -> bool
 (** Whether a type parameter is a pack (variadics.packs). *)
+
+(** Whose row a row is: a function's, an inherent member's, by its type
+    constructor and name, or a trait's method's, by its trait and name. *)
+type row_owner = Env_tables.row_owner =
+  | Function_row of Hir.item
+  | Member_row of Hir.item * string
+  | Trait_row of Hir.item * string
+
+val raising_error : t -> row_owner -> t
+(** The environment where a row also raises the error type
+    (errors.rows-that-lack-a-raise). *)
 
 val synthetic : ?loc:Ast.loc -> string -> Hir.var
 (** A new variable that no declaration has, such as the [Self] parameter of a
@@ -193,6 +208,9 @@ val passing : fn_sig -> bool list
 type answer =
   | Yes
   | No
+  | Kept_out
+      (** No, and an impl that an error keeps out of the program may be one that
+          is missing (program.meeting-the-error-type). *)
   | Unknown  (** It depends on a type variable that isn't solved yet. *)
 
 val implements : t -> bounds -> Types.ty -> Hir.item -> answer

@@ -1,0 +1,7 @@
+pub type Sale = { region: str, units: i64, price: i64 }
+
+pub fn region_totals(sales: List<Sale>, least: i64) -> Map<str, i64> {
+  var totals = Map.with_default(0)
+  for s in sales { totals[s.region] += s.units * s.price }
+  totals.filter(|_, total| total >= least)
+}

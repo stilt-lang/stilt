@@ -100,6 +100,7 @@ impl Resolver<'_> {
             body: None,
             procedural: f.is_macro(),
             foreign: f.is_foreign(),
+            symbol: f.symbol().map(|s| string_value(&s)),
         };
         if f.is_macro() {
             self.check_macro(f, &decl);

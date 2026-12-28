@@ -16,7 +16,12 @@ fn call(g: fn<n: i64>(array.Array<i64, n>)) {} //~ ERROR E0100
 // A pack is a list of types.
 fn packed<..n: i64>() {} //~ ERROR E0100
 
-// A value argument is never computed.
+// A value argument is never computed, even from constants, which a constant can hold.
 fn grow<n: i64>(a: array.Array<i64, n + 1>) {} //~ ERROR E0100
+
+const ROWS: i64 = 3
+const COLS: i64 = 4
+
+fn board(a: array.Array<i64, ROWS * COLS>) {} //~ ERROR E0100
 
 fn main() {}

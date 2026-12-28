@@ -1,5 +1,5 @@
 //~ tier: meta
-//~ rule: syntax.quotes, macros.quote, macros.splices
+//~ rule: syntax.quotes, syntax.grammar-errors, macros.quote, macros.splices
 
 use std.meta
 
@@ -17,6 +17,28 @@ fn broken_pattern() -> meta.Pattern {
 
 fn broken_field() -> meta.FieldInit {
   quote field { 1 } //~ ERROR E0100
+}
+
+// A `$` here could begin a splice, so the error is at the `..`, which makes it a spread's.
+fn spread_statement() -> meta.Expr {
+  quote {
+    $
+      ..x //~ ERROR E0100
+  }
+}
+
+fn spread_operand() -> meta.Expr {
+  quote {
+    1 + $
+      ..x //~ ERROR E0100
+  }
+}
+
+fn spread_type() -> meta.Type {
+  quote type {
+    $
+      ..x //~ ERROR E0100
+  }
 }
 
 // `$` stands only in quotes and in pattern macros' declarations.

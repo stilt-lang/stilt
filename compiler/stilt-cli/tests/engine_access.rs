@@ -1,10 +1,12 @@
 //! Who an engine answers (engines.private and engines.toolchains): the user who started it,
 //! through a directory and a socket that no other user may open, and commands of its own build
-//! of the compiler. Each test's commands find their engines' directory in a temporary directory
-//! of the test's own.
+//! of the compiler; and what a command says of an engine that died before it answered. Each
+//! test's commands find their engines' directory in a temporary directory of the test's own.
 
 use std::fs::{self, Permissions};
+use std::io::Read as _;
 use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, PermissionsExt as _};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
@@ -70,6 +72,36 @@ impl Program {
             .filter(|line| line.ends_with(&mark))
             .map(str::to_owned)
             .collect()
+    }
+
+    /// The file of the program's engine with this extension, once one has started.
+    fn file(&self, extension: &str) -> PathBuf {
+        fs::read_dir(self.engines_dir())
+            .expect("the directory can be read")
+            .map(|entry| entry.expect("an entry").path())
+            .find(|path| path.extension().is_some_and(|e| e == "lock"))
+            .expect("an engine's lock file")
+            .with_extension(extension)
+    }
+
+    /// The output of `test`, whose engine takes the command and ends without an answer, as one
+    /// that dies then does: this listens in its place, and leaves its socket.
+    fn unanswered(&self) -> Output {
+        let socket = self.file("sock");
+        let _ = fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket).expect("the socket can be made");
+        let engine = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("the command connects");
+            let _ = stream.read(&mut [0; 16]);
+        });
+        let output = self.command(Path::new(STILT), &["test", "--json", "."]);
+        engine.join().expect("the engine ends");
+        assert!(output.status.success(), "{output:?}");
+        assert!(
+            common::stdout(&output).contains("\"done\":true"),
+            "the command ran in its own process: {output:?}"
+        );
+        output
     }
 
     /// Waits until `done` holds of the engines that hold the program.
@@ -183,5 +215,38 @@ fn a_command_of_another_build_runs_alone_and_stops_the_engine() {
     program.wait_for(
         "the next command starts an engine of its build",
         |engines| engines.len() == 1 && engines[0].starts_with(&started),
+    );
+}
+
+#[test]
+fn a_command_whose_engine_died_says_why_and_runs_without_it() {
+    let program = Program::new("died");
+    let checked = program.command(Path::new(STILT), &["check", "."]);
+    assert!(checked.status.success(), "{checked:?}");
+    let killed = Command::new("pkill")
+        .args(["-SEGV", "-f"])
+        .arg(format!(" engine {}$", program.dir.display()))
+        .status()
+        .expect("pkill runs");
+    assert!(killed.success(), "an engine ran");
+    program.wait_for("the engine ends", <[String]>::is_empty);
+    let died = format!(
+        "stilt: the engine of {} died before it answered, so the command runs without an engine\n",
+        program.dir.display()
+    );
+    let log = program.file("log");
+    let stderr = common::stderr(&program.unanswered());
+    let fault = format!(
+        "{died}note: its log, {}, says `fatal: segmentation fault at address 0x",
+        log.display()
+    );
+    assert!(stderr.starts_with(&fault), "{stderr}");
+    assert!(stderr.contains("`; please report it at "), "{stderr}");
+    fs::write(&log, "").expect("the log can be written");
+    assert_eq!(
+        common::stderr(&program.unanswered()),
+        format!(
+            "{died}note: it wrote no error, as when the system kills a process to free memory\n"
+        )
     );
 }

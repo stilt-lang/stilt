@@ -86,6 +86,9 @@ pub(crate) struct Parser<'t> {
     /// What else the grammar takes at the token under the cursor, after a list's element: a
     /// `,`, besides the bracket that ends the list.
     hint: Option<Expected>,
+    /// Where a `without` that no `{` follows comes after a function type, whose limits it could
+    /// have begun (syntax.function-type-limits).
+    without: Option<usize>,
 }
 
 impl<'t> Parser<'t> {
@@ -104,6 +107,7 @@ impl<'t> Parser<'t> {
             undone: 0,
             quotes: 0,
             hint: None,
+            without: None,
         }
     }
 
@@ -235,6 +239,13 @@ impl<'t> Parser<'t> {
         self.hint = Some(Expected::CommaOr(close));
     }
 
+    /// Notes that the `without` under the cursor could begin a function type's limits. If nothing
+    /// else can take it, the syntax error is at the token after it, which isn't the `{` that they
+    /// need (syntax.grammar-errors).
+    pub(crate) fn hint_limits(&mut self) {
+        self.without = Some(self.pos);
+    }
+
     /// Whether the token under the cursor is a `>` that closes a list of type arguments: a `>`,
     /// the second half of a `>>`, or a `>>` that also closes the list around this one.
     pub(crate) fn at_closing_angle(&self) -> bool {
@@ -276,11 +287,20 @@ impl<'t> Parser<'t> {
     }
 
     fn push_error(&mut self, expected: Option<Expected>) {
-        self.errors.push(ParseError {
-            token: self.pos,
-            expected,
-        });
-        self.past_at.push(self.past.get() || self.pos >= self.watch);
+        let error = if self.without == Some(self.pos) {
+            ParseError {
+                token: self.pos + 1,
+                expected: Some(Expected::Token(L_CURLY)),
+            }
+        } else {
+            ParseError {
+                token: self.pos,
+                expected,
+            }
+        };
+        self.errors.push(error);
+        self.past_at
+            .push(self.past.get() || error.token >= self.watch);
     }
 
     /// Reads tokens into an error node up to one of `stop` outside brackets, a closing bracket
@@ -374,6 +394,7 @@ impl<'t> Parser<'t> {
         self.pos = at.pos;
         self.half = false;
         self.hint = None;
+        self.without = None;
         self.quotes = at.quotes;
     }
 

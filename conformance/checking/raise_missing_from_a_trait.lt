@@ -1,0 +1,63 @@
+//~ rule: errors.rows-that-lack-a-raise, effects.missing-effects
+
+type Problem = | Empty
+
+trait Source {
+  fn next(self) -> i64
+
+  fn peek(self) -> i64
+
+  fn both(self) -> i64 {
+    if self.peek() == 0 { raise Empty } //~ ERROR E0502
+    try self.next()
+  }
+
+  fn size(self) -> i64
+}
+
+type Ones = { count: i64 }
+
+type Twos = { count: i64 }
+
+impl Source for Ones {
+  // Calls are checked against the trait's row, so it is the row that lacks the raise.
+  fn next(self) -> i64 {
+    if self.count == 0 { raise Empty } //~ ERROR E0502
+    1
+  }
+
+  fn peek(self) -> i64 / raise<Problem> { raise Empty } //~ ERROR E0307
+
+  fn size(self) -> i64 { self.count }
+}
+
+impl Source for Twos {
+  fn next(self) -> i64 { 2 }
+
+  fn peek(self) -> i64 { 2 }
+
+  fn size(self) -> i64 { self.count }
+}
+
+fn through_a_bound<S: Source>(s: S) -> i64 / raise<Problem> { try s.next() + try s.both() }
+
+fn of_ones(s: Ones) -> i64 { try s.peek() catch Empty => 0 }
+
+fn of_twos(s: Twos) -> i64 { try s.next() catch Empty => 0 }
+
+fn sized<S: Source>(s: S) -> i64 { try s.size() } //~ WARN W0500
+
+test "both" { assert Result.of(|| try Twos { count: 1 }.both()) == Ok(2) }
+
+// The row of a trait that another package declares isn't this program's to change, so the body
+// is at fault, and a `try` of the method marks nothing.
+impl Show for Ones {
+  fn show(self) -> str {
+    if self.count < 0 { raise Empty } //~ ERROR E0502
+    "ones"
+  }
+}
+
+fn shown(s: Ones) -> str { try s.show() } //~ WARN W0500
+
+fn main() {}

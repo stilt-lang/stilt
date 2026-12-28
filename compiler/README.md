@@ -45,7 +45,7 @@ text ─ stilt-syntax ─▶ lossless tree (one per file)
 
 1. **Parsing.** `stilt_db::parse` turns a file into a lossless tree. A file with a syntax error is read a part at a time, and each part keeps its first error (errors.parts).
 2. **Names.** `stilt_hir::def_map` lists the modules, `module_scope` gives each module's names, `declarations` every signature without positions, and `resolve_module` resolves a module's bodies. Uses of pattern macros expand where they are written (`stilt-hir/src/lower/expand.rs`); a procedural macro's use asks the host, `stilt-meta`, which runs the macro's typed body in its own interpreter and gives back tokens.
-3. **Types.** `stilt_types::infer_body` checks one body against the signatures it names and elaborates it into a `tast::TypedBody`. The analyses that read typed bodies follow it, and `check_in_parallel` gives a program's diagnostics, in the same order on any number of threads.
+3. **Types.** `stilt_types::infer_body` checks one body against the signatures it names and elaborates it into a `tast::TypedBody`. The analyses that read typed bodies follow it, and `check_in_parallel` gives a program's diagnostics, in the same order on any number of threads. When a function raises and its row doesn't say so, the bodies with a diagnostic are checked again as if it did (`stilt-types/src/queries/raising.rs`). The command line lists a cause before what it may have caused (`stilt-cli/src/report/order.rs`).
 4. **MIR.** `stilt_mir::functions` lowers one function, and its closures, to a control-flow graph over word-sized locals; a value is the words of its type's layout. `stilt_mir::Walk` finds what the entry reaches.
 5. **Counting.** `stilt-rc` infers which parameters each function consumes (`stilt_rc::consumed`), inserts the `Dup` and `Drop` statements, and builds a new value in the memory of one released on the same path, handing over its fields' counts (`stilt-rc/src/reuse.rs`).
 6. **Code.** A debug build compiles the counted MIR with Cranelift (`stilt_codegen_clif::jit` and `object`); a release build specializes it and writes it as C (below).
@@ -101,6 +101,16 @@ The facts of [the table of facts](../reference/15-facts.md#facts.inferred-facts)
 4. links the objects with the target's runtime by `rust-lld`, as a debug build does (`stilt-cli/src/link.rs`).
 
 The clang is the one `STILT_CC` names or the toolchain's (`stilt-cli/src/release/compiler.rs`). `STILT_C_DIR` keeps a build's C in a directory, to read it.
+
+## Packages from C headers
+
+`stilt new --header` (`stilt-cli/src/new/header.rs`) runs the same clang on the header three times, and reads what it prints:
+
+1. the text after the preprocessor, with each `#define` in its place (`source.rs`), which gives the macros, the files that each file includes, and one order for macros and declarations;
+2. the syntax tree as JSON (`tree.rs`, `decls.rs`), or the error that the command reports;
+3. the tree again, with questions written in C after the header (`probes.rs`): the type of each function and member, the offset of each member, the size of each struct and number, and the value of each macro. Clang answers in the tree, so `stilt` computes no C expression, and a struct is a C record only when each offset is the one that a record gives (`records.rs`).
+
+`items.rs` chooses the declarations and the reasons of what is left out, `names.rs` and `docs.rs` give the names and the doc comments, and `module.rs` writes the module. The archive of clang holds no header, so `new/header/include/` holds those that come with a C compiler.
 
 ## Where to start
 

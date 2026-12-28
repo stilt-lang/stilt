@@ -23,6 +23,7 @@ mod errors;
 mod fmt;
 mod library;
 mod link;
+mod linked;
 mod lsp;
 mod migrate;
 mod new;
@@ -49,6 +50,8 @@ pub(crate) const NOT_A_PROGRAM: u8 = 2;
 
 fn main() -> ExitCode {
     bug::install();
+    // A fault of the compiler, or of a test it runs, says what happened before it ends the process.
+    stilt_runtime::faults::catch();
     // Procedural macros run in the compiler (macros.running).
     stilt_meta::install();
     // A package's C libraries are found without loading them (c.finding-libraries).
@@ -105,7 +108,12 @@ fn run(command: Command) -> ExitCode {
         } => test_command(&path, json, (std, profile), &edit),
         Command::Fmt { path } => fmt::command(&path),
         Command::Migrate { path } => migrate::command(&path).print(),
-        Command::New { lib, path } => new::command(&path, lib).print(),
+        Command::New {
+            lib,
+            header,
+            link,
+            path,
+        } => new::command(&path, lib, header.map(|h| (h, link))).print(),
         Command::Doc { o, json, std, path } => api_docs::command(&path, o.as_deref(), json, std),
         Command::Diff { from, old, new } => diff::command(&old, &new, from.as_deref()).print(),
         engine @ Command::Engine { .. } => engine_command(engine),

@@ -402,7 +402,12 @@ and decl ({ pub; exported; foreign; doc; kind; _ } : decl) =
     (* macros.procedural-declarations *)
     | Macro f -> fn_decl ~tag:"macro-decl" f
   in
-  let tree = if exported || foreign then tagged "extern" [ tree ] else tree in
+  let symbol =
+    match kind with Fn { symbol = Some s; _ } -> [ str s.desc ] | _ -> []
+  in
+  let tree =
+    if exported || foreign then tagged "extern" (symbol @ [ tree ]) else tree
+  in
   let tree = if pub then tagged "pub" [ tree ] else tree in
   documented doc tree
 

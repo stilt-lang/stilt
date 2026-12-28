@@ -1,0 +1,12 @@
+[
+  {"public": true, "args": [[{"Deposit": {"account": "ann", "amount": 100}}, {"Transfer": {"source": "ann", "target": "bob", "amount": 30}}]], "want": [["ann", 70], ["bob", 30]]},
+  {"public": true, "args": [[{"Deposit": {"account": "ann", "amount": 5}}, {"Withdraw": {"account": "ann", "amount": 6}}]], "raises": "overdraft: ann"},
+  {"args": [[]], "want": []},
+  {"args": [[{"Deposit": {"account": "ann", "amount": 5}}, {"Withdraw": {"account": "ann", "amount": 5}}]], "want": [["ann", 0]]},
+  {"args": [[{"Deposit": {"account": "ann", "amount": 5}}, {"Withdraw": {"account": "ann", "amount": 5}}, {"Close": {"account": "ann"}}]], "want": []},
+  {"args": [[{"Deposit": {"account": "ann", "amount": 5}}, {"Close": {"account": "ann"}}]], "raises": "can't close: ann"},
+  {"args": [[{"Close": {"account": "nobody"}}]], "raises": "can't close: nobody"},
+  {"args": [[{"Transfer": {"source": "cat", "target": "dan", "amount": 1}}]], "raises": "overdraft: cat"},
+  {"args": [[{"Deposit": {"account": "eve", "amount": 9}}, {"Transfer": {"source": "eve", "target": "eve", "amount": 9}}]], "want": [["eve", 9]]},
+  {"args": [[{"Deposit": {"account": "a", "amount": 1}}, {"Transfer": {"source": "a", "target": "b", "amount": 1}}, {"Close": {"account": "a"}}, {"Deposit": {"account": "a", "amount": 2}}]], "want": [["a", 2], ["b", 1]]}
+]

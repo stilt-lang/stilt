@@ -58,13 +58,13 @@ Only a path whose last name is uppercase, or `Self`, can begin a struct literal 
 
 ## Heads
 
-The head of an `if`, a `while` or a `match`, and the iterable of a `for`, end at the first `{` outside brackets ([syntax.heads](../03-syntax.md#syntax.heads)). So a struct literal or a block can't stand unparenthesized in a head, as in Rust. `if x {` never needs lookahead to tell the block from a struct literal.
+The head of an `if`, a `while` or a `match`, and the iterable of a `for`, end at the first `{` outside brackets that isn't part of a pattern or a type ([syntax.heads](../03-syntax.md#syntax.heads)). So a struct literal or a block can't stand unparenthesized in a head, as in Rust. `if x {` never needs lookahead to tell the block from a struct literal.
 
 ## Settling ambiguities
 
 The productions are ambiguous on their own, as most expression grammars are. A short, closed list of rules settles every ambiguity ([syntax.ambiguities](../03-syntax.md#syntax.ambiguities)). So a reader and every tool resolve each one the same way, and no rule elsewhere quietly adds another.
 
-`return` takes an operand whenever one can start ([syntax.longest-operands](../03-syntax.md#syntax.longest-operands)), so `return -1` returns `-1` and never means `(return) - 1`. An `if let`'s pattern ends at its `=` and its head at its `{`, so an `else` between them is the fallback ([syntax.if-let-heads](../03-syntax.md#syntax.if-let-heads)), and every `if let` parses one way.
+`return` takes an operand whenever one can start ([syntax.longest-operands](../03-syntax.md#syntax.longest-operands)), so `return -1` returns `-1` and never means `(return) - 1`. An `if let`'s pattern ends at its `=` and its head at the `{` of its block, so an `else` between them is the fallback ([syntax.if-let-heads](../03-syntax.md#syntax.if-let-heads)), and every `if let` parses one way.
 
 ## Doc comments
 
@@ -78,7 +78,7 @@ A file with a syntax error is read a part at a time, cut before each word that b
 
 There is one canonical format, and it is dense: two spaces per level, braces on their construct's line, a block of one statement on one line ([syntax.format](../03-syntax.md#syntax.format)). Dense code costs fewer lines and fewer tokens to read and to write.
 
-The formatter has no options ([syntax.no-options](../03-syntax.md#syntax.no-options)), as `gofmt` has none. A configurable formatter, as rustfmt and Prettier are, is rejected: every option creates another canonical form, which makes diffs noisier and content hashes less stable. The format depends on the syntax tree and the comments only, so the hashes behind path-and-hash edits depend on a single text ([edits.hash](../19-tools.md#edits.hash)). The cost is that nobody chooses a style.
+The formatter has no options ([syntax.no-options](../03-syntax.md#syntax.no-options)), as `gofmt` has none. A configurable formatter, as rustfmt and Prettier are, is rejected: every option creates another canonical form, which makes diffs noisier and content hashes less stable. Where a source breaks its lines doesn't show in the format, except in the groups of a macro's use, so the hashes behind path-and-hash edits depend on a single text ([edits.hash](../19-tools.md#edits.hash)). The cost is that nobody chooses a style. What the format keeps beside the tree and the comments is what a writer means a reader to see: parentheses that make a precedence plain, a blank line between two steps, and digits as `0xFF` or `1_000_000` rather than their value.
 
 When a construct doesn't fit, its outermost group breaks first ([syntax.format.signatures](../03-syntax.md#syntax.format.signatures)). Breaking the innermost group first is rejected. `-> List<(` splits a type across lines, which reads worse than a parameter per line, and pushes the reader past the signature to find what the function returns.
 

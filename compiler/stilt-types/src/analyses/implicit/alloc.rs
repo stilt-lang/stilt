@@ -10,9 +10,11 @@ use stilt_hir::hir::{self, Item, Mode};
 use crate::ty::is_prelude;
 
 /// The type constructors that a type names at any depth: its arguments', and a function
-/// type's parameters', result's and raised error's.
+/// type's parameters', result's and raised error's. A `c.Ptr` is an address, which holds no value
+/// of the type it points at (c.records).
 fn named(t: &hir::Ty, out: &mut Vec<Item>) {
     match t {
+        hir::Ty::Con(item, _) if stilt_hir::foreign::is_c(item, "Ptr") => out.push(item.clone()),
         hir::Ty::Con(item, args) => {
             out.push(item.clone());
             for a in args {

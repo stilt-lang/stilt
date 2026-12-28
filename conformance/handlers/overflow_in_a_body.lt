@@ -1,0 +1,20 @@
+//~ tier: advanced
+//~ rule: program.exit-statuses, handlers.resuming
+//~ exit: 134
+
+effect Ask {
+  fn ask() -> i64
+}
+
+fn forever(n: i64) -> i64 { 1 + forever(n + 1) }
+
+// The operation's body goes on after the rest of the block, and never returns.
+fn main() / io {
+  let h = handler Ask -> i64 {
+    fn ask() -> i64 {
+      let rest = resume(1)
+      rest + forever(0)
+    }
+  }
+  print("{with h { Ask.ask() + 1 }}")
+}

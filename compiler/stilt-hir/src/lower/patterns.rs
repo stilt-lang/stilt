@@ -20,9 +20,11 @@ pub(super) struct Binder {
     pub(super) bound: Vec<(Name, LocalId)>,
     /// Bound names whose uses have the error type.
     broken: HashSet<Name>,
-    /// Names that only some alternatives of an or-pattern bind. They bind nothing, but their
-    /// uses have the error type unless the pattern binds them elsewhere (patterns.or-patterns).
-    partial: Vec<Name>,
+    /// Names that bind nothing, but whose uses have the error type unless the pattern binds
+    /// them elsewhere: those that only some alternatives of an or-pattern bind
+    /// (patterns.or-patterns), and those that a failed use's arguments write
+    /// (macros.failed-uses).
+    pub(super) partial: Vec<Name>,
     /// In an alternative of an or-pattern after the first, the variables of the first, which
     /// the same names bind again.
     shared: Vec<(Name, LocalId)>,
@@ -384,7 +386,9 @@ impl Resolver<'_> {
             };
             // A parenthesized alternative is placed where the pattern inside is.
             let pattern = self.pattern(ctx, &mut sub, Some(p));
+            // macros.failed-uses: what an alternative with a failed use binds isn't known.
             if let Some(first) = binders.first()
+                && !(first.failed || sub.failed)
                 && sub.names() != first.names()
             {
                 let message = "this alternative binds different names from the first".to_owned();

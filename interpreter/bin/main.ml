@@ -88,13 +88,13 @@ let outside_model = 77
 
 (* Writes a program as the Lean model's calculus writes it, for the model's
    executable semantics (formal/Stilt/Run), one with errors as [run] runs it. *)
-let model path =
+let model path args =
   with_program path @@ fun { sources; packages } ->
   let diagnostics, (env, hir, program) =
     Stilt.Driver.for_run ~packages sources
   in
   let erroneous = List.exists Stilt.Diagnostic.is_error diagnostics in
-  match Stilt.Model.export ~erroneous ~hir env program with
+  match Stilt.Model.export ~erroneous ~hir ~args env program with
   | Ok json ->
       print_endline json;
       0
@@ -125,7 +125,7 @@ let test json std path =
   match verdicts with
   | Error reason ->
       (* program.exit-statuses *)
-      prerr_endline ("fatal: " ^ reason);
+      Stilt.Error_stream.report ("fatal: " ^ reason ^ "\n");
       134
   | Ok verdicts ->
       let line (v : Stilt.Eval.verdict) =
@@ -208,7 +208,7 @@ let model_command =
     "Write a program as the Lean model's calculus writes it, as JSON, or end \
      with status 77 when it uses something the calculus lacks."
   in
-  Cmd.make (Cmd.info "model" ~doc) Term.(const model $ program)
+  Cmd.make (Cmd.info "model" ~doc) Term.(const model $ program $ program_args)
 
 let test_command =
   let doc =
@@ -217,13 +217,13 @@ let test_command =
   in
   Cmd.make (Cmd.info "test" ~doc) Term.(const test $ json $ std $ program)
 
-(* The arguments after [run PATH] belong to the program, even those that look
-   like options, so they follow a [--]. *)
+(* The arguments after [run PATH] and [model PATH] belong to the program, even those that
+   look like options, so they follow a [--]. *)
 let argv =
   match Array.to_list Sys.argv with
-  | exe :: "run" :: path :: args when not (String.starts_with ~prefix:"-" path)
-    ->
-      Array.of_list (exe :: "run" :: path :: "--" :: args)
+  | exe :: (("run" | "model") as command) :: path :: args
+    when not (String.starts_with ~prefix:"-" path) ->
+      Array.of_list (exe :: command :: path :: "--" :: args)
   | _ -> Sys.argv
 
 let () =

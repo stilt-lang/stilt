@@ -12,7 +12,7 @@ use stilt_diag::{Diagnostic, Edit, Fix, codes};
 use stilt_syntax::TextRange;
 use stilt_syntax::ast::{self, AstNode};
 
-use super::{Ctx, Meaning, Resolver};
+use super::{Ctx, Meaning, Resolver, SelfKind};
 use crate::hir::{GenericId, Ident, Item, Name, Ty};
 use crate::scope::{Kind, Namespace, PRELUDE, is_primitive};
 
@@ -194,6 +194,11 @@ impl Resolver<'_> {
 
     /// What `path`, written as an argument, means, without reporting anything.
     pub(super) fn found(&self, ctx: &Ctx, path: &[Ident]) -> Found {
+        if let ([ty, member], SelfKind::Impl(Ty::Con(item, _))) = (path, &ctx.self_kind)
+            && &*ty.name == "Self"
+        {
+            return Found::Const(item.clone(), Some(member.name));
+        }
         match path {
             [] => Found::Nothing,
             [one] => self.found_one(ctx, one),
@@ -208,8 +213,15 @@ impl Resolver<'_> {
                 Found::Const(item, Some(member.name))
             }
             _ => {
+                // A constant of a type of another module, `m.T.C`. A private type of the name
+                // hides no child module (program.visibility).
+                let (member, ty) = (path[path.len() - 1].name, &path[..path.len() - 1]);
+                let ty = self.type_in(ctx, ty);
+                if let Some((item, true)) = ty {
+                    return Found::Const(item, Some(member));
+                }
                 let Some((ns, last)) = self.quiet_namespace(ctx, path) else {
-                    return Found::Nothing;
+                    return ty.map_or(Found::Nothing, |(item, _)| Found::Const(item, Some(member)));
                 };
                 let item = Item {
                     home: Name::from(ns.as_str()),
@@ -223,6 +235,18 @@ impl Resolver<'_> {
                 }
             }
         }
+    }
+
+    /// The type that `path`, as `m.T`, names in another module, and whether the path sees it.
+    fn type_in(&self, ctx: &Ctx, path: &[Ident]) -> Option<(Item, bool)> {
+        let (ns, last) = self.quiet_namespace(ctx, path)?;
+        let entry = self.find(Namespace::Types, &ns, &last.name)?;
+        let item = Item {
+            home: Name::from(ns.as_str()),
+            name: last.name,
+        };
+        let seen = entry.is_pub || self.at_home(path[0].at, &ns);
+        (entry.kind == Kind::Type).then_some((item, seen))
     }
 
     /// Whether a name, the first of a path of two, names a type whose member constant the
