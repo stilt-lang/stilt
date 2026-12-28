@@ -5,6 +5,7 @@ use stilt_diag::{Edit, Fix};
 use stilt_hir::hir::{GenericId, Name, SignatureSpans};
 use stilt_syntax::TextRange;
 
+use crate::params::BoundArgs;
 use crate::ty::{RowParam, Table, Ty};
 
 /// A function's signature, for the messages and fixes of the later phases. Other bodies have no
@@ -14,6 +15,9 @@ pub(crate) struct SigInfo<'a> {
     pub(crate) names: &'a dyn Fn(&GenericId) -> Name,
     /// The function's parameters, its receiver's first: each one's name and where it is.
     pub(crate) params: Vec<(Name, TextRange)>,
+    /// The arguments that the bounds of its type parameters give, a record bound's being the types
+    /// of the fields it names (records.bound-fields).
+    pub(crate) bounds: BoundArgs,
     /// Where fixes may edit the signature: none for a method whose trait's signature binds it.
     pub(crate) spans: Option<&'a SignatureSpans>,
     /// The module's dotted name, and the modules it imports, by which a fix writes a type.

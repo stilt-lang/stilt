@@ -4,8 +4,8 @@ use stilt_hir::decls::{TypeDefInfo, TypeInfo, VariantInfo};
 use stilt_hir::hir::{self, DeclId, GenericId, Item, ListRest, LocalId, Name, Owner};
 use stilt_syntax::{TextRange, TextSize};
 
-use super::check;
 use super::usefulness::useful;
+use super::{Types, check};
 use crate::tast::{Arm, Block, Catch, Expr, ExprKind, Pat, PatKind, Stmt, StmtKind};
 use crate::ty::Ty;
 
@@ -199,11 +199,16 @@ fn found(ds: &[Diagnostic]) -> Vec<(Code, u32, &str)> {
         .collect()
 }
 
+/// The declarations `decls`, of a body whose type parameters have no bounds.
+fn types(decls: &Declarations) -> Types<'_> {
+    Types { decls, bounds: &[] }
+}
+
 /// The errors and the warnings for a `match` at offset 0 of a value of type `ty`, whose arms
 /// have the patterns `ps`.
 fn check_match(ty: &Ty, ps: Vec<Pat>) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
     check(
-        &decls(),
+        types(&decls()),
         &block(matching(ty, ps.into_iter().map(arm).collect(), 0)),
     )
 }
@@ -354,7 +359,7 @@ fn counts_no_arm_with_a_guard_or_a_constant() {
     };
     let constant = arm(pat(PatKind::Const(Box::new(unit())), &Ty::bool(), 0));
     let e = matching(&Ty::bool(), vec![guarded, constant], 0);
-    let (errors, warnings) = check(&decls(), &block(e));
+    let (errors, warnings) = check(types(&decls()), &block(e));
     assert_eq!(
         found(&errors),
         [(codes::E0329, 0, "these patterns don't cover `_`")]
@@ -376,7 +381,7 @@ fn reports_in_the_order_of_the_body() {
         ],
         0,
     );
-    let (errors, warnings) = check(&decls(), &block(outer));
+    let (errors, warnings) = check(types(&decls()), &block(outer));
     let starts = |ds: &[Diagnostic]| {
         ds.iter()
             .map(|d| u32::from(d.range.start()))
@@ -396,10 +401,10 @@ fn checks_no_reachability_where_nothing_can_raise() {
         ],
     };
     let try_expr = |c| expr(ExprKind::Try(Box::new(unit()), Some(c)), Ty::unit(), 0);
-    let (errors, warnings) = check(&decls(), &block(try_expr(catch(Ty::never()))));
+    let (errors, warnings) = check(types(&decls()), &block(try_expr(catch(Ty::never()))));
     assert_eq!(found(&errors), NONE);
     assert_eq!(found(&warnings), NONE);
-    let (_, warnings) = check(&decls(), &block(try_expr(catch(Ty::str()))));
+    let (_, warnings) = check(types(&decls()), &block(try_expr(catch(Ty::str()))));
     assert_eq!(warnings.len(), 1);
 }
 
@@ -413,7 +418,7 @@ fn lets_a_column_of_the_error_type_match_anything() {
         vec![b(true), one, P::Wild],
         vec![b(false), P::Wild, b(true)],
     ];
-    let w = useful(&decls(), &tys, &rows, &super::wilds(3));
+    let w = useful(types(&decls()), &tys, &rows, &super::wilds(3));
     assert_eq!(w, Some(vec![b(false), P::Wild, b(false)]));
 }
 
@@ -442,4 +447,37 @@ fn decides_alternatives_of_literals_alike() {
         .map(|w| u32::from(w.range.start()))
         .collect();
     assert_eq!(starts, [3, 5, 7]);
+}
+
+/// A type parameter with a record bound has the bound's fields: `P: { x: bool, .. }` isn't covered
+/// by `{ x: true, .. }`, and is with `{ x: false, .. }` too (records.anonymous-patterns).
+#[test]
+fn a_record_bound_gives_a_type_parameter_its_fields() {
+    let ty = Ty::Param(param());
+    let bounds = [(
+        ty.clone(),
+        Item::record_bound(&[Name::from("x")]),
+        vec![Ty::bool()],
+    )];
+    let field = |b| pat(PatKind::Record(vec![(Name::from("x"), boolean(b))]), &ty, 0);
+    let decls = decls();
+    let with = |ps: Vec<Pat>| {
+        let arms = ps.into_iter().map(arm).collect();
+        check(
+            Types {
+                decls: &decls,
+                bounds: &bounds,
+            },
+            &block(matching(&ty, arms, 0)),
+        )
+    };
+    let (errors, warnings) = with(vec![field(true)]);
+    let missing = "these patterns don't cover `{ x: false, .. }`";
+    assert_eq!(found(&errors), [(codes::E0329, 0, missing)]);
+    assert_eq!(found(&warnings), NONE);
+    let (errors, warnings) = with(vec![field(true), field(false)]);
+    assert_eq!(
+        (found(&errors), found(&warnings)),
+        (NONE.into(), NONE.into())
+    );
 }

@@ -2,9 +2,7 @@
 
 use std::borrow::Cow;
 
-use stilt_hir::decls::Lookup;
-
-use super::ctors::{all_ctors, arity, field_types, is_error, is_list};
+use super::ctors::{Types, all_ctors, arity, field_types, is_error, is_list};
 use super::{Ctor, Pat, wilds};
 use crate::ty::Ty;
 
@@ -107,14 +105,12 @@ fn covers(head: &Pat, case: &Ctor) -> bool {
 
 /// The pattern for the values of `ty` that the constructors `seen` at the heads of the rows
 /// miss: a missing constructor, if `ty` has constructors and the rows name some.
-fn missing(decls: &dyn Lookup, ty: &Ty, ctors: Option<&[Ctor]>, seen: &[&Ctor]) -> Pat {
+fn missing(cx: Types<'_>, ty: &Ty, ctors: Option<&[Ctor]>, seen: &[&Ctor]) -> Pat {
     match ctors {
         Some(ctors) if !seen.is_empty() => ctors
             .iter()
             .find(|c| !seen.contains(c))
-            .map_or(Pat::Wild, |c| {
-                Pat::Ctor(c.clone(), wilds(arity(decls, ty, c)))
-            }),
+            .map_or(Pat::Wild, |c| Pat::Ctor(c.clone(), wilds(arity(cx, ty, c)))),
         _ => Pat::Wild,
     }
 }
@@ -122,24 +118,24 @@ fn missing(decls: &dyn Lookup, ty: &Ty, ctors: Option<&[Ctor]>, seen: &[&Ctor]) 
 /// Whether `q` is useful with respect to `rows`, all of types `tys`. If it is, the result is a
 /// value vector, as patterns, that `q` matches and no row does. A column of the error type
 /// matches anything, and tells nothing apart (errors.error-type).
-pub(super) fn useful(decls: &dyn Lookup, tys: &[Ty], rows: &[Row], q: &[Pat]) -> Option<Vec<Pat>> {
+pub(super) fn useful(cx: Types<'_>, tys: &[Ty], rows: &[Row], q: &[Pat]) -> Option<Vec<Pat>> {
     let rows = expand(rows);
     if rows.iter().any(|row| row.iter().all(|p| *p == Pat::Wild)) {
         return None;
     }
-    let n = wild_columns(decls, tys, &rows, q);
+    let n = wild_columns(cx, tys, &rows, q);
     if n > 0 {
         let rows: Vec<Row> = rows.iter().map(|row| row[n..].to_vec()).collect();
-        return useful(decls, &tys[n..], &rows, &q[n..]).map(|w| [wilds(n), w].concat());
+        return useful(cx, &tys[n..], &rows, &q[n..]).map(|w| [wilds(n), w].concat());
     }
     match (tys.split_first(), q.split_first()) {
         (None, None) => Some(Vec::new()),
         (Some((ty, tys)), Some((_, rest))) if is_error(ty) => {
             let rows: Vec<Row> = rows.iter().map(|row| row[1..].to_vec()).collect();
-            useful(decls, tys, &rows, rest).map(|w| cons(Pat::Wild, &w))
+            useful(cx, tys, &rows, rest).map(|w| cons(Pat::Wild, &w))
         }
         (Some((ty, tys)), Some((head, rest))) => Column {
-            decls,
+            cx,
             ty,
             tys,
             rows: &rows,
@@ -156,7 +152,7 @@ pub(super) fn useful(decls: &dyn Lookup, tys: &[Ty], rows: &[Row], q: &[Pat]) ->
 /// in its witness, as a column of the error type, or as a wildcard against rows that name no
 /// constructor; it drops them at once, since one call for each would nest as deep as an array
 /// is long (generics.array-patterns).
-fn wild_columns(decls: &dyn Lookup, tys: &[Ty], rows: &[Row], q: &[Pat]) -> usize {
+fn wild_columns(cx: Types<'_>, tys: &[Ty], rows: &[Row], q: &[Pat]) -> usize {
     tys.iter()
         .zip(q)
         .enumerate()
@@ -164,7 +160,7 @@ fn wild_columns(decls: &dyn Lookup, tys: &[Ty], rows: &[Row], q: &[Pat]) -> usiz
             **p == Pat::Wild
                 && rows.iter().all(|row| row[*i] == Pat::Wild)
                 && (is_error(ty)
-                    || !is_list(ty) && all_ctors(decls, ty).is_none_or(|ctors| !ctors.is_empty()))
+                    || !is_list(ty) && all_ctors(cx, ty).is_none_or(|ctors| !ctors.is_empty()))
         })
         .count()
 }
@@ -172,7 +168,7 @@ fn wild_columns(decls: &dyn Lookup, tys: &[Ty], rows: &[Row], q: &[Pat]) -> usiz
 /// A step of [`useful`] on the first column: its type and the other columns' types, the
 /// expanded rows, and the vector's first pattern and the others.
 struct Column<'a> {
-    decls: &'a dyn Lookup,
+    cx: Types<'a>,
     ty: &'a Ty,
     tys: &'a [Ty],
     rows: &'a [Row],
@@ -186,9 +182,8 @@ impl Column<'_> {
         match self.head {
             Pat::Or(alts) => {
                 let tys = cons(self.ty.clone(), self.tys);
-                alts.iter().find_map(|alt| {
-                    useful(self.decls, &tys, self.rows, &cons(alt.clone(), self.rest))
-                })
+                alts.iter()
+                    .find_map(|alt| useful(self.cx, &tys, self.rows, &cons(alt.clone(), self.rest)))
             }
             _ if is_list(self.ty) => list_cases(self.rows, self.head)
                 .iter()
@@ -204,23 +199,20 @@ impl Column<'_> {
     /// else on the rows that match any value, with a constructor they miss in the witness.
     fn useful_wild(&self) -> Option<Vec<Pat>> {
         let seen = heads(self.rows);
-        match all_ctors(self.decls, self.ty) {
+        match all_ctors(self.cx, self.ty) {
             Some(ctors) if ctors.iter().all(|c| seen.contains(&c)) => {
                 ctors.iter().find_map(|c| self.with_ctor(c))
             }
             ctors => {
-                let w = useful(self.decls, self.tys, &default(self.rows), self.rest)?;
-                Some(cons(
-                    missing(self.decls, self.ty, ctors.as_deref(), &seen),
-                    &w,
-                ))
+                let w = useful(self.cx, self.tys, &default(self.rows), self.rest)?;
+                Some(cons(missing(self.cx, self.ty, ctors.as_deref(), &seen), &w))
             }
         }
     }
 
     /// [`useful`] for the values built with `ctor`, with the witness built back up.
     fn with_ctor(&self, ctor: &Ctor) -> Option<Vec<Pat>> {
-        let fields = field_types(self.decls, self.ty, ctor);
+        let fields = field_types(self.cx, self.ty, ctor);
         let n = fields.len();
         let q = match self.head {
             Pat::Ctor(_, ps) => [ps.as_slice(), self.rest].concat(),
@@ -229,7 +221,7 @@ impl Column<'_> {
             Pat::Wild | Pat::Or(_) => [wilds(n).as_slice(), self.rest].concat(),
         };
         let tys = [fields.as_slice(), self.tys].concat();
-        let mut w = useful(self.decls, &tys, &specialize(ctor, n, self.rows), &q)?;
+        let mut w = useful(self.cx, &tys, &specialize(ctor, n, self.rows), &q)?;
         let rest = w.split_off(n.min(w.len()));
         Some(cons(Pat::Ctor(ctor.clone(), w), &rest))
     }

@@ -6,7 +6,7 @@ use stilt_hir::decls::{Lookup, QueriedOnce};
 use stilt_hir::hir::{GenericId, LocalId};
 use stilt_hir::{FileDiagnostic, body_starts, header_limits, module_body};
 
-use super::owned::owns_signature;
+use super::owned::{bounds_given, owns_signature};
 use super::{
     Inference, body_count, body_limits, body_owner, generic_name, implicit_effects, infer_body,
     module_info, reported, scope, text,
@@ -95,6 +95,7 @@ fn later(
     let sig = SigInfo {
         names: &names,
         params: hir.params.iter().map(param).collect(),
+        bounds: bounds_given(owner),
         spans: hir.signature.as_ref().filter(|_| owns_signature(owner)),
         module: &module.name,
         imports: &module.imports,

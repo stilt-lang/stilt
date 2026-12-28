@@ -3,12 +3,51 @@
 
 use std::collections::HashSet;
 
-use stilt_hir::decls::Lookup;
-use stilt_hir::decls::{TypeDefInfo, TypeInfo};
-use stilt_hir::hir::{self, GenericId, Item, Name};
+use stilt_hir::decls::{Lookup, TypeDefInfo, TypeInfo};
+use stilt_hir::hir::{self, GenericId, Item, Name, sorted_fields};
 
 use super::Ctor;
+use crate::params::BoundArg;
 use crate::ty::{SHAPE_CASES, Ty, case_payload, instantiate, is_meta, meta_item};
+
+/// What the check knows of types: the declarations, and the arguments that the bounds of the
+/// body's type parameters give, of which a record bound's are the types of the fields it names.
+#[derive(Clone, Copy)]
+pub(crate) struct Types<'a> {
+    pub(crate) decls: &'a dyn Lookup,
+    pub(crate) bounds: &'a [BoundArg],
+}
+
+impl Types<'_> {
+    /// The fields that the record bounds of a type parameter name, with their types, in
+    /// alphabetical order (records.bound-fields), or none if `ty` has no such bound. Two bounds
+    /// that name one field give it the same type, or no type meets both.
+    pub(super) fn bound_fields(self, ty: &Ty) -> Vec<(Name, Ty)> {
+        let named = self
+            .bounds
+            .iter()
+            .filter(|(t, bound, _)| t == ty && bound.is_record_bound())
+            .flat_map(|(_, bound, types)| bound.record_fields().into_iter().zip(types.clone()))
+            .collect();
+        let mut fields = sorted_fields(named);
+        fields.dedup_by(|a, b| a.0 == b.0);
+        fields
+    }
+
+    /// The constructor of a record type: a declared or anonymous record's, or that of the records
+    /// a type parameter with a record bound stands for, whose fields are those the bound names,
+    /// since a pattern can name no other (records.anonymous-patterns).
+    pub(super) fn record_ctor(self, ty: &Ty) -> Option<(Item, Vec<Name>)> {
+        match ty {
+            Ty::Con(item, _) => Some((item.clone(), record_fields(self.decls, item))),
+            Ty::Param(_) => {
+                let names: Vec<Name> = self.bound_fields(ty).into_iter().map(|(n, _)| n).collect();
+                (!names.is_empty()).then(|| (Item::record_bound(&names), names))
+            }
+            _ => None,
+        }
+    }
+}
 
 /// A type with an error, or one that inference left open because it met an error: only such
 /// variables are left in a body without errors.
@@ -30,7 +69,7 @@ pub(super) fn array_size(ty: &Ty) -> Option<usize> {
 }
 
 /// The fields of a record type, in declaration order, or none if the type isn't a record.
-pub(super) fn record_fields(decls: &dyn Lookup, item: &Item) -> Vec<Name> {
+fn record_fields(decls: &dyn Lookup, item: &Item) -> Vec<Name> {
     match decls.type_info(item).map(|info| &info.def) {
         Some(TypeDefInfo::Record(fields)) => fields.iter().map(|(f, _)| *f).collect(),
         _ => Vec::new(),
@@ -38,7 +77,7 @@ pub(super) fn record_fields(decls: &dyn Lookup, item: &Item) -> Vec<Name> {
 }
 
 /// The types of a constructor's fields, for a value of type `ty`.
-pub(super) fn field_types(decls: &dyn Lookup, ty: &Ty, ctor: &Ctor) -> Vec<Ty> {
+pub(super) fn field_types(cx: Types<'_>, ty: &Ty, ctor: &Ctor) -> Vec<Ty> {
     match (ctor, ty) {
         // A case of a shape has one payload, an accessor of a native type, whose fresh types
         // matter to no pattern (meta.shape-accessors).
@@ -48,7 +87,7 @@ pub(super) fn field_types(decls: &dyn Lookup, ty: &Ty, ctor: &Ctor) -> Vec<Ty> {
                 .collect()
         }
         (Ctor::Variant(v), Ty::Con(owner, args)) => {
-            match (decls.variant(v), decls.type_info(owner)) {
+            match (cx.decls.variant(v), cx.decls.type_info(owner)) {
                 (Some(variant), Some(info)) => variant
                     .payload
                     .iter()
@@ -62,7 +101,7 @@ pub(super) fn field_types(decls: &dyn Lookup, ty: &Ty, ctor: &Ctor) -> Vec<Ty> {
         (Ctor::Array(n), Ty::Con(..)) if ty.arrayed().is_some() => {
             vec![ty.arrayed().map_or(Ty::Error, |(elem, _)| elem.clone()); *n]
         }
-        (Ctor::Record(item, fields), Ty::Con(_, args)) => match decls.type_info(item) {
+        (Ctor::Record(item, fields), Ty::Con(_, args)) => match cx.decls.type_info(item) {
             Some(
                 info @ TypeInfo {
                     def: TypeDefInfo::Record(declared),
@@ -76,6 +115,10 @@ pub(super) fn field_types(decls: &dyn Lookup, ty: &Ty, ctor: &Ctor) -> Vec<Ty> {
                 .collect(),
             _ => Vec::new(),
         },
+        (Ctor::Record(..), Ty::Param(_)) => {
+            let fields = cx.bound_fields(ty);
+            fields.into_iter().map(|(_, t)| t).collect()
+        }
         (Ctor::Len(n) | Ctor::AtLeast(n), Ty::Con(_, args)) if args.len() == 1 => {
             vec![args[0].clone(); *n]
         }
@@ -84,21 +127,17 @@ pub(super) fn field_types(decls: &dyn Lookup, ty: &Ty, ctor: &Ctor) -> Vec<Ty> {
 }
 
 /// The number of a constructor's fields, for a value of type `ty`.
-pub(super) fn arity(decls: &dyn Lookup, ty: &Ty, ctor: &Ctor) -> usize {
-    field_types(decls, ty, ctor).len()
+pub(super) fn arity(cx: Types<'_>, ty: &Ty, ctor: &Ctor) -> usize {
+    field_types(cx, ty, ctor).len()
 }
 
 /// The constructors that build the values of a type, when they are finitely many, in
 /// declaration order. Lists are split by length separately.
-pub(super) fn all_ctors(decls: &dyn Lookup, ty: &Ty) -> Option<Vec<Ctor>> {
+pub(super) fn all_ctors(cx: Types<'_>, ty: &Ty) -> Option<Vec<Ctor>> {
     let live = |ctors: Vec<Ctor>| -> Vec<Ctor> {
         ctors
             .into_iter()
-            .filter(|c| {
-                field_types(decls, ty, c)
-                    .iter()
-                    .all(|t| inhabited(decls, t))
-            })
+            .filter(|c| field_types(cx, ty, c).iter().all(|t| inhabited(cx, t)))
             .collect()
     };
     match ty {
@@ -121,7 +160,7 @@ pub(super) fn all_ctors(decls: &dyn Lookup, ty: &Ty) -> Option<Vec<Ctor>> {
                 .map(|case| Ctor::Variant(meta_item(case)))
                 .collect(),
         ),
-        Ty::Con(item, _) => match decls.type_info(item).map(|info| &info.def) {
+        Ty::Con(item, _) => match cx.decls.type_info(item).map(|info| &info.def) {
             Some(TypeDefInfo::Variants(vs)) => Some(live(
                 vs.iter()
                     .map(|(name, _)| {
@@ -138,8 +177,10 @@ pub(super) fn all_ctors(decls: &dyn Lookup, ty: &Ty) -> Option<Vec<Ctor>> {
             )])),
             Some(TypeDefInfo::Builtin) | None => None,
         },
-        Ty::Param(_)
-        | Ty::Handler(_)
+        Ty::Param(_) => cx
+            .record_ctor(ty)
+            .map(|(item, fields)| vec![Ctor::Record(item, fields)]),
+        Ty::Handler(_)
         | Ty::SelfTy
         | Ty::App(..)
         | Ty::Fn(_)
@@ -155,7 +196,7 @@ type Pair = (Item, Vec<bool>);
 
 /// The pairs that [`inhabited`] has met, and those it has shown to have values.
 struct Inhabited<'a> {
-    decls: &'a dyn Lookup,
+    cx: Types<'a>,
     met: HashSet<Pair>,
     shown: HashSet<Pair>,
 }
@@ -168,9 +209,9 @@ struct Inhabited<'a> {
 /// a pair. The order in which a round tries the pairs changes only the rounds it takes: a pair is
 /// shown only when it has values, and the last round leaves unshown only pairs that need one
 /// another to have values.
-fn inhabited(decls: &dyn Lookup, ty: &Ty) -> bool {
+fn inhabited(cx: Types<'_>, ty: &Ty) -> bool {
     let mut state = Inhabited {
-        decls,
+        cx,
         met: HashSet::new(),
         shown: HashSet::new(),
     };
@@ -197,7 +238,7 @@ impl Inhabited<'_> {
     /// Whether a type has values, as far as the pairs shown so far tell, meeting every pair it
     /// reads.
     fn has_values(&mut self, ty: &Ty) -> bool {
-        let decls = self.decls;
+        let decls = self.cx.decls;
         match ty {
             _ if ty.is_prelude("Never") => false,
             Ty::Tuple(ts) => ts.iter().all(|t| self.has_values(t)),
@@ -228,7 +269,7 @@ impl Inhabited<'_> {
     /// Whether one of the constructors of `item`, applied to `args`, has fields whose types all
     /// have values.
     fn builds(&mut self, item: &Item, args: &[Ty]) -> bool {
-        let decls = self.decls;
+        let decls = self.cx.decls;
         let Some(info) = decls.type_info(item) else {
             return true;
         };

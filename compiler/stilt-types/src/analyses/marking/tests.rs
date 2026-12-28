@@ -107,6 +107,7 @@ fn sig(params: Vec<(Name, TextRange)>) -> SigInfo<'static> {
     SigInfo {
         names: &names,
         params,
+        bounds: Vec::new(),
         spans: None,
         module: "app",
         imports: &[],

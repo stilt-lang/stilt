@@ -239,7 +239,7 @@ Tests: [expressions/if_let_hole.lt](../conformance/expressions/if_let_hole.lt), 
 <a id="expressions.if-let-always"></a>
 An `if let` whose pattern matches every value of the type of `e`, as [patterns.algorithm](09-patterns.md#patterns.algorithm) decides it for a `match` of that one arm, always runs its first block: its `else` never runs, and a `let` says the same. It gets the warning W0303, *`if let` that always matches*, at its pattern, unless the pattern holds a constant ([patterns.guards-and-constants](09-patterns.md#patterns.guards-and-constants)) or `e` has the error type ([errors.error-type](18-errors.md#errors.error-type)). So `if let x = xs.first() { … }` gets it, binding the `Option` itself, where `if let Some(x) = xs.first() { … }` binds what it holds.
 
-Tests: [checking/error_type_in_try_and_match.lt](../conformance/checking/error_type_in_try_and_match.lt), [expressions/if_let_always_matches.lt](../conformance/expressions/if_let_always_matches.lt).
+Tests: [checking/error_type_in_try_and_match.lt](../conformance/checking/error_type_in_try_and_match.lt), [expressions/if_let_always_matches.lt](../conformance/expressions/if_let_always_matches.lt), [records/bound_patterns_that_cover.lt](../conformance/records/bound_patterns_that_cover.lt).
 
 <a id="expressions.match"></a>
 In `match e { arms }`, each arm has the form `pattern (if guard)? => expr`. Arms are separated by terminators or commas: two arms with neither between them are a syntax error (E0100). [patterns.match](09-patterns.md#patterns.match) gives matching itself. A `match` may carry a staging annotation ([meta.staging-annotations](16-meta.md#meta.staging-annotations)).

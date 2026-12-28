@@ -66,6 +66,7 @@ pub fn check_input(
                     (local.name, local.at)
                 })
                 .collect(),
+            bounds: Vec::new(),
             spans: None,
             module: &module.name,
             imports: &module.imports,

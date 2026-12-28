@@ -1,0 +1,72 @@
+//~ tier: advanced
+//~ rule: records.anonymous-patterns, records.record-bounds, patterns.algorithm, patterns.unreachable-arms, expressions.if-let-always
+//~ stdout:
+//~ | 1 2
+//~ | 0 5 7
+//~ | 3
+//~ | 1 1
+//~ | 2
+
+// A pattern on a type parameter matches the values whose fields it matches and no others, so an
+// arm after it for the other values can match, and one for the same values can't.
+
+type Read = { ok: bool, line: Option<i64> }
+
+fn flag<P: { x: bool, .. }>(o: P) -> i64 {
+  match o {
+    { x: true, .. } => 1
+    { x: false, .. } => 2
+  }
+}
+
+fn line(r: { ok: bool, line: Option<i64>, .. }) -> i64 {
+  match r {
+    { ok: false, .. } => 0
+    { line: Some(n), .. } => n
+    { line: None, .. } => 7
+  }
+}
+
+fn repeated<P: { x: bool, .. }>(o: P) -> i64 {
+  match o {
+    { x: true, .. } => 1
+    { x: true, .. } => 2 //~ WARN W0301
+    { x: false, .. } => 3
+    { x, .. } => 4 //~ WARN W0301
+  }
+}
+
+fn chosen<P: { x: bool, .. }>(o: P) -> i64 {
+  let first = if let { x: true, .. } = o { 1 } else { 0 }
+  let always = if let { x, .. } = o { 1 } else { 0 } //~ WARN W0303
+  first * always
+}
+
+trait Feed<T> {
+  fn next(self) -> T
+}
+
+type Row = { x: bool }
+
+impl Feed<Row> for Read {
+  fn next(self) -> Row { Row { x: self.ok } }
+}
+
+// A member type that a `where` clause bounds.
+fn member<F: Feed>(rows: F) -> i64 where F.T: { x: bool, .. } {
+  match rows.next() {
+    { x: true, .. } => 1
+    { x: false, .. } => 2
+  }
+}
+
+fn main() / io {
+  print("{flag({ x: true })} {flag({ x: false, y: 1 })}")
+  let some = Read { ok: true, line: Some(5) }
+  let bad = Read { ok: false, line: None }
+  let none = Read { ok: true, line: None }
+  print("{line(bad)} {line(some)} {line(none)}")
+  print("{repeated({ x: false })}")
+  print("{chosen({ x: true })} {repeated({ x: true })}")
+  print("{member(bad)}")
+}
