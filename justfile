@@ -625,12 +625,17 @@ lint:
     exit "$status"
 
 # Run the unit tests of the reference interpreter and the Rust crates. The crates' docs hold no examples, so
-# rustdoc isn't run to look for them.
+# rustdoc isn't run to look for them. cargo runs one test program at a time, and two of them each
+# hold one test of a minute: cargo-nextest, where it is installed, as on CI, runs them side by side.
 [doc('Run the unit tests of the reference interpreter and the Rust crates.')]
 [group('test')]
 test: build
     {{ dune }} test
-    cargo test --workspace --tests
+    if command -v cargo-nextest > /dev/null; then \
+        cargo nextest run --workspace --tests --no-fail-fast --status-level fail --final-status-level slow; \
+    else \
+        cargo test --workspace --tests; \
+    fi
 
 # Run the conformance suite against the reference interpreter, within a minute on a dedicated
 # machine (goal quick-suite). Extra arguments go to the runner.
