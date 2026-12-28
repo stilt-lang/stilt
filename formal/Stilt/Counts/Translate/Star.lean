@@ -1,0 +1,251 @@
+import Stilt.Counts.Translate.Rep
+
+/-!
+# Running a piece of code
+
+`Star P s s'`: over values, the program `P` goes from `s` to `s'`. `Site` fixes the call that runs
+and its callers, `Site.at` a state of it, and `Post` what the code of an expression has done by the
+time that the calculus has an outcome: its value is in a register, or the run is where a jump goes.
+-/
+
+namespace Stilt
+
+namespace Counts
+
+namespace Translate
+
+open Builds (look put slot?)
+
+/-- The program goes from a state to another, over values. -/
+inductive Star (P : Prog) : State (List Val) Val → State (List Val) Val → Prop
+  | refl (s : State (List Val) Val) : Star P s s
+  | head {s s₁ s₂ : State (List Val) Val} : step byValue P s = .ok s₁ → Star P s₁ s₂ → Star P s s₂
+
+variable {P : Prog}
+
+theorem Star.trans {s s₁ s₂ : State (List Val) Val} (h : Star P s s₁) (h' : Star P s₁ s₂) :
+    Star P s s₂ := by
+  induction h with
+  | refl => exact h'
+  | head hs _ ih => exact .head hs (ih h')
+
+/-- A run of some number of steps. -/
+theorem Star.run {s s' : State (List Val) Val} (h : Star P s s') :
+    ∃ n, Counts.run byValue P (fun _ => false) n s = (none, s') := by
+  induction h with
+  | refl s => exact ⟨0, rfl⟩
+  | head hs _ ih =>
+    obtain ⟨n, hn⟩ := ih
+    refine ⟨n + 1, ?_⟩
+    simp only [Counts.run, Bool.false_eq_true, ite_false, hs]
+    exact hn
+
+/-! ## The call that runs -/
+
+/-- A call: its function, where what it returns goes, its callers, and the memory's handles. -/
+structure Site where
+  fn : Nat
+  rets : List Nat
+  callers : List (Frame Val)
+  store : List Val
+
+/-- A state of the call, at a place with registers and a world. -/
+def Site.at (K : Site) (pc : Nat) (R : List Val) (wd : World) : State (List Val) Val :=
+  ⟨K.store, ⟨K.fn, pc, R, K.rets⟩ :: K.callers, wd⟩
+
+/-- The instruction at a place of a function. -/
+def instr? (P : Prog) (f pc : Nat) : Option Instr := P[f]? >>= (·[pc]?)
+
+/-- The code is that of the function from a place on. -/
+def CodeAt (P : Prog) (f pc : Nat) (code : List Instr) : Prop :=
+  ∀ k i, code[k]? = some i → instr? P f (pc + k) = some i
+
+theorem CodeAt.left {f pc : Nat} {a b : List Instr} (h : CodeAt P f pc (a ++ b)) :
+    CodeAt P f pc a := fun k i hi =>
+  h k i (by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 hi).1]; exact hi)
+
+theorem CodeAt.right {f pc : Nat} {a b : List Instr} (h : CodeAt P f pc (a ++ b)) :
+    CodeAt P f (pc + a.length) b := fun k i hi => by
+  have := h (a.length + k) i (by rw [List.getElem?_append_right (by omega)]; simpa using hi)
+  rwa [Nat.add_assoc]
+
+theorem CodeAt.tail {f pc : Nat} {i : Instr} {b : List Instr} (h : CodeAt P f pc (i :: b)) :
+    CodeAt P f (pc + 1) b := CodeAt.right (a := [i]) h
+
+theorem CodeAt.head {f pc : Nat} {i : Instr} {b : List Instr} (h : CodeAt P f pc (i :: b)) :
+    instr? P f pc = some i := h 0 i rfl
+
+/-- One instruction. -/
+theorem Star.one {K : Site} {pc : Nat} {i : Instr} {R : List Val} {wd : World}
+    {s : State (List Val) Val} (h : instr? P K.fn pc = some i)
+    (he : exec byValue i K.store ⟨K.fn, pc, R, K.rets⟩ K.callers wd = .ok s) :
+    Star P (K.at pc R wd) s := by
+  refine .head (s₁ := s) ?_ (.refl s)
+  have h' : P[K.fn]? >>= (·[pc]?) = some i := h
+  simp only [step, Site.at, h', he]
+
+variable {K : Site} {pc r d : Nat} {R : List Val} {wd : World}
+
+theorem Star.num {n : Int64} (h : instr? P K.fn pc = some (.num d n)) :
+    Star P (K.at pc R wd) (K.at (pc + 1) (put R d (.num n)) wd) := .one h rfl
+
+theorem Star.copy {x : Nat} (h : instr? P K.fn pc = some (.copy d x)) :
+    Star P (K.at pc R wd) (K.at (pc + 1) (put R d (look R x)) wd) := .one h rfl
+
+theorem Star.move {x : Nat} (h : instr? P K.fn pc = some (.move d x)) :
+    Star P (K.at pc R wd) (K.at (pc + 1) (put (put R x default) d (look R x)) wd) := .one h rfl
+
+theorem Star.jump {l : Nat} (h : instr? P K.fn pc = some (.jump l)) :
+    Star P (K.at pc R wd) (K.at l R wd) := .one h rfl
+
+theorem Star.branch {x l : Nat} {n : Int64} (h : instr? P K.fn pc = some (.branch x l))
+    (hx : look R x = .num n) :
+    Star P (K.at pc R wd) (K.at (if n = 0 then pc + 1 else l) R wd) :=
+  .one h (by simp only [exec, hx, byValue]; rfl)
+
+theorem Star.print {x : Nat} {n : Int64} (h : instr? P K.fn pc = some (.print x))
+    (hx : look R x = .num n) :
+    Star P (K.at pc R wd) (K.at (pc + 1) R { wd with out := wd.out ++ [n] }) :=
+  .one h (by simp only [exec, hx, byValue]; rfl)
+
+theorem Star.len {x : Nat} {vs : List Val} (h : instr? P K.fn pc = some (.len d x))
+    (hx : look R x = .node vs) :
+    Star P (K.at pc R wd) (K.at (pc + 1) (put R d (.num (.ofNat vs.length))) wd) :=
+  .one h (by simp only [exec, hx, byValue, Val.items]; rfl)
+
+theorem Star.part {x i k : Nat} {n : Int64} {vs : List Val}
+    (h : instr? P K.fn pc = some (.part d x i)) (hx : look R x = .node vs) (hi : look R i = .num n)
+    (hk : slot? n vs.length = some k) :
+    Star P (K.at pc R wd) (K.at (pc + 1) (put R d (vs.getD k default)) wd) :=
+  .one h (by
+    have h₁ : byValue.part K.store (.node vs) n = .ok (K.store, vs.getD k default) := by
+      simp only [byValue, Val.items]
+      change (match slot? n vs.length with | some k => _ | none => _) = _
+      rw [hk]; rfl
+    simp only [exec, hx, hi]
+    change (do let (m, w) ← byValue.part K.store (.node vs) n; _) = _
+    rw [h₁]; rfl)
+
+theorem Star.set {x i y k : Nat} {n : Int64} {vs : List Val}
+    (h : instr? P K.fn pc = some (.set x i y)) (hx : look R x = .node vs) (hi : look R i = .num n)
+    (hk : slot? n vs.length = some k) :
+    Star P (K.at pc R wd) (K.at (pc + 1) (put R x (.node (vs.set k (look R y)))) wd) :=
+  .one h (by
+    have h₁ : ∀ v, byValue.set K.store (.node vs) n v = .ok (K.store, .node (vs.set k v)) := by
+      intro v
+      simp only [byValue, Val.items]
+      change (match slot? n vs.length with | some k => _ | none => _) = _
+      rw [hk]; rfl
+    simp only [exec, hx, hi]
+    change (do let (m, w) ← byValue.set K.store (.node vs) n (look R y); _) = _
+    rw [h₁]; rfl)
+
+theorem Star.push {x y : Nat} {vs : List Val} (h : instr? P K.fn pc = some (.push x y))
+    (hx : look R x = .node vs) :
+    Star P (K.at pc R wd) (K.at (pc + 1) (put R x (.node (vs ++ [look R y]))) wd) :=
+  .one h (by simp only [exec, hx, byValue, Val.items]; rfl)
+
+theorem copyAll_vals (σ : List Val) (R : List Val) : ∀ xs : List Nat,
+    copyAll byValue R σ xs = .ok (σ, xs.map (look R))
+  | [] => rfl
+  | x :: xs => by
+    simp only [copyAll]
+    change (do let (m, ws) ← copyAll byValue R σ xs; _) = _
+    rw [copyAll_vals σ R xs]; rfl
+
+theorem Star.node {xs : List Nat} (h : instr? P K.fn pc = some (.node d xs)) :
+    Star P (K.at pc R wd) (K.at (pc + 1) (put R d (.node (xs.map (look R)))) wd) :=
+  .one h (by simp only [exec, copyAll_vals]; rfl)
+
+theorem nums_vals (R : List Val) : ∀ (xs : List Nat) (ns : List Int64),
+    xs.map (look R) = ns.map .num → nums byValue R xs = .ok ns
+  | [], [], _ => rfl
+  | x :: xs, n :: ns, h => by
+    simp only [List.map_cons, List.cons.injEq] at h
+    simp only [nums, h.1]
+    change (do return n :: (← nums byValue R xs)) = _
+    rw [nums_vals R xs ns h.2]; rfl
+
+theorem Star.op {xs : List Nat} {g : List Int64 → Int64} {ns : List Int64}
+    (h : instr? P K.fn pc = some (.op d g xs)) (hx : xs.map (look R) = ns.map .num) :
+    Star P (K.at pc R wd) (K.at (pc + 1) (put R d (.num (g ns))) wd) :=
+  .one h (by simp only [exec, nums_vals R xs ns hx]; rfl)
+
+/-- Emptying registers from `r + 1` on changes nothing at or under `r`. -/
+theorem Star.clears : ∀ (n a : Nat) {pc : Nat} {R : List Val},
+    CodeAt P K.fn pc ((List.range' a n).map fun x => .num x 0) →
+      ∃ R', Star P (K.at pc R wd) (K.at (pc + n) R' wd) ∧ ∀ y < a, look R' y = look R y
+  | 0, _, _, R, _ => ⟨R, .refl _, fun _ _ => rfl⟩
+  | n + 1, a, pc, R, h => by
+    have h' : CodeAt P K.fn pc (.num a 0 :: (List.range' (a + 1) n).map fun x => .num x 0) := by
+      simpa [List.range'_succ] using h
+    obtain ⟨R', s, hR⟩ := Star.clears n (a + 1) (R := put R a (.num 0)) h'.tail
+    refine ⟨R', (Star.num h'.head).trans ?_, fun y hy => ?_⟩
+    · rwa [show pc + (n + 1) = pc + 1 + n by omega]
+    · rw [hR y (by omega), Builds.look_put_ne _ _ (Nat.ne_of_lt hy)]
+
+/-! ## What the code of an expression does -/
+
+/-- The text that printed integers make. -/
+def text (ns : List Int64) : String :=
+  ns.foldl (fun s n => s ++ toString n.toInt ++ "\n") ""
+
+theorem text_append (ns : List Int64) (n : Int64) :
+    text (ns ++ [n]) = text ns ++ toString n.toInt ++ "\n" := by
+  simp [text, List.foldl_append]
+
+/-- What the code from the state `S`, whose registers are `R`, has done once the calculus has an
+outcome. With a value, it is at `fin`, its registers hold what `V` says of the value, those under
+`r` that are no variable's are as they were, and the variables have their values. With a jump, it is
+where the jump goes, and with a `return`, at an instruction that returns the value and the `inout`
+parameters. Of another outcome nothing is said. -/
+def Post (P : Prog) (K : Site) (outs : List Nat) (l : Option (Nat × Nat)) (Γ : Slots) (r fin : Nat)
+    (R : List Val) {α : Type} (V : α → List Val → Prop) (S : State (List Val) Val) :
+    Outcome Copy.State α → Prop
+  | .done v (ρ, w) => ∃ R' wd', Star P S (K.at fin R' wd') ∧ V v R' ∧ Env R' ρ Γ ∧
+      Keeps Γ r R R' ∧ w.out = text wd'.out
+  | .jumped .brk (ρ, w) => ∃ q R' wd', l = some q ∧ Star P S (K.at q.1 R' wd') ∧ Env R' ρ Γ ∧
+      Keeps Γ r R R' ∧ w.out = text wd'.out
+  | .jumped .cont (ρ, w) => ∃ q R' wd', l = some q ∧ Star P S (K.at q.2 R' wd') ∧ Env R' ρ Γ ∧
+      Keeps Γ r R R' ∧ w.out = text wd'.out
+  | .jumped (.ret v) (ρ, w) => ∃ pc q R' wd', Star P S (K.at pc R' wd') ∧
+      instr? P K.fn pc = some (.ret (q :: outs)) ∧ q ∉ outs ∧ Rep v (look R' q) ∧ Env R' ρ Γ ∧
+      w.out = text wd'.out
+  | _ => True
+
+variable {outs : List Nat} {l : Option (Nat × Nat)} {Γ : Slots} {r' mid fin : Nat} {R' : List Val}
+  {α β : Type} {V : α → List Val → Prop} {W : β → List Val → Prop} {S S' : State (List Val) Val}
+
+/-- Code that starts later does what it does from there on. -/
+theorem Post.from {o : Outcome Copy.State α} (h : Post P K outs l Γ r' fin R' V S' o)
+    (hs : Star P S S') (hk : Keeps Γ r R R') (hr : r ≤ r') : Post P K outs l Γ r fin R V S o := by
+  match o, h with
+  | .done v (ρ, w), ⟨R₁, wd₁, s, hv, e, k, hw⟩ =>
+    exact ⟨R₁, wd₁, hs.trans s, hv, e, hk.trans k hr, hw⟩
+  | .jumped .brk (ρ, w), ⟨q, R₁, wd₁, hl, s, e, k, hw⟩ =>
+    exact ⟨q, R₁, wd₁, hl, hs.trans s, e, hk.trans k hr, hw⟩
+  | .jumped .cont (ρ, w), ⟨q, R₁, wd₁, hl, s, e, k, hw⟩ =>
+    exact ⟨q, R₁, wd₁, hl, hs.trans s, e, hk.trans k hr, hw⟩
+  | .jumped (.ret v) (ρ, w), ⟨pc, q, R₁, wd₁, s, hi, hq, hv, e, hw⟩ =>
+    exact ⟨pc, q, R₁, wd₁, hs.trans s, hi, hq, hv, e, hw⟩
+  | .raised .., _ | .panicked .., _ | .performed .., _ | .outOfFuel, _ | .stuck, _ => trivial
+
+/-- **Code after code**: what follows starts where the first ends. -/
+theorem Post.bind {m : Outcome Copy.State α} {g : α → Copy.State → Outcome Copy.State β}
+    (h : Post P K outs l Γ r mid R V S m) (hr : r ≤ r')
+    (hg : ∀ a ρ w R₁ wd₁, V a R₁ → Env R₁ ρ Γ → Keeps Γ r R R₁ → w.out = text wd₁.out →
+      Post P K outs l Γ r' fin R₁ W (K.at mid R₁ wd₁) (g a (ρ, w))) :
+    Post P K outs l Γ r fin R W S (m.bind g) := by
+  match m, h with
+  | .done v (ρ, w), ⟨R₁, wd₁, s, hv, e, k, hw⟩ =>
+    exact (hg v ρ w R₁ wd₁ hv e k hw).from s k hr
+  | .jumped .brk (ρ, w), h => exact h
+  | .jumped .cont (ρ, w), h => exact h
+  | .jumped (.ret v) (ρ, w), h => exact h
+  | .raised .., _ | .panicked .., _ | .performed .., _ | .outOfFuel, _ | .stuck, _ => trivial
+
+end Translate
+
+end Counts
+
+end Stilt
