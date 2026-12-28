@@ -52,9 +52,12 @@ mutual
 
 /-- A constant expression (declarations.constant-expressions): a literal, a string's
 without interpolation, a unary `-`, a tuple, a list, a record or a variant of constant
-expressions, or another constant, which a constant's value names as a variable. Arithmetic,
-a call, a field access, a block, an `if`, a closure, a function named as a value, a hole and
-anything else is E0326. -/
+expressions, or another constant, which a constant's value names as a variable. A call, a
+field access, a block, an `if`, a closure, a function named as a value, a hole and anything
+else is E0326.
+
+Missing from declarations.constant-expressions: the integer operators
+(declarations.constant-arithmetic). A program whose constants use them isn't well typed here. -/
 inductive Expr.IsConstant : Expr → Prop
   | int {n : Int} : Expr.IsConstant (.int n)
   | bool {b : Bool} : Expr.IsConstant (.bool b)
