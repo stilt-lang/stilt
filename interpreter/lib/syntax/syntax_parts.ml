@@ -244,6 +244,7 @@ let unknown_signature name : fn_decl =
     row = [];
     where_ = None;
     without = None;
+    symbol = None;
     body = Some (Body ([], name.loc));
   }
 

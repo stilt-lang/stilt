@@ -10,7 +10,7 @@ limits: kw_without limit (op_comma limit)*
 item: kw_meta? kw_use use_path
     | kw_pub? (fn | type_decl | trait | const | syntax | macro | effect)
     | kw_pub kw_extern fn
-    | kw_pub? kw_extern fn_head limits?
+    | kw_pub? kw_extern fn_head limits? (op_eq string)?
     | test
     | kw_impl impl_generics? type where? op_lbrace sep? (inherent_member (sep inherent_member)*)? sep? op_rbrace
     | kw_impl impl_generics? bound kw_for type where? op_lbrace sep? (trait_impl_member (sep trait_impl_member)*)? sep? op_rbrace

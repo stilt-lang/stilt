@@ -1,6 +1,6 @@
 //! Calls of foreign functions, which C gives (c.calls, c.finding-functions), as C calls them:
 //! each argument converted from the word compiled code holds it in to its C type, and the result
-//! back. Where the target's executables load libraries, the function is the one its name gives
+//! back. Where the target's executables load libraries, the function is the one its symbol names
 //! among those loaded, which the runtime finds at its first call; elsewhere the program declares it
 //! under a name of its own, bound by an `asm` label to its symbol, which the target's C library
 //! gives (c.build-targets), so that no declaration of a system header can clash with it.
@@ -14,6 +14,29 @@ use crate::CFunctions;
 use crate::calls::{Results, Then};
 use crate::exports::{c_type, to_word};
 use crate::function::Emit;
+
+/// A letter for each C type of `c`'s signature, its result first. A symbol that two packages declare
+/// with other types has a name for each.
+fn letters(c: &Foreign) -> String {
+    let letter = |t: CType| match t {
+        CType::I8 => 'a',
+        CType::U8 => 'h',
+        CType::I16 => 's',
+        CType::U16 => 't',
+        CType::I32 => 'i',
+        CType::U32 => 'j',
+        CType::I64 => 'l',
+        CType::U64 => 'm',
+        CType::F32 => 'f',
+        CType::F64 => 'd',
+        CType::Bool => 'b',
+        CType::Ptr => 'p',
+    };
+    let result = c.result.map_or('v', letter);
+    std::iter::once(result)
+        .chain(c.params.iter().map(|&t| letter(t)))
+        .collect()
+}
 
 /// The value of type `t` that the word `w` holds, as C takes it.
 fn from_word(w: &str, t: CType) -> String {
@@ -59,7 +82,7 @@ impl Emit<'_, '_> {
             let name = self.word(&Operand::Const(Const::Str(c.name.as_str().into())))?;
             format!("(({result} (*)({list})){find}({loc}, {name}))")
         } else {
-            let alias = format!("lt_c_{}", c.name);
+            let alias = format!("lt_c_{}_{}", letters(c), c.name);
             let decl = format!("extern {result} {alias}({list}) __asm__(\"{}\");", c.name);
             self.prog.externs.entry(alias.clone()).or_insert(decl);
             self.refs.externs.insert(alias.clone());

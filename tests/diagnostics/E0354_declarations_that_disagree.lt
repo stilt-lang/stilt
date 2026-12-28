@@ -1,0 +1,7 @@
+use std.c
+
+/// Creates a parser, which `parser_free` frees.
+extern fn parser_create(encoding: c.Str) -> c.Ptr<u8> = "XML_ParserCreate"
+
+/// Creates a parser of a document in UTF-8.
+extern fn parser_utf8() -> c.Ptr<u8> = "XML_ParserCreate"

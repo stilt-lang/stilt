@@ -126,8 +126,9 @@ type t = {
           (records.bound-fields). *)
   packs : Idset.t;  (** The type parameters that are packs (variadics.packs). *)
   effects : effect_info Imap.t;  (** The effects (handlers.declaring-effect). *)
-  foreign : unit Imap.t;
-      (** The foreign functions, which C gives (c.foreign-functions). *)
+  foreign : string Imap.t;
+      (** The C symbol of each foreign function, which C gives
+          (c.foreign-symbols). *)
 }
 
 let type_info env item = Imap.find_opt item env.types
@@ -137,6 +138,7 @@ let constant_type env item = Imap.find_opt item env.constants
 let trait_info env item = Imap.find_opt item env.traits
 let effect_info env item = Imap.find_opt item env.effects
 let is_foreign env item = Imap.mem item env.foreign
+let c_symbol env item = Imap.find_opt item env.foreign
 
 let inherent_members env item =
   Option.value (Imap.find_opt item env.inherent) ~default:[]

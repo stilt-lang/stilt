@@ -1,0 +1,1 @@
+extern fn mode(n: i32) -> i32 = "stilt_rt_mode"

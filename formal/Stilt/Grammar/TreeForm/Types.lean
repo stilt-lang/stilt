@@ -216,9 +216,12 @@ where
     | .node .implWhere _ => true
     | _ => false
 
-/-- `pub`, then `extern`, around a declaration. -/
+/-- `pub`, then `extern` with a foreign function's C symbol, around a declaration. -/
 def marked (is : List Item) (tree : Sx) : Sx :=
-  let tree := if hasWord .extern is then .tagged "extern" [tree] else tree
+  let symbol := is.filterMap fun
+    | .leaf .str a => some (Sx.str (spell a.tok))
+    | _ => none
+  let tree := if hasWord .extern is then .tagged "extern" (symbol ++ [tree]) else tree
   if hasWord .pub is then .tagged "pub" [tree] else tree
 
 /-- What an item prints as. A foreign function's signature is written in the item itself. -/

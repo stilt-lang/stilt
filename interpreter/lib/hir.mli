@@ -343,6 +343,7 @@ type fn_decl = {
   limits : limit node list;
       (** The limits of its [without] clause, each once: a limit named twice
           holds only as an error. *)
+  symbol : string option;  (** A foreign one's, if a string gives it. *)
   body : fn_body option;  (** [None] for a trait method without a default. *)
   where_bounds : (ty * bound * loc) list;
       (** The bounds of its [where] clause on types other than its own type
@@ -362,8 +363,7 @@ type type_def =
           representation. *)
 
 type type_decl = { name : name; params : var list; def : type_def }
-(** A type, whose parameters are its type parameters and value parameters, in
-    order. *)
+(** A type, whose parameters are its type and value parameters, in order. *)
 
 type const_decl = { name : name; ty : ty; value : expr option }
 (** A constant. Only a trait's leaves out its value. *)

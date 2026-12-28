@@ -114,6 +114,8 @@ pub struct FnDecl {
     /// Whether it is a foreign function, which C gives, written `extern fn` without a body
     /// (c.foreign-functions).
     pub foreign: bool,
+    /// The C symbol that a foreign function's string gives (c.foreign-symbols).
+    pub symbol: Option<String>,
 }
 
 /// The implicit effects that a `without` clause rules out: `panic` (effects.without-panic), `alloc`

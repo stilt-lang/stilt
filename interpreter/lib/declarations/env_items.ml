@@ -253,7 +253,9 @@ let declare_items (program : Hir.program) =
           | Fn f ->
               let s = signature ~outer:[] f in
               let foreign =
-                if decl.desc.foreign then Imap.add (item f.name) () env.foreign
+                if decl.desc.foreign then
+                  let symbol = Option.value f.symbol ~default:f.name.desc in
+                  add_first (item f.name) symbol env.foreign
                 else env.foreign
               in
               {

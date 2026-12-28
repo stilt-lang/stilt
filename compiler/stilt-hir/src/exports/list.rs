@@ -5,7 +5,7 @@
 use stilt_db::{Db, Program, SourceFile};
 use stilt_syntax::ast::{self, DocLine};
 
-use crate::hir::{Item, Name};
+use crate::hir::{Item, Name, Ty};
 use crate::lower::module_hir;
 use crate::scope::local_path;
 
@@ -42,6 +42,19 @@ pub enum CType {
 }
 
 impl CType {
+    /// The C type of a foreign function's parameter or result of type `t` (c.types-c-takes): a
+    /// number or `bool` as itself, and a `c.Ptr` or a `c.Str` as an address. `None` for `()`, and
+    /// for a type that C doesn't take, whose program never runs.
+    #[must_use]
+    pub fn passed(t: &Ty) -> Option<Self> {
+        let Ty::Con(item, _) = t else { return None };
+        match (item.home.as_str(), item.name.as_str()) {
+            (crate::scope::PRELUDE, name) => Self::of(name),
+            ("std.c", "Ptr" | "Str") => Some(Self::Ptr),
+            _ => None,
+        }
+    }
+
     /// The type of Stilt's name `name`, if C takes it.
     #[must_use]
     pub fn of(name: &str) -> Option<Self> {

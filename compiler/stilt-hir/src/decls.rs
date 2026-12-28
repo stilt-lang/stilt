@@ -75,6 +75,9 @@ pub struct FnSig {
     pub row: Row,
     /// Whether it is a foreign function, which C gives (c.foreign-functions).
     pub foreign: bool,
+    /// The C symbol of a foreign function that a string gives it (c.foreign-symbols), and none when
+    /// it is the function's name.
+    pub symbol: Option<String>,
     /// What a foreign function's `without` clause says its C code doesn't do, which a call of it
     /// then doesn't add (c.effects); none for any other function.
     pub trusted: crate::hir::Limits,

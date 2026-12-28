@@ -38,13 +38,16 @@ example : errorAt (text% "fn panic(io: i64) { let without = escaping + io }") = 
     ∧ errorAt (text% "fn f(escaping: i64) {}") = some ("E0100", 13)
     ∧ errorAt (text% "fn fn() {}") = some ("E0100", 3) := by decide +kernel
 
-/-- Only a module's function is foreign, and it has no body, `where` or hole
-(syntax.extern-functions). -/
+/-- Only a module's function is foreign, and it has no body, `where` or hole. Its C symbol comes
+last (syntax.extern-functions). -/
 example : errorAt (text% "extern fn f(x: i32) -> i32 without panic, alloc") = none
     ∧ errorAt (text% "pub extern fn f() -> i64 { 1 }") = none
     ∧ errorAt (text% "extern fn f() { 1 }") = some ("E0100", 14)
-    ∧ errorAt (text% "extern fn f() = ?") = some ("E0100", 14)
-    ∧ errorAt (text% "extern fn f() where T: Show") = some ("E0100", 14) := by decide +kernel
+    ∧ errorAt (text% "extern fn f() = ?") = some ("E0100", 16)
+    ∧ errorAt (text% "extern fn f() where T: Show") = some ("E0100", 14)
+    ∧ errorAt (text% "pub extern fn f() without panic = \"F\"") = none
+    ∧ errorAt (text% "extern fn f() = \"F\" without panic") = some ("E0100", 20)
+    ∧ errorAt (text% "fn f() = \"F\"") = some ("E0100", 9) := by decide +kernel
 
 /-- `>>` closes two lists of type arguments, and shifts in an expression
 (syntax.closing-angle-brackets). -/

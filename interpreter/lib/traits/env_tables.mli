@@ -119,8 +119,9 @@ type t = {
           (records.bound-fields). *)
   packs : Idset.t;  (** The type parameters that are packs (variadics.packs). *)
   effects : effect_info Imap.t;  (** The effects (handlers.declaring-effect). *)
-  foreign : unit Imap.t;
-      (** The foreign functions, which C gives (c.foreign-functions). *)
+  foreign : string Imap.t;
+      (** The C symbol of each foreign function, which C gives
+          (c.foreign-symbols). *)
 }
 (** The environment, which {!Env} keeps abstract. *)
 
@@ -133,6 +134,7 @@ val constant_type : t -> Hir.item -> Types.ty option
 val trait_info : t -> Hir.item -> trait_info option
 val effect_info : t -> Hir.item -> effect_info option
 val is_foreign : t -> Hir.item -> bool
+val c_symbol : t -> Hir.item -> string option
 val inherent_members : t -> Hir.item -> member list
 val trait_impl : t -> trait:Hir.item -> Hir.item -> impl option
 val in_broken_impl : t -> Hir.item option -> string -> bool

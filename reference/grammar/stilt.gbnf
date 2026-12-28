@@ -13,7 +13,7 @@ limits ::= kw-without limit (op-comma limit)*
 item ::= kw-meta? kw-use use-path |
     kw-pub? (fn | type-decl | trait | const | syntax | macro | effect) |
     kw-pub kw-extern fn |
-    kw-pub? kw-extern fn-head limits? |
+    kw-pub? kw-extern fn-head limits? (op-eq string)? |
     test |
     kw-impl impl-generics? type where? op-lbrace sep? (inherent-member (sep inherent-member)*)? sep? op-rbrace |
     kw-impl impl-generics? bound kw-for type where? op-lbrace sep? (trait-impl-member (sep trait-impl-member)*)? sep? op-rbrace

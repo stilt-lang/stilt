@@ -108,14 +108,87 @@ let resolved (hir : Hir.program) file name =
           | _ -> None)
         m.decls
 
-let check env reads hir =
-  List.concat_map
+let letter c = ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || c = '_'
+let digit c = '0' <= c && c <= '9'
+
+(* c.foreign-symbols: the error of the string that gives a symbol. *)
+let refused_symbol ~file (f : fn_decl) =
+  let error loc message = [ Diagnostic.at ~file Code.e0354 loc message ] in
+  match f.symbol with
+  | Some { desc = s; loc }
+    when s = ""
+         || digit s.[0]
+         || not (String.for_all (fun c -> letter c || digit c) s) ->
+      error loc
+        (Printf.sprintf "`%s` isn't a name that a C function can have" s)
+  | Some { desc = s; loc } when String.starts_with ~prefix:"stilt_" s ->
+      error loc (Printf.sprintf "`%s` is a name of Stilt's runtime" s)
+  | _ -> []
+
+let foreign (tree : module_) =
+  List.filter_map
+    (fun (item : item) ->
+      match item.desc with
+      | Decl { foreign = true; kind = Fn f; _ } -> Some f
+      | _ -> None)
+    tree.items
+
+(* The errors of a foreign function by itself. *)
+let alone env hir (src : Program.source) (f : fn_decl) =
+  signature env ~file:src.file f (resolved hir src.file f.name.desc)
+  @ refused_symbol ~file:src.file f
+
+(* The C types of a foreign function's parameters and result, by kind. *)
+let passed (h : Hir.fn_decl) =
+  let kind t = Foreign.kind (Env.of_hir t) in
+  let param = function
+    | Hir.Param (_, _, t, _) -> kind t
+    | Hir.Self_param _ -> 0
+  in
+  (List.map param h.params, Option.fold ~none:0 ~some:kind h.ret)
+
+(* c.foreign-symbols: each foreign function that disagrees with the first of its
+   package with its symbol, when a string gives the symbol of either. *)
+let disagreeing env packages reads hir =
+  let firsts = Hashtbl.create 16 in
+  let against package (src : Program.source) (f : fn_decl) =
+    match resolved hir src.file f.name.desc with
+    | Some h when alone env hir src f = [] ->
+        let written = Option.is_some f.symbol in
+        let symbol, loc =
+          match f.symbol with
+          | Some s -> (s.desc, s.loc)
+          | None -> (f.name.desc, f.name.loc)
+        in
+        let own = (written, passed h) in
+        let first_written, first =
+          match Hashtbl.find_opt firsts (package, symbol) with
+          | Some first -> first
+          | None ->
+              Hashtbl.replace firsts (package, symbol) own;
+              own
+        in
+        if (written || first_written) && first <> passed h then
+          Some
+            (Diagnostic.at ~file:src.file Code.e0354 loc
+               (Printf.sprintf
+                  "another declaration of the C function `%s` in this package \
+                   has other types"
+                  symbol))
+        else None
+    | _ -> None
+  in
+  List.map
     (fun ((src : Program.source), tree) ->
-      List.concat_map
-        (fun (item : item) ->
-          match item.desc with
-          | Decl { foreign = true; kind = Fn f; _ } ->
-              signature env ~file:src.file f (resolved hir src.file f.name.desc)
-          | _ -> [])
-        tree.items)
+      let path = String.concat "." (Program.local_path packages src) in
+      ((src.package, path), (src, foreign tree)))
     reads
+  |> List.stable_sort (fun (a, _) (b, _) -> compare a b)
+  |> List.concat_map (fun ((package, _), (src, fns)) ->
+      List.filter_map (against package src) fns)
+
+let check env packages reads hir =
+  List.concat_map
+    (fun (src, tree) -> List.concat_map (alone env hir src) (foreign tree))
+    reads
+  @ disagreeing env packages reads hir

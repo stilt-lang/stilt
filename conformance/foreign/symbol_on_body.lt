@@ -1,0 +1,12 @@
+//~ tier: systems
+//~ rule: syntax.extern-functions, c.foreign-symbols
+
+// Only a foreign function has a symbol: an exported function's name is what C calls.
+
+pub extern fn twice(x: i64) -> i64 = "Twice" { 2 * x } //~ ERROR E0100
+
+pub extern fn half(x: i64) -> i64 = ? //~ WARN W0300
+
+fn named(x: i64) -> i64 = "Named" //~ ERROR E0100
+
+fn main() {}

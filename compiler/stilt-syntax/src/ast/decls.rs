@@ -106,6 +106,12 @@ impl Fn {
         self.is_extern() && self.body().is_none() && !self.0.children().any(|n| n.kind() == ERROR)
     }
 
+    /// The string that gives a foreign function's C symbol, if it has one (c.foreign-symbols).
+    #[must_use]
+    pub fn symbol(&self) -> Option<SyntaxToken> {
+        token(&self.0, STRING)
+    }
+
     /// The keyword that declares it: `fn`, or `macro` for a procedural macro.
     #[must_use]
     pub fn keyword(&self) -> Option<SyntaxToken> {

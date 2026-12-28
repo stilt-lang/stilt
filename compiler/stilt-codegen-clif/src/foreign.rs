@@ -1,9 +1,9 @@
 //! Calls of foreign functions, which C gives (c.calls, c.finding-functions), with C's calling
 //! convention for the target: each argument converted from the word compiled code holds it in to
 //! what C takes, and the result back. In memory, and in an executable of a target whose executables
-//! load libraries, the function is the one its name gives among those loaded, which the runtime
+//! load libraries, the function is the one its symbol names among those loaded, which the runtime
 //! finds at its first call; an executable of a target whose executables load none imports it by its
-//! name from the target's C library (c.build-targets).
+//! symbol from the target's C library (c.build-targets).
 
 use cranelift_codegen::ir::{InstBuilder, Value};
 use stilt_mir::Foreign;
@@ -41,7 +41,15 @@ impl Translator<'_, '_> {
         let call = if self.reg.object && self.static_target() {
             let id = self.reg.foreign(self.module, &c.name, &sig)?;
             let r = self.func_ref(id);
-            self.fb.ins().call(r, &values)
+            if self.module.declarations().get_function_decl(id).signature == sig {
+                self.fb.ins().call(r, &values)
+            } else {
+                // Another package declares the symbol with other types: each call passes its own.
+                let pointer = self.module.target_config().pointer_type();
+                let address = self.fb.ins().func_addr(pointer, r);
+                let sig = self.fb.import_signature(sig);
+                self.fb.ins().call_indirect(sig, address, &values)
+            }
         } else {
             let name = self.operand(&Operand::Const(Const::Str(c.name.as_str().into())))?;
             let address = self

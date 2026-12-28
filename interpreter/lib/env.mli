@@ -137,6 +137,9 @@ val effect_info : t -> Hir.item -> effect_info option
 val is_foreign : t -> Hir.item -> bool
 (** Whether a function is foreign, which C gives (c.foreign-functions). *)
 
+val c_symbol : t -> Hir.item -> string option
+(** A foreign function's C symbol (c.foreign-symbols). *)
+
 val inherent_members : t -> Hir.item -> member list
 (** The members of every inherent impl of a type constructor. *)
 

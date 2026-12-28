@@ -9,37 +9,15 @@ pub(super) fn item(item: &ast::Item) -> Sexp {
     match item {
         ast::Item::Use(u) if u.is_meta() => tagged("meta-use", [path(u.path())]),
         ast::Item::Use(u) => tagged("use", [path(u.path())]),
-        ast::Item::Impl(i) => {
-            let generics = list(
-                i.generic_list()
-                    .into_iter()
-                    .flat_map(|g| g.generics())
-                    .map(|g| generic(&g)),
-            );
-            let members = i.members().map(|m| self::item(&m));
-            let clause = i.where_clause().map(|w| where_clause(&w));
-            match i.trait_ty() {
-                Some(trait_ty) => tagged(
-                    "impl-trait",
-                    [generics, ty(Some(trait_ty)), ty(i.self_ty())]
-                        .into_iter()
-                        .chain(clause)
-                        .chain(members),
-                ),
-                None => tagged(
-                    "impl",
-                    [generics, ty(i.self_ty())]
-                        .into_iter()
-                        .chain(clause)
-                        .chain(members),
-                ),
-            }
-        }
+        ast::Item::Impl(i) => impl_block(i),
         ast::Item::Fn(f) => {
             let tree = fn_decl(f);
             // c.exported-functions: `pub extern fn`; c.foreign-functions: a foreign function.
             let tree = if f.is_extern() {
-                tagged("extern", [tree])
+                tagged(
+                    "extern",
+                    f.symbol().map(|s| string(&s)).into_iter().chain([tree]),
+                )
             } else {
                 tree
             };
@@ -64,6 +42,34 @@ pub(super) fn item(item: &ast::Item) -> Sexp {
                     block(t.body()),
                 ],
             ),
+        ),
+    }
+}
+
+/// An impl: its generics, its trait if it has one, its type, and its members.
+fn impl_block(i: &ast::Impl) -> Sexp {
+    let generics = list(
+        i.generic_list()
+            .into_iter()
+            .flat_map(|g| g.generics())
+            .map(|g| generic(&g)),
+    );
+    let members = i.members().map(|m| item(&m));
+    let clause = i.where_clause().map(|w| where_clause(&w));
+    match i.trait_ty() {
+        Some(trait_ty) => tagged(
+            "impl-trait",
+            [generics, ty(Some(trait_ty)), ty(i.self_ty())]
+                .into_iter()
+                .chain(clause)
+                .chain(members),
+        ),
+        None => tagged(
+            "impl",
+            [generics, ty(i.self_ty())]
+                .into_iter()
+                .chain(clause)
+                .chain(members),
         ),
     }
 }

@@ -104,6 +104,7 @@ pub(super) const CODES: &[Registered] = &[
     Registered { code: "E0351", reference: "meta.leaving-arm", tier: Tier::Meta, phase: "types" },
     Registered { code: "E0352", reference: "c.exported-signatures", tier: Tier::Core, phase: "types" },
     Registered { code: "E0353", reference: "c.types-c-takes", tier: Tier::Systems, phase: "types" },
+    Registered { code: "E0354", reference: "c.foreign-symbols", tier: Tier::Systems, phase: "types" },
     Registered { code: "E0400", reference: "expressions.inout-arguments", tier: Tier::Core, phase: "types" },
     Registered { code: "E0401", reference: "modes.places", tier: Tier::Core, phase: "types" },
     Registered { code: "E0402", reference: "modes.overlapping-inout", tier: Tier::Core, phase: "analyses" },

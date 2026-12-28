@@ -1,0 +1,24 @@
+//~ tier: systems
+//~ rule: c.unsafe-operations, c.calls, c.both-implementations
+//~ stdout:
+//~ | 3
+//~ | 4 5
+//~ | [3, 5]
+
+// A foreign function used as a value, inside an `unsafe` block, is a function value that calls C's.
+
+use std.c
+
+extern fn abs(n: i32) -> i32
+
+extern fn strlen(s: c.Str) -> u64
+
+fn twice(f: fn(i32) -> i32, n: i32) -> i32 { f(f(n)) }
+
+fn main() / io {
+  print("{unsafe because "it takes any number but the least" { twice(abs, -3) }}")
+  let positive = unsafe because "it takes any number but the least" { abs }
+  print("{positive(-4)} {positive(5)}")
+  let count = unsafe because "with_c_str ends each with a NUL" { strlen }
+  print("{["one", "three"].map(|s| s.with_c_str(count))}")
+}

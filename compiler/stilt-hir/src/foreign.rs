@@ -15,10 +15,12 @@ use crate::lower::module_hir;
 
 pub mod layout;
 mod messages;
+mod symbols;
 
 use layout::Refusal;
 pub use layout::{Form, Layout, Member, WIDEST_ADDRESS, is_c, is_c_record, layout};
 pub use messages::unheld;
+pub use symbols::symbol_errors;
 
 /// Whether a foreign function takes a value of type `t`, or gives one as its result
 /// (c.types-c-takes): what C holds but a record, whose address it takes, and `()` as a result
@@ -30,9 +32,20 @@ fn c_takes(decls: &dyn Lookup, t: &Ty, result: bool) -> bool {
     }
 }
 
-/// The errors of the foreign functions of a file, in the order they are written.
+/// What a file's foreign functions give the checks of the program. It holds no tree, as
+/// [`crate::exports::FileExports`] doesn't.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FileForeign {
+    /// The errors of each one's signature and symbol, in the order they are written.
+    pub errors: Vec<Diagnostic>,
+    /// The symbol of each one without an error, which c.foreign-symbols compares across the
+    /// package.
+    pub symbols: Vec<symbols::Declared>,
+}
+
+/// The foreign functions of a file.
 #[salsa::tracked(returns(ref))]
-pub fn foreign_errors(db: &dyn Db, program: Program, file: SourceFile) -> Vec<Diagnostic> {
+pub fn file_foreign(db: &dyn Db, program: Program, file: SourceFile) -> FileForeign {
     let module = module_hir(db, program, file);
     let resolved = |name: &str| {
         module.items.iter().find_map(|item| match item {
@@ -49,13 +62,19 @@ pub fn foreign_errors(db: &dyn Db, program: Program, file: SourceFile) -> Vec<Di
         module: module.name.as_str(),
         tree: &tree,
     };
-    let mut found = Vec::new();
+    let mut found = FileForeign::default();
     for item in tree.items() {
         let ast::Item::Fn(f) = item else { continue };
-        if f.is_foreign() {
-            let decl = f.name().and_then(|n| resolved(&n.text()));
-            found.extend(signature(&types, &f, decl));
+        if !f.is_foreign() {
+            continue;
         }
+        let decl = f.name().and_then(|n| resolved(&n.text()));
+        let mut errors = signature(&types, &f, decl);
+        errors.extend(symbols::refused(&f));
+        if errors.is_empty() {
+            found.symbols.extend(symbols::declared(&f, decl));
+        }
+        found.errors.append(&mut errors);
     }
     found
 }

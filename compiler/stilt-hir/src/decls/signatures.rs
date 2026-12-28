@@ -43,8 +43,7 @@ pub fn bounds_of(generics: &[Generic], owner: &Owner) -> Bounds {
         .collect()
 }
 
-/// The value parameters among the generics that `owner` declares, with their types
-/// (generics.value-parameters).
+/// The value parameters among `owner`'s generics, with their types (generics.value-parameters).
 #[must_use]
 pub(super) fn values_of(generics: &[Generic], owner: &Owner) -> Vec<(GenericId, Ty)> {
     (0..)
@@ -105,8 +104,7 @@ pub fn signature(
                 TraitRef::Error => None,
             }));
         }
-        // Their traits' arguments, as a bound beside a parameter gives them
-        // (traits.bound-arguments).
+        // Their traits' arguments, as one beside a parameter gives them (traits.bound-arguments).
         bound_args.extend(refs.iter().filter_map(|r| match r {
             TraitRef::Trait(item, args) if !args.is_empty() => Some(BoundArgs {
                 param: id.clone(),
@@ -144,6 +142,7 @@ pub fn signature(
         projection: f.projection,
         row: f.row.clone(),
         foreign: f.foreign,
+        symbol: f.symbol.clone(),
         trusted: if f.foreign {
             f.limits
         } else {
@@ -168,6 +167,7 @@ pub(super) fn const_signature(owner: &Owner, outer: &Bounds, ty: &Ty) -> FnSig {
         projection: false,
         row: Row::default(),
         foreign: false,
+        symbol: None,
         trusted: crate::hir::Limits::default(),
     }
 }

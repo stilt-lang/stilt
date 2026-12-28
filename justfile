@@ -19,9 +19,9 @@ specialized := "conformance/builds conformance/generics conformance/staging conf
 grammar-tool := "target/bin/stilt-grammar"
 # A Linux executable is static and loads no library (c.build-targets): a program that links one
 # doesn't build there, and a C function no library defines fails the link rather than its first
-# call (c.finding-functions). The built and release runs leave those two tests out on Linux;
+# call (c.finding-functions). The built and release runs leave those tests out on Linux;
 # `run` and `test` still check them, and compiler/stilt-cli/tests/foreign.rs the static builds.
-static-skips := if os() == "linux" { "--skip foreign/zlib --skip foreign/missing.lt" } else { "" }
+static-skips := if os() == "linux" { "--skip foreign/zlib --skip foreign/missing.lt --skip foreign/symbol_missing.lt" } else { "" }
 # The goals of the project's own loop, quick-suite and quick-ci, are the time a developer waits,
 # which another program on the machine stretches, so their wall-time budgets are judged only on
 # a machine that nothing else shares: set STILT_DEDICATED=1 there, as hosted CI's runners do.

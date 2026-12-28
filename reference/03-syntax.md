@@ -78,7 +78,7 @@ limit           = "panic" | "overflow" | "alloc" | "div" | "copy"
 item            = [ "meta" ] "use" use_path
                 | [ DOC ] [ "pub" ] ( fn | type_decl | trait | const | syntax | macro | effect )
                 | [ DOC ] "pub" "extern" fn
-                | [ DOC ] [ "pub" ] "extern" fn_head [ limits ]
+                | [ DOC ] [ "pub" ] "extern" fn_head [ limits ] [ "=" STRING ]
                 | [ DOC ] test
                 | "impl" [ impl_generics ] type [ where ] "{" [ inherent_member { SEP inherent_member } ] "}"
                 | "impl" [ impl_generics ] bound "for" type [ where ] "{" [ trait_impl_member { SEP trait_impl_member } ] "}" ;
@@ -89,9 +89,9 @@ trait_impl_member = [ DOC ] ( fn | const ) ;
 Tests: [program/single-file.lt](../conformance/program/single-file.lt), [program/header_separators.lt](../conformance/program/header_separators.lt), [program/pub_in_trait_impl.lt](../conformance/program/pub_in_trait_impl.lt), [program/option_after_item.lt](../conformance/program/option_after_item.lt).
 
 <a id="syntax.extern-functions"></a>
-Only a module's function can be exported or foreign. An exported function is written `pub extern fn` with a body ([c.exported-functions](20-builds.md#c.exported-functions)). A foreign function is written `extern fn` without a body, `pub` or not ([c.foreign-functions](20-builds.md#c.foreign-functions)). A foreign function ends at its signature, or at a `without` clause after it, which says what its C code doesn't do ([c.effects](20-builds.md#c.effects)). A `where` clause or `= ?` after its signature is a syntax error, and so is a body after an `extern` without `pub`. Which parts of a foreign function's signature C can take is decided after parsing ([c.types-c-takes](20-builds.md#c.types-c-takes)).
+Only a module's function can be exported or foreign. An exported function is written `pub extern fn` with a body ([c.exported-functions](20-builds.md#c.exported-functions)). A foreign function is written `extern fn` without a body, `pub` or not ([c.foreign-functions](20-builds.md#c.foreign-functions)). After a foreign function's signature may come a `without` clause, which says what its C code doesn't do ([c.effects](20-builds.md#c.effects)), and then `=` and a string, its C symbol ([c.foreign-symbols](20-builds.md#c.foreign-symbols)). The string has no interpolation. A `where` clause or `= ?` after its signature is a syntax error, and so is a body after an `extern` without `pub`. Which parts of a foreign function's signature C can take is decided after parsing ([c.types-c-takes](20-builds.md#c.types-c-takes)).
 
-Tests: [export/accepted.lt](../conformance/export/accepted.lt), [foreign/where.lt](../conformance/foreign/where.lt), [foreign/body_without_pub.lt](../conformance/foreign/body_without_pub.lt), [export/without_pub.lt](../conformance/export/without_pub.lt).
+Tests: [export/accepted.lt](../conformance/export/accepted.lt), [export/without_pub.lt](../conformance/export/without_pub.lt), [foreign/body_without_pub.lt](../conformance/foreign/body_without_pub.lt), [foreign/symbol_on_body.lt](../conformance/foreign/symbol_on_body.lt), [foreign/symbol_syntax.lt](../conformance/foreign/symbol_syntax.lt), [foreign/symbols.lt](../conformance/foreign/symbols.lt), [foreign/where.lt](../conformance/foreign/where.lt).
 
 ## Declarations
 
@@ -652,9 +652,9 @@ A construct goes on one line when the whole line fits in 100 columns. Otherwise 
 Checked by: the pairs `wrapped_arguments`, `wrapped_patterns`, `wrapped_operators`, `method_chains`, `closure_blocks`, `trailing_commas` and `negation` of `tests/format/`.
 
 <a id="syntax.format.signatures"></a>
-If a signature with a `without` clause fits on one line with the clause and the body's `{`, it goes on that line. Otherwise the clause starts the next line, a level in, followed by the `{`. The signature before it is then laid out as a signature that has no clause. A signature that doesn't fit breaks its parameter list first. Its return type breaks only when `) -> T {` still doesn't fit on its own line, or `) -> T` before a clause on the next line. A function type, as in `fn(str) -> T`, breaks its parameter list before its return type in the same way.
+If a signature with a `without` clause fits on one line with the clause and the body's `{`, it goes on that line. Otherwise the clause starts the next line, a level in, followed by the `{`. The signature before it is then laid out as a signature that has no clause. A foreign function's C symbol stays on the line where the signature or the clause before it ends, and counts in what must fit, as the body's `{` does. A signature that doesn't fit breaks its parameter list first. Its return type breaks only when `) -> T {` still doesn't fit on its own line, or `) -> T` before a clause on the next line. A function type, as in `fn(str) -> T`, breaks its parameter list before its return type in the same way.
 
-Checked by: the pairs `wrapped_signatures`, `parameters_first`, `return_type_breaks`, `without_clauses` and `limits_after_where` of `tests/format/`.
+Checked by: the pairs `wrapped_signatures`, `parameters_first`, `return_type_breaks`, `without_clauses`, `limits_after_where` and `c_symbols` of `tests/format/`.
 
 <a id="syntax.format.literal-lists"></a>
 Here, a literal is a number, possibly negated, a string or a boolean. A list whose elements are all literals fills each line with as many elements as fit in 100 columns, each followed by a comma. Its lines are one level deeper than the line that opens it, and its closing bracket is on a line of its own. A list that holds a comment, or any element that isn't a literal, keeps one element per line. A nested list of literals is not a literal, so a table written as a list of rows keeps one row per line.
@@ -714,7 +714,7 @@ Programs and declarations print as this table says.
 | `meta use a.b` | `(meta-use a.b)` |
 | `pub` before a declaration | `(pub DECL)` |
 | `pub extern` before a function | `(pub (extern FN))` |
-| A foreign function | `(extern FN)`, and `(pub (extern FN))` with `pub`, where `FN` has no `BODY` |
+| A foreign function | `(extern FN)`, and `(pub (extern FN))` with `pub`, where `FN` has no `BODY`; with a C symbol, `(extern "SYMBOL" FN)` |
 | Doc comments before a declaration | `(doc LINE… DECL)`, where a line is its text as a string, `(ex EXPR)` for an example, or `(prop EXPR)` for a property. `doc` wraps `pub` |
 | A function | `(fn NAME (GENERIC…) (PARAM…) RETURN ROW LIMITS? BODY)`, where `RETURN` is the result type, or `(inout T)` for a projection, `LIMITS` is `(without LIMIT…)` when the function has a clause, and `BODY` is a block, `?` for `= ?`, or absent for a trait method without a body and a foreign function |
 | A generic | `T`, `(T BOUND…)`, `(.. T)` or `(.. T BOUND…)` for a pack, a row variable `e`, or `(value n T)` for a value parameter, where a bound is its path, `(PATH T…)` with type arguments, or an anonymous record type for a record bound |

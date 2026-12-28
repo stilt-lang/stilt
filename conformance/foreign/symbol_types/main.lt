@@ -1,0 +1,6 @@
+//~ tier: systems
+//~ rule: c.foreign-symbols
+
+// In a package, the declarations of one symbol agree when a string gives it: with the first of them,
+// in the order of their modules' paths and then of the file. Those that only names give aren't compared,
+// and neither are those of two packages.

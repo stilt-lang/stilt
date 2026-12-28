@@ -218,10 +218,8 @@ impl Lower<'_> {
     /// argument would grow its instances without end, within this function's cycle of the call
     /// graph, or is one of several words that the function reflects on (`super::bridge`).
     pub(crate) fn direct(&mut self, f: FnRef, targs: &[Ty]) -> Target {
-        if let FnRef::Function(item) = &f
-            && let Some(foreign) = self.foreign(item)
-        {
-            return Target::Direct(FnRef::Foreign(Box::new(foreign)), Vec::new());
+        if let Some(foreign) = self.foreign_ref(&f) {
+            return Target::Direct(foreign, Vec::new());
         }
         let sig = signature(&self.decls(), &f);
         let native = self.native(&f);

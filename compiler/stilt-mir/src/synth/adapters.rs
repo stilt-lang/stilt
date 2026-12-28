@@ -264,7 +264,9 @@ pub(crate) fn value(cx: &Cx<'_>, f: &FnRef, target: &FnRef) -> Option<Function> 
     let mut hidden = l.generic_hidden(0);
     // The descriptors it takes after them.
     hidden.extend(l.descriptors_from(&described, (env, len), &mut next));
-    let target = if l.native(target) {
+    let target = if let Some(foreign) = l.foreign_ref(target) {
+        foreign
+    } else if l.native(target) {
         target.clone()
     } else {
         FnRef::instance(target.clone(), f.held().to_vec())

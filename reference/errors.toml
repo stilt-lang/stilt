@@ -2193,6 +2193,23 @@ use std.c
 pub extern fn crc32(crc: u64, buf: c.Ptr<u8>, len: u32) -> u64
 '''
 
+[E0354]
+title = "wrong C symbol"
+reference = "c.foreign-symbols"
+tier = "systems"
+phase = "types"
+help = "A C symbol is the name that the C library's header declares: letters, digits and `_`, the first not a digit. Two declarations of one symbol in a package have the same types."
+span = "The string that gives the symbol, or the function's name when it has none."
+
+[[E0354.examples]]
+wrong = '''
+extern fn sdl_init(flags: u32) -> i32 = "sdl-init"
+'''
+line = 1
+right = '''
+extern fn sdl_init(flags: u32) -> i32 = "SDL_Init"
+'''
+
 [E0400]
 title = "`inout` argument marked wrongly"
 reference = "expressions.inout-arguments"

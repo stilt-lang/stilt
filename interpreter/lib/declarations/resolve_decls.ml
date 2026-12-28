@@ -148,6 +148,26 @@ let open_param ctx signature hidden (t : Ast.ty) fields =
       ];
   { desc = Ty_param var; loc = t.loc }
 
+(* The row of a function, for a projection without its [raise<E>]. A projection's call is a
+   place, which no [try] can mark, so its row holds none; one written is an error, and then no
+   part of the row (projections.cannot-raise, errors.error-type). A module that declares a
+   projection is in the advanced tier (projections.declaring-projection). *)
+let projection_row ctx (f : Ast.fn_decl) row =
+  if not f.projection then row
+  else begin
+    advanced ctx;
+    List.iter
+      (function
+        | Ast.Row_raise (loc, _) ->
+            errorf ctx Code.e0427 loc
+              "a projection's call is a place, which can't sit in a `try`, so \
+               its row can't hold `raise`; panic instead, or have the caller \
+               check first"
+        | Row_io _ | Row_var _ | Row_effect _ | Row_async _ -> ())
+      f.row;
+    { row with raise = None }
+  end
+
 let resolve_fn ctx ~public ~methods (f : Ast.fn_decl) : fn_decl =
   let signature, generics = declare_generics { ctx with public } f.generics in
   let generics, where_bounds = where_generics signature f.where_ generics in
@@ -174,24 +194,7 @@ let resolve_fn ctx ~public ~methods (f : Ast.fn_decl) : fn_decl =
   let generics = generics @ List.map (fun p -> Type_param p) !hidden in
   let ret = Option.map (resolve_ty signature) f.ret in
   Resolve_determined.check ctx generics f (params, ret);
-  let row = resolve_row signature f.row in
-  (* projections.cannot-raise: a projection's call is a place, which no [try] can
-     mark, so its row holds no [raise<E>]; one written is an error, and
-     then no part of the row (errors.error-type). *)
-  let row = if f.projection then { row with raise = None } else row in
-  (* projections.declaring-projection: a module that declares a projection is in the advanced
-     tier. *)
-  if f.projection then advanced ctx;
-  if f.projection then
-    List.iter
-      (function
-        | Ast.Row_raise (loc, _) ->
-            errorf ctx Code.e0427 loc
-              "a projection's call is a place, which can't sit in a `try`, so \
-               its row can't hold `raise`; panic instead, or have the caller \
-               check first"
-        | Row_io _ | Row_var _ | Row_effect _ | Row_async _ -> ())
-      f.row;
+  let row = projection_row ctx f (resolve_row signature f.row) in
   let body_ctx = { (with_bound signature b) with public = false } in
   let body =
     Option.map
@@ -206,7 +209,19 @@ let resolve_fn ctx ~public ~methods (f : Ast.fn_decl) : fn_decl =
   let limits = Resolve_limits.of_fn ctx f.without in
   let projection = f.projection in
   let name = f.name in
-  { name; generics; params; ret; projection; row; limits; body; where_bounds }
+  let symbol = Option.map (fun (s : string Ast.node) -> s.desc) f.symbol in
+  {
+    name;
+    generics;
+    params;
+    ret;
+    projection;
+    row;
+    limits;
+    symbol;
+    body;
+    where_bounds;
+  }
 
 let resolve_const ctx ~public (c : Ast.const_decl) : const_decl =
   let ty = resolve_ty { ctx with public } c.ty in

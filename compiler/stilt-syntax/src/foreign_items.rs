@@ -212,9 +212,9 @@ fn names(cx: &Cx<'_>) -> Option<Foreign> {
     }
 }
 
-/// A function named in upper case. The name of an `extern fn` is its C symbol, so no fix renames
-/// it: a foreign function's would then name no function of C (c.foreign-functions), and an
-/// exported one's is what C calls (c.exported-names).
+/// A function named in upper case. A foreign function takes a Stilt name and keeps its C symbol,
+/// after `=` (c.foreign-symbols). An exported function's name is what C calls (c.exported-names),
+/// so no fix renames it.
 fn upper_function(cx: &Cx<'_>) -> Foreign {
     let written = cx.word(cx.at);
     let name = lower(written);
@@ -234,14 +234,19 @@ fn upper_function(cx: &Cx<'_>) -> Foreign {
             "An exported function's name is its C symbol: C calls it by the name written here.",
         );
     }
-    Foreign::new(
-        "Stilt calls a C function by its C name, which must start with a lower-case letter",
-        format!(
-            "So `{written}` can't be declared directly. Write a C function with a lower-case \
-             name, such as `{name}`, that calls it, in a C library that `link` names in \
-             `stilt.toml`, and declare that one."
-        ),
-    )
+    let found = Foreign::new(
+        format!("Stilt names a function in lower case, and `{written}` is a C symbol"),
+        "A foreign function takes a Stilt name, and gives its C symbol after `=`.",
+    );
+    let Some(mut edits) = renaming(cx, (&name, &name), |place| place.after == L_PAREN) else {
+        return found;
+    };
+    let end = cx.statement_end(cx.at);
+    if !(cx.at..end).any(|i| cx.kind(i) == EQ) {
+        let symbol = format!(" = \"{written}\"");
+        edits.push(Edit::insert(cx.range(end - 1).end(), &symbol));
+    }
+    found.fix(&format!("name it `{name}` and keep the symbol"), edits)
 }
 
 /// `found` with the fix that renames the declaration at `cx.at` to `name`, writing `declared`
@@ -254,23 +259,32 @@ fn renamed(
     (name, declared): (&str, &str),
     safe: impl Fn(&Place) -> bool,
 ) -> Foreign {
+    match renaming(cx, (name, declared), safe) {
+        Some(edits) => found.fix(&format!("rename it `{name}`"), edits),
+        None => found,
+    }
+}
+
+/// The edits of [`renamed`], when they are safe.
+fn renaming(
+    cx: &Cx<'_>,
+    (name, declared): (&str, &str),
+    safe: impl Fn(&Place) -> bool,
+) -> Option<Vec<Edit>> {
     let at = cx.range(cx.at);
-    let Some(uses) = cx.names.uses(cx.word(cx.at)) else {
-        return found;
-    };
+    let uses = cx.names.uses(cx.word(cx.at))?;
     if uses.declared != Some(at)
         || is_keyword(name)
         || cx.names.uses(name).is_some()
         || !uses.places.iter().all(|p| p.range == at || safe(p))
     {
-        return found;
+        return None;
     }
     let edits = uses
         .places
         .iter()
-        .map(|p| Edit::replace(p.range, if p.range == at { declared } else { name }))
-        .collect();
-    found.fix(&format!("rename it `{name}`"), edits)
+        .map(|p| Edit::replace(p.range, if p.range == at { declared } else { name }));
+    Some(edits.collect())
 }
 
 /// The type of a literal token, as its default type gives it (numbers.literal-defaults).
@@ -370,6 +384,11 @@ mod tests {
         (error.message.clone(), help, error.fixes.len())
     }
 
+    /// `text` with the one fix of its one error applied.
+    fn first_fix(text: &str) -> String {
+        stilt_diag::apply(text, &crate::parse(text).errors()[0].fixes[0])
+    }
+
     #[test]
     fn a_run_of_capitals_is_one_word() {
         for (name, snake) in [
@@ -387,21 +406,29 @@ mod tests {
         }
     }
 
-    /// The name of a foreign function is its C symbol (c.foreign-functions), so a fix that
-    /// renames it would declare a function that C doesn't have.
+    /// A foreign function takes a Stilt name and gives its C symbol after `=`, where it doesn't yet
+    /// (c.foreign-symbols), and its calls take the Stilt name.
     #[test]
-    fn a_foreign_function_in_upper_case_has_no_rename() {
-        for text in [
-            "extern fn SDL_Init(flags: u32) -> i32\n",
-            "pub extern fn SDL_Init(flags: u32) -> i32\n\nfn f() {}\n",
+    fn a_foreign_function_in_upper_case_keeps_its_symbol() {
+        for (text, fixed) in [
+            (
+                "extern fn SDL_Init(flags: u32) -> i32\n",
+                "extern fn sdl_init(flags: u32) -> i32 = \"SDL_Init\"\n",
+            ),
+            (
+                "pub extern fn SDL_Init(flags: u32) -> i32 without panic // C's\n\nfn f() {}\n",
+                "pub extern fn sdl_init(flags: u32) -> i32 without panic = \"SDL_Init\" // C's\n\nfn f() {}\n",
+            ),
+            (
+                "extern fn SDL_Quit() = \"SDL_Quit\"\n\nfn f() { g(SDL_Quit()) }\n",
+                "extern fn sdl_quit() = \"SDL_Quit\"\n\nfn f() { g(sdl_quit()) }\n",
+            ),
         ] {
             let (message, help, fixes) = error(text);
-            assert!(message.contains("C name"), "{message}");
-            assert!(
-                help.contains("`sdl_init`") && help.contains("`link`"),
-                "{help}"
-            );
-            assert_eq!(fixes, 0);
+            assert!(message.contains("is a C symbol"), "{message}");
+            assert!(help.contains("after `=`"), "{help}");
+            assert_eq!(fixes, 1);
+            assert_eq!(first_fix(text), fixed);
         }
     }
 

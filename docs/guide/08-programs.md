@@ -637,6 +637,16 @@ extern fn crc32(crc: u64, buf: List<u8>, len: u32) -> u64
 fn main() {}
 ```
 
+**C symbols.** A foreign function is found by its name. Many C libraries name their functions in upper case, which a Stilt function's name can't be. Such a function takes a name of your own, and gives its C symbol as a string after `=` ([Foreign functions](../../reference/20-builds.md#c.foreign-symbols)):
+
+```stilt
+extern fn sdl_init(flags: u32) -> i32 = "SDL_Init"
+
+fn main() {}
+```
+
+A string that isn't a C name, such as `"sdl-init"`, is E0354, *wrong C symbol*. So are two declarations of one symbol in a package whose types disagree.
+
 **Unsafe operations.** Some operations are **unsafe**, such as calling a foreign function or reading through a `c.Ptr`. Each one must stand inside an `unsafe because "reason" { … }` block, or it is E0436, *unsafe operation outside `unsafe`*. A reason that is blank or interpolates is E0437, *`unsafe` with no reason* ([Unsafe code](../../reference/20-builds.md#unsafe-code)):
 
 ```stilt E0436:3

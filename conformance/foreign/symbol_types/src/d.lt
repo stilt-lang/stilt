@@ -1,0 +1,1 @@
+extern fn pow(x: f64, y: f64) -> f64 //~ ERROR E0354

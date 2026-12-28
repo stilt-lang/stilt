@@ -84,7 +84,7 @@ let path_expr (path : path) =
         rest
 
 let fn_decl (name, generics, params, (projection, ret), row) where_ without body =
-  { name; generics; params; ret; projection; row; where_; without; body }
+  { name; generics; params; ret; projection; row; where_; without; symbol = None; body }
 
 let documented doc (d : decl node) = { d with desc = { d.desc with doc } }
 

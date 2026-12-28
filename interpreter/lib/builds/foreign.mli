@@ -3,6 +3,11 @@
     and libffi: the libraries a program links, its foreign calls, and the memory
     that lent lists and strings copy into. *)
 
+val kind : Types.ty -> int
+(** The C type that a foreign call passes a type as (c.types-c-takes), by its
+    number in foreign_stubs.c: one for each number type, one for [bool], one for
+    every address, and 0 for [()]. *)
+
 val load : string -> bool
 (** [load name] loads the library [name] as the dynamic loader finds
     [libNAME.dylib] on macOS and [libNAME.so] elsewhere, its functions visible

@@ -14,8 +14,8 @@ its last sections, or writes a rule on itself:
   `postfix` are one production: a first form, then the fields, calls and indexes on it.
 - `head` is what the names give with `head` true: the productions leave out there what
   the chapter says that a head can't hold.
-- `pub extern` is followed by what `fn` and `fn_head [ limits ]` have in common, then by
-  what is left of either.
+- `pub extern` is followed by what `fn` and `fn_head [ limits ] [ "=" STRING ]` have in common,
+  then by what is left of either.
 - After `impl` and its generics, a type and a bound begin alike, so both are written out there.
 - After a comma in the `where` clause of a function, `nextBound` begins with no `without`
   that starts a limit clause (syntax.contextual-keywords). An impl has no limit clause, so
@@ -358,11 +358,12 @@ def items : Name → Option Side
     let doc := maybe [t .doc]
     let braced (a : Name) := braces (lines (n a))
     let filter := maybe [n .implWhere]
+    let foreign := all [maybe [n .limits], maybe [p .eq, t .str]]
     some (any [all [maybe [w .meta], k .use, usePath],
       all [doc, maybe [k .pub], any [n .fn, declared]],
-      all [doc, k .pub, k .extern, fnHead, any [maybe [n .limits],
+      all [doc, k .pub, k .extern, fnHead, any [foreign,
         all [maybe [n .whereClause], maybe [n .limits], fnBody]]],
-      all [doc, k .extern, fnHead, maybe [n .limits]],
+      all [doc, k .extern, fnHead, foreign],
       all [doc, n .test],
       all [k .impl, maybe [implGenerics], type, filter, braced .inherentMember],
       all [k .impl, maybe [implGenerics], bound, k .for, n .type, filter, braced .implMember]])

@@ -324,7 +324,13 @@ impl<'a> Lower<'a> {
     ) -> Operand {
         let (code, hidden) = match target {
             Target::Direct(f, hidden) => {
-                let value = FnRef::Value(Box::new(f.generic().clone()));
+                // A foreign function's value is named by its declaration, which gives the types
+                // of the value's code.
+                let named = match (&f, callee) {
+                    (FnRef::Foreign(_), Callee::Function(item)) => FnRef::Function(item.clone()),
+                    _ => f.generic().clone(),
+                };
+                let value = FnRef::Value(Box::new(named));
                 // A native's own code takes a value of a type parameter in one word, whatever
                 // its layout, so the code of its value is what holds the layouts.
                 let code = if self.native(&f) {

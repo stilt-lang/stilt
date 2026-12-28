@@ -1,0 +1,9 @@
+── WRONG C SYMBOL ───────────────── E0354_symbol_of_the_runtime.lt:1:33  [E0354]
+
+`stilt_rt_mode` is a name of Stilt's runtime, which no C function has:
+
+  1 │ extern fn mode(n: i32) -> i32 = "stilt_rt_mode"
+    │                                 ^^^^^^^^^^^^^^^
+
+The names that begin with `stilt_` are the runtime's own. Give the name that the
+C library's header declares.

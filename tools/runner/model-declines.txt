@@ -55,7 +55,10 @@ conformance/foreign/record_nodes.lt
 conformance/foreign/record_out.lt
 conformance/foreign/record_padding.lt
 conformance/foreign/record_values.lt
+conformance/foreign/symbol_missing.lt
+conformance/foreign/symbols.lt
 conformance/foreign/types.lt
+conformance/foreign/values.lt
 conformance/foreign/zlib
 conformance/foreign/zlib_stream
 conformance/generics/array_functions.lt

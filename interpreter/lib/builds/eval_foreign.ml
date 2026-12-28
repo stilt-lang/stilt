@@ -82,7 +82,8 @@ let pointer t name targs args =
 (* c.calls: a foreign function, called with its declared types. *)
 let call t (item : Hir.item) args =
   let s = Option.get (Env.function_sig t.env item) in
-  Foreign.call item.name (List.map snd s.params) s.ret (Array.to_list args)
+  let symbol = Option.get (Env.c_symbol t.env item) in
+  Foreign.call symbol (List.map snd s.params) s.ret (Array.to_list args)
 
 let native t (callee : Tast.callee) targs args =
   (match callee with

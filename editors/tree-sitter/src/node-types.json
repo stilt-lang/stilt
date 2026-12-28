@@ -1000,6 +1000,10 @@
           "named": true
         },
         {
+          "type": "string",
+          "named": true
+        },
+        {
           "type": "syntax",
           "named": true
         },
