@@ -100,6 +100,7 @@ pub fn header() -> String {
         let _ = writeln!(out, "#define {name} {value}");
     }
     out.push_str(FAST_PATHS);
+    out.push_str(crate::spares::FAST_PATHS);
     for (condition, reason) in ASSUMED {
         let _ = writeln!(out, "_Static_assert({condition}, \"{reason}\");");
     }

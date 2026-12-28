@@ -106,9 +106,13 @@ impl Emit<'_, '_> {
     /// The header of the list that place `p`, which `slot` points to, holds, made unique.
     fn made_unique(&mut self, p: usize, slot: &str) -> Header {
         let h = self.header(Key::Place(p));
+        let copy = match &self.spare {
+            Some(spare) if spare.serves(p) => format!("lt_copy_list({slot}, &sp_, {})", spare.size),
+            _ => format!("stilt_rt_unique_list({slot})"),
+        };
         let _ = write!(
             self.out,
-            "if (LT_UNLIKELY(!lt_is_unique({l}))) {{ {l} = stilt_rt_unique_list({slot}); ",
+            "if (LT_UNLIKELY(!lt_is_unique({l}))) {{ {l} = {copy}; ",
             l = h.list
         );
         self.reread(&h);

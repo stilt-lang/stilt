@@ -21,6 +21,7 @@ use crate::file::FileData;
 use crate::lists::{Key, Lists};
 use crate::names::c_string;
 use crate::program::{Program, Refs};
+use crate::spares::Spare;
 
 /// A C expression, of a word or of a `double`.
 #[derive(Clone, Debug)]
@@ -87,6 +88,10 @@ pub(crate) struct Emit<'p, 'f> {
     stretch: usize,
     /// The lists whose length and elements locals hold ([`crate::lists`]).
     pub(crate) lists: Lists,
+    /// The list whose memory the next copy takes ([`crate::spares`]), if the function keeps one.
+    pub(crate) spare: Option<Spare>,
+    /// The block and the statement being emitted.
+    pub(crate) at: (usize, usize),
 }
 
 /// The C result type of a function of `results` words.
@@ -127,6 +132,7 @@ pub(crate) fn function(
 ) -> Result<(String, Refs), String> {
     let functions = prog.functions;
     let f = &functions[i];
+    let lists = Lists::new(f);
     let mut e = Emit {
         prog,
         file,
@@ -137,9 +143,14 @@ pub(crate) fn function(
         places: vec![Place::Var; f.locals.len()],
         raising: false,
         stretch: 0,
-        lists: Lists::new(f),
+        spare: Spare::of(f, &lists),
+        lists,
+        at: (0, 0),
     };
     e.out.push_str("{\n");
+    if e.spare.is_some() {
+        e.out.push_str("u64 sp_ = 0;\n");
+    }
     if e.prog.options.wasm {
         e.out.push_str("LT_STACK_CHECK();\n");
     }
@@ -154,10 +165,12 @@ pub(crate) fn function(
         e.lists.enter(b);
         let _ = writeln!(e.out, "bb{b}:;");
         e.raising = matches!(block.term, Terminator::Raise(_));
-        for s in &block.stmts {
+        for (i, s) in block.stmts.iter().enumerate() {
+            e.reach((b, i));
             e.stmt(s)?;
             e.lists.step(s);
         }
+        e.reach((b, block.stmts.len()));
         e.term(&block.term)?;
         e.lists.term(&block.term);
     }
@@ -169,6 +182,15 @@ pub(crate) fn function(
 }
 
 impl Emit<'_, '_> {
+    /// Goes on to the statement or the terminator at `at`, before which the spare may have to be
+    /// released.
+    fn reach(&mut self, at: (usize, usize)) {
+        self.at = at;
+        if self.spare.as_ref().is_some_and(|s| s.released_before(at)) {
+            self.out.push_str("lt_free_spare(&sp_);\n");
+        }
+    }
+
     /// Starts the stretch of the source at the location `word`: the C before it becomes one
     /// line, and a `#line` gives the source's line to what follows. A location in no file of
     /// the program, as the standard library's are, leaves the line where it was.

@@ -1,0 +1,55 @@
+//~ tier: advanced
+//~ rule: builds.same-meaning, values.independent-copies
+//~ stdout:
+//~ | before: 6 [0, 0, 0] 6
+//~ | during: [6, 5, 3] [0, 0, 0]
+//~ | after: 0 [7, 7, 7]
+//~ | returned: [1, 9, 9] [1, 2, 3]
+//~ | not run: 6 [1, 2, 3]
+
+// A task holds the list it was given as it was then. A loop that writes the list copies it
+// first, whether the task was started before the loop, in one of its turns or after it.
+
+use std.task
+
+fn sum(xs: List<i64>) -> i64 {
+  var s = 0
+  for x in xs { s += x }
+  s
+}
+
+fn main() / io {
+  let xs = [1, 2, 3]
+  with task.threads() {
+    var ys = xs
+    let first = task.spawn(|| sum(ys))
+    for i in 0..ys.len() { ys[i] = 0 }
+    let zeros = ys
+    print("before: {first.await()} {zeros} {sum(xs)}")
+
+    // Each turn's task sums what the turns before left: 1 + 2 + 3, 2 + 3, then 3.
+    ys = xs
+    var tasks = []
+    for i in 0..ys.len() {
+      tasks.push(task.spawn(|| sum(ys)))
+      ys[i] = 0
+    }
+    var sums = []
+    for t in tasks { sums.push(t.await()) }
+    print("during: {sums} {ys}")
+
+    let last = task.spawn(|| sum(ys))
+    for i in 0..ys.len() { ys[i] = 7 }
+    print("after: {last.await()} {ys}")
+
+    // A list that a task made and still holds nothing of, then one that it shares.
+    var back = task.spawn(|| xs).await()
+    for i in 1..back.len() { back[i] = 9 }
+    print("returned: {back} {xs}")
+
+    var kept = xs
+    let idle = task.spawn(|| sum(kept))
+    for i in 0..0 { kept[i] = 5 }
+    print("not run: {idle.await()} {kept}")
+  }
+}

@@ -1,0 +1,104 @@
+//~ tier: advanced
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | returned: [7, 2] [1, 2]
+//~ | returned: [0] [1, 2]
+//~ | raised at 2: 30 [1, 2]
+//~ | not raised: [4, 2] [1, 2]
+//~ | broken off: [1, 2] [1, 2]
+//~ | stopped: -1 [1, 2]
+//~ | answered: [30, 2] [1, 2]
+//~ | nested: 21 [1, 2]
+
+// A loop that starts each turn from a list that something else holds may be left before the
+// turn writes it, after, or in between, by a `return`, a `break`, a raise or a handler that
+// never resumes: each list is as the turns that ran left it.
+
+type Oops = { code: i64 }
+
+effect Ask {
+  fn ask(n: i64) -> i64
+}
+
+fn returned(xs: List<i64>, turns: i64) -> List<i64> {
+  var ys = [0]
+  for t in 0..turns {
+    ys = xs
+    ys[0] = 7
+    if t == 2 { return ys }
+  }
+  ys
+}
+
+fn checked(n: i64, most: i64) -> i64 / raise<Oops> {
+  if n > most { raise Oops { code: n * 10 } }
+  n
+}
+
+// The raise comes between the assignment and the write.
+fn raised(xs: List<i64>, most: i64) -> List<i64> / raise<Oops> {
+  var ys = [0]
+  for t in 0..5 {
+    ys = xs
+    let n = try checked(t, most)
+    ys[0] = n
+  }
+  ys
+}
+
+fn broken_off(xs: List<i64>) -> List<i64> {
+  var ys = [0]
+  for t in 0..5 {
+    ys = xs
+    if t == 3 { break }
+    ys[0] = t
+  }
+  ys
+}
+
+fn asked(xs: List<i64>) -> List<i64> / Ask {
+  var ys = [0]
+  for t in 1..4 {
+    ys = xs
+    ys[0] = Ask.ask(t)
+  }
+  ys
+}
+
+// Each turn of the outer loop leaves the inner one with its last list replaced.
+fn nested(xs: List<i64>) -> i64 {
+  var sum = 0
+  for a in 0..3 {
+    var ys = xs
+    for b in 0..4 {
+      ys = xs
+      if b == 2 { break }
+      ys[1] = a + b
+      sum += ys[0] + ys[1]
+    }
+    sum += ys[1]
+  }
+  sum
+}
+
+fn main() / io {
+  let xs = [1, 2]
+  print("returned: {returned(xs, 5)} {xs}")
+  print("returned: {returned(xs, 0)} {xs}")
+  let code = try raised(xs, 2) catch { Oops { code } => [code] }
+  print("raised at 2: {code[0]} {xs}")
+  let all = try raised(xs, 9) catch { Oops { code } => [code] }
+  print("not raised: {all} {xs}")
+  print("broken off: {broken_off(xs)} {xs}")
+  let stops = handler Ask -> i64 {
+    fn ask(n: i64) -> i64 { -1 }
+  }
+  let answers = handler Ask {
+    fn ask(n: i64) -> i64 { n * 10 }
+  }
+  let stopped = with stops { asked(xs)[0] }
+  print("stopped: {stopped} {xs}")
+  let answered = with answers { asked(xs) }
+  print("answered: {answered} {xs}")
+  print("nested: {nested(xs)} {xs}")
+}

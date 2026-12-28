@@ -1,0 +1,102 @@
+//~ rule: builds.same-meaning, values.independent-copies
+//~ stdout:
+//~ | copied: [0, 0] [0, 1]
+//~ | shared in each turn: 0 0
+//~ | captured in each turn: 0 0
+//~ | one row twice: [[0, 1], [0, 0]] [0, 0]
+//~ | another row: [[0, 7], [0, 8]] [0, 0]
+//~ | another row in the loop: [[7, 0], [0, 8]] [0, 0]
+//~ | moved out: [0, 0] [0, 0]
+//~ | moved out, then given: [0, 0] [2, 0]
+
+// A build may test once, before a loop, whether something else holds the list that the loop
+// writes. Each of these functions has one of the reasons why it may not: the loop shares the
+// list again, the list is a row that another place holds too, the row is not the same at each
+// turn, or the list has moved out of its variable before a loop that may run zero times.
+
+fn copied(xs: List<i64>) -> str {
+  var ys = xs
+  for i in 0..2 { ys[i] = i }
+  "{xs} {ys}"
+}
+
+// `kept` holds the list when the turn writes it, so `kept[i]` stays 0.
+fn shared_in_each_turn() -> str {
+  var xs = [0, 0]
+  var out = ""
+  for i in 0..2 {
+    let kept = xs
+    xs[i] = i
+    out = "{out} {kept[i]}"
+  }
+  out
+}
+
+fn captured_in_each_turn() -> str {
+  var xs = [0, 0]
+  var out = ""
+  for i in 0..2 {
+    let read = || xs[i]
+    xs[i] = i
+    out = "{out} {read()}"
+  }
+  out
+}
+
+fn one_row_twice(row: List<i64>) -> str {
+  var grid = [row, row]
+  for i in 0..2 { grid[0][i] = i }
+  "{grid} {row}"
+}
+
+// The row that the second write names isn't the one that the first made unique.
+fn another_row(row: List<i64>) -> str {
+  var grid = [row, row]
+  var k = 0
+  grid[k][1] = 7
+  k = 1
+  grid[k][1] = 8
+  "{grid} {row}"
+}
+
+fn another_row_in_the_loop(row: List<i64>) -> str {
+  var grid = [row, row]
+  var k = 0
+  for i in 0..2 {
+    grid[k][i] = 7 + i
+    k = 1
+  }
+  "{grid} {row}"
+}
+
+fn moved_out(turns: i64) -> str {
+  var xs = [0, 0]
+  let ys = xs
+  for i in 0..turns { xs[i] = 5 }
+  "{xs} {ys}"
+}
+
+// Nothing reads `xs` between its move to `ys` and the list that the loop gives it.
+fn moved_out_then_given(other: List<i64>, turns: i64) -> str {
+  var xs = [0, 0]
+  let ys = xs
+  var last = ys
+  for t in 0..turns {
+    xs = other
+    for i in 0..1 { xs[i] = t }
+    last = xs
+  }
+  "{ys} {last}"
+}
+
+fn main() / io {
+  let row = [0, 0]
+  print("copied: {copied(row)}")
+  print("shared in each turn:{shared_in_each_turn()}")
+  print("captured in each turn:{captured_in_each_turn()}")
+  print("one row twice: {one_row_twice(row)}")
+  print("another row: {another_row(row)}")
+  print("another row in the loop: {another_row_in_the_loop(row)}")
+  print("moved out: {moved_out(0)}")
+  print("moved out, then given: {moved_out_then_given(row, 3)}")
+}

@@ -1,0 +1,87 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | turn 0: [1, 2, 3, 4] [0, 2, 0, 4]
+//~ | turn 1: [0, 2, 0, 4] [1, 2, 1, 4]
+//~ | turn 2: [1, 2, 1, 4] [2, 2, 2, 4]
+//~ | swapped: [9, 9, 3, 4] [1, 2, 3, 4]
+//~ | broken off at 0: [1, 2, 3, 4] [1, 2, 3, 4], 0
+//~ | broken off at 2: [0, 0, 3, 4] [1, 2, 3, 4], 2
+//~ | while: [-1, -2, 0, 4] [1, 2, 0, 4], 2
+//~ | while at once: [0, 2] [0, 2], 0
+//~ | kept rows: [[1, 0], [1, 1], [1, 2]]
+
+// A list that a loop shares again on each turn is copied again by the next write of an inner
+// loop, though the turn before made it unique. A loop left early leaves what it wrote before,
+// and a loop whose own test reads the list reads what the last turn wrote.
+
+// `kept` shares the list on each turn, before the inner loop writes it in some iterations.
+fn turns(xs: List<i64>) / io {
+  var ys = xs
+  for t in 0..3 {
+    let kept = ys
+    for i in 0..ys.len() {
+      if i % 2 == 0 { ys[i] = t }
+    }
+    print("turn {t}: {kept} {ys}")
+  }
+}
+
+// Each turn gives `ys` the other list, which something else holds.
+fn swapped(xs: List<i64>, k: i64) -> List<i64> {
+  var ys = [0, 0, 0, 0]
+  for t in 0..3 {
+    ys = xs
+    for i in 0..k { ys[i] = 9 }
+  }
+  ys
+}
+
+fn broken_off(xs: List<i64>, stop: i64) -> (List<i64>, i64) {
+  var ys = xs
+  var at = 0
+  for i in 0..ys.len() {
+    at = i
+    if i == stop { break }
+    ys[i] = 0
+  }
+  (ys, at)
+}
+
+fn negated_to_zero(xs: List<i64>) -> (List<i64>, i64) {
+  var ys = xs
+  var i = 0
+  while ys[i] != 0 {
+    ys[i] = 0 - ys[i]
+    i += 1
+  }
+  (ys, i)
+}
+
+// Each row is the list as the turn left it, which the next turn's write doesn't change.
+fn kept_rows(n: i64) -> List<List<i64>> {
+  var row = [0, 0]
+  var rows = []
+  for t in 0..n {
+    for i in 0..1 { row[i] = 1 }
+    for i in 1..2 { row[i] = t }
+    rows.push(row)
+  }
+  rows
+}
+
+fn main() / io {
+  let xs = [1, 2, 3, 4]
+  turns(xs)
+  print("swapped: {swapped(xs, 2)} {xs}")
+  for stop in [0, 2] {
+    let (ys, at) = broken_off(xs, stop)
+    print("broken off at {stop}: {ys} {xs}, {at}")
+  }
+  let some = [1, 2, 0, 4]
+  let (ys, i) = negated_to_zero(some)
+  print("while: {ys} {some}, {i}")
+  let none = [0, 2]
+  let (zs, j) = negated_to_zero(none)
+  print("while at once: {zs} {none}, {j}")
+  print("kept rows: {kept_rows(3)}")
+}

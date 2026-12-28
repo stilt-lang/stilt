@@ -41,6 +41,7 @@ mod prim;
 mod program;
 mod proved;
 mod runtime;
+mod spares;
 mod stmts;
 
 use std::sync::Arc;

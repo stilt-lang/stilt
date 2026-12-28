@@ -109,7 +109,15 @@ impl Emit<'_, '_> {
                     (_, true) => Count::DropCold,
                 };
                 let v = self.local(*l).w();
-                self.count(&v, self.repr(*l), count);
+                if self
+                    .spare
+                    .as_ref()
+                    .is_some_and(|spare| spare.keeps(self.at))
+                {
+                    let _ = writeln!(self.out, "lt_keep_list(&sp_, {v});");
+                } else {
+                    self.count(&v, self.repr(*l), count);
+                }
                 Ok(())
             }
             Stmt::At(word) => {

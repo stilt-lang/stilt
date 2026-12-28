@@ -1,0 +1,42 @@
+//~ tier: advanced
+//~ rule: builds.same-meaning, values.independent-copies
+//~ stdout:
+//~ | after the write: [5, 15, 25, 35] [30, 2, 3] [1, 2, 3]
+//~ | before the write: [6, 6, 6] [1, 0, 3] [1, 2, 3]
+
+// Each turn of a loop copies a list that something else holds, and gives the copy to a task,
+// which may still hold it when the next turn replaces it. Each task sums the list it was given,
+// whichever memory the next copy takes.
+
+use std.task
+
+fn sum(xs: List<i64>) -> i64 {
+  var s = 0
+  for x in xs { s += x }
+  s
+}
+
+fn main() / io {
+  let xs = [1, 2, 3]
+  with task.threads() {
+    var ys = [0]
+    var tasks = []
+    for t in 0..4 {
+      ys = xs
+      ys[0] = t * 10
+      tasks.push(task.spawn(|| sum(ys)))
+    }
+    var sums = []
+    for t in tasks { sums.push(t.await()) }
+    print("after the write: {sums} {ys} {xs}")
+
+    var earlier = []
+    for _ in 0..3 {
+      ys = xs
+      let first = task.spawn(|| sum(ys))
+      ys[1] = 0
+      earlier.push(first.await() + ys[1])
+    }
+    print("before the write: {earlier} {ys} {xs}")
+  }
+}

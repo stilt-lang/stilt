@@ -1,0 +1,106 @@
+//~ rule: builds.same-meaning, values.independent-copies
+//~ stdout:
+//~ | word replaced: [0, 1, 9] [5, 1, 9] [0, 1, 2]
+//~ | value replaced: (3, [2, 1, 2]) [0, 1, 2]
+//~ | neighbour: [0, 1, 2] [7, 7, 7] [0, 1, 2]
+//~ | element replaced: [[0, 1, 9], [7, 7, 7]] [0, 1, 2]
+//~ | element kept: [[7, 7, 7], [0, 1, 2]] [0, 1, 2]
+//~ | array element: [[0, 1, 2], [7, 8, 9]] [0, 1, 2]
+//~ | through inout: [[4, 1, 9], [0, 1, 2]] [0, 1, 2]
+//~ | nothing written: (0, [0, 1, 2]) [0, 1, 2]
+
+// A loop writes a list that a record, a tuple or an array holds, and something else holds that
+// list too. Between two writes the loop may give the value another shared list, through the
+// word that holds it, the whole value, or an element that the program computes: the next write
+// then copies again, and no write reaches a list that something else holds.
+
+use std.array
+
+type Pair = { a: List<i64>, b: List<i64> }
+
+// The second turn's write to `p.a` is to a list that `p.b` shares from the first turn on.
+fn word_replaced(xs: List<i64>) -> str {
+  var p = Pair { a: xs, b: xs }
+  for t in 0..3 {
+    p.a[2] = 9
+    if t == 0 { p.b = p.a }
+    if t == 1 { p.b[0] = 5 }
+  }
+  "{p.a} {p.b} {xs}"
+}
+
+fn value_replaced(xs: List<i64>) -> str {
+  var t = (0, xs)
+  for i in 0..3 {
+    t = (i + 1, xs)
+    t.1[0] = i
+  }
+  "{t} {xs}"
+}
+
+// The writes to one word leave the list of the other as it was.
+fn neighbour(xs: List<i64>) -> str {
+  var p = Pair { a: xs, b: xs }
+  for i in 0..3 { p.b[i] = 7 }
+  "{p.a} {p.b} {xs}"
+}
+
+// `a[k]` is the element that the loop writes: each turn's write copies `xs` again.
+fn element_replaced(xs: List<i64>, k: i64) -> str {
+  var a: array.Array<List<i64>, 2> = [xs, xs]
+  for i in 0..3 {
+    a[k - 1] = xs
+    a[0][2] = 9
+    a[k][i] = 7
+  }
+  "{a} {xs}"
+}
+
+// `a[k]` is the other element.
+fn element_kept(xs: List<i64>, k: i64) -> str {
+  var a: array.Array<List<i64>, 2> = [xs, xs]
+  for i in 0..3 {
+    a[k] = xs
+    a[0][i] = 7
+  }
+  "{a} {xs}"
+}
+
+fn array_element(xs: List<i64>, k: i64) -> str {
+  var a: array.Array<List<i64>, 2> = [xs, xs]
+  for i in 0..3 { a[k][i] = 7 + i }
+  "{a} {xs}"
+}
+
+fn give(inout a: array.Array<List<i64>, 2>, xs: List<i64>, k: i64) {
+  for t in 3..5 {
+    a[k] = xs
+    a[0][2] = 9
+    a[0][0] = t
+  }
+}
+
+fn through_inout(xs: List<i64>, k: i64) -> str {
+  var a: array.Array<List<i64>, 2> = [xs, xs]
+  give(inout a, xs, k)
+  "{a} {xs}"
+}
+
+fn nothing_written(xs: List<i64>, turns: i64) -> str {
+  var t = (0, xs)
+  for i in 0..turns { t.1[i] = 7 }
+  "{t} {xs}"
+}
+
+fn main() / io {
+  let xs = List.generate(3, |i| i)
+  let k = xs.len() - 2
+  print("word replaced: {word_replaced(xs)}")
+  print("value replaced: {value_replaced(xs)}")
+  print("neighbour: {neighbour(xs)}")
+  print("element replaced: {element_replaced(xs, k)}")
+  print("element kept: {element_kept(xs, k)}")
+  print("array element: {array_element(xs, k)}")
+  print("through inout: {through_inout(xs, k)}")
+  print("nothing written: {nothing_written(xs, k - 1)}")
+}
