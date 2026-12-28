@@ -220,6 +220,67 @@ fn a_panic_report_may_follow_other_stderr_output() {
     );
 }
 
+/// The run of `src/judge.rs`'s `run_by_kind` on a test that expects `expected` on stderr and a
+/// panic of kind `explicit`, for a run that wrote `stderr`.
+fn by_kind(expected: &str, stderr: &str) -> Vec<String> {
+    let spec = RunSpec {
+        exit: 101,
+        stderr: Some(expected.to_owned()),
+        panic: Some("explicit".to_owned()),
+        panic_at: Some("main.lt:4:7".to_owned()),
+        ..RunSpec::default()
+    };
+    run_by_kind(&spec, &output(101, "", stderr))
+}
+
+#[test]
+fn a_report_without_details_counts_by_its_kind() {
+    let expected = "first\npanic: explicit: \"boom\"\n  at main.lt:4:7\n";
+    let differs = "stderr differs from the expected output, but for a panic's detail";
+    assert_eq!(
+        by_kind(expected, "first\npanic: explicit: lost\n  at no place\n"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        by_kind(expected, "panic: explicit: lost\n  at no place\n"),
+        [differs]
+    );
+    assert_eq!(
+        by_kind(
+            expected,
+            "first\nsecond\npanic: explicit: lost\n  at no place\n"
+        ),
+        [differs]
+    );
+    assert_eq!(
+        by_kind(expected, "first\npanic: bounds: lost\n  at no place\n"),
+        ["stderr doesn't end with a `explicit` panic report", differs]
+    );
+    assert_eq!(
+        by_kind(expected, "first\n"),
+        ["stderr doesn't end with a `explicit` panic report", differs]
+    );
+}
+
+#[test]
+fn a_report_that_nothing_expects_fails_without_details() {
+    let spec = RunSpec {
+        stderr: Some("first\n".to_owned()),
+        ..RunSpec::default()
+    };
+    assert_eq!(
+        run_by_kind(&spec, &output(0, "", "first\n")),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        run_by_kind(
+            &spec,
+            &output(0, "", "first\npanic: explicit: lost\n  at no place\n")
+        ),
+        ["stderr differs from the expected output, but for a panic's detail"]
+    );
+}
+
 #[test]
 fn checks_where_a_panic_is_reported() {
     let spec = RunSpec {

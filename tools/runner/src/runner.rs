@@ -208,14 +208,11 @@ impl Session<'_> {
         if implementation.declined(output) {
             return Ok(vec![DECLINED.to_owned()]);
         }
-        if !implementation.locates() {
-            let unlocated = RunSpec {
-                panic_at: None,
-                ..run.clone()
-            };
-            return Ok(judge::run(&unlocated, output));
+        if implementation.locates() {
+            Ok(judge::run(run, output))
+        } else {
+            Ok(judge::run_by_kind(run, output))
         }
-        Ok(judge::run(run, output))
     }
 
     /// Checks the program under both implementations, then runs it under both and compares
