@@ -163,6 +163,7 @@ fn item(kind: api::Kind, shape: String) -> Entry {
         facts: Vec::new(),
         stored: Vec::new(),
         default: false,
+        declared: None,
         takes: None,
     }
 }
@@ -309,14 +310,20 @@ fn impls(
             ty(&info.self_ty)
         );
         let of = format!("{}.{} for {}.{}", tr.home, tr.name, owner.home, owner.name);
+        let of_trait = type_place((modules, name), tr);
+        let of_type = type_place((modules, name), owner);
+        // An impl has each member of its trait, the trait's default where it writes none.
+        let members = || decls.traits.get(tr).into_iter().flat_map(|t| &t.methods);
+        let taken = |member: &str, kind| {
+            let info = decls.types.get(owner)?;
+            takes(info, &of_type, member, kind)
+        };
         let entry = Entry {
-            takes: impl_takes(decls, (modules, name), tr, owner),
+            takes: members().find_map(|m| taken(&m.name, m.kind)),
             ..item(api::Kind::Impl, shape)
         };
         out.entries.insert(place(address.clone(), &of), entry);
-        // An impl has each member of its trait, the trait's default where it writes none.
-        let members = decls.traits.get(tr).into_iter().flat_map(|t| &t.methods);
-        for m in members {
+        for m in members() {
             let written = info.members.iter().any(|w| w.name == m.name);
             let f = if written {
                 FnRef::ImplMethod(tr.clone(), owner.clone(), m.name)
@@ -325,6 +332,8 @@ fn impls(
             };
             let entry = Entry {
                 default: !written,
+                declared: Some(place(format!("{}.{}", of_trait.address, m.name), TYPE)),
+                takes: taken(&m.name, m.kind),
                 ..with(item(api::Kind::Member, String::new()), fact(&f))
             };
             let at = place(format!("{address}.{}", m.name), &of);
@@ -333,23 +342,15 @@ fn impls(
     }
 }
 
-/// What the functions of the trait `tr` take over when a version adds its impl for `owner`: a type
-/// of the package, whose place is that of its entry, or one of another package.
-fn impl_takes(
-    decls: &Declarations,
-    (modules, name): (&HashSet<Name>, &str),
-    tr: &Item,
-    owner: &Item,
-) -> Option<Takes> {
-    let home = match &*owner.home {
-        "main" if modules.contains(&owner.home) => name.to_owned(),
-        _ if modules.contains(&owner.home) => format!("{name}.{}", owner.home),
-        // Another package's, whose address is no entry's.
-        _ => format!("/{}", owner.home),
+/// The place of a type or a trait: that of its entry when it is the package's, and otherwise one that
+/// no entry has.
+fn type_place((modules, name): (&HashSet<Name>, &str), it: &Item) -> Place {
+    let home = match &*it.home {
+        "main" if modules.contains(&it.home) => name.to_owned(),
+        _ if modules.contains(&it.home) => format!("{name}.{}", it.home),
+        _ => format!("/{}", it.home),
     };
-    let of = place(format!("{home}.{}", owner.name), TYPE);
-    let (info, tr) = (decls.types.get(owner)?, decls.traits.get(tr)?);
-    (tr.methods.iter()).find_map(|m| takes(info, &of, &m.name, m.kind))
+    place(format!("{home}.{}", it.name), TYPE)
 }
 
 /// The limitable facts of each function of the package's files (versions.limitable-facts).

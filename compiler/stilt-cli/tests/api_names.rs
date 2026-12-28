@@ -3,67 +3,9 @@
 //! new major version, one that needs a minor version is an error in the dependent that it breaks,
 //! and what a module keeps private changes nothing.
 
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+mod common;
 
-/// Two versions of a package `geo`, and a program that depends on it.
-struct Case {
-    dir: PathBuf,
-}
-
-impl Case {
-    /// The versions whose module `main` is `old` and `new`, and the program `main`.
-    fn new(name: &str, old: &str, new: &str, main: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("stilt-names-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        for (side, geo) in [("old", old), ("new", new)] {
-            write(
-                &dir.join(side).join("geo/stilt.toml"),
-                "[package]\nname = \"geo\"\n",
-            );
-            write(&dir.join(side).join("geo/src/main.lt"), geo);
-            let entry = "[dependencies]\ngeo = { path = \"geo\" }\n";
-            write(&dir.join(side).join("stilt.toml"), entry);
-            write(&dir.join(side).join("src/main.lt"), main);
-        }
-        Self { dir }
-    }
-
-    /// What `stilt diff` prints of the two versions.
-    fn diff(&self) -> String {
-        let geo = |side: &str| self.dir.join(side).join("geo");
-        text(&stilt(&["diff".as_ref(), &geo("old"), &geo("new")]).stdout)
-    }
-
-    /// What the program prints with a version, or its first error.
-    fn run(&self, side: &str) -> String {
-        let out = stilt(&["run".as_ref(), &self.dir.join(side)]);
-        let err = text(&out.stderr);
-        match err.find("[E") {
-            Some(at) => err[at + 1..at + 6].to_owned(),
-            None => text(&out.stdout),
-        }
-    }
-}
-
-fn write(path: &Path, content: &str) {
-    std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
-    std::fs::write(path, content).expect("a file");
-}
-
-fn stilt(args: &[&Path]) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_stilt"));
-    command.args(args).output().expect("stilt runs")
-}
-
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
-
-const JOB: &str = "pub type Job = { size: i64, name: str, run: fn(i64) -> i64 }\n\n\
-                   pub fn job() -> Job { Job { size: 1, name: \"j\", run: |n| n + 1 } }\n";
-const MAIN_RUN: &str = "use geo\n\nfn main() / io {\n  let j = geo.job()\n  \
-                        print(\"{j.run(3)} {j.name}\")\n}\n";
+use common::versions::{Case, JOB, MAIN_RUN};
 
 /// A trait with a constant, whose module uses a feature of the advanced tier, so that adding another
 /// one doesn't raise its tier (program.module-tier).

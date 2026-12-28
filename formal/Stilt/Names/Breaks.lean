@@ -19,7 +19,8 @@ error (`bound_test`).
 The changes that would give a caller's code another meaning need a new major version: a type added
 beside a constant of its name (`shadowed_constant`), a method beside a field of its name, from an
 inherent impl or from a trait's (`shadowed_field`, `shadowed_field_impl`), and a `shape` without
-`self` (`shadowed_query`).
+`self` (`shadowed_query`). So do those that an impl gains or loses with a trait of another package
+(`gained_with_trait`).
 
 An item or a member that is private, which is no part of the API (versions.outside-api), does none
 of this: the caller checks against it with the meaning that it had (program.visibility).
@@ -166,6 +167,39 @@ theorem shadowed_field_impl :
     simp only [job, List.mem_singleton] at hk
     subst hk
     rfl
+
+/-- `geo.Job` with an impl of a trait of another package, `pool.Runner`: a function `unit` and
+`more`, written in the impl or the trait's defaults, and those that take no `self`. -/
+def runnerJob (more : List String) (plain : List String := []) : Package Sig :=
+  job ["run"] [] [⟨(["pool"], "Runner"), jobType, "Runner for Job",
+    ("unit", {}) :: more.map (·, {}), "unit" :: plain⟩]
+
+/-- An impl that stays gains and loses functions with its trait. One that takes the calls of a
+field, or the queries of `std.meta`, needs a new major version when it is gained, and any other a
+new minor one. One that is lost needs a new major version: a call of `run` would be the field's
+again (versions.change-needed, versions.api). -/
+theorem gained_with_trait :
+    (runnerJob []).api.change (runnerJob ["run"]).api = .major ∧
+      (runnerJob []).api.change (runnerJob ["name"] ["name"]).api = .major ∧
+      (runnerJob []).api.change (runnerJob ["other"]).api = .minor ∧
+      (runnerJob ["other"]).api.change (runnerJob []).api = .major ∧
+      (runnerJob ["run"]).api.change (runnerJob []).api = .major ∧
+      Calls (runnerJob ["run"]) [] [(["pool"], "Runner")] jobType "run"
+        (.impl (["pool"], "Runner")) ∧
+      Calls (runnerJob []) [] [(["pool"], "Runner")] jobType "run" .field := by
+  refine ⟨by decide, by decide, by decide, by decide, by decide,
+    .impl (job_unseen (by decide))
+      ⟨by simp, .inl ⟨_, by simp [runnerJob, job]; rfl, rfl, rfl, by simp⟩⟩
+      (fun t h => by simpa using h.1) fun k hk _ _ => ?_,
+    .field (job_unseen (by decide)) (fun t h => ?_) (by decide)⟩
+  · simp only [runnerJob, job, List.mem_singleton] at hk
+    subst hk
+    rfl
+  · obtain ⟨-, ⟨k, hk, -, -, hm⟩ | h⟩ := h
+    · simp only [runnerJob, job, List.mem_singleton] at hk
+      subst hk
+      simp at hm
+    · cases h
 
 /-- A function `run` without `self` takes the call and then can't be called so (E0314), which the
 caller's check finds. So it needs only a new minor version (versions.minor-changes-that-break,

@@ -8,6 +8,7 @@ fn entry(kind: Kind, shape: &str) -> Entry {
         facts: Vec::new(),
         stored: Vec::new(),
         default: false,
+        declared: None,
         takes: None,
     }
 }
@@ -152,6 +153,53 @@ fn additions_that_take_over_calls_are_major() {
     };
     assert_eq!(verdict(&value, &both).0, Change::Major);
     assert_eq!(verdict(&both, &both).0, Change::Patch);
+}
+
+/// An impl that stays gains and loses members with the trait of another package, whether or not it
+/// writes them. An impl that comes or goes, and a trait of the package, tell of the defaults
+/// themselves (versions.change-needed).
+#[test]
+fn an_impl_gains_and_loses_members_with_its_trait() {
+    let of = "pool.Runner for json.Job";
+    let member = |default, of_trait: &str| Entry {
+        default,
+        declared: Some(at(&format!("{of_trait}.run"), TYPE)),
+        takes: Some(Takes {
+            of: at("json.Job", TYPE),
+            what: Taken::Field,
+        }),
+        ..entry(Kind::Member, "")
+    };
+    let bare = api(&[("json.Job", entry(Kind::Item, "{run: fn}"))]);
+    let mut held = bare.clone();
+    let runner = at("json.Job.Runner", of);
+    held.entries.insert(runner, entry(Kind::Impl, "impl"));
+    let with = |run: Entry| {
+        let mut api = held.clone();
+        api.entries.insert(at("json.Job.Runner.run", of), run);
+        api
+    };
+    for default in [true, false] {
+        let run = with(member(default, "/pool.Runner"));
+        let major = (Change::Major, "json.Job.Runner.run".to_owned());
+        assert_eq!(verdict(&held, &run), major, "gains, default: {default}");
+        assert_eq!(verdict(&run, &held), major, "loses, default: {default}");
+        let plain = with(Entry {
+            takes: None,
+            ..member(default, "/pool.Runner")
+        });
+        assert_eq!(verdict(&held, &plain).0, Change::Minor);
+        assert_eq!(verdict(&plain, &held).0, Change::Major);
+        let with_impl = changes(&bare, &run).len();
+        assert_eq!(with_impl, if default { 1 } else { 2 });
+    }
+    let mut own = with(member(true, "json.Runner"));
+    let declared = entry(Kind::TraitMember, "fn(Self)");
+    own.entries.insert(at("json.Runner.run", TYPE), declared);
+    for steps in [changes(&held, &own), changes(&own, &held)] {
+        let at: Vec<&str> = steps.iter().map(|s| &*s.address).collect();
+        assert_eq!(at, ["json.Runner.run"]);
+    }
 }
 
 /// A function that opens a stored call for a limit breaks the values of function types that name

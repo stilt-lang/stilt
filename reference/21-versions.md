@@ -88,9 +88,9 @@ From one version of a package to a later one, the change in its API needs:
   - the package's own code loses a capability, or stops performing `io` or holding an `unsafe` block.
 - **Nothing** when the API is the same, so a new patch version is enough.
 
-A trait or a type that a version adds is one addition, whatever functions, constants and fields it has. A new major version raises the major number. A new minor version raises the minor number and keeps the major. A new patch version raises the patch number alone ([packages.versions](04-programs.md#packages.versions)). So no new patch version can give a function a limitable fact that a caller's `without` rules out.
+A trait or a type that a version adds is one addition, whatever functions, constants and fields it has. An impl has each function and constant of its trait, the default where it writes none. So an impl that stays gains and loses them with its trait, one of another package included, and each is then a member that the type gains or that is removed. A new major version raises the major number. A new minor version raises the minor number and keeps the major. A new patch version raises the patch number alone ([packages.versions](04-programs.md#packages.versions)). So no new patch version can give a function a limitable fact that a caller's `without` rules out.
 
-Checked by: the toolchain's tests of versions (`compiler/stilt-cli/tests/versions.rs` and `api_names.rs`), which classify each change.
+Checked by: the toolchain's tests of versions (`compiler/stilt-cli/tests/versions.rs`, `api_names.rs` and `api_impls.rs`), which classify each change.
 
 <a id="versions.minor-changes-that-break"></a>
 Some changes that need only a new minor version can break a dependent:

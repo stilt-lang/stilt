@@ -68,6 +68,17 @@ pub struct Place {
     pub of: String,
 }
 
+impl Place {
+    /// The place of the type, the trait or the impl that holds the member at this one.
+    fn holder(&self) -> Self {
+        let owner = self.address.rsplit_once('.').map_or("", |(owner, _)| owner);
+        Self {
+            address: owner.to_owned(),
+            of: self.of.clone(),
+        }
+    }
+}
+
 /// What an entry takes over when a version adds it: calls that name something else without it, in
 /// the packages that depend on this one (versions.change-needed).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,15 +116,11 @@ pub struct Entry {
     /// For a trait member, whether it has a default, and for a member of an impl, whether it is
     /// the trait's default, which the impl doesn't write.
     pub default: bool,
+    /// For a member of an impl, the place of the one that its trait declares, which is an entry of
+    /// the API when the trait is the package's.
+    pub declared: Option<Place>,
     /// What it takes over when a version adds it.
     pub takes: Option<Takes>,
-}
-
-impl Entry {
-    /// Whether it is a trait's default in an impl, which comes and goes with the impl.
-    fn inherited(&self) -> bool {
-        self.kind == Kind::Member && self.default
-    }
 }
 
 /// A package's API.
@@ -178,7 +185,7 @@ pub fn changes(old: &Api, new: &Api) -> Vec<Step> {
     for (place, before) in &old.entries {
         let address = &*place.address;
         let Some(after) = new.entries.get(place) else {
-            if !before.inherited() {
+            if !told(old, new, place, before) {
                 steps.push(step(Change::Major, address, "removes"));
             }
             continue;
@@ -202,7 +209,7 @@ pub fn changes(old: &Api, new: &Api) -> Vec<Step> {
         }
     }
     for (place, entry) in &new.entries {
-        if !old.entries.contains_key(place) && !entry.inherited() {
+        if !old.entries.contains_key(place) && !told(new, old, place, entry) {
             let (needs, what) = added(old, new, place, entry);
             steps.push(Step {
                 before: "lacks",
@@ -215,6 +222,18 @@ pub fn changes(old: &Api, new: &Api) -> Vec<Step> {
     steps
 }
 
+/// Whether another change tells that `with` has the entry at `place` and `without` lacks it. An impl
+/// has the defaults of its trait that it doesn't write, so they come and go with the impl, or with
+/// the member of a trait of the package. An impl that stays gains and loses those of another
+/// package's trait with no other change here (versions.change-needed).
+fn told(with: &Api, without: &Api, place: &Place, entry: &Entry) -> bool {
+    let inherited = entry.kind == Kind::Member && entry.default;
+    let of_package = |member: &Place| with.entries.contains_key(member);
+    inherited
+        && (!without.entries.contains_key(&place.holder())
+            || entry.declared.as_ref().is_some_and(of_package))
+}
+
 /// What an entry that a version adds needs. One that code in other packages can't have named
 /// something else for breaks none, or fails at their check (versions.minor-changes-that-break).
 fn added(old: &Api, new: &Api, place: &Place, entry: &Entry) -> (Change, &'static str) {
@@ -222,16 +241,10 @@ fn added(old: &Api, new: &Api, place: &Place, entry: &Entry) -> (Change, &'stati
     match &entry.takes {
         // Every impl holds the members of its trait, unless the version adds the trait as well.
         _ if entry.kind == Kind::TraitMember => {
-            let of_new_trait = place.address.rsplit_once('.').is_some_and(|(owner, _)| {
-                !known(&Place {
-                    address: owner.to_owned(),
-                    of: place.of.clone(),
-                })
-            });
-            let needs = if of_new_trait {
-                Change::Minor
-            } else {
+            let needs = if known(&place.holder()) {
                 Change::Major
+            } else {
+                Change::Minor
             };
             (needs, "adds")
         }
@@ -239,7 +252,8 @@ fn added(old: &Api, new: &Api, place: &Place, entry: &Entry) -> (Change, &'stati
         _ if place.of == TYPE && old.values.contains(&place.address) => {
             (Change::Major, "adds, beside the value of its name,")
         }
-        Some(takes) if known(&takes.of) => match takes.what {
+        // An impl that the version adds takes over what its members do.
+        Some(takes) if known(&takes.of) && known(&place.holder()) => match takes.what {
             Taken::Field => (Change::Major, "adds, beside the field of its name,"),
             Taken::Reflection => (Change::Major, "adds, before `std.meta`'s,"),
         },

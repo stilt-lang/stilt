@@ -7,6 +7,7 @@
 pub(crate) mod editor;
 pub(crate) mod library;
 pub(crate) mod suite;
+pub(crate) mod versions;
 
 use std::fs;
 use std::io::Write as _;
