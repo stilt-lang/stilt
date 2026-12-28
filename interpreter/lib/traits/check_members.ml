@@ -195,6 +195,20 @@ let inherent_member st loc (hty : Hir.ty) resolved (name : Hir.name)
   Callable
     (A.Member (m.owner, m.name), targs, params, ret, row, m.signature.projection)
 
+(* Leaves the arguments of a type undecided, which is no error: those of [List]
+   in [List.MAX], and in [List.m] where an error leaves [m] out
+   (errors.error-type). *)
+let leave_undecided st ty =
+  match T.resolve ty with
+  | Con (_, args) ->
+      let ids =
+        List.filter_map
+          (fun t -> Option.map (fun (i : T.var_info) -> i.id) (T.unsolved t))
+          args
+      in
+      st.unknown <- ids @ st.unknown
+  | _ -> ()
+
 (* A function or constant of a trait that [resolved] implements or is
    bounded by, named on it (traits.qualified-calls; traits.functions-without-self and traits.trait-constants). *)
 let via_trait st loc resolved (name : Hir.name) trait (m : Env.trait_method)
@@ -208,15 +222,7 @@ let via_trait st loc resolved (name : Hir.name) trait (m : Env.trait_method)
   | Constant ->
       (* traits.trait-constants: a trait constant has one value for each impl, so
          [List.MAX] leaves the type's arguments undecided. *)
-      (match T.resolve resolved with
-      | Con (_, args) ->
-          List.iter
-            (fun t ->
-              match T.unsolved t with
-              | Some info -> st.unknown <- info.id :: st.unknown
-              | None -> ())
-            args
-      | _ -> ());
+      leave_undecided st resolved;
       Option.iter
         (fun owner ->
           match Env.trait_impl st.env ~trait owner with
@@ -277,7 +283,9 @@ let type_member st loc (hty : Hir.ty) (name : Hir.name) =
           None
       (* A member that an error leaves out is still the type's, found before
          the reflection of meta.shape-and-name (errors.broken-blocks). *)
-      | Missing when left_out st resolved name.desc -> None
+      | Missing when left_out st resolved name.desc ->
+          leave_undecided st resolved;
+          None
       | Missing -> (
           match Check_meta.reflection st resolved name with
           | Some (r, ty) -> Some (Reflection (r, ty))

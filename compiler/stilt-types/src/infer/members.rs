@@ -360,7 +360,9 @@ impl<'a> State<'a> {
                 if self.variant_through_type(&resolved, name, t.at) {
                     return None;
                 }
-                if !self.left_out(&resolved, &name.name) {
+                if self.left_out(&resolved, &name.name) {
+                    self.leave_undecided(&resolved);
+                } else {
                     let message =
                         format!("`{}` has no member `{}`", self.show(&resolved), name.name);
                     let members = self.method_names(&resolved, false);
@@ -387,15 +389,13 @@ impl<'a> State<'a> {
         }
     }
 
-    /// traits.trait-constants: a trait's constant has one value for each impl, so naming it on a
-    /// type written without its arguments, as `List.MAX`, leaves them undecided, which is no error.
+    /// A trait's constant has one value for each impl (traits.trait-constants), and a member that
+    /// an error leaves out has the error type (errors.error-type). So naming one on a type written
+    /// without its arguments, as `List.MAX`, leaves them undecided, which is no error.
     fn leave_undecided(&mut self, ty: &Ty) {
         let Ty::Con(_, args) = ty else { return };
-        for a in args {
-            if let Some(v) = self.table.unsolved(a) {
-                self.unknown.push(v.id);
-            }
-        }
+        let open = args.iter().filter_map(|a| self.table.unsolved(a));
+        self.unknown.extend(open.map(|v| v.id));
     }
 
     /// Whether a callee is a trait's constant, which a use reads rather than calls

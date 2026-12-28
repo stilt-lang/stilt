@@ -1,0 +1,35 @@
+//~ rule: errors.error-type
+
+trait Reading {
+  fn read(self, i: i64) -> str
+  fn change(inout self, i: i64) -> str
+}
+
+// An impl with an error leaves out its members.
+impl Reading for List<i64> { //~ ERROR E0302
+  fn read(self, i: i64) -> str { "read {i}" }
+  fn change(inout self, i: i64) -> str { "changed {i}" }
+}
+
+// So each use of one has the error type, and is no second error. `List` is written without its
+// argument, which nothing else decides here, and that is no error either.
+fn called(xs: List<i64>) -> str { List.read(xs, 1) }
+
+fn changed(xs: List<i64>) -> str {
+  var rest = xs
+  List.change(inout rest, 1)
+}
+
+fn bound(xs: List<i64>) -> i64 {
+  let n = List.read(xs, 1)
+  n + 1
+}
+
+fn passed(xs: List<i64>) -> List<str> { xs.map(|x| List.read([x], 1)) }
+
+fn value(xs: List<i64>) -> str {
+  let read = List.read
+  read(xs, 1)
+}
+
+fn main() {}
