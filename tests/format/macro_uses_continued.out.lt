@@ -1,0 +1,23 @@
+// A group that opens on a line inside an earlier group of its line, deeper than the code, has
+// its lines at the code's indentation (macros.formatting): kept relative to that line, which
+// is indented again too, they would move to the left each time the file is formatted.
+fn main() / io {
+  let n = same!(a
+    + b) {
+  a
+  + 4
+  }
+  let m = same!(
+    a
+  ) {
+    a
+      + 4
+  }
+  if ready {
+    unless!(a
+        || b) {
+    print("a")
+    print("b")
+    }
+  }
+}
