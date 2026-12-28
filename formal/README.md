@@ -73,6 +73,8 @@ A value parameter `n: T` stands beside the type parameters of a function, an imp
 
 `just formal-syntax` compares the productions with those of the Syntax chapter, and the trees and errors of the model, run as `stilt-syntax`, with the compiler's.
 
+`Stilt.Format` writes the canonical text of a file from its tree, as `stilt fmt` does. It is proved that it keeps every token and comment, and what the text depends on. That the text reads back as its tree isn't proved: `stilt-syntax fmt` checks it of each file, and `just formal-syntax` runs it on the pairs of `tests/format/`.
+
 ## Modules
 
 Each module of the model, with the first sentence of its doc and the paragraphs of the Reference that its declarations cite. `just proof-map` writes this table and the next ones from the doc comments of the compiled model, and `just formal` fails when they differ from what it writes; the site's proof map shows every declaration.
@@ -1587,6 +1589,16 @@ A release build compiles a generic function once for each list of type arguments
 `Layout`, `Bytes` and `Lent` give the layout of [c.records](../reference/20-builds.md#c.records) and prove that fields are aligned and don't overlap, that what is written is read back, and that padding is written as 0 and never read. `Foreign` says which types C holds: the rule of C records holds as it is written, records that point at themselves included (`cRecord_iff`). `Unsafe` proves that every C function that a run calls is named in the code of a package that may hold `unsafe` blocks (`run_granted`). `Exports` has the signatures and names that a library may export, and `Wasm` the statuses of a module.
 
 Left out: threads, runs that never end but for the fact that they don't, memory and speed, and the paragraphs on files, commands and linkers. The theorems are about the conditions, not the compiler's code.
+
+### From the calculus to counted references
+
+`Stilt.Counts` runs a program of registers, jumps and calls over a heap whose objects count their references, are written in place when the count allows it, and are freed when it falls to zero, cycles collected at any time. `Stilt.Counts.Translate` translates a program of the calculus to one, and proves that the two show the same.
+
+**How far the translation goes.** `compile` takes 492 of the 837 programs that the suite exports to the model: 489 whole, and 3 more once the functions that they don't call are left out. For each of the 489, and for the 3 without those functions, `translated` and `translated_panics` hold: over the counted heap, the program prints the same text, and stops with the same kind of panic if it panics, whenever cycles are collected. What stops the others, each with the number of programs that have it (a program may have several): floats 76, `raise` and `try` 70, operations of lists that slice, sort, or insert or remove in the middle 63, maps 55, input, standard error and capabilities 42, handlers 36, guards of a `match` 34, `Shared` 25, a part of a variable passed `inout` 20, views 20, list patterns 14, type parameters 8, type arguments 8, sets 6, row parameters 4, row arguments 4.
+
+Floats stay out for a reason of the model's. A word of the machine holds a float as its bits, and nothing about `Float.toBits` and `Float.ofBits` can be proved in Lean, not even that one undoes the other. The other forms are work not yet done.
+
+**What links the machine to the calculus.** The translation is the model's own, so the theorem says that counts and writes in place can give each of these programs its meaning, and not that either implementation's compiler does. A run that takes the length of a list of 2^63 elements or more is left out (`Overlong`), and so is a program that doesn't end. A range makes its list, where a build counts.
 
 ## Optimality of the call rule
 
