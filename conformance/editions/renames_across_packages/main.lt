@@ -1,0 +1,4 @@
+//~ rule: editions.what-an-edition-changes, editions.renames
+//~ stdout:
+//~ | [("banana", 3), ("kiwi", 0), ("fig", 1)]
+//~ | (2, Some(2))

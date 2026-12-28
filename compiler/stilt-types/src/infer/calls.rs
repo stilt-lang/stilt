@@ -368,7 +368,7 @@ impl State<'_> {
                 .map(|(_, t)| (tast::ExprKind::Field(Box::new(r), name.name), t)),
         };
         let Some((kind, field_ty)) = field else {
-            if !self.left_out(ty, &name.name) {
+            if !self.left_out(ty, &name.name) && !self.old_name(ty, name) {
                 let message = format!("`{}` has no method `{}`", self.show(ty), name.name);
                 let methods = self.method_names(ty, name.at, true);
                 self.not_found(codes::E0314, name, message, methods.iter().map(|n| &**n));
@@ -408,9 +408,11 @@ impl State<'_> {
         let Some(ty) = self.known(receiver.at, &r.ty) else {
             return self.give_up(cx, at, args);
         };
-        let name = &self.edition_name(&ty, name);
         match self.find_called(&ty, name) {
-            Found::Inherent(m) => self.inherent_call(cx, at, receiver, r, &ty, name, m, args),
+            Found::Inherent(m) => {
+                self.record_rename(name, m);
+                self.inherent_call(cx, at, receiver, r, &ty, name, m, args)
+            }
             Found::ViaTrait(t, m) => self.trait_call(cx, at, receiver, r, &ty, name, (t, m), args),
             Found::Ambiguous(traits) => {
                 let call = Ambiguous::Method {

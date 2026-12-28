@@ -457,9 +457,9 @@ pub struct TypedBody {
     /// `match` or `for` it marks: the body holds the form itself, which is what the annotation
     /// means (meta.staging-annotations and meta.erasure).
     pub staged: Vec<(TextRange, TextRange)>,
-    /// Each method's name that its package's edition renamed, with the name it has there,
-    /// which `stilt migrate` writes (editions.renames and editions.migrate).
-    pub renamed: Vec<(TextRange, &'static str)>,
+    /// Each use of a method by a name that a later edition than its package's renames, with the
+    /// new name, which `stilt migrate` writes (editions.renames and editions.migrate).
+    pub renamed: Vec<(TextRange, Name)>,
     /// Its code.
     pub code: Definition<Code>,
 }

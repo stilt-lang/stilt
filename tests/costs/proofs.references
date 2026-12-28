@@ -4,7 +4,7 @@ main.largest: none
 main.smallest_divisor: none
 main.share: none
 main.midpoint: none
-main.rotated: line 56: 1 operation, 0 copies; allocates: line 58: 1 native List.remove; line 59: 1 append
+main.rotated: line 56: 1 operation, 0 copies; allocates: line 58: 1 native List.remove_at; line 59: 1 append
 main.ends_swapped: line 65: 1 operation, 0 copies
 main.appended: none
 main.inner: none

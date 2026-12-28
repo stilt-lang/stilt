@@ -143,6 +143,18 @@ impl<'a> Resolver<'a> {
         }
     }
 
+    /// The edition that a name written at `at` is read with, when a template or a quote of a
+    /// package of another edition wrote it (editions.what-an-edition-changes).
+    pub(in crate::lower) fn edition_at(&self, at: TextRange) -> Option<&'static str> {
+        let (home, _) = (self.mark_of(at) != 0).then(|| self.home(at))?;
+        if home == self.module.name {
+            return None;
+        }
+        let edition = |file| stilt_db::edition_of(self.db, self.program, file);
+        let written = edition(self.map.module(&home)?.file);
+        (written != edition(self.module.file)).then_some(written)
+    }
+
     /// Records that a template binds `name` in the expansion of `mark`, a fresh name.
     pub(in crate::lower) fn bound_fresh(&mut self, at: TextRange, name: Name) {
         let mark = self.mark_of(at);

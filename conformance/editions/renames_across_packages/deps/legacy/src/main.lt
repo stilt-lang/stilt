@@ -1,0 +1,9 @@
+use modern
+
+pub fn tally(words: List<str>) -> Map<str, i64> {
+  var m = Map.new()
+  for w in words { m.extend(Map.from_entries([(w, w.count("a"))])) }
+  m
+}
+
+pub fn places(s: str) -> (i64, Option<i64>) { (modern.place(s, "n"), s.find("n")) }

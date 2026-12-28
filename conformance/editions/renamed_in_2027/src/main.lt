@@ -1,0 +1,23 @@
+// A package of edition 2027 writes each method that 2028 renames by either name, as a method and
+// as a member of its type.
+fn main() / io {
+  let s = "banana"
+  print("{s.find("an")} {s.index_of("an")}")
+  print("{s.rfind("an")} {s.last_index_of("an")}")
+  print("{s.count("an")} {s.count_of("an")}")
+  var m = Map.from_entries([("a", 1)])
+  m.extend(Map.from_entries([("b", 2)]))
+  m.merge(Map.from_entries([("a", 3)]))
+  print("{m.entries()}")
+  var xs = [1, 2, 3, 4, 5, 6]
+  let one = xs.remove(0)
+  let four = xs.remove_at(2)
+  print("{one} {four} {xs}")
+  let counted = str.count
+  print("{str.find(s, "n")} {str.last_index_of(s, "n")} {counted(s, "a")}")
+  Map.extend(inout m, Map.from_entries([("c", 4)]))
+  Map.merge(inout m, Map.from_entries([("d", 5)]))
+  let last = List.remove(inout xs, 3)
+  let first = List.remove_at(inout xs, 0)
+  print("{m.len()} {last} {first} {xs}")
+}

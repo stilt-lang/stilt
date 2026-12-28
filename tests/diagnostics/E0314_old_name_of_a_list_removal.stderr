@@ -1,0 +1,13 @@
+── NO SUCH METHOD OR MEMBER ────────────────────────── src/main.lt:3:17  [E0314]
+
+`List.remove` takes an index, and edition 2028 names it `remove_at`:
+
+  3 │   let _ = queue.remove(3)
+    │                 ^^^^^^
+
+To take out the elements equal to a value, use `retain`.
+
+To fix it, write `remove_at`:
+
+  3 │   let _ = queue.remove_at(3)
+    │                 ~~~~~~~~~

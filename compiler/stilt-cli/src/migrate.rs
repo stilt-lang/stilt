@@ -1,6 +1,6 @@
 //! `stilt migrate`: moves a package to the newest edition (editions.migrate). It checks the
-//! package as it is, reads it again with the newest edition's renames, writes each renamed
-//! method by its new name and the edition into the manifest, and checks it again.
+//! package as it is, writes each use of a renamed method by its new name and the edition into the
+//! manifest, and checks it again.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -8,6 +8,7 @@ use std::path::Path;
 use salsa::Setter as _;
 use stilt_db::{Database, Program, SourceFile};
 use stilt_diag::LineIndex;
+use stilt_hir::hir::Name;
 use stilt_pkg::edition;
 use stilt_syntax::TextRange;
 
@@ -38,7 +39,6 @@ fn migrate(db: &mut Database, program: Program) -> Report {
     if root.edition == newest {
         return printed(format!("{name}: edition {newest}, the newest\n"));
     }
-    set_edition(db, program, newest);
     let mut out = String::new();
     let mut rewritten = 0;
     for (file, sites) in renamed(db, program, &root.files) {
@@ -63,6 +63,7 @@ fn migrate(db: &mut Database, program: Program) -> Report {
         return Report::refuse(&format!("cannot write stilt.toml: {e}"));
     }
     manifest.set_bytes(db).to(written);
+    set_edition(db, program, newest);
     let files = if rewritten == 1 { "file" } else { "files" };
     let _ = writeln!(
         out,
@@ -77,7 +78,7 @@ fn migrate(db: &mut Database, program: Program) -> Report {
     }
 }
 
-/// The root package read with `edition`'s renames.
+/// Reads the root package with the edition `name`.
 fn set_edition(db: &mut Database, program: Program, name: &'static str) {
     let mut packages = program.packages(db).clone();
     packages.list[0].edition = name;
@@ -90,11 +91,11 @@ fn renamed(
     db: &Database,
     program: Program,
     files: &[SourceFile],
-) -> Vec<(SourceFile, Vec<(TextRange, &'static str)>)> {
+) -> Vec<(SourceFile, Vec<(TextRange, Name)>)> {
     let mut found = Vec::new();
     for &file in files {
         let starts = stilt_hir::body_starts(db, program, file);
-        let mut sites: Vec<(TextRange, &'static str)> = (0..starts.len())
+        let mut sites: Vec<(TextRange, Name)> = (0..starts.len())
             .flat_map(|i| {
                 let index = u32::try_from(i).expect("under 4G bodies");
                 let body = &stilt_types::infer_body(db, program, file, index).body;
@@ -113,7 +114,7 @@ fn renamed(
 }
 
 /// `text` with each site written by its new name, the later first so that offsets hold.
-fn rewrite(text: &[u8], sites: &[(TextRange, &str)]) -> Vec<u8> {
+fn rewrite(text: &[u8], sites: &[(TextRange, Name)]) -> Vec<u8> {
     let mut out = text.to_vec();
     for (at, to) in sites.iter().rev() {
         out.splice(usize::from(at.start())..usize::from(at.end()), to.bytes());

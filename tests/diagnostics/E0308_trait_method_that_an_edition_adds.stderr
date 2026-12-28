@@ -1,0 +1,9 @@
+── INHERENT METHOD HIDES A TRAIT METHOD ─────────────── src/main.lt:5:1  [E0308]
+
+From edition 2028, `str` has a method `index_of` of its own, which this impl of
+`Indexed` would hide:
+
+  5 │ impl Indexed for str {
+    │ ^^^^^^^^^^^^^^^^^^^^^^
+
+Rename the trait's method, or drop it and call the library's.

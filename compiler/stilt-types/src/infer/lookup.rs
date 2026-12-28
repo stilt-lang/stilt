@@ -1,9 +1,10 @@
-//! The member that a name finds on a type (traits.method-resolution), among those that the code
-//! which writes the name sees (program.visibility).
+//! The member that a name finds on a type (traits.method-resolution), read with the edition of the
+//! package that wrote it, among those that the code which writes the name sees
+//! (program.visibility), and the names that a failed lookup compares.
 
-use stilt_hir::decls::{MemberInfo, TraitMethod};
+use stilt_hir::decls::{MemberInfo, MemberKindInfo, TraitMethod};
 use stilt_hir::hir::{Ident, Item, Name};
-use stilt_pkg::edition::yields;
+use stilt_pkg::edition::{self, Named};
 use stilt_syntax::TextRange;
 
 use super::State;
@@ -68,6 +69,12 @@ impl<'a> State<'a> {
             .unwrap_or_default()
     }
 
+    /// The edition that a name is read with: its package's, or for a name that a template or a
+    /// quote of another package wrote, that one's (editions.what-an-edition-changes).
+    pub(super) fn edition_of(&self, name: &Ident) -> &'static str {
+        name.edition.unwrap_or(self.env.edition)
+    }
+
     /// Whether a name written at `at` sees what is private to the module `home`: one written in
     /// that module, or by a template or a quote of it (macros.hygiene).
     fn at_home(&self, home: Name, at: TextRange) -> bool {
@@ -119,6 +126,7 @@ impl<'a> State<'a> {
     }
 
     fn find(&self, ty: &Ty, name: &Ident, reach: Reach) -> Found<'a> {
+        let edition = self.edition_of(name);
         let via = |traits: &[Item]| {
             let found: Vec<(Item, &'a TraitMethod)> = traits
                 .iter()
@@ -142,13 +150,18 @@ impl<'a> State<'a> {
         let decls = self.env.decls;
         match self.table.shape(ty) {
             Ty::Con(item, _) => {
-                let mut members = decls.inherent_members(&item).iter();
+                let owner = (&*item.home, &*item.name);
+                let members = decls.inherent_members(&item);
+                let named = match edition::resolve(edition, owner, &name.name) {
+                    Named::Declared(declared) => members.iter().find(|m| &*m.name == declared),
+                    Named::Renamed { .. } => None,
+                };
                 let seen = |m: &&MemberInfo| reach == Reach::All || self.sees_member(m, name.at);
-                match members.find(|m| m.name == name.name).filter(seen) {
+                match named.filter(seen) {
                     None => via(&implemented),
                     // One that a release added yields to a trait's, and to one that an error
                     // leaves out (editions.added-methods).
-                    Some(m) if yields(self.env.edition, (&item.home, &item.name), &name.name) => {
+                    Some(m) if edition::yields(edition, owner, &name.name) => {
                         match via(&implemented) {
                             Found::Missing if self.left_out(ty, &name.name) => Found::Missing,
                             Found::Missing if reach == Reach::Seen => {
@@ -199,5 +212,49 @@ impl<'a> State<'a> {
             .decls
             .trait_info(trait_item)
             .is_some_and(|info| info.unknown_methods.iter().any(|n| &**n == name))
+    }
+
+    /// The names of the methods of a receiver of type `ty`, or of all its members unless
+    /// `methods_only`, that a name written at `at` sees, among which a failed lookup finds the
+    /// closest (goal closest-candidates). In a package of an edition before a rename's, a method
+    /// has both its names.
+    pub(super) fn method_names(&self, ty: &Ty, at: TextRange, methods_only: bool) -> Vec<Name> {
+        let decls = self.env.decls;
+        let resolved = self.table.shape(ty);
+        let traits: Vec<Item> = match &resolved {
+            Ty::Param(_) | Ty::SelfTy | Ty::App(..) => self.bounded(&resolved),
+            Ty::Var(_) | Ty::Error => Vec::new(),
+            _ => (self.implemented(&resolved))
+                .filter(|t| self.sees_trait(t, at))
+                .cloned()
+                .collect(),
+        };
+        let mut names: Vec<Name> = match &resolved {
+            Ty::Con(item, _) => decls
+                .inherent_members(item)
+                .iter()
+                .filter(|m| self.sees_member(m, at))
+                .filter(|m| !methods_only || matches!(m.kind, MemberKindInfo::Method(_)))
+                .flat_map(|m| {
+                    let owner = (&*item.home, &*item.name);
+                    let old = edition::old_name(self.env.edition, owner, &m.name);
+                    [Some(m.name), old.map(Name::from)]
+                })
+                .flatten()
+                .collect(),
+            _ => Vec::new(),
+        };
+        for t in &traits {
+            names.extend(self.trait_method_names(t));
+        }
+        names
+    }
+
+    pub(super) fn trait_method_names(&self, trait_item: &Item) -> Vec<Name> {
+        let decls = self.env.decls;
+        decls
+            .trait_info(trait_item)
+            .map(|info| info.methods.iter().map(|m| m.name).collect())
+            .unwrap_or_default()
     }
 }

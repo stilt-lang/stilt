@@ -51,7 +51,6 @@ pub fn check_input(
         main: false,
         procedural: false,
         edition: module.edition,
-        renames: &stilt_pkg::edition::renames(module.edition),
         kept: None,
     };
     let (typed, ty, mut diagnostics) = crate::infer::check_input(env, body, params);

@@ -79,10 +79,7 @@ impl Resolver<'_> {
         let params: Vec<LocalId> = bindings
             .iter()
             .map(|name| {
-                let id = self.fresh(&Ident {
-                    name: *name,
-                    at: TextRange::default(),
-                });
+                let id = self.fresh(&Ident::new(*name, TextRange::default()));
                 self.scope.push((*name, Some(id)));
                 id
             })

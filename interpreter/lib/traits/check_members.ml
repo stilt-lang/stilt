@@ -83,9 +83,29 @@ let sees_trait st (name : Hir.name) (trait : Hir.item) =
   | Some info -> info.public
   | None -> false
 
+(* The edition that a name is read with: its package's, or [written], that of the package whose
+   template or quote wrote it (editions.what-an-edition-changes). *)
+let edition_of st written = Option.value written ~default:st.module_.edition
+
+(* editions.renames: whether an edition took [name], the old name of a method of [ty], away, which
+   E0314 says. *)
+let old_name st ty (name : Hir.name) written =
+  match T.resolve ty with
+  | Con (item, _) -> (
+      match
+        Editions.resolve ~edition:(edition_of st written) item name.desc
+      with
+      | Declared _ -> false
+      | Renamed { to_; edition } ->
+          error st Code.e0314 name.loc "edition %s renames `%s.%s` to `%s`"
+            edition item.name name.desc to_;
+          true)
+  | _ -> false
+
 (* traits.method-resolution and traits.private-traits: with [hidden], the members
    that are private to other modules are found as well. *)
-let rec find_method ?(hidden = false) st ty (name : Hir.name) =
+let rec find_method ?(hidden = false) st ty (name : Hir.name) written =
+  let edition = edition_of st written in
   let via traits =
     match
       List.concat_map
@@ -108,20 +128,23 @@ let rec find_method ?(hidden = false) st ty (name : Hir.name) =
   match (T.resolve ty, bounded st ty) with
   | _, Some traits -> via traits
   | Con (item, _), None -> (
-      match
-        List.find_opt
-          (fun (m : Env.member) ->
-            m.name = name.desc && (hidden || sees_member st name m))
-          (Env.inherent_members st.env item)
-      with
+      let inherent =
+        match Editions.resolve ~edition item name.desc with
+        | Declared declared ->
+            List.find_opt
+              (fun (m : Env.member) ->
+                m.name = declared && (hidden || sees_member st name m))
+              (Env.inherent_members st.env item)
+        | Renamed _ -> None
+      in
+      match inherent with
       (* One that a release added yields to a trait's, and to one that an error
          leaves out (editions.added-methods). *)
-      | Some m when Editions.yields ~edition:st.module_.edition item name.desc
-        -> (
+      | Some m when Editions.yields ~edition item name.desc -> (
           match via (implemented ()) with
           | Missing when left_out st ty name.desc -> Missing
           | Missing when hidden -> Inherent m
-          | Missing -> find_method ~hidden:true st ty name
+          | Missing -> find_method ~hidden:true st ty name written
           | found -> found)
       | Some m -> Inherent m
       | None -> via (implemented ()))
@@ -294,7 +317,7 @@ let ambiguous_member st resolved (name : Hir.name) traits =
       (show resolved) name.desc
 
 (* A member of a type, named as [Type.m]. *)
-let type_member st loc (hty : Hir.ty) (name : Hir.name) =
+let type_member st loc (hty : Hir.ty) (name : Hir.name) edition =
   let ty = named_type st hty in
   match T.resolve ty with
   | Error -> None
@@ -307,11 +330,12 @@ let type_member st loc (hty : Hir.ty) (name : Hir.name) =
             ambiguous_member st resolved name traits;
             None
         | Missing ->
-            error st Code.e0314 name.loc "`%s` has no member `%s`"
-              (show resolved) name.desc;
+            if not (old_name st resolved name edition) then
+              error st Code.e0314 name.loc "`%s` has no member `%s`"
+                (show resolved) name.desc;
             None
       in
-      match find_method st resolved name with
+      match find_method st resolved name edition with
       | (Inherent _ | Via_trait _ | Ambiguous _) as found -> named found
       (* A member that an error leaves out is still the type's, found before
          the reflection of meta.shape-and-name (errors.broken-blocks). *)
@@ -321,14 +345,14 @@ let type_member st loc (hty : Hir.ty) (name : Hir.name) =
       | Missing -> (
           match Check_meta.reflection st resolved name with
           | Some (r, ty) -> Some (Reflection (r, ty))
-          | None -> named (find_method ~hidden:true st resolved name)))
+          | None -> named (find_method ~hidden:true st resolved name edition)))
 
 (* A member of a type or a trait, named as [Type.m] or [Trait.m] (traits.associated-functions and traits.qualified-calls), as a callee with its instantiated signature. *)
-let member ctx loc (owner : Hir.owner) (name : Hir.name) =
+let member ctx loc (owner : Hir.owner) (name : Hir.name) edition =
   let st = ctx.st in
   match owner with
   | Of_trait trait -> trait_member st loc trait name
-  | Of_type hty -> type_member st loc hty name
+  | Of_type hty -> type_member st loc hty name edition
 
 (* projections.call-is-place: a projection's call is a place, so its name is only
    called. *)
@@ -344,9 +368,9 @@ let projection_value st loc =
 let callee_value target targs params ret row loc =
   node (Callee (target, targs)) (T.Fn (params, ret, row, T.fresh_limits ())) loc
 
-let member_value ctx loc owner (name : Hir.name) =
+let member_value ctx loc owner (name : Hir.name) edition =
   let st = ctx.st in
-  match member ctx loc owner name with
+  match member ctx loc owner name edition with
   | None -> error_node loc
   | Some (Trait_constant e) -> e
   (* meta.shape-and-name: a function without parameters. *)

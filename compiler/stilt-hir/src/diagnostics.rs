@@ -71,6 +71,14 @@ fn foreign_errors(db: &dyn Db, program: Program, file: SourceFile) -> Vec<Diagno
     found
 }
 
+/// A diagnostic with its help, if it has one.
+fn helped(d: Diagnostic, help: Option<&String>) -> Diagnostic {
+    match help {
+        Some(help) => d.with_help(help.clone()),
+        None => d,
+    }
+}
+
 /// The diagnostics in a file of a program, but for its syntax errors: those of resolving its
 /// module, those that the program's declarations, imports and constants have there, and the
 /// warnings about its comments, those that a part with a syntax error holds back included.
@@ -101,7 +109,7 @@ pub fn file_diagnostics(db: &dyn Db, program: Program, file: SourceFile) -> Vec<
             .problems
             .iter()
             .filter(|p| p.file == file)
-            .map(|p| place(p.code, p.at, &p.message)),
+            .map(|p| helped(place(p.code, p.at, &p.message), p.help.as_ref())),
     );
     found.extend(
         import_cycles(db, program)

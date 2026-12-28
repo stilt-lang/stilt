@@ -101,14 +101,14 @@ let rec infer ctx expected (e : Hir.expr) : A.expr =
   | Func item -> function_value st e.loc item
   | Const item -> constant_value st e.loc item
   | Variant item -> variant_value st e.loc item
-  | Member (owner, name) -> member_value ctx e.loc owner name
+  | Member (owner, name, edition) -> member_value ctx e.loc owner name edition
   | Key_root -> key_path_closure ctx expected e
   | (Field _ | Call _ | Index _) when key_path e ->
       key_path_closure ctx expected e
   | Hole -> at Hole (match expected with Some t -> t | None -> fresh st e.loc)
   | Tuple es -> tuple_expr ctx expected e.loc es
   | List es -> list_expr ctx expected e.loc es
-  | Field (b, f) -> instantiated st expected (field_access ctx e.loc b f)
+  | Field (b, f, _) -> instantiated st expected (field_access ctx e.loc b f)
   (* handlers.performing-operation, handlers.handler-literals and handlers.resuming *)
   | Call (({ desc = Perform (eff, name); _ } as callee), args) ->
       Check_handlers.perform_op ctx e.loc callee eff name args

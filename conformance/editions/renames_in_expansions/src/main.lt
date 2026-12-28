@@ -1,0 +1,13 @@
+use legacy
+
+fn main() / io {
+  let s = "banana"
+  // The template writes `find`, a name of the edition of its package.
+  print("{legacy.first!(s, "an")}")
+  // The fragment is `"nana"`, by a name of this package's edition.
+  print("{legacy.first!(s.slice(s.index_of("n") else 0, 6), "a")}")
+  print("{legacy.letters!(s)}")
+  // The template passes a fragment of its own to a macro of edition 2028.
+  print("{legacy.nested!(s)}")
+  print("{legacy.places(s)}")
+}

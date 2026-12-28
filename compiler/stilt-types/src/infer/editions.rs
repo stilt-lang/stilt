@@ -1,51 +1,53 @@
-//! The renames of a package's edition, which a method call on a type of `std` follows: `std`
-//! declares each method by its name in the first edition, and a package of a later edition
-//! writes the name its edition gives it (editions.renames).
+//! The methods of `std` that an edition renames (editions.renames): the error at an old name that
+//! names nothing, and what `stilt migrate` rewrites.
 
 use stilt_diag::{Diagnostic, Edit, Fix, codes};
-use stilt_hir::hir::{Ident, Name};
+use stilt_hir::decls::MemberInfo;
+use stilt_hir::hir::Ident;
 use stilt_pkg::edition::{Named, resolve};
 
 use super::State;
 use crate::ty::Ty;
 
 impl State<'_> {
-    /// The method's name as `std` declares it, for a call of `name` on a receiver of type `ty`.
-    /// A name that the package's edition took away is E0314, whose fix writes its new name.
-    pub(super) fn edition_name(&mut self, ty: &Ty, name: &Ident) -> Ident {
-        if self.env.renames.is_empty() {
-            return name.clone();
+    /// Records a use of a method by a name that a later edition than the package's renames, which
+    /// `stilt migrate` writes by the new one (editions.migrate).
+    pub(super) fn record_rename(&mut self, name: &Ident, m: &MemberInfo) {
+        if name.name != m.name {
+            self.renamed.push((name.at, m.name));
         }
+    }
+
+    /// E0314 at the old name of a method of `ty`, which names nothing in the edition that `name`
+    /// is read with, with the method's new name as its fix. False for any other name.
+    pub(super) fn old_name(&mut self, ty: &Ty, name: &Ident) -> bool {
         let Ty::Con(item, _) = self.table.shape(ty) else {
-            return name.clone();
+            return false;
         };
-        if !item.home.starts_with("std") {
-            return name.clone();
-        }
-        let declared = match resolve(self.env.renames, &item.name, &name.name) {
-            Named::Declared(declared) => Name::from(declared),
-            Named::Renamed {
-                declared,
-                newest,
-                edition,
-            } => {
-                let message = format!(
-                    "the edition {edition} renames `{}` to `{newest}`",
-                    name.name
-                );
-                let fix = Fix::new(
-                    format!("write `{newest}`"),
-                    vec![Edit::replace(name.at, newest)],
-                );
-                let d = Diagnostic::new(codes::E0314, name.at, message).with_fix(fix);
-                self.errors.push(d);
-                self.renamed.push((name.at, newest));
-                Name::from(declared)
-            }
+        let old = &*name.name;
+        let owner = (&*item.home, &*item.name);
+        let Named::Renamed { to, edition } = resolve(self.edition_of(name), owner, old) else {
+            return false;
         };
-        Ident {
-            name: declared,
-            at: name.at,
-        }
+        // The one whose old name says something else than what it does.
+        let removal = owner == ("std.prelude", "List") && old == "remove";
+        let (message, help) = if removal {
+            (
+                format!("`List.remove` takes an index, and edition {edition} names it `{to}`"),
+                "To take out the elements equal to a value, use `retain`.",
+            )
+        } else {
+            (
+                format!("edition {edition} renames `{}.{old}` to `{to}`", item.name),
+                "The old name names the method only in a package of an earlier edition, where \
+                 both names do.",
+            )
+        };
+        let fix = Fix::new(format!("write `{to}`"), vec![Edit::replace(name.at, to)]);
+        let d = Diagnostic::new(codes::E0314, name.at, message)
+            .with_help(help)
+            .with_fix(fix);
+        self.errors.push(d);
+        true
     }
 }

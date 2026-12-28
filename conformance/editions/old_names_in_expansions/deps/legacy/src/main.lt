@@ -1,0 +1,3 @@
+pub syntax first {
+  ($s: expr) => $s.find("a")
+}

@@ -9,7 +9,7 @@ val read_all : Model_types.cx -> Tast.expr -> Model_json.t
 
 val option_native :
   Model_types.cx -> Tast.expr -> string -> Model_json.t list -> Model_json.t
-(** [s.find(sub)], [s.rfind(sub)], [str.from_utf8(bytes)] or
+(** [s.index_of(sub)], [s.last_index_of(sub)], [str.from_utf8(bytes)] or
     [str.from_code_point(p)], the call [e], by its name and exported operands.
 *)
 

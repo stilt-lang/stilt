@@ -1,0 +1,6 @@
+[package]
+name = "app"
+edition = "2028"
+
+[dependencies]
+legacy = { path = "deps/legacy" }

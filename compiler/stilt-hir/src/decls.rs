@@ -264,6 +264,8 @@ pub(crate) struct DeclProblem {
     pub(crate) at: Anchor,
     pub(crate) code: Code,
     pub(crate) message: String,
+    /// What to do about it, where that isn't its code's help.
+    pub(crate) help: Option<String>,
 }
 
 /// What every item and impl block declares.

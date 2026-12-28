@@ -21,7 +21,7 @@ let held_by (e : Hir.expr) =
   | Struct (_, base, fields) | Record_literal (base, fields) ->
       let values = List.map (fun (f : Hir.field_init) -> f.value) fields in
       (Option.to_list base @ values, [])
-  | Field (e, _)
+  | Field (e, _, _)
   | Spread e
   | Unary (_, e)
   | Raise e
@@ -52,7 +52,7 @@ let names_of code =
   let rec expr (e : Hir.expr) =
     (match e.desc with
     | Func item -> add item.name
-    | Member (_, name) | Field (_, name) -> add name.desc
+    | Member (_, name, _) | Field (_, name, _) -> add name.desc
     | _ -> ());
     let exprs, blocks = held_by e in
     List.iter expr exprs;

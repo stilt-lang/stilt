@@ -1,0 +1,7 @@
+//~ rule: editions.what-an-edition-changes, macros.hygiene
+//~ stdout:
+//~ | Some(1)
+//~ | Some(1)
+//~ | 3
+//~ | (Some(1), Some(2))
+//~ | (Some(1), Some(2))

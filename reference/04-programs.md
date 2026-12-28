@@ -552,14 +552,14 @@ Tests: [packages/dependency_tests](../conformance/packages/dependency_tests/).
 ## Editions
 
 <a id="editions.edition"></a>
-`[package]` holds a key `edition`, a string that names the **edition** the package's files are read with, as `edition = "2027"`. The editions are 2027 alone. Any other string, and a value of another type, is E0600. A package whose manifest has no `edition` is of the first edition, 2027, and so is a program with no manifest. The edition is part of the manifest, not of the package's API ([versions.edition](21-versions.md#versions.edition)).
+`[package]` holds a key `edition`, a string that names the **edition** the package's files are read with, as `edition = "2027"`. The editions are 2027 and 2028. Any other string, and a value of another type, is E0600. A package whose manifest has no `edition` is of the first edition, 2027, and so is a program with no manifest. The edition is part of the manifest, not of the package's API ([versions.edition](21-versions.md#versions.edition)).
 
-Tests: [editions/edition_absent](../conformance/editions/edition_absent/), [editions/edition_integer](../conformance/editions/edition_integer/), [editions/edition_named](../conformance/editions/edition_named/), [editions/edition_unknown](../conformance/editions/edition_unknown/).
+Tests: [editions/edition_2028/](../conformance/editions/edition_2028/), [editions/edition_absent](../conformance/editions/edition_absent/), [editions/edition_integer](../conformance/editions/edition_integer/), [editions/edition_named](../conformance/editions/edition_named/), [editions/edition_unknown](../conformance/editions/edition_unknown/).
 
 <a id="editions.what-an-edition-changes"></a>
-An edition may change what a package's own files mean: what parses, which words are keywords, and the names by which they reach the items of `std`. It never changes what an item of `std` does, nor how the packages of a program reach each other's items. Each package's files are read with its own edition, and an item means the same whichever edition names it. So packages of every edition make one program, and a package's dependencies keep their editions when it moves to another.
+An edition may change what a package's own files mean: what parses, which words are keywords, and the names by which they reach the items of `std`. It never changes what an item of `std` does, nor how the packages of a program reach each other's items. Each package's files are read with its own edition, and an item means the same whichever edition names it. In an expansion, a name that a template or a quote writes is read with the edition of the package that holds the template or the quote. A name of a fragment or of a spliced part is read with the edition of the package that wrote it ([macros.hygiene](16-meta.md#macros.hygiene), [macros.quote-hygiene](16-meta.md#macros.quote-hygiene)). So packages of every edition make one program, and a package's dependencies keep their editions when it moves to another.
 
-Checked by: the toolchain's tests of `stilt migrate` (`compiler/stilt-cli/src/migrate/tests.rs`), with a second edition that only they define.
+Tests: [editions/old_names_in_expansions/](../conformance/editions/old_names_in_expansions/), [editions/renames_across_packages/](../conformance/editions/renames_across_packages/), [editions/renames_in_expansions/](../conformance/editions/renames_in_expansions/), [editions/renames_in_quotes/](../conformance/editions/renames_in_quotes/).
 
 <a id="editions.only-editions-break"></a>
 An edition is the only way in which the language breaks a program that an earlier release of the toolchain accepted. Only a January release introduces one, named for its year, and a year with nothing to break introduces none. A package keeps its edition until its author moves it ([editions.migrate](#editions.migrate)), so every release keeps every program of every edition ([versions.programs-kept](21-versions.md#versions.programs-kept)).
@@ -567,12 +567,25 @@ An edition is the only way in which the language breaks a program that an earlie
 Checked by: no program, since it governs the toolchain's releases.
 
 <a id="editions.renames"></a>
-An edition may rename methods of the types of `std`. In a package of that edition or a later one, the method is written by its new name, and its old name names nothing. A call `xs.old(…)` is E0314 ([traits.method-resolution](11-traits.md#traits.method-resolution)). Its message says which edition renames `old` to `new`, and its fix writes the new name. Edition 2027 renames nothing.
+An edition may rename methods of the types of `std`. `std` declares the method by its new name. In a package of that edition or a later one, the old name names nothing, so a trait may have a method of that name. When nothing else in the lookup order has it, a call `xs.old(…)` is E0314 ([traits.method-resolution](11-traits.md#traits.method-resolution)), and so is `T.old` ([traits.qualified-calls](11-traits.md#traits.qualified-calls)). Its message says which edition renames `old` to `new`, and its fix writes the new name.
 
-Checked by: the toolchain's tests of `stilt migrate` (`compiler/stilt-cli/src/migrate/tests.rs`), with a second edition that only they define.
+In a package of an earlier edition, both names name the method, and so they do in a program with no manifest, which is of edition 2027 ([editions.edition](#editions.edition)). The old one is an inherent method as any other, and the new one is an added method ([editions.added-methods](#editions.added-methods)).
+
+Edition 2027 renames nothing. Edition 2028 renames these methods:
+
+- `Map.extend` to `merge`;
+- `str.find` to `index_of`, `str.rfind` to `last_index_of` and `str.count` to `count_of`;
+- `List.remove` to `remove_at`;
+- `set_timeout` of `net.Stream` and of `net.Socket` to `set_timeout_ms`.
+
+So in a package of edition 2028, `"banana".find("an")` is E0314, and `"banana".index_of("an")` is `Some(1)` in a package of either edition.
+
+Tests: [editions/old_names_in_2027/](../conformance/editions/old_names_in_2027/), [editions/old_names_in_2028/](../conformance/editions/old_names_in_2028/), [editions/old_names_in_expansions/](../conformance/editions/old_names_in_expansions/), [editions/old_names_of_traits/](../conformance/editions/old_names_of_traits/), [editions/renamed_in_2027/](../conformance/editions/renamed_in_2027/), [editions/renamed_in_2028/](../conformance/editions/renamed_in_2028/), [editions/renames_across_packages/](../conformance/editions/renames_across_packages/), [net/timeouts/](../conformance/net/timeouts/).
+
+Checked by: also the snapshots of E0314 in `tests/diagnostics/`, whose message and fix `just diagnostics` checks.
 
 <a id="editions.added-methods"></a>
-Each function and constant of an inherent `impl` block of `std` has a **first edition**, which is a year. For one that the first release has, it is 2027. For one that a later release adds, it is the year of the first January release that has it, whether or not that release introduces an edition. `List.pop_at` ([std.list-changes](17-std.md#std.list-changes)) is the only added one, and its first edition is 2028.
+Each function and constant of an inherent `impl` block of `std` has a **first edition**, which is a year. For one that the first release has, it is 2027. For one that a later release adds, and for the new name of a renamed method ([editions.renames](#editions.renames)), it is the year of the first January release that has it, whether or not that release introduces an edition. The added ones are `List.pop_at` ([std.list-changes](17-std.md#std.list-changes)) and the new names that edition 2028 gives. The first edition of each is 2028.
 
 In a package of an earlier edition than its first, an added function or constant **yields** to a trait's of its name:
 
@@ -580,17 +593,17 @@ In a package of an earlier edition than its first, an added function or constant
 - A method call, or a member `T.m`, names the trait's wherever the trait is in scope ([traits.traits-in-scope](11-traits.md#traits.traits-in-scope)) and has an impl for the type. It names the added one everywhere else.
 - Where an error leaves out a member of that name, as in an impl with an error, a use of the name has the error type ([errors.error-type](18-errors.md#errors.error-type)).
 
-In a package of its first edition or a later one, an added function or constant is an inherent one as any other. Every package is of edition 2027 ([editions.edition](#editions.edition)), so `List.pop_at` yields in every package.
+In a package of its first edition or a later one, an added function or constant is an inherent one as any other. So where a trait of the package has a method `pop_at` and an impl for `List<T>`, the package is accepted in edition 2027, and its impl is E0308 in edition 2028.
 
-Tests: [editions/added_method_ambiguous.lt](../conformance/editions/added_method_ambiguous.lt), [editions/added_method_clashes.lt](../conformance/editions/added_method_clashes.lt), [editions/added_method_in_scope/](../conformance/editions/added_method_in_scope/), [editions/added_method_left_out.lt](../conformance/editions/added_method_left_out.lt), [editions/added_method_private_trait/](../conformance/editions/added_method_private_trait/), [editions/added_method_yields.lt](../conformance/editions/added_method_yields.lt).
+Tests: [editions/added_method_ambiguous.lt](../conformance/editions/added_method_ambiguous.lt), [editions/added_method_clashes.lt](../conformance/editions/added_method_clashes.lt), [editions/added_method_in_scope/](../conformance/editions/added_method_in_scope/), [editions/added_method_left_out.lt](../conformance/editions/added_method_left_out.lt), [editions/added_method_private_trait/](../conformance/editions/added_method_private_trait/), [editions/added_method_yields.lt](../conformance/editions/added_method_yields.lt), [editions/added_methods_in_2028/](../conformance/editions/added_methods_in_2028/), [editions/new_names_yield/](../conformance/editions/new_names_yield/), [editions/old_names_in_2027/](../conformance/editions/old_names_in_2027/).
 
 <a id="editions.migrate"></a>
 `stilt migrate [PATH]` moves the package at `PATH`, by default the working directory, to the newest edition:
 
 - It checks the package as it is. With an error, it prints the errors, writes nothing and exits with status 1.
 - For each edition after the package's, in order, it rewrites each use of a method that the edition renames to its new name. It then writes the edition into the manifest: in place of the old value, or as a line `edition = "…"` after `name`, or after the `[package]` header.
-- It checks the rewritten package with its new edition. Its report names each file it rewrote, with the line and what it wrote, as `src/main.lt:14: includes, for contains`. The report ends with `csvq: edition 2027 → 2028, 1 file rewritten`.
-- A package at the newest edition is left as it is, with `csvq: edition 2027, the newest`. A program with no manifest is no package: `migrate` says so and exits with status 2.
+- It checks the rewritten package with its new edition. Its report names each file it rewrote, with the line and what it wrote, as `src/main.lt:14: index_of, for find`. The report ends with `csvq: edition 2027 → 2028, 1 file rewritten`.
+- A package at the newest edition is left as it is, with `csvq: edition 2028, the newest`. A program with no manifest is no package: `migrate` says so and exits with status 2.
 
 Checked by: the toolchain's tests of `stilt migrate` (`compiler/stilt-cli/src/migrate/tests.rs`).
 

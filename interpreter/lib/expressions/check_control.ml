@@ -29,7 +29,7 @@ let rec breaks (e : Hir.expr) =
   | Match (s, arms) -> breaks s || List.exists breaks_arm arms
   | Try (e, arms) ->
       breaks e || Option.fold ~none:false ~some:(List.exists breaks_arm) arms
-  | Field (e, _) | Unary (_, e) | Raise e -> breaks e
+  | Field (e, _, _) | Unary (_, e) | Raise e -> breaks e
   | Return e -> Option.fold ~none:false ~some:breaks e
   | Call (f, args) ->
       breaks f || List.exists (fun (a : Hir.arg) -> breaks a.value) args

@@ -128,7 +128,6 @@ fn infer_against(
     let module = module_info(db, program, file);
     let owner = body_owner(db, program, file, index);
     let names = |id: &GenericId| *generic_name(db, program, id.clone());
-    let renames = stilt_pkg::edition::renames(module.edition);
     let (bounds, self_ty) = match owner {
         // A trait's default method, or constant, is checked where `Self` is a type that
         // implements the trait (traits.trait-constants).
@@ -168,7 +167,6 @@ fn infer_against(
         main: is_main(module, owner),
         procedural: is_procedural(owner),
         edition: module.edition,
-        renames: &renames,
         kept,
     };
     let (mut body, raised, mut diagnostics) = check_body(env, body, body_kind(owner), module.std);

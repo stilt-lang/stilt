@@ -2,7 +2,7 @@
 
 use stilt_diag::{Diagnostic, Edit, Fix, MAX_FIXES, codes};
 use stilt_hir::decls::{MemberInfo, MemberKindInfo, TraitMethod, TypeDefInfo};
-use stilt_hir::hir::{Arg, Ident, Item, MemberOwner, Name, TypeRef};
+use stilt_hir::hir::{Arg, Ident, Item, MemberOwner, TypeRef};
 use stilt_syntax::{TextRange, TextSize};
 
 use super::lookup::Found;
@@ -67,44 +67,6 @@ impl State<'_> {
             })
             .collect();
         self.error_fixed(codes::E0319, name.at, message, fixes);
-    }
-
-    /// The names of the methods of a receiver of type `ty`, or of all its members unless
-    /// `methods_only`, that a name written at `at` sees, among which a failed lookup finds the
-    /// closest (goal closest-candidates).
-    pub(super) fn method_names(&self, ty: &Ty, at: TextRange, methods_only: bool) -> Vec<Name> {
-        let decls = self.env.decls;
-        let resolved = self.table.shape(ty);
-        let traits: Vec<Item> = match &resolved {
-            Ty::Param(_) | Ty::SelfTy | Ty::App(..) => self.bounded(&resolved),
-            Ty::Var(_) | Ty::Error => Vec::new(),
-            _ => (self.implemented(&resolved))
-                .filter(|t| self.sees_trait(t, at))
-                .cloned()
-                .collect(),
-        };
-        let mut names: Vec<Name> = match &resolved {
-            Ty::Con(item, _) => decls
-                .inherent_members(item)
-                .iter()
-                .filter(|m| self.sees_member(m, at))
-                .filter(|m| !methods_only || matches!(m.kind, MemberKindInfo::Method(_)))
-                .map(|m| m.name)
-                .collect(),
-            _ => Vec::new(),
-        };
-        for t in &traits {
-            names.extend(self.trait_method_names(t));
-        }
-        names
-    }
-
-    fn trait_method_names(&self, trait_item: &Item) -> Vec<Name> {
-        let decls = self.env.decls;
-        decls
-            .trait_info(trait_item)
-            .map(|info| info.methods.iter().map(|m| m.name).collect())
-            .unwrap_or_default()
     }
 
     /// A method of a trait, named as `Trait.m`. A function without `self` or a constant named that
@@ -194,6 +156,7 @@ impl State<'_> {
         }
         match self.find_named(&resolved, name) {
             Found::Inherent(m) => {
+                self.record_rename(name, m);
                 self.require_visible(name, m);
                 let inst = self.instantiate(name.at, &Sig::of(&m.signature, None), None, at);
                 let impl_params: Vec<_> = m.impl_generics.iter().map(|(v, _)| v.clone()).collect();
@@ -230,7 +193,7 @@ impl State<'_> {
                 }
                 if self.left_out(&resolved, &name.name) {
                     self.leave_undecided(&resolved);
-                } else {
+                } else if !self.old_name(&resolved, name) {
                     let message =
                         format!("`{}` has no member `{}`", self.show(&resolved), name.name);
                     let members = self.method_names(&resolved, name.at, false);

@@ -1,0 +1,6 @@
+//~ tier: meta
+//~ rule: editions.what-an-edition-changes, macros.quote-hygiene
+//~ stdout:
+//~ | Some(2)
+//~ | Some(1)
+//~ | Some(3)

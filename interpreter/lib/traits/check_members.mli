@@ -11,12 +11,24 @@ type found =
   | Missing
 
 val find_method :
-  ?hidden:bool -> Check_state.state -> Types.ty -> Hir.name -> found
+  ?hidden:bool ->
+  Check_state.state ->
+  Types.ty ->
+  Hir.name ->
+  string option ->
+  found
 (** The method that a name finds on a type: its inherent impls' first, then
     those of the visible traits it implements, or of the bounds of a type
     parameter, applied or not (traits.method-resolution;
-    traits.constructor-parameters). What is private to another module is passed
-    over, unless [hidden] (program.visibility; traits.private-traits). *)
+    traits.constructor-parameters). The name is read with the edition given, or
+    with the module's (editions.renames). What is private to another module is
+    passed over, unless [hidden] (program.visibility; traits.private-traits). *)
+
+val old_name :
+  Check_state.state -> Types.ty -> Hir.name -> string option -> bool
+(** Whether the name, read with the edition given or the module's, is one that
+    an edition took away from a method of the type, which it then reports, E0314
+    (editions.renames). *)
 
 val head : Types.ty -> Hir.item option
 (** The type constructor at the head of a type. *)
@@ -72,8 +84,14 @@ type member_use =
           (meta.shape-and-name). *)
 
 val member :
-  Check_state.ctx -> Ast.loc -> Hir.owner -> Hir.name -> member_use option
-(** A member of a type or a trait, named as [Type.m] or [Trait.m]
+  Check_state.ctx ->
+  Ast.loc ->
+  Hir.owner ->
+  Hir.name ->
+  string option ->
+  member_use option
+(** A member of a type or a trait, named as [Type.m] or [Trait.m], whose name is
+    read with the edition given, or with the module's
     (traits.associated-functions and traits.qualified-calls), or [None] after an
     error. A trait's function without [self] or constant named on its trait is
     E0330 (traits.functions-without-self and traits.trait-constants). *)
@@ -83,7 +101,12 @@ val projection_value : Check_state.state -> Ast.loc -> Tast.expr
     (projections.not-a-value), and gives the error node. *)
 
 val member_value :
-  Check_state.ctx -> Ast.loc -> Hir.owner -> Hir.name -> Tast.expr
-(** A member named as a value: a function, a type's constant
-    (declarations.constant-declarations), or a trait's (traits.trait-constants).
-*)
+  Check_state.ctx ->
+  Ast.loc ->
+  Hir.owner ->
+  Hir.name ->
+  string option ->
+  Tast.expr
+(** A member named as a value, as {!member} names it: a function, a type's
+    constant (declarations.constant-declarations), or a trait's
+    (traits.trait-constants). *)

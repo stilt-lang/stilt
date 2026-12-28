@@ -284,21 +284,28 @@ let add_trait_impl d env site (owner : Hir.item) (trait : Hir.item) args =
       check_trait_methods d env site impl ~trait ~owner members;
       (* traits.name-clashes: a member that is private to another module clashes
          with no trait's, and neither does what a release added to [std] in a
-         package where it yields (editions.added-methods). *)
-      List.iter
-        (fun (mb : member) ->
-          if
+         package where it yields (editions.added-methods), nor an old name that
+         the package's edition took away (editions.renames). *)
+      let inherent = inherent_members env owner in
+      let edition = m.edition in
+      let clashes name =
+        match Editions.resolve ~edition owner name with
+        | Declared n ->
             List.exists
-              (fun tm -> tm.method_name = mb.name)
-              (methods_of env trait)
-            && (mb.pub || owner.home = m.name)
-            && not (Editions.yields ~edition:m.edition owner mb.name)
-          then
+              (fun (mb : member) ->
+                mb.name = n && (mb.pub || owner.home = m.name))
+              inherent
+            && not (Editions.yields ~edition owner name)
+        | Renamed _ -> false
+      in
+      List.iter
+        (fun tm ->
+          if clashes tm.method_name then
             report d m Code.e0308 site.node.loc
               "`%s` has an inherent member `%s`, which this impl of `%s` would \
                hide"
-              owner.name mb.name trait.name)
-        (inherent_members env owner);
+              owner.name tm.method_name trait.name)
+        (methods_of env trait);
       { env with trait_impls = Pmap.add (trait, owner) impl env.trait_impls }
 
 (* traits.name-clashes: an inherent method doesn't share a name with a method of a

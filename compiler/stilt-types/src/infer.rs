@@ -53,7 +53,6 @@ use std::collections::HashMap;
 use stilt_diag::{Code, Diagnostic};
 use stilt_hir::decls::Lookup;
 use stilt_hir::hir::{Body, Expansion, GenericId, Item, LocalId, Name, SignatureSpans};
-use stilt_pkg::edition::Rename;
 use stilt_syntax::TextRange;
 
 use crate::implements::Bounds;
@@ -141,12 +140,10 @@ pub(crate) struct Env<'a> {
     /// Whether the body is a procedural macro's, whose row is empty or `raise<meta.Error>`
     /// (macros.procedural-declarations), so that no fix declares anything else in it.
     pub(crate) procedural: bool,
-    /// The edition of the body's package, which decides whether what a release added to `std`
-    /// yields to a trait's of its name (editions.added-methods).
+    /// The edition of the body's package, which decides what the names of `std`'s methods mean
+    /// (editions.renames), and whether one that a release added yields to a trait's of its name
+    /// (editions.added-methods).
     pub(crate) edition: &'static str,
-    /// The renames of `std`'s methods in force in the body's package, each with the edition
-    /// that made it (editions.renames).
-    pub(crate) renames: &'a [(Rename, &'static str)],
     /// The E0502 for raising of the function's own row that an earlier check of the body found,
     /// which this one reports if it finds none (errors.rows-that-lack-a-raise).
     pub(crate) kept: Option<&'a Diagnostic>,
@@ -208,9 +205,9 @@ pub(crate) struct State<'a> {
     /// How many copies of the type parameters of polymorphic function types it made
     /// (polymorphism.arguments).
     poly_copies: u32,
-    /// Each method's name that its package's edition renamed, with the name it has there
-    /// (editions.renames).
-    renamed: Vec<(TextRange, &'static str)>,
+    /// Each use of a method by a name that a later edition than its package's renames, with the
+    /// new name (editions.migrate).
+    renamed: Vec<(TextRange, Name)>,
     /// What a `when` around a read of a `Shared<T>`'s field would hold, for E0313's fix: the
     /// statement being checked, or a binding's value; none in a closure or a `when`.
     wrap: Option<TextRange>,

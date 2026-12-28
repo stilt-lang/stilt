@@ -12,7 +12,7 @@ open Check_refutable
 let rec key_path (e : Hir.expr) =
   match e.desc with
   | Key_root -> true
-  | Field (base, _) | Index (base, _) -> key_path base
+  | Field (base, _, _) | Index (base, _) -> key_path base
   | Call (callee, _) -> key_path callee
   | _ -> false
 
@@ -28,7 +28,8 @@ let key_path_closure ctx expected (e : Hir.expr) =
       let rec rebase (e : Hir.expr) : Hir.expr =
         match e.desc with
         | Key_root -> { e with desc = Local v }
-        | Field (base, field) -> { e with desc = Field (rebase base, field) }
+        | Field (base, field, edition) ->
+            { e with desc = Field (rebase base, field, edition) }
         | Index (base, index) -> { e with desc = Index (rebase base, index) }
         | Call (callee, args) -> { e with desc = Call (rebase callee, args) }
         | _ -> e

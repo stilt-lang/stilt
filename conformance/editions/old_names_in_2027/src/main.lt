@@ -1,0 +1,28 @@
+// In a package of edition 2027, the old name of a renamed method is an inherent method's, so a
+// trait's method can't have it.
+trait Finds {
+  fn find(self, sub: str) -> bool
+}
+
+impl Finds for str { //~ ERROR E0308
+  fn find(self, sub: str) -> bool { self.contains(sub) }
+}
+
+trait Removes {
+  fn remove(inout self, i: i64) -> str
+}
+
+impl<T> Removes for List<T> { //~ ERROR E0308
+  fn remove(inout self, i: i64) -> str { "kept {i}" }
+}
+
+// The new name is an added method's, which yields.
+trait Merges {
+  fn merge(inout self, n: i64)
+}
+
+impl<K, V> Merges for Map<K, V> {
+  fn merge(inout self, n: i64) {}
+}
+
+fn main() {}

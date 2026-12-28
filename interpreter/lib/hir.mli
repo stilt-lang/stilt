@@ -185,14 +185,17 @@ and expr_desc =
   | Func of item
   | Const of item
   | Variant of item
-  | Member of owner * name
-      (** [Type.f], [Type.NAME] or [Trait.m], which the type checker looks up.
-      *)
+  | Member of owner * name * string option
+      (** [Type.f], [Type.NAME] or [Trait.m], which the type checker looks up,
+          and the edition the name is read with where a template or a quote of a
+          package of another edition wrote it
+          (editions.what-an-edition-changes). *)
   | Key_root
   | Hole
   | Tuple of expr list
   | List of expr list
-  | Field of expr * name
+  | Field of expr * name * string option
+      (** A field or a method, with its name's edition, as in [Member]. *)
   | Call of expr * arg list
   | Index of expr * expr
   | Struct of ty * expr option * field_init list
@@ -448,10 +451,8 @@ type module_ = {
   file : string;  (** The path that reports name the module's file by. *)
   std : bool;  (** Whether the module is part of the standard library. *)
   edition : string;
-      (** The edition that its package is read with (editions.edition), which
-          decides whether what a release added to [std] yields to a trait's of
-          its name (editions.added-methods). The standard library's is the
-          first. *)
+      (** The edition its package is read with (editions.edition). The standard
+          library's is the newest. *)
   tier : tier;
       (** The first tier that allows every feature the module uses, which it
           infers (program.module-tier): [Meta] for a module that declares a
@@ -465,10 +466,9 @@ type module_ = {
           pattern, a record bound, an open record type or an update of a record
           that isn't named (records.advanced-tier), declares a pack
           (variadics.advanced-tier) or declares a macro (macros.advanced-tier),
-          and [Core] for every other. What a macro's expansion writes leaves the
-          module that uses it in its tier. A module that only calls a projection
-          is advanced too, which type checking knows and nothing the reference
-          interpreter reports depends on. *)
+          and [Core] for every other. What an expansion writes leaves the tier
+          of the module that uses the macro. A module that only calls a
+          projection is advanced too, which no report depends on. *)
   limits : limit node list;
       (** The limits of its header's [without] clause, each once. *)
   imports : string list;

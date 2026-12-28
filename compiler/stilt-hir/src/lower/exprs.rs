@@ -77,10 +77,7 @@ impl Resolver<'_> {
             ast::Expr::NameRef(n) => Some(vec![self.ident(&n.ident()?)]),
             ast::Expr::SelfTypeExpr(s) => {
                 let token = s.syntax().first_token()?;
-                Some(vec![Ident {
-                    name: Name::from("Self"),
-                    at: self.at_token(&token),
-                }])
+                Some(vec![Ident::new(Name::from("Self"), self.at_token(&token))])
             }
             ast::Expr::FieldExpr(f) => {
                 let mut path = self.path_of(&f.base()?)?;

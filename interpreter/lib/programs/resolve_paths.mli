@@ -4,6 +4,15 @@
 
 open Resolve_context
 
+val unmarked : Hir.name -> Hir.name
+(** A name of a path after its first, without the mark of the template or the
+    quote that wrote it, which no scope reads (macros.hygiene). *)
+
+val member_name : ctx -> Hir.name -> Hir.name * string option
+(** A member's name without its mark, with the edition it is read with where a
+    template or a quote of a package of another edition than the context's wrote
+    it (editions.what-an-edition-changes). *)
+
 (** What a name refers to. *)
 type meaning =
   | Var_ref of Hir.var

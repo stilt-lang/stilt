@@ -147,7 +147,7 @@ let str_native name args =
   | "replace" -> op (tag "replace" [ Bool false ]) args
   | "replace_first" -> op (tag "replace" [ Bool true ]) args
   | "char_count" -> op (Str "charCount") args
-  | "count" -> op (Str "count") args
+  | "count_of" -> op (Str "count") args
   | _ -> outside "the function str.%s" name
 
 let int_native source name result args =

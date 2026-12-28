@@ -90,7 +90,7 @@ use std.view
 
 /// The first word of `name`.
 fn first_word(name: str) -> view.View<str> {
-  view.View.of(name, 0, name.find(" ") else name.len())
+  view.View.of(name, 0, name.index_of(" ") else name.len())
 }
 
 fn main() / io {

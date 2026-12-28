@@ -1,0 +1,4 @@
+//~ rule: editions.renames, std.net-streams, std.net-datagrams, std.unit-names
+//~ stdout:
+//~ | None None
+//~ | None None

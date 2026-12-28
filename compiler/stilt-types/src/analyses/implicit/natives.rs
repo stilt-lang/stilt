@@ -28,7 +28,8 @@ pub(super) fn native_panics(key: &Key) -> bool {
         Key::Member(owner, name) => {
             (is_prelude(owner, "str") && matches!(&**name, "slice" | "with_c_str"))
                 || (is_view_type(owner, "View") && matches!(&**name, "of" | "view"))
-                || (is_prelude(owner, "List") && matches!(&**name, "insert" | "remove" | "slice"))
+                || (is_prelude(owner, "List")
+                    && matches!(&**name, "insert" | "remove_at" | "slice"))
                 || (is_numeric(owner)
                     && !is_float(owner)
                     && matches!(&**name, "div_euclid" | "rem_euclid"))
@@ -71,9 +72,9 @@ fn member_allocation_free(owner: &stilt_hir::hir::Item, name: &str) -> bool {
                 | "contains"
                 | "starts_with"
                 | "ends_with"
-                | "find"
-                | "rfind"
-                | "count"
+                | "index_of"
+                | "last_index_of"
+                | "count_of"
                 | "char_count"
         ) || name.starts_with("is_ascii")
             || STR_PARSERS.contains(&name);

@@ -177,7 +177,7 @@ impl Walker<'_> {
         };
         let holds = match name {
             "insert" => within(1, false),
-            "remove" => within(1, true),
+            "remove_at" => within(1, true),
             "swap" => within(1, true) && within(2, true),
             "slice" => {
                 let ordered = match (arg(1), arg(2)) {
@@ -236,7 +236,7 @@ impl Walker<'_> {
         let new = self.term(st, Some(0), Some(MAX_LEN));
         let (lo, hi) = match name {
             "push" | "insert" => (Some(1), Some(1)),
-            "remove" => (Some(-1), Some(-1)),
+            "remove_at" => (Some(-1), Some(-1)),
             "pop" if st.facts.gives(ZERO, old, -1) => (Some(-1), Some(-1)),
             "pop" => (None, Some(0)),
             "clear" => {

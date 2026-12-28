@@ -87,7 +87,7 @@ const LIST: &[&str] = &[
     "push",
     "pop",
     "insert",
-    "remove",
+    "remove_at",
     "pop_at",
     "slice",
     "sorted_by",

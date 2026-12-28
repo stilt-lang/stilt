@@ -1,0 +1,14 @@
+── NO SUCH METHOD OR MEMBER ────────────────────────── src/main.lt:3:16  [E0314]
+
+Edition 2028 renames `str.find` to `index_of`:
+
+  3 │   print("{line.find("=")}")
+    │                ^^^^
+
+The old name names the method only in a package of an earlier edition, where
+both names do.
+
+To fix it, write `index_of`:
+
+  3 │   print("{line.index_of("=")}")
+    │                ~~~~~~~~

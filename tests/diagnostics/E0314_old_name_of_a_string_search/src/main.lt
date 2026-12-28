@@ -1,0 +1,4 @@
+fn main() / io {
+  let line = "name=Ada"
+  print("{line.find("=")}")
+}

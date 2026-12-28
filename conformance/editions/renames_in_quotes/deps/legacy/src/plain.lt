@@ -1,0 +1,4 @@
+meta use modern.quotes
+
+/// The offset of the last `a` in what `s` holds from its first `n` on, by a quote of edition 2028.
+pub fn tail(s: str) -> Option<i64> { quotes.last!(s.slice(s.find("n") else 0, s.len())) }

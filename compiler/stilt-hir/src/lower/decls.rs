@@ -213,10 +213,7 @@ impl Resolver<'_> {
                 self.error(codes::E0215, keyword, message.to_owned());
             }
             let written = self.receiver_type(signature, &s);
-            let n = Ident {
-                name: Name::from("self"),
-                at,
-            };
+            let n = Ident::new(Name::from("self"), at);
             let v = self.fresh(&n);
             params.binder.bound.push((n.name, v));
             params.locals.push(v);

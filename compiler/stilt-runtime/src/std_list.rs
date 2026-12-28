@@ -158,14 +158,14 @@ pub(crate) unsafe extern "C" fn stilt_std_prelude_List_insert(
     Ret::unit()
 }
 
-/// `xs.remove(i)`: removes element `i` and returns it, or a panic with `bounds` unless
+/// `xs.remove_at(i)`: removes element `i` and returns it, or a panic with `bounds` unless
 /// `0 ≤ i < len`, an element of several words written to the memory `out` points to.
 ///
 /// # Safety
 ///
 /// `slot` holds a live list, and `out` points to room for an element of several words.
 #[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn stilt_std_prelude_List_remove(
+pub(crate) unsafe extern "C" fn stilt_std_prelude_List_remove_at(
     loc: u64,
     _shape: u64,
     slot: u64,
@@ -445,7 +445,7 @@ pub(crate) fn symbols() -> Vec<(&'static str, *const u8)> {
         stilt_std_prelude_List_push,
         stilt_std_prelude_List_pop,
         stilt_std_prelude_List_insert,
-        stilt_std_prelude_List_remove,
+        stilt_std_prelude_List_remove_at,
         stilt_std_prelude_List_pop_at,
         stilt_std_prelude_List_slice,
         stilt_std_prelude_List_sorted_by,

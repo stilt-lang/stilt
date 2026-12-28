@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 use stilt_diag::codes;
-use stilt_pkg::edition::yields;
+use stilt_pkg::edition::{self, Named};
 
 use super::build::{Builder, Unit};
 use super::implements::structural_traits;
@@ -387,30 +387,43 @@ impl Builder {
     /// yield in the impl's package (editions.added-methods).
     fn check_hidden(&mut self, site: &Site<'_>, owner: &Item, trait_item: &Item) {
         let edition = site.unit.edition;
-        let hidden: Vec<_> = self
-            .decls
-            .inherent_members(owner)
-            .iter()
-            .filter(|m| m.is_pub || owner.home == site.unit.hir.name)
-            .filter(|m| !yields(edition, (&owner.home, &owner.name), &m.name))
-            .filter(|m| {
-                self.decls
-                    .methods_of(trait_item)
-                    .iter()
-                    .any(|t| t.name == m.name)
-            })
-            .map(|m| (m.name, m.kind))
+        let of = (&*owner.home, &*owner.name);
+        let members = self.decls.inherent_members(owner);
+        let inherent = |name: &str| {
+            let Named::Declared(declared) = edition::resolve(edition, of, name) else {
+                return None;
+            };
+            let m = members.iter().find(|m| &*m.name == declared)?;
+            if !(m.is_pub || owner.home == site.unit.hir.name) {
+                return None;
+            }
+            (!edition::yields(edition, of, name)).then_some(m.kind)
+        };
+        let methods = self.decls.methods_of(trait_item).iter();
+        let hidden: Vec<_> = methods
+            .filter_map(|t| Some((t.name, inherent(&t.name)?)))
             .collect();
         for (name, kind) in hidden {
+            let (ty, tr, what) = (&owner.name, &trait_item.name, describe(kind));
+            let at = Anchor::Item(site.index);
+            // A trait's that an edition which added the member of `std` turned into a clash.
+            if let Some(first) = edition::added_in(of, &name) {
+                let message = format!(
+                    "from edition {first}, `{ty}` has a {what} `{name}` of its own, which this \
+                     impl of `{tr}` would hide"
+                );
+                let help = format!("Rename the trait's {what}, or drop it and call the library's.");
+                self.problem_with_help(site.unit, at, codes::E0308, (message, help));
+                continue;
+            }
             let message = format!(
-                "`{}` has an inherent {} `{name}`, which this impl of `{}` would hide; rename one",
-                owner.name,
-                describe(kind),
-                trait_item.name
+                "`{ty}` has an inherent {what} `{name}`, which this impl of `{tr}` would hide; \
+                 rename one"
             );
-            self.problem(site.unit, Anchor::Item(site.index), codes::E0308, message);
+            self.problem(site.unit, at, codes::E0308, message);
         }
     }
+
     /// traits.name-clashes: an inherent method doesn't share a name with a method of a structural
     /// impl its type has, at the inherent method.
     fn check_structural_clashes(&mut self, methods: &[(&Unit<'_>, Anchor, MemberInfo)]) {

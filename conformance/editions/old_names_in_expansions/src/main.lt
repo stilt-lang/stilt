@@ -1,0 +1,13 @@
+use legacy
+
+syntax first {
+  ($s: expr) => $s.find("a")
+}
+
+fn main() {
+  let s = "banana"
+  let _ = legacy.first!(s)
+  // This package writes the fragment, and the template of its own macro.
+  let _ = legacy.first!(s.slice(s.find("n") else 0, 6)) //~ ERROR E0314
+  let _ = first!(s) //~ ERROR E0314
+}

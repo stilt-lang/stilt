@@ -138,6 +138,7 @@ type namespace = Types | Values
 type scope = {
   name : string;
   file : string;
+  edition : string;
   types : entry Smap.t;
   values : value Smap.t;
   shadowed : Sset.t * Sset.t;

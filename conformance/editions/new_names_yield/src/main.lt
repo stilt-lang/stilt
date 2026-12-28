@@ -1,0 +1,10 @@
+use indexed
+use library
+
+// `Indexed` is in scope, so `index_of` is its method. The library's keeps its name of 2027.
+fn main() / io {
+  let s = "banana"
+  print("{s.index_of("an")} {str.index_of(s, "x")}")
+  print("{s.find("an")} {s.last_index_of("an")}")
+  print("{library.place(s)}")
+}
