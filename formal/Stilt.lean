@@ -456,6 +456,7 @@ import Stilt.Grammar
 import Stilt.Recovery
 import Stilt.Library
 import Stilt.Builds
+import Stilt.Modes.Keeps
 
 /-!
 # Stilt

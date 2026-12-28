@@ -1,0 +1,39 @@
+//~ tier: advanced
+//~ rule: values.value-semantics, modes.shared-self-parts, modes.shared-holders
+//~ stdout:
+//~ | 1 9
+//~ | 1 9
+
+// A write to one binding never changes what another reads. A binding that takes back a copy of
+// a value it had before an assignment of its whole holds that value again, in an implementation
+// that shares the storage of copies, with every other binding that holds a copy of it: a write
+// to it, or to one of them, copies first.
+
+// `o` takes back its first value, which `d` holds too.
+fn writes_the_binding() -> str {
+  var o = [1, 2]
+  let c = o
+  let d = o
+  let t = [7, 8]
+  o = t
+  o = c
+  o[0] = 9
+  "{d[0]} {o[0]}"
+}
+
+// `z` holds `o`'s first value, which `o` takes back.
+fn writes_a_holder() -> str {
+  var o = [1, 2]
+  var z = o
+  let c = o
+  let t = [7, 8]
+  o = t
+  o = c
+  z[0] = 9
+  "{o[0]} {z[0]}"
+}
+
+fn main() / io {
+  print(writes_the_binding())
+  print(writes_a_holder())
+}

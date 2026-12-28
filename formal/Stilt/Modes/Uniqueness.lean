@@ -176,9 +176,9 @@ def Writes.assignOf (W : Writes) (d : Nat) (later : Name → Bool) (y : Name)
     (path : List Projection) (r : Copies × List Part) : Copies × List Part :=
   let sels := path.map Projection.sel
   let fields := path.filterMap Projection.fieldName?
-  ((if y == W.x then (if path.isEmpty && !r.2.isEmpty then r.1.reshape else W.assign r.1 path)
+  ((if y == W.x then (if path.isEmpty && !r.2.isEmpty then r.1.reshape r.2 else W.assign r.1 path)
     else if W.alike.contains y then
-      (if r.2.isEmpty then W.modify r.1 fields else (W.modify r.1 fields).reshape)
+      (if r.2.isEmpty then W.modify r.1 fields else (W.modify r.1 fields).reshape r.2)
     else W.assignTo (if path.isEmpty then r.1 else W.mirror later r.1 y sels true) y path r.2).close
       (d + 1), [])
 
