@@ -49,12 +49,25 @@ val list_call :
 (** A call of [List]'s native [name], the call's expression [e] given for its
     type and its place in the source. *)
 
-val array_fill :
-  callbacks -> Model_types.cx -> Tast.expr -> Tast.expr -> Model_json.t
-(** [array.fill(x)], the call [e]: the list of [n] copies of [x], or a [bounds]
-    panic. *)
+val array_map :
+  callbacks ->
+  Model_types.cx ->
+  Tast.expr ->
+  Tast.arg ->
+  Tast.arg ->
+  Types.row ->
+  Model_json.t
+(** [v.map(f)] at an array type, a call of a row: the array of what the list's
+    [map] gives of its elements (generics.arrays). *)
 
-val array_from_list :
-  callbacks -> Model_types.cx -> Tast.expr -> Tast.expr -> Model_json.t
-(** [array.from_list(xs)], the call [e]: [Some] of [xs] when its length is the
-    array's. *)
+val array_made :
+  callbacks ->
+  Model_types.cx ->
+  Tast.expr ->
+  string ->
+  Tast.arg list ->
+  Model_json.t
+(** [array_made on cx e name args]: the call [e] of a function of [std.array]
+    that makes an array. [array.fill(x)] is [n] copies of [x], or a [bounds]
+    panic, and [array.from_list(xs)] is [Some] of [xs] when its length is the
+    array's (generics.arrays). *)

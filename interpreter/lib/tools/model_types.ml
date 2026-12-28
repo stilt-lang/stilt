@@ -4,6 +4,18 @@ include Model_context
 let param = tag "param" [ Str "T" ]
 let pure = Arr [ Bool false; Null; Arr [] ]
 
+(* A type of [std.meta]. A shape and its accessors hold nothing that a run reads but the
+   position of a field or a case (meta.shapes, Model_reflection), and only a macro's run reads
+   code, so what a quote makes when the program runs is [()], and a name its text
+   (macros.tokens-and-code). *)
+let reflected = function
+  | "Field" | "Case" -> tag "int" [ Str "i64" ]
+  | "Name" -> Str "str"
+  | "Shape" | "Integer" | "Convert" | "Sized" | "Fields" | "Cases" | "Expr"
+  | "Pattern" | "Type" | "FieldInit" ->
+      Str "unit"
+  | _ -> outside "a type the model lacks"
+
 let rec ty cx (t : Types.ty) =
   match norm t with
   | Con ({ home = "std.prelude"; name }, [])
@@ -44,6 +56,7 @@ let rec ty cx (t : Types.ty) =
   | Record fields -> tag "record" [ Str (anonymous cx fields) ]
   | Con (i, args) when i = array_item ->
       tag "record" [ Str (array_record cx args) ]
+  | Con ({ home = "std.meta"; name }, _) -> reflected name
   | Handler h -> tag "record" [ Str (handler_record cx h) ]
   | Con (i, args) -> (
       let named kind =

@@ -51,5 +51,12 @@ val body :
 (** The function's body, of its definition and signature, at the instance's
     arguments. *)
 
-val value : Model_types.cx -> Hir.item -> Types.ty list -> Model_json.t
-(** A function declared at the top level as a value, at its type arguments. *)
+val unfinished : Model_types.cx -> Hir.item -> Hir.item -> string -> bool
+(** [unfinished cx trait owner name]: whether the program's impl of [trait] for
+    [owner] lacks the function [name], or declares it with an error, whose call
+    panics (program.bodies-with-errors). *)
+
+val value :
+  Model_types.cx -> Hir.item -> Types.ty list -> Types.ty -> Model_json.t
+(** [value cx i targs t]: a function declared at the top level as a value of the
+    type [t], at its type arguments and at the rows that [t] gives. *)

@@ -48,7 +48,7 @@ type part = {
   back : Model_json.t option;
 }
 
-let part cb cx (e : Tast.expr) j (a : Tast.arg) =
+let part cb (e : Tast.expr) j (a : Tast.arg) =
   let name what = Printf.sprintf "%s/%d" (temp what e.loc) j in
   match (a.mode, map_root a.value) with
   | Inout, Some ((e0 : Tast.expr), m, k, rebuild) ->
@@ -93,7 +93,7 @@ let bound form bindings body =
    then each store, left to right, when the call returns and when it raises the error [raise]
    (values.inout-argument-order). *)
 let through_maps cb cx (e : Tast.expr) ~raise make (args : Tast.arg list) =
-  let parts = List.mapi (part cb cx e) args in
+  let parts = List.mapi (part cb e) args in
   let typed (n, t, v) = (n, ty cx t, v) in
   let binds = List.concat_map (fun p -> List.map typed p.binds) parts in
   let reads = List.filter_map (fun p -> Option.map typed p.read) parts in

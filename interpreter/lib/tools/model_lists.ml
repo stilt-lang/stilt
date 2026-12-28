@@ -453,3 +453,24 @@ let array_from_list (on : callbacks) cx (e : Tast.expr) (l : Tast.expr) =
       in
       tag "letIn" [ Str xs; ty cx l.ty; on.expr l; pick ]
   | None -> outside "an array of a length the model doesn't hold"
+
+(* [v.map(f)] at [Array<T, n>], a call of the row [row]: the array of what the list's [map]
+   gives of its elements, [f] called on each in order (generics.arrays). *)
+let array_map (on : callbacks) cx (e : Tast.expr) (v : Tast.arg) f row =
+  let list t = Types.Con (list_item, [ t ]) in
+  let t = elem v.value.ty and u = elem e.ty in
+  let xs = Tast.Call (Member (array_item, "to_list"), [], [ v ], row) in
+  let xs = { v with value = { v.value with desc = xs; ty = list t } } in
+  let mapped =
+    Tast.Call (Member (list_item, "map"), [ t; u ], [ xs; f ], row)
+  in
+  let mapped = on.expr { e with desc = mapped; ty = list u } in
+  let fields = Arr [ Arr [ Str array_field; mapped ] ] in
+  tag "record" [ Str (record_name cx e.ty); fields ]
+
+(* A function of [std.array] that makes an array: [fill] and [from_list]. *)
+let array_made on cx e name (args : Tast.arg list) =
+  match (name, args) with
+  | "fill", [ x ] -> array_fill on cx e x.value
+  | "from_list", [ xs ] -> array_from_list on cx e xs.value
+  | _ -> outside "the function std.array.%s" name

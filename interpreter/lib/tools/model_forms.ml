@@ -194,6 +194,12 @@ let marked_call cx r make =
    (program.bodies-with-errors). *)
 let error_e loc = { Tast.desc = Error; ty = Types.never; loc }
 
+(* [e] once the arguments [args] are evaluated, in order, and dropped. *)
+let after args (e : Tast.expr) =
+  let drop (a : Tast.arg) = { Tast.stmt = Expr a.value; at = a.value.loc } in
+  let last = { Tast.stmt = Expr e; at = e.loc } in
+  { e with desc = Block (List.map drop args @ [ last ]) }
+
 let constant_code loc = function
   | Some (Tast.Code x) -> x
   | Some Broken -> error_e loc
@@ -431,10 +437,9 @@ let elements a = tag "field" [ a; Str array_field ]
 (* [len] and [to_list] of an array, read from its list (generics.arrays). *)
 let array_call name args =
   match (name, args) with
-  | "len", [ a ] ->
-      Some (tag "op" [ tag "list" [ Str "len" ]; Arr [ elements a ] ])
-  | "to_list", [ a ] -> Some (elements a)
-  | _ -> None
+  | "len", [ a ] -> tag "op" [ tag "list" [ Str "len" ]; Arr [ elements a ] ]
+  | "to_list", [ a ] -> elements a
+  | _ -> outside "the function std.array.Array.%s" name
 
 (* The array of type [t] whose elements are the list literal of [es]
    (generics.array-literals). *)

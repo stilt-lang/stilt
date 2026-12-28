@@ -5,10 +5,11 @@ open Model_forms
 open Model_natives
 
 let rec expr cx (e : Tast.expr) =
+  let e = Model_reflection.desugar cx e in
   let e = Model_projections.desugar cx (Model_views.desugar e) in
   match e.desc with
-  | Int text when decimal_at_float e.ty text -> int_float e.ty text
-  | Unary (Neg, { desc = Int text; _ }) when decimal_at_float e.ty text ->
+  | Int text when float_kind e.ty <> None -> int_float e.ty text
+  | Unary (Neg, { desc = Int text; _ }) when float_kind e.ty <> None ->
       unary Neg e.ty (int_float e.ty text)
   | Int text -> int_lit e.ty text ~negated:false
   | Unary (Neg, { desc = Int text; _ }) -> int_lit e.ty text ~negated:true
@@ -108,7 +109,7 @@ and control cx (e : Tast.expr) =
   | Callee (Function i, targs) when Model_fns.code cx (Function i) <> None ->
       if Model_writes.target_writes cx (Function i) <> None then
         outside "a function whose result writes, as a value";
-      Model_fns.value cx i targs
+      Model_fns.value cx i targs e.ty
   | Callee (c, ts) -> eta_closure cx e (fun a r -> Tast.Call (c, ts, a, r))
   | Constructor (i, ts) ->
       eta_closure cx e (fun a _ ->
@@ -131,7 +132,6 @@ and control cx (e : Tast.expr) =
       (* program.bodies-with-errors: code with an error panics where it is reached. *)
       op (tag "panic" [ Str "checkError" ]) []
   | Hole -> (* declarations.running-holes *) op (tag "panic" [ Str "hole" ]) []
-  | Reflect _ | Quote _ -> outside "reflection or a quote"
   | _ -> outside "an expression the model lacks"
 
 (* [try x catch { arms }]: [x] run where its raises are the catch's errors, and
@@ -170,10 +170,11 @@ and call cx (e : Tast.expr) callee targs args =
     when owner = map_item && List.mem name Model_lists.map_natives ->
       Model_lists.map_call (callbacks cx) cx e name args
   | Member ({ home = "std.array"; name = "Array" }, name) -> (
-      let values = List.map (fun (a : Tast.arg) -> expr cx a.value) args in
-      match array_call name values with
-      | Some m -> m
-      | None -> outside "the function std.array.Array.%s" name)
+      let values () = List.map (fun (a : Tast.arg) -> expr cx a.value) args in
+      match (name, args, e.desc) with
+      | "map", [ v; f ], Call (_, _, _, row) ->
+          Model_lists.array_map (callbacks cx) cx e v f row
+      | _ -> array_call name (values ()))
   | Member (owner, name)
     when owner = list_item && List.mem name Model_lists.natives ->
       Model_lists.list_call (callbacks cx) cx e name args
@@ -203,14 +204,8 @@ and function_call cx (e : Tast.expr) (i : Hir.item) targs args =
         name = ("range" | "of_map" | "chars" | "bytes") as name;
       } ) ->
       Model_iters.view_call cx e name args (exported ())
-  | None, { home = "std.array"; name = "fill" } -> (
-      match args with
-      | [ x ] -> Model_lists.array_fill (callbacks cx) cx e x.value
-      | _ -> outside "the function std.array.fill")
-  | None, { home = "std.array"; name = "from_list" } -> (
-      match args with
-      | [ l ] -> Model_lists.array_from_list (callbacks cx) cx e l.value
-      | _ -> outside "the function std.array.from_list")
+  | None, { home = "std.array"; name } ->
+      Model_lists.array_made (callbacks cx) cx e name args
   | None, _
     when Model_fns.code cx (Function i) <> None
          && Model_writes.target_writes cx (Function i) <> None ->
@@ -225,6 +220,9 @@ and trait_call cx (e : Tast.expr) (t : Hir.item) name self targs args =
   (* traits.coherence: a type constructor has at most one impl of a trait,
      so a method at a known [Self] is that impl's function. *)
   match norm self with
+  | Con (owner, _)
+    when declared_record owner && Model_fns.unfinished cx t owner name ->
+      expr cx (after args (error_e e.loc))
   | Con (owner, _)
     when declared_record owner
          && Model_fns.code cx (Impl (t, owner, name)) <> None ->
@@ -414,6 +412,8 @@ and returned cx = function
 
 and binding cx form (b : Tast.binding) rest =
   match (b.pattern.pat, b.otherwise) with
+  | _, Some other when Model_shapes.is_shape b.value.ty ->
+      block cx (Model_shapes.let_else cx b other rest)
   | P_bind v, None
     when form = "varIn" && Model_views.viewed b.pattern.pty <> None ->
       Model_writes.binding (writing cx) cx v b.value rest

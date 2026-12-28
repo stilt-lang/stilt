@@ -33,7 +33,7 @@ let copied (x : Tast.expr) =
   | None -> x
 
 (* An expression whose operands are views, read through their parts: a [for] over [v], a
-   splice of [v] and an operator on views, each of which reads the viewed part as the same
+   splice of [v], [view.get(v, i)] and an operator on views, each of which reads the viewed part as the same
    form of the part's type does (views.functions-of-views, views.for-over-view). [v[i]] is a
    form of the calculus of its own ([index]). *)
 let desugar (e : Tast.expr) =
@@ -45,6 +45,10 @@ let desugar (e : Tast.expr) =
   | For (p, Iter it, b) when viewed it.ty <> None ->
       { e with desc = For (p, Iter (copied it), b) }
   | Interpolated segs -> { e with desc = Interpolated (List.map splice segs) }
+  | Call (Function { home = "std.view"; name = "get" }, ts, v :: rest, r) ->
+      let part = { v with value = copied v.value } in
+      let list = { Hir.home = "std.prelude"; name = "List" } in
+      { e with desc = Call (Member (list, "get"), ts, part :: rest, r) }
   | Binary (b, x, y) when viewed x.ty <> None ->
       { e with desc = Binary (b, copied x, copied y) }
   | _ -> e

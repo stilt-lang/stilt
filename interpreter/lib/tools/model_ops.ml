@@ -200,11 +200,22 @@ let native (owner : Hir.item) name result args =
       | _ -> outside "the function %s.%s" k name)
   | _ -> outside "the function %s.%s" (item_name owner) name
 
-(* Whether an integer literal written in decimal stands at a float type, which it takes
-   as a float literal of its digits does (numbers.integer-literals): [let x: f64 = 1]. *)
-let decimal_at_float t text =
-  float_kind t <> None
-  && String.for_all (function '0' .. '9' | '_' -> true | _ -> false) text
+(* The digits, in decimal, of an integer literal at a float type, which it takes as a float
+   literal of those digits does (numbers.integer-literals): [let x: f64 = 1]. One written in
+   another base is read as an integer of 64 bits, so a longer one is outside the model. *)
+let decimal text =
+  let digits = String.concat "" (String.split_on_char '_' text) in
+  let written = String.length digits - 2 in
+  let bits =
+    match if written > 0 then digits.[1] else '0' with
+    | 'x' -> 4 * written
+    | 'o' -> 3 * written
+    | 'b' -> written
+    | _ -> 0
+  in
+  if bits = 0 then digits
+  else if bits <= 64 then Printf.sprintf "%Lu" (Ints.of_literal digits)
+  else outside "a long literal in another base at a float type"
 
 (* A float literal, [m × 10^e] with its digits and exponent written in
    decimal, of the float type its context expects (numbers.float-literals). *)
@@ -241,7 +252,7 @@ let float_lit t text =
 
 (* An integer literal at a float type, the float literal of its value, kept as
    the calculus's form (numbers.integer-literals). *)
-let int_float t text = tag "intFloat" [ float_lit t text ]
+let int_float t text = tag "intFloat" [ float_lit t (decimal text) ]
 
 (* A splice with a format spec: its value's text by the spec's precision or kind,
    or as [Show] shows it, padded by its fill, alignment and width, which align a

@@ -60,6 +60,19 @@ let code cx target =
       Some (d, [ { stmt = Expr (Model_forms.error_e at); at } ])
   | _ -> None
 
+(* Whether a call of the function [name] of an impl of the program's panics at once: the impl
+   declares it with an error, or lacks it where its trait gives no default
+   (program.bodies-with-errors). *)
+let unfinished cx trait owner name =
+  match Env.trait_impl cx.env ~trait owner with
+  | Some impl ->
+      (not (String.starts_with ~prefix:"std." impl.module_))
+      && (not
+            (List.exists (fun (m : Env.member) -> m.name = name) impl.members))
+      && (code cx (Impl (trait, owner, name)) <> None
+         || code cx (Default (trait, owner, name)) = None)
+  | None -> false
+
 (* The row variable of a parameter's row, a row parameter alone, takes what the
    argument's row holds beyond what the declared row names
    (effects.non-escaping-parameters). *)
@@ -100,17 +113,19 @@ let rec rows_in acc (declared : Types.ty) (actual : Types.ty) =
   | Con (_, ds), Con (_, xs) | Tuple ds, Tuple xs -> pairs acc ds xs
   | _ -> acc
 
-(* How deeply a type nests. *)
+(* How deeply a type nests, or how many elements its longest tuple has, if that is more: a
+   pack may grow with each call as a type does. *)
 let rec depth (t : Types.ty) =
   let deepest ts = List.fold_left (fun d t -> max d (depth t)) 0 ts in
   match norm t with
-  | Con (_, ts) | Tuple ts -> 1 + deepest ts
+  | Con (_, ts) -> 1 + deepest ts
+  | Tuple ts -> max (List.length ts) (1 + deepest ts)
   | Fn (ps, r, _, _) -> 1 + deepest (r :: List.map snd ps)
   | _ -> 1
 
-(* A call at a type nested deeper than this is declined: a function may call
-   itself at ever deeper types (polymorphism.recursion), whose instances never
-   end. *)
+(* A call at a type nested deeper than this, or with a longer tuple, is declined: a function
+   may call itself at ever deeper types, or with ever longer packs (polymorphism.recursion),
+   whose instances never end. *)
 let deepest_instance = 12
 
 (* The types a type written in terms of type parameters gives them at [actual]. *)
@@ -212,7 +227,23 @@ let instance ?self cx target targs args =
     cx.fns <- inst :: cx.fns;
   inst
 
-let instantiated inst t = Types.subst inst.types_of inst.rows_of t
+(* A type whose rows are what they hold: a closure's row is inferred, and stays open to more
+   while its function is checked, so its parameters are where a substitution doesn't look. *)
+let rec settled t =
+  match norm t with
+  | Con (i, ts) -> Types.Con (i, List.map settled ts)
+  | Tuple ts -> Tuple (List.map settled ts)
+  | Record fields -> Record (List.map (fun (n, t) -> (n, settled t)) fields)
+  | Fn (ps, result, r, limits) ->
+      let ps = List.map (fun (m, t) -> (m, settled t)) ps in
+      Fn (ps, settled result, Types.row_contents r, limits)
+  | Handler h ->
+      let hargs = List.map settled h.hargs in
+      let answer = Option.map settled h.answer in
+      Handler { h with hargs; answer; hrow = Types.row_contents h.hrow }
+  | t -> t
+
+let instantiated inst t = Types.subst inst.types_of inst.rows_of (settled t)
 
 (* Whether a function is a projection written for an access, whose call is a form of the
    calculus, [["project", call]] (projections.call-is-place). *)
@@ -220,11 +251,12 @@ let projected = function
   | Function { home = "model.projection"; _ } -> true
   | _ -> false
 
-let instantiated_row inst r = Types.subst_row inst.types_of inst.rows_of r
+let instantiated_row inst r =
+  Types.subst_row inst.types_of inst.rows_of (Types.row_contents r)
 
 (* The implicit row variables of a row, in order. *)
 let implicits (r : Types.row) =
-  match r.tail with
+  match (Types.row_contents r).tail with
   | Row_params ps -> List.filter (fun (p : Types.row_param) -> p.implicit) ps
   | _ -> []
 
@@ -315,14 +347,16 @@ let body inst d s b =
   let rows = body_rows inst d s b in
   let at = { inst with rows_of = rows } in
   Check_zonk.map_block ~spec:written_alignment
-    ~node:(fun e -> generic_order (value_param inst e))
+    ~node:(fun e ->
+      generic_order (value_param inst (Model_packs.expand inst.types_of e)))
     ~ty:(instantiated at) ~row:(instantiated_row at) b
 
-(* A function declared at the top level as a value, at its type arguments: its
-   instance. A value gives no row parameter a row, so a function with one stays
-   outside. *)
-let value cx i targs =
-  let s = signature cx (Function i) in
-  if s.row_params <> [] then outside "a function with row parameters as a value";
-  let inst = instance cx (Function i) targs [] in
+(* A function declared at the top level as a value of the type [t], at its type arguments: its
+   instance, at the rows that the types of [t]'s parameters give its row parameters, as a
+   call's arguments do. *)
+let value cx i targs t =
+  let args =
+    match norm t with Fn (ps, _, _, _) -> List.map snd ps | _ -> []
+  in
+  let inst = instance cx (Function i) targs args in
   Model_json.(tag "fnRef" [ Str inst.fkey; Arr []; Arr [] ])

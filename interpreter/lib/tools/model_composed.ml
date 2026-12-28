@@ -116,6 +116,13 @@ let ctors cx t =
 (* [k] at [t] on the operands [xs], each evaluated once, in order: the written impl's
    function, the calculus's operations, or the structural impl's function at [t]. *)
 let rec at cx k t xs =
+  match viewed t with
+  | Some part ->
+      (* views.functions-of-views: a view's impls are its part's. *)
+      at cx k part (List.map (fun x -> op (Str "copy") [ x ]) xs)
+  | None -> at_value cx k t xs
+
+and at_value cx k t xs =
   match written cx k t with
   | Some target ->
       Model_traits.call_values cx target
@@ -161,6 +168,15 @@ and body cx k t =
       | Show _ when key cx kt -> map_shown cx kt v
       | Show _ -> Model_keys.shown at cx kt v a
       | Compare | Hash -> outside "the order or the hash of a map")
+  | None, None, Con ({ home = "std.prelude"; name = "Set" }, [ e ])
+    when k = Hash ->
+      (* std.set-impls: a set's hash is the sum of its elements', which wraps. *)
+      let sum = op (tag "wrapping" [ Str "add"; Str "u64" ]) in
+      let elements = op (tag "set" [ Str "toList" ]) [ a ] in
+      let add = assign "h" (sum [ var_e "h"; at cx k e [ var_e "x" ] ]) in
+      var_in cx "h" u64
+        (int_lit u64 "0" ~negated:false)
+        (tag "seq" [ tag "for" [ Str "x"; ty cx e; elements; add ]; var_e "h" ])
   | _ -> outside "a structural impl at a type the model lacks"
 
 (* traits.structural-calls: components compared with [eq] from first to last, stopping at

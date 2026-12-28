@@ -120,6 +120,10 @@ val error_e : Ast.loc -> Tast.expr
 (** Code with an error at a position, which panics with [check-error] where it
     is reached (program.bodies-with-errors). *)
 
+val after : Tast.arg list -> Tast.expr -> Tast.expr
+(** [after args e]: [e] once the arguments are evaluated, in order, and dropped.
+*)
+
 val constant : Model_types.cx -> Tast.expr -> Tast.expr
 (** A constant's read, as the expression its value is. *)
 
@@ -151,7 +155,7 @@ val marked_call :
 val elements : Model_json.t -> Model_json.t
 (** The list of an array's elements, the field of its record. *)
 
-val array_call : string -> Model_json.t list -> Model_json.t option
+val array_call : string -> Model_json.t list -> Model_json.t
 (** [len] or [to_list] of an array, given its arguments' meanings. *)
 
 val array_of : Model_types.cx -> Types.ty -> Model_json.t list -> Model_json.t

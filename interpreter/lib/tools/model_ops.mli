@@ -39,17 +39,13 @@ val native : Hir.item -> string -> Types.ty -> Model_json.t list -> Model_json.t
 (** A call of a native member of [str] or of an integer type, by its owner, its
     name and its result type. *)
 
-val decimal_at_float : Types.ty -> string -> bool
-(** Whether an integer literal written in decimal stands at a float type, where
-    it means the float literal of its digits (numbers.integer-literals). *)
-
 val float_lit : Types.ty -> string -> Model_json.t
 (** A float literal as written, of the float type its context expects
     (numbers.float-literals): its digits and decimal exponent. *)
 
 val int_float : Types.ty -> string -> Model_json.t
-(** An integer literal written in decimal at a float type: the calculus's form
-    of it, the float literal of its value (numbers.integer-literals). *)
+(** An integer literal at a float type: the calculus's form of it, the float
+    literal of its value (numbers.integer-literals). *)
 
 val cmp : Ast.binary -> string option
 (** The calculus's name of a comparison operator. *)

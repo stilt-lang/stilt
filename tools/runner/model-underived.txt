@@ -9,6 +9,7 @@ conformance/promises/in_place_views.lt
 conformance/promises/in_place.lt
 conformance/promises/limited_function_values.lt
 conformance/promises/termination.lt
+conformance/reflection/growing_types_accepted.lt
 conformance/std/list_pop_at.lt
 conformance/verification/computed_constants.lt
 conformance/verification/counting_loops.lt
@@ -23,3 +24,4 @@ conformance/views/consumer_callback_raises.lt
 conformance/views/for_over_views.lt
 conformance/views/iterators_of_values_without_fields.lt
 conformance/views/iterators.lt
+conformance/views/stored_accepted.lt

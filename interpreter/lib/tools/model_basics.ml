@@ -61,7 +61,11 @@ let async_item = { Hir.home = "std.prelude"; name = "async" }
    calculus. *)
 let flat (r : Types.row) =
   let r = Types.row_contents r in
-  (match r.tail with Row_params _ -> outside "a row parameter" | _ -> ());
+  (match r.tail with
+  | Row_params ps ->
+      let name (p : Types.row_param) = p.var.name in
+      outside "the row parameter %s" (String.concat ", " (List.map name ps))
+  | _ -> ());
   (r.io || List.exists (fun (e, _) -> e = async_item) r.effects, r.raise)
 
 let mode : Ast.mode -> t = function Let -> Str "let" | Inout -> Str "inout"
