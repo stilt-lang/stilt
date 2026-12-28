@@ -62,6 +62,10 @@ type writable = {
 type cx = {
   env : Env.t;
   program : Tast.program;
+  args : string list;  (** The arguments the run is given (std.cli). *)
+  module_limits : (string * Ast.limit list) list;
+      (** The limits of each module's header, by its name
+          (program.header-limits). *)
   mutable types : instance list;  (** The declared types met, newest first. *)
   mutable fns : fn_instance list;  (** The functions reached, newest first. *)
   mutable reads_input : bool;
@@ -74,6 +78,9 @@ type cx = {
   mutable when_met : bool;  (** Whether the program has a [when]. *)
   mutable raises : Types.ty option;
       (** The error type of the code being exported. *)
+  mutable marked : bool;
+      (** Whether a [try] marks the calls of the code being exported
+          (effects.marking). *)
   mutable helpers : (string * Model_json.t) list;
       (** The functions the export writes of its own, each with its declaration:
           [par.fold]'s tree at each type. *)
@@ -138,16 +145,6 @@ val array_field : string
 val is_array : Types.ty -> bool
 (** Whether the type is an array type. *)
 
-val elements : Model_json.t -> Model_json.t
-(** The list of an array's elements, the field of its record. *)
-
-val array_call : string -> Model_json.t list -> Model_json.t option
-(** [len] or [to_list] of an array, given its arguments' meanings. *)
-
-val array_of : cx -> Types.ty -> Model_json.t list -> Model_json.t
-(** The array of the type whose elements are the list literal of the
-    expressions. *)
-
 val declared_record : Hir.item -> bool
 (** Whether the calculus declares the record [i] as the program writes it: every
     record but the library's [Set], which the calculus has as a type of its own
@@ -169,8 +166,12 @@ val elem : Types.ty -> Types.ty
 (** The element type of a list type or an array type. *)
 
 val flat : Types.row -> bool * Types.ty option
-(** Whether the calculus's row holds [io], the row holding [io] or an effect,
-    and its error type. *)
+(** Whether the calculus's row holds [io], the row holding [io] or [async], and
+    its error type. *)
+
+val marking : cx -> bool -> (unit -> 'a) -> 'a
+(** Runs the function where a [try] marks the calls that raise, or where none
+    does (effects.marking). *)
 
 val raises_in : cx -> Types.row -> (unit -> 'a) -> 'a
 (** Runs the function with the row's error type as the error type of the code it
@@ -221,9 +222,26 @@ val record_name : cx -> Types.ty -> string
 val row : cx -> Types.row -> Model_json.t
 
 val operations :
-  cx -> Hir.item -> Types.ty list -> (string * Types.ty * Types.ty) list
+  cx ->
+  Hir.item ->
+  Types.ty list ->
+  (string * Types.ty * Types.ty * Types.row) list
 (** An effect's operations at its arguments: each name, with its parameters as
-    one type and its result. *)
+    one type, its result and its own row. *)
+
+val op_result : Types.ty -> Types.row -> Types.ty
+(** What an operation of a result and a row gives in the calculus, whose
+    operations have no row: the result, or, when the row raises, a [Result] of
+    it and the error, which the performance raises (handlers.with). *)
+
+val body_row : Types.handler -> Types.row -> Types.row
+(** The row of a handler's body for an operation of a row: the operation's, and
+    what the handler's type performs beyond it (handlers.handler-types). *)
+
+val clause_row : cx -> Types.handler -> Types.ty -> Types.row -> Model_json.t
+(** The row of the closure that such a body is in the calculus, for an operation
+    of a result and a row: without its raise, which {!op_result} gives, and with
+    [resume] for a handler that takes control. *)
 
 val effect_key : cx -> Hir.item -> Types.ty list -> string
 (** An effect at its arguments, which the export declares: its name in the

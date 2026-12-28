@@ -54,15 +54,16 @@ let elem t =
   | Con ({ home = "std.array"; name = "Array" }, [ e; _ ]) -> e
   | _ -> outside "an iteration over something other than a list"
 
-(* Whether the calculus's row holds [io], and its error type: code that performs [io], or
-   an effect, whose handlers' bodies may perform [io] wherever the performance is
-   (handlers.handler-types). *)
+let async_item = { Hir.home = "std.prelude"; name = "async" }
+
+(* Whether the calculus's row holds [io], and its error type. tasks.sequential-run: [async]
+   performs nothing but what its tasks' calls do, so a row that holds it holds [io] in the
+   calculus. *)
 let flat (r : Types.row) =
   let r = Types.row_contents r in
   (match r.tail with Row_params _ -> outside "a row parameter" | _ -> ());
-  (r.io || r.effects <> [], r.raise)
+  (r.io || List.exists (fun (e, _) -> e = async_item) r.effects, r.raise)
 
-let async_item = { Hir.home = "std.prelude"; name = "async" }
 let mode : Ast.mode -> t = function Let -> Str "let" | Inout -> Str "inout"
 let args_of t = match norm t with Types.Con (_, args) -> args | _ -> []
 

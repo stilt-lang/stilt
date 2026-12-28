@@ -48,3 +48,11 @@ val sorted_by_keys :
   Model_json.t
 (** [sorted_by_keys cx ~descending k t ks xs]: the stable sort of the list [xs]
     of [t] by its keys [ks] of [k], by [Ord.compare] at [k] (std.lists). *)
+
+val segment :
+  expr:(Tast.expr -> Model_json.t) ->
+  Model_types.cx ->
+  Tast.segment ->
+  Model_json.t
+(** A part of an interpolated string: its text, or a value by its [Show] and its
+    format. *)

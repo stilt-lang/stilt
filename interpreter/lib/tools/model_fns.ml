@@ -54,7 +54,11 @@ let code cx target =
     | Default (trait, _, name) ->
         List.assoc_opt (trait, name) cx.program.default_methods
   in
-  match found with Some ({ body = Code b; _ } as d) -> Some (d, b) | _ -> None
+  match found with
+  | Some ({ body = Code b; _ } as d) -> Some (d, b)
+  | Some ({ body = Broken; at; _ } as d) ->
+      Some (d, [ { stmt = Expr (Model_forms.error_e at); at } ])
+  | _ -> None
 
 (* The row variable of a parameter's row, a row parameter alone, takes what the
    argument's row holds beyond what the declared row names
@@ -209,6 +213,13 @@ let instance ?self cx target targs args =
   inst
 
 let instantiated inst t = Types.subst inst.types_of inst.rows_of t
+
+(* Whether a function is a projection written for an access, whose call is a form of the
+   calculus, [["project", call]] (projections.call-is-place). *)
+let projected = function
+  | Function { home = "model.projection"; _ } -> true
+  | _ -> false
+
 let instantiated_row inst r = Types.subst_row inst.types_of inst.rows_of r
 
 (* The implicit row variables of a row, in order. *)

@@ -37,6 +37,9 @@ val instance :
 val instantiated : Model_types.fn_instance -> Types.ty -> Types.ty
 (** A type of the function's, at the instance's arguments. *)
 
+val projected : Model_types.target -> bool
+(** Whether a function is a projection written for an access. *)
+
 val instantiated_row : Model_types.fn_instance -> Types.row -> Types.row
 
 val body :

@@ -11,8 +11,9 @@ so `soundness` holds of it.
 
 `stilt-model` runs them on each program that the reference interpreter exports, which its checker
 has accepted: one that fails a check is one on which the calculus and the checker disagree
-(`Program.disagreements`). Two disagreements are known, both of what the export writes and not of the
-program, and `soundness` says nothing of a program that has one:
+(`Program.disagreements`), but for the limits, of which the model derives fewer than the Reference
+proves. Two disagreements are known, both of what the export writes and not of the program, and
+`soundness` says nothing of a program that has one:
 
 * a program that calls `par.fold` or `Iter.fold`. The export writes each once, generic in the type
   of its result, and the checks of views refuse a body whose type parameter may stand for a view
@@ -20,7 +21,8 @@ program, and `soundness` says nothing of a program that has one:
 * a field of type `T` read through an `Option` in a function that the program uses at an `Option`.
   `Form.Known` is about the function as it is written, and the export writes it at each instance.
 
-What is left is `Program.WellTyped`, a derivation, for which there is no procedure.
+What is left is `Program.WellTyped`, a derivation, which `Program.check` builds
+(`Stilt.Check.DeclsAccepted`).
 -/
 
 namespace Stilt
@@ -211,14 +213,15 @@ def withoutFolds (p : Program) : Program :=
     if d.name ∈ genericFolds then { d with body := .loop .unit } else d
   { p with decls := { p.decls with functions := p.decls.functions.map written } }
 
-/-- The checks that `p` fails but for the two known disagreements: the checks of views when only the
-functions of `genericFolds` fail them, and `formsKnown`. -/
+/-- The checks that `p` fails but for the two known disagreements, the checks of views when only the
+functions of `genericFolds` fail them and `formsKnown`, and for `limits`, of which the model derives
+fewer than the Reference proves. -/
 def disagreements (p : Program) : List String :=
-  match p.failedChecks with
+  match p.failedChecks.filter (!["formsKnown", "limits"].contains ·) with
   | [] => []
   | failed =>
     let rest := p.withoutFolds.failedChecks
-    failed.filter fun c => c != "formsKnown" && (rest.contains c || !c.startsWith "views")
+    failed.filter fun c => rest.contains c || !c.startsWith "views"
 
 end Program
 

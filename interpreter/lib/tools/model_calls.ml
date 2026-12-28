@@ -83,14 +83,15 @@ let part cb cx (e : Tast.expr) j (a : Tast.arg) =
         back = None;
       }
 
-let lets bindings body =
+let bound form bindings body =
   List.fold_right
-    (fun (n, t, v) acc -> tag "letIn" [ Str n; t; v; acc ])
+    (fun (n, t, v) acc -> tag form [ Str n; t; v; acc ])
     bindings body
 
 (* The call [e], made by [make] of the arguments passed: the arguments in turn, then the
-   places read, left to right, then the call, then each store, left to right, when the
-   call returns and when it raises the error [raise] (values.inout-argument-order). *)
+   places read, left to right, each into a variable that the call modifies, then the call,
+   then each store, left to right, when the call returns and when it raises the error [raise]
+   (values.inout-argument-order). *)
 let through_maps cb cx (e : Tast.expr) ~raise make (args : Tast.arg list) =
   let parts = List.mapi (part cb cx e) args in
   let typed (n, t, v) = (n, ty cx t, v) in
@@ -108,8 +109,8 @@ let through_maps cb cx (e : Tast.expr) ~raise make (args : Tast.arg list) =
         tag "tryCatch" [ call; ty cx err; Str error; stored again; ty cx e.ty ]
   in
   let result = temp "inout-result" e.loc in
-  lets binds
-    (lets reads
+  bound "letIn" binds
+    (bound "varIn" reads
        (tag "letIn" [ Str result; ty cx e.ty; call; stored (var_e result) ]))
 
 (* Whether a call has an [inout] argument through a map's element. *)

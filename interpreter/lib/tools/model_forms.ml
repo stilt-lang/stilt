@@ -38,6 +38,11 @@ let fn_result t =
   | Types.Fn (_, r, _, _) -> r
   | _ -> outside "a call of a value that isn't a function"
 
+let fn_row t =
+  match norm t with
+  | Types.Fn (_, _, r, _) -> r
+  | _ -> outside "a call of a value that isn't a function"
+
 let call_e cx f args result = tag "call" [ f; Arr args; ty cx result ]
 
 let is_never t =
@@ -167,16 +172,40 @@ let option_pattern cx t payload =
   tag "variant"
     [ Str (declared cx option_item (args_of t)); Str "Some"; Arr payload ]
 
+(* [e; rest], [e] of the type [t]: the calculus's sequence, whose first part is [()], of a
+   value other than [()] bound to a name that nothing reads, as [let _ = e] and a statement
+   drop it (expressions.unused-values). *)
+let dropped cx loc e t rest =
+  match norm t with
+  | Tuple [] -> tag "seq" [ e; rest ]
+  | _ when is_never t -> tag "seq" [ e; rest ]
+  | _ ->
+      let drop = tag "letIn" [ Str (temp "dropped" loc); ty cx t; e; unit_e ] in
+      tag "seq" [ drop; rest ]
+
+(* A call of the row [r], which [make] writes: marked by a [try] where it raises and no [try]
+   is around it. The code of a generic function writes none at a call that raises only by a row
+   variable, whose instance is what this writes (effects.marking). *)
+let marked_call cx r make =
+  if cx.marked || (Types.row_contents r).raise = None then make ()
+  else marking cx true (fun () -> tag "try" [ make () ])
+
+(* Code with an error, replaced by a panic of the kind [check-error] where it is reached
+   (program.bodies-with-errors). *)
+let error_e loc = { Tast.desc = Error; ty = Types.never; loc }
+
+let constant_code loc = function
+  | Some (Tast.Code x) -> x
+  | Some Broken -> error_e loc
+  | _ -> outside "a constant without code"
+
 (* A constant's read, as the expression its value is: the constant expression it is
    declared with (declarations.constant-expressions), an integer type's [MIN] or [MAX] as
    the literal of its value, and [NAN] and [INFINITY] as the quotients IEEE 754 gives, a
    quiet NaN and positive infinity (std.floats and numbers.ieee-754); every NaN orders
    alike (traits.floats). *)
 let constant cx (e : Tast.expr) : Tast.expr =
-  let code = function
-    | Some (Tast.Code x) -> x
-    | _ -> outside "a constant without code"
-  in
+  let code = constant_code e.loc in
   match e.desc with
   | Constant i -> code (List.assoc_opt i cx.program.constants)
   | Member_constant
@@ -201,11 +230,8 @@ let constant cx (e : Tast.expr) : Tast.expr =
    with [self] as its [Self] and the impl's arguments as the trait's parameters. Its value
    is a constant expression, pure, so reading it where it is read gives the value a first
    evaluation would (declarations.constant-evaluation). *)
-let trait_constant cx (_ : Tast.expr) trait name self : Tast.expr =
-  let code = function
-    | Some (Tast.Code x) -> x
-    | _ -> outside "a constant without code"
-  in
+let trait_constant cx (e : Tast.expr) trait name self : Tast.expr =
+  let code = constant_code e.loc in
   let at tenv x =
     Check_zonk.map_expr ~ty:(Types.subst tenv []) ~row:(Types.subst_row tenv [])
       x
@@ -363,6 +389,15 @@ let block_ty (stmts : Tast.block) =
   | { stmt = Expr e; _ } :: _ -> e.ty
   | _ -> Types.Tuple []
 
+(* A loop's body, whose value, one that may be dropped, is dropped
+   (expressions.unused-values): its last expression as a statement, then [()]. *)
+let loop_body (b : Tast.block) : Tast.block =
+  match List.rev b with
+  | ({ stmt = Expr e; _ } as last) :: _ when norm e.ty <> Tuple [] ->
+      let unit = { e with desc = Tast.Tuple []; ty = Types.Tuple [] } in
+      if is_never e.ty then b else b @ [ { last with stmt = Expr unit } ]
+  | _ -> b
+
 let arm cx p body = Arr [ pattern cx p; Arr (binders p); body ]
 
 let guarded_arm cx p guard body =
@@ -389,3 +424,20 @@ let eta (e : Tast.expr) make =
       ( List.map2 pattern vars ps,
         ({ desc = call; ty = result; loc = e.loc } : Tast.expr) )
   | _ -> outside "a function value of a type the model lacks"
+
+(* The list of an array's elements, the field of its record (generics.array-elements). *)
+let elements a = tag "field" [ a; Str array_field ]
+
+(* [len] and [to_list] of an array, read from its list (generics.arrays). *)
+let array_call name args =
+  match (name, args) with
+  | "len", [ a ] ->
+      Some (tag "op" [ tag "list" [ Str "len" ]; Arr [ elements a ] ])
+  | "to_list", [ a ] -> Some (elements a)
+  | _ -> None
+
+(* The array of type [t] whose elements are the list literal of [es]
+   (generics.array-literals). *)
+let array_of cx t es =
+  let list = tag "list" [ ty cx (elem t); Arr es ] in
+  tag "record" [ Str (record_name cx t); Arr [ Arr [ Str array_field; list ] ] ]
