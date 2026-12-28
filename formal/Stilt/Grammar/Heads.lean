@@ -122,7 +122,8 @@ theorem head_descends {m : Name} (hh : m.isHead) {f : Forest Term Name Seen} :
 /-- In a head, outside parentheses, square brackets and interpolations, no terminal is a `{`, and
 the productions that aren't heads are patterns, types, splices and groups of brackets. So a `{`
 there that isn't a pattern's or a type's is no part of the head: it ends it (expressions.heads,
-syntax.heads). -/
+syntax.heads). A block, a struct or record literal and the forms that end in a block hold such a
+`{`, so a text that has one there has no tree (expressions.head-contents). -/
 theorem head_braces {n : Name} (hn : n.isHead) {us : List Seen} {f : Forest Term Name Seen}
     (h : parseAs n us = .tree f) :
     (∀ t, (0, .term t) ∈ layout 0 f → ∀ c ∈ braces, c ∉ t.classes)

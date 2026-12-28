@@ -39,7 +39,9 @@ theorem goesFirst_special : ∀ n, ∀ t ∈ goesFirst n, grammar.special t := b
   intro n t ht
   exact List.all_eq_true.1 (List.all_eq_true.1 h n n.mem_all) t ht
 
-/-- The parser gives exactly the trees of the grammar that settle its choices as the rules say. -/
+/-- The parser gives exactly the trees of the grammar that settle its choices as the rules say. So a
+text is a type (syntax.types) or an expression (syntax.expressions) exactly when those productions
+derive it. -/
 theorem parseAs_eq_tree {n : Name} {us : List Seen} {f : Forest Term Name Seen} :
     parseAs n us = .tree f ↔ IsTree n us f ∧ Settled n f := by
   rw [parseAs, Grammar.parse_eq_tree sound]

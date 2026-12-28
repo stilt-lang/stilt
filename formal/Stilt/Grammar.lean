@@ -12,6 +12,10 @@ import Stilt.Grammar.Placement
 import Stilt.Grammar.Precedence
 import Stilt.Grammar.Readings
 import Stilt.Grammar.RoundTrip
+import Stilt.Grammar.Rules.Declarations
+import Stilt.Grammar.Rules.Expressions
+import Stilt.Grammar.Rules.Types
+import Stilt.Grammar.Rules.Words
 import Stilt.Grammar.Unambiguous
 import Stilt.Grammar.Ways
 import Stilt.Grammar.Written
@@ -28,6 +32,11 @@ and `error_first` that it reports an error at the first token from which no prog
 one for each of its parts (`textReader`), and `breaks_at_next` says that a declaration that leaves a
 bracket open breaks by the next one. `opTree_allowed` and `allowed_written` say that the levels of an
 expression are the table of precedence, no more and no less.
+
+`Rules/` has what the chapter says of its forms beside the productions, such as what an `else`
+belongs to and what can come before a struct literal's `{`, and what the lexical chapter says of
+where a token stands. Each is a theorem about a production wherever it `Occurs` in the tree of a
+text, and most are decided by the kernel, which goes through every point of the production.
 
 The parser reads classes of tokens, some of which depend on the tokens after them, such as a
 `lower` before a `:`. `error_first` says of real tokens that no program goes on from an error, and
