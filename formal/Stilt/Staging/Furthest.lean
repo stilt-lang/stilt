@@ -4,14 +4,14 @@ import Stilt.Staging.Uses
 /-!
 # The token of a use that no arm matches
 
-A use that no arm matches is E0222, at the furthest token that any arm reached, and its message says
-what the first arm that reached it expected there (macros.matching). `report` finds that token as an
-implementation does: it goes through the arms in order, keeps one stop, and replaces it only with a
-stop that is further.
+A use that no arm matches is E0222, at the furthest token that any arm reached. Its message says what
+the first arm that reached it expected there, and names the first of several things that this arm tried
+(macros.matching). `report` finds that token as an implementation does: it goes through the arms in
+order, keeps one stop, and replaces it only with a stop that is further.
 
 `furthest`: for an accepted macro, a use that no arm matches always has such a token. What `report`
-gives is a stop of the first arm that has one there, no arm has a further one, the arm takes every
-token before it, and what it expects there isn't what the user wrote.
+gives is the first stop there of the first arm that has one, no arm has a further one, the arm takes
+every token before it, and what it expects there isn't what the user wrote.
 -/
 
 namespace Stilt.Staging
@@ -184,46 +184,47 @@ theorem foldl_furtherOf : ∀ (l : List Stop) (f : Stop), ∃ l₁ s l₂, f :: 
           · omega
           · exact h₁ x (by simp [hx])
 
-/-- The arm of a stop among the stops of all of them: those of the arms before it come before it. -/
+/-- The arm of a stop among the stops of all of them: those of the arms before it come before it, and so
+do those that the arm has before it. -/
 theorem flatMap_split {α β : Type} (f : α → List β) : ∀ (as : List α) {l₁ l₂ : List β} {s : β},
-    as.flatMap f = l₁ ++ s :: l₂ → ∃ before a after, as = before ++ a :: after ∧ s ∈ f a ∧
-      ∀ b ∈ before, ∀ x ∈ f b, x ∈ l₁
+    as.flatMap f = l₁ ++ s :: l₂ → ∃ before a after c d, as = before ++ a :: after ∧ f a = c ++ s :: d ∧
+      (∀ x ∈ c, x ∈ l₁) ∧ ∀ b ∈ before, ∀ x ∈ f b, x ∈ l₁
   | [], l₁, l₂, s, h => by simp at h
   | a :: as, l₁, l₂, s, h => by
     rw [List.flatMap_cons] at h
     rcases List.append_eq_append_iff.1 h with ⟨c, rfl, hc⟩ | ⟨c, hc, h'⟩
-    · obtain ⟨before, a', after, rfl, hs, hb⟩ := flatMap_split f as hc
-      refine ⟨a :: before, a', after, rfl, hs, fun b hb' x hx => ?_⟩
+    · obtain ⟨before, a', after, c', d, rfl, hs, hc', hb⟩ := flatMap_split f as hc
+      refine ⟨a :: before, a', after, c', d, rfl, hs, fun x hx => by simp [hc' x hx], fun b hb' x hx => ?_⟩
       rcases List.mem_cons.1 hb' with rfl | hb'
       · simp [hx]
       · simp [hb b hb' x hx]
     · rcases c with _ | ⟨s', c⟩
       · rw [List.append_nil] at hc
         subst hc
-        obtain ⟨before, a', after, rfl, hs, hb⟩ := flatMap_split f as (l₁ := []) h'.symm
-        refine ⟨a :: before, a', after, rfl, hs, fun b hb' x hx => ?_⟩
+        obtain ⟨before, a', after, c', d, rfl, hs, hc', hb⟩ := flatMap_split f as (l₁ := []) h'.symm
+        refine ⟨a :: before, a', after, c', d, rfl, hs, fun x hx => by simpa using hc' x hx, fun b hb' x hx => ?_⟩
         rcases List.mem_cons.1 hb' with rfl | hb'
         · exact hx
         · simpa using hb b hb' x hx
       · obtain ⟨rfl, -⟩ := List.cons.inj h'
-        exact ⟨[], a, as, rfl, by simp [hc], by simp⟩
+        exact ⟨[], a, as, l₁, c, rfl, hc, fun _ hx => hx, by simp⟩
 
 /-- **The token of E0222** (macros.matching): a use that no arm of an accepted macro matches is reported
 at a token `r` begins with, where an arm `a` expects `w`.
 
 * No arm has a stop further than `r`, and no arm before `a` has one as far: `a` is the first of those
   that reach the furthest token.
+* `w` is the first thing that `a` expected there: each stop that it had before is at an earlier token.
+  Matching tries another round of a repetition before what follows the repetition (`Matcher.stops`).
 * `a` takes every token before `r`, and `w` comes next in it.
 * `w` isn't what stands at `r`, so the message is never wrong about what the user wrote.
-
-An arm may expect several things at the token, as `$($a: name)* 2` does after a name. The Reference
-doesn't say which of them the message gives, and `report` gives the first.
 
 Missing from macros.matching: the words of the message, and that a macro whose declaration has an
 error reports nothing at its uses. -/
 theorem furthest {arms : List MacroArm} {u : Use} (hne : arms ≠ []) (hacc : ∀ a ∈ arms, a.accepted = true)
     (hnone : ∀ a ∈ arms, a.run G u = none) :
-    ∃ r w before a after pre, report G arms u = some (r, w) ∧ arms = before ++ a :: after ∧ (r, w) ∈ a.stops G u ∧
+    ∃ r w before a after pre tried rest, report G arms u = some (r, w) ∧ arms = before ++ a :: after ∧
+      a.stops G u = tried ++ (r, w) :: rest ∧ (∀ s ∈ tried, r.length < s.1.length) ∧
       (∀ b ∈ arms, ∀ s ∈ b.stops G u, r.length ≤ s.1.length) ∧
       (∀ b ∈ before, ∀ s ∈ b.stops G u, r.length < s.1.length) ∧
       u.flat = pre ++ r ∧ a.Expects G pre w ∧ ¬w.Stands G r := by
@@ -235,9 +236,9 @@ theorem furthest {arms : List MacroArm} {u : Use} (hne : arms ≠ []) (hacc : �
     exact absurd (hl a (by simp)) (MacroArm.stops_of_none (hacc a (by simp)) (hnone a (by simp)))
   | cons f l =>
     obtain ⟨l₁, ⟨r, w⟩, l₂, hs, hf, h₁, h₂⟩ := foldl_furtherOf l f
-    obtain ⟨before, a, after, harms, ha, hb⟩ := flatMap_split _ arms (hl.trans hs)
-    obtain ⟨pre, hpre, hx, hn⟩ := MacroArm.stops_sound ha
-    refine ⟨r, w, before, a, after, pre, hf, harms, ha, fun b hb' s hsb => ?_,
+    obtain ⟨before, a, after, tried, rest, harms, ha, ht, hb⟩ := flatMap_split _ arms (hl.trans hs)
+    obtain ⟨pre, hpre, hx, hn⟩ := MacroArm.stops_sound (a := a) (u := u) (s := (r, w)) (by rw [ha]; simp)
+    refine ⟨r, w, before, a, after, pre, tried, rest, hf, harms, ha, fun s hs' => h₁ s (ht s hs'), fun b hb' s hsb => ?_,
       fun b hb' s hsb => h₁ s (hb b hb' s hsb), hpre, hx, hn⟩
     have hmem : s ∈ l₁ ++ (r, w) :: l₂ := by
       rw [← hs, ← hl]; exact List.mem_flatMap.2 ⟨b, hb', hsb⟩
@@ -275,6 +276,15 @@ though the repetition leaves `x` too. -/
 example : report small [arm [.rep [.frag "a" .name, .tok .comma, .tok (.atom "1")] (some .semi) false]]
       ⟨.paren, [x, .tok .comma, two], none⟩ =
     some ([.tok (.atom "2"), .closer .paren], .tok (.atom "1")) := by decide +kernel
+
+/-- An arm that expects several things at the token is told of the first that it tried. `($($a: name)* 2)`
+on `(x 3)` tries another name, then the `2`. `($($a: name $($b: Name)*)*)` on `(x X 3)` tries another
+`Upper` name, then another round of the outer repetition, whose name comes first in the pattern. -/
+example : report small [arm [.rep [.frag "a" .name] none false, .tok (.atom "2")]] ⟨.paren, [x, three], none⟩ =
+      some ([.tok (.atom "3"), .closer .paren], .form .name) ∧
+    report small [arm [.rep [.frag "a" .name, .rep [.frag "b" .Name] none false] none false]]
+        ⟨.paren, [x, .tok (.upper "X"), three], none⟩ =
+      some ([.tok (.atom "3"), .closer .paren], .form .Name) := by decide +kernel
 
 /-- A closing delimiter that comes too soon, a trailing block that is missing, and one too many. -/
 example : report small [arm [.frag "a" .name, .tok .comma, .frag "b" .name]] ⟨.paren, [x, .tok .comma], none⟩ =
