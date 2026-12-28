@@ -681,7 +681,7 @@ Tests: [encoding/hashes.lt](../conformance/encoding/hashes.lt).
 ## Regular expressions
 
 <a id="std.regex"></a>
-`std.regex` is written in Stilt on the methods of `str` and `List`, and none of its functions performs anything or panics. It declares `pub type Regex = { source: str, groups: i64, program: List<Op> }`, a compiled pattern. Its fields are its source, the number of its capturing groups, and the instructions that match it, the variants of `Op`, which only the module reads. `regex.compile(source)` gives the `Regex` of a pattern. At the first mistake from the left, it raises `pub type Error = | Unexpected(offset: i64) | Unclosed(offset: i64) | Escape(offset: i64) | Order(offset: i64) | TooLarge`. Each offset counts the bytes of `source` before the character that it names, as [std.regex-syntax](#std.regex-syntax) gives them. A search runs the instructions over the text's scalar values, with at most one thread of matching for each instruction, and never goes back over the text. So its time is at most proportional to the text's length times the number of instructions, whatever the pattern and the text hold.
+`std.regex` is written in Stilt on the methods of `str` and `List`, and none of its functions performs anything or panics. It declares `pub type Regex = { source: str, groups: i64, program: List<Op> }`, a compiled pattern. Its fields are its source, the number of its capturing groups, and the instructions that match it, the variants of `Op`, which only the module reads. `regex.compile(source)` gives the `Regex` of a pattern. At the first mistake from the left, it raises `pub type Error = | Unexpected(offset: i64) | Unclosed(offset: i64) | Escape(offset: i64) | Order(offset: i64) | TooLarge`. Each offset counts the bytes of `source` before the character that it names, as [std.regex-syntax](#std.regex-syntax) gives them. A search runs the instructions over the text's scalar values, with at most one thread of matching for each instruction, and never goes back over the text. So its time is at most proportional to the text's length times the number of instructions, whatever the text holds. Three more factors depend on the pattern alone: the number of its groups, where `captures` and the replacements keep them; the logarithm of the number of ranges in a class; and one more than the number of quantifiers, one inside another, whose atom may match nothing.
 
 Tests: [regex/errors.lt](../conformance/regex/errors.lt), [regex/matching.lt](../conformance/regex/matching.lt).
 
@@ -721,18 +721,18 @@ Once a pattern parses, it is `TooLarge` when its size is above 100,000. Sizes ar
 
 - a character, `.`, an escape, a class and an assertion have size 1;
 - a sequence has the sum of its items' sizes;
-- alternatives have the sum of their sizes plus twice their number;
-- a group has its content's size plus 2;
+- two or more alternatives have the sum of their sizes plus twice their number;
+- a capturing group has its content's size plus 2, and a `(?:` alternatives `)` its content's size;
 - an atom of size `s` with a quantifier has size `(s + 1) × k + 1`. Here `k` is the quantifier's upper bound, or its lower bound plus 1 when it has none.
 
-Tests: [regex/errors.lt](../conformance/regex/errors.lt), [regex/matching.lt](../conformance/regex/matching.lt).
+Tests: [regex/errors.lt](../conformance/regex/errors.lt), [regex/many_ranges.lt](../conformance/regex/many_ranges.lt), [regex/matching.lt](../conformance/regex/matching.lt), [regex/sizes.lt](../conformance/regex/sizes.lt).
 
 <a id="std.regex-matching"></a>
-A **match** of a pattern in a text starts and ends at boundaries of scalar values. It is given as `pub type Match = { start: i64, end: i64, text: str }`, its offsets in bytes and its text. Of the matches that start at the leftmost position where any starts, the one found is the first in the order in which the pattern prefers its choices. The pattern prefers an alternative over those after it, a greedy quantifier's next repetition over stopping, and a lazy quantifier's stopping over its next repetition. A repetition that matched nothing ends its quantifier.
+A **match** of a pattern in a text starts and ends at boundaries of scalar values. It is given as `pub type Match = { start: i64, end: i64, text: str }`, its offsets in bytes and its text. Of the matches that start at the leftmost position where any starts, the one found is the first in the order in which the pattern prefers its choices. The pattern prefers an alternative over those after it, a greedy quantifier's next repetition over stopping, and a lazy quantifier's stopping over its next repetition. Once a quantifier has its lower bound, a repetition that matched nothing ends it.
 
 `re.is_match(text)` is whether a match exists, and `re.find(text)` is the match found. `re.captures(text)` gives its groups: the match itself, then each capturing group in order. A group holds the part of the text that its last repetition in the match matched, or `None` when it took no part. `re.find_all(text)` gives the matches from left to right. Each search starts where the last match ended. An empty match that starts where the last one ended is left out, and the search goes on from the next scalar value.
 
-Tests: [regex/groups.lt](../conformance/regex/groups.lt), [regex/matching.lt](../conformance/regex/matching.lt).
+Tests: [regex/empty_repetitions.lt](../conformance/regex/empty_repetitions.lt), [regex/groups.lt](../conformance/regex/groups.lt), [regex/matching.lt](../conformance/regex/matching.lt).
 
 <a id="std.regex-replacing"></a>
 `re.replace(text, to)` replaces each match of `find_all` by `to`. In `to`, these stand for other text:
@@ -741,9 +741,9 @@ Tests: [regex/groups.lt](../conformance/regex/groups.lt), [regex/matching.lt](..
 - `$$` stands for one `$`;
 - any other `$` stands for itself.
 
-`re.replace_first(text, to)` replaces only the match of `find`. `re.split(text)` gives the parts of the text before the first match of `find_all`, between each two, and after the last. So a text without a match gives itself alone, and an empty match at either end gives an empty part. `regex.escape(text)` puts a `\` before each of `\`, `.`, `+`, `*`, `?`, `(`, `)`, `|`, `[`, `]`, `{`, `}`, `^` and `$`. The pattern it gives matches exactly `text`.
+`re.replace_first(text, to)` replaces only the match of `find`. `re.split(text)` gives the parts of the text before the first match of `find_all`, between each two, and after the last. So a text without a match gives itself alone, and an empty match at either end gives an empty part. `regex.escape(text)` puts a `\` before each of `\`, `.`, `+`, `*`, `?`, `(`, `)`, `|`, `[`, `]`, `{`, `}`, `^` and `$`. The pattern it gives matches exactly `text`, and is `TooLarge` when `text` has more than 100,000 characters ([std.regex-syntax](#std.regex-syntax)).
 
-Tests: [regex/errors.lt](../conformance/regex/errors.lt), [regex/groups.lt](../conformance/regex/groups.lt).
+Tests: [regex/errors.lt](../conformance/regex/errors.lt), [regex/groups.lt](../conformance/regex/groups.lt), [regex/sizes.lt](../conformance/regex/sizes.lt).
 
 ## JSON
 

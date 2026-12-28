@@ -1,0 +1,22 @@
+//~ rule: std.regex-syntax, std.regex-replacing
+//~ stdout:
+//~ | true Err(TooLarge)
+//~ | true Err(TooLarge)
+//~ | true Err(TooLarge)
+
+use std.regex
+
+fn compiles(source: str) -> str {
+  match Result.of(|| try regex.compile(source)) { Ok(_) => "true", Err(e) => "Err({e})" }
+}
+
+fn main() / io {
+  // `a{998}` has size (1 + 1) * 998 + 1, 1997. A group that captures nothing
+  // adds nothing, so these are of size 99901 and 101899.
+  print("{compiles("(?:a\{998})\{50}")} {compiles("(?:a\{998})\{51}")}")
+  // A capturing group adds 2, so these are of size 98001 and 100001.
+  print("{compiles("(a\{998})\{49}")} {compiles("(a\{998})\{50}")}")
+  // An escaped text has a size of 1 for each of its characters.
+  let long = "a".repeat(100000)
+  print("{compiles(regex.escape(long))} {compiles(regex.escape("{long}."))}")
+}

@@ -154,7 +154,9 @@ The price is what a linear matcher can't do: backreferences and lookaround, whic
 
 Matches are leftmost-first, preferring alternatives and repetitions in the order written, as every widely used engine does. POSIX's leftmost-longest is the alternative. With leftmost-first, a pattern means what it means elsewhere.
 
-The module is written in Stilt, so both implementations share one matcher and its results. Offsets count bytes, as every offset of `str` does. Counts are bounded at 1,000 and programs at 100,000 instructions, so compiling a pattern is bounded too.
+A repetition that matched nothing ends its quantifier, as in Perl, so `(|a)*` matches nothing in `aa`. A machine that keeps one thread for each instruction, and no more, loses the difference between a repetition that has matched something and one that hasn't. So `std.regex` marks the start and the end of such a repetition, at the cost of a factor for each one inside another.
+
+The module is written in Stilt, so both implementations share one matcher and its results. Offsets count bytes, as every offset of `str` does. Counts are bounded at 1,000 and the sizes of patterns at 100,000, so compiling a pattern is bounded too.
 
 ## JSON
 

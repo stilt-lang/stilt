@@ -1,5 +1,6 @@
 import Stilt.Library.Regex.Classes
 import Stilt.Library.Regex.Compiled
+import Stilt.Library.Regex.Size
 
 /-!
 # The parser of regular expressions
@@ -92,7 +93,7 @@ def spaces : Ranges := [(9, 13), (32, 32)]
 
 /-- Whether an ASCII character is a letter or a digit. -/
 def alphanumeric (c : Nat) : Bool :=
-  within [(48, 57), (65, 90), (97, 122)] c
+  among [(48, 57), (65, 90), (97, 122)] c
 
 /-- `escaped(inout p, at, inside)`. -/
 def escaped (p : Parser) (at' : Nat) (inside : Bool) : Parse Node :=
@@ -409,10 +410,10 @@ theorem parser_fine (turns : Nat) : (∀ p, Fine (alternatives turns p)) ∧
       · exact this
       · exact this
 
-/-- The program of a pattern that compiles has at most 100,003 instructions, so that a search
+/-- The program of a pattern that compiles has at most 300,003 instructions, so that a search
 has at most as many threads (std.regex). -/
 theorem compile_length {source : List Nat} {program : List Op} {groups : Nat}
-    (h : compile source = .ok (program, groups)) : program.length ≤ 100003 := by
+    (h : compile source = .ok (program, groups)) : program.length ≤ 300003 := by
   unfold compile parse at h
   cases hp : alternatives (turns source.length) ⟨source, 0, 0, 0⟩ with
   | error e => rw [hp] at h; cases h
@@ -457,7 +458,12 @@ def captures (s text : String) : Option Slots := match compile (ascii s) with
 #guard failure "[]a]" = none ∧ captures "[^]a]" "]ab" = some [some 2, some 3]
 #guard captures "(?:ab?)+?c" "ababac" = some [some 0, some 6]
 #guard captures "\\bcat\\b" "concat cat" = some [some 7, some 10]
--- The paragraph counts two more for each group, so that this pattern would be `TooLarge`.
+-- A group that captures counts two more than its content, and `(?:…)` nothing.
 #guard (parse (ascii "(?:a{998}){50}")).toOption.map (size ·.1) = some 99901
+#guard (parse (ascii "(a{998}){49}")).toOption.map (size ·.1) = some 98001
+#guard failure "(a{998}){50}" = some .tooLarge
+-- Patterns whose repetitions may match nothing.
+#guard captures "(a|b*)*" "ab" = some [some 0, some 2, some 2, some 2]
+#guard captures "(^|a){2}b" "ab" = some [some 0, some 2, some 0, some 1]
 
 end Stilt.Library.Regex

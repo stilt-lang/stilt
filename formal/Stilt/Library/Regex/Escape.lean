@@ -129,8 +129,8 @@ theorem parse_escape (cs : List Nat) : parse (escape cs) =
   simp only [bind, Except.bind, Parser.more, List.isEmpty_nil, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, size_joined]
 
-/-- The pattern that `escape` gives for a text of more than 100,000 characters doesn't
-compile. -/
+/-- The pattern that `escape` gives for a text of more than 100,000 characters is `TooLarge`
+(std.regex-replacing). -/
 theorem escape_tooLarge {text : List Nat} (h : 100000 < text.length) :
     compile (escape text) = .error .tooLarge := by
   unfold compile; rw [parse_escape, ite_eq_left h]; rfl
@@ -140,7 +140,9 @@ theorem hit_one {points : List Nat} {c i : Nat} :
   unfold hit
   cases points[i]? with
   | none => simp
-  | some x => simp [within]; omega
+  | some x =>
+    show within [(c, c)] x = true ↔ _
+    simp [within, among]; omega
 
 theorem choicesSeq_one (points cs : List Nat) (k : Cont) (i : Nat) (s : Slots) :
     choicesSeq points (cs.map one) k i s =
@@ -178,17 +180,6 @@ theorem choices_joined (points cs : List Nat) (k : Cont) (i : Nat) (s : Slots) :
     rwa [List.map_cons, List.map_nil, choicesSeq, choicesSeq] at this
   · exact choicesSeq_one points (a :: b :: l) k i s
 
-theorem plain_joined (cs : List Nat) : plain (joined (cs.map one)) = true := by
-  have key : ∀ cs : List Nat, allPlain (cs.map one) = true := by
-    intro cs
-    induction cs with
-    | nil => rfl
-    | cons c cs ih => rw [List.map_cons, allPlain, ih]; rfl
-  rcases cs with _ | ⟨a, _ | ⟨b, l⟩⟩
-  · rfl
-  · rfl
-  · exact key _
-
 theorem head_flatMap {A B : Type} (P : A → Bool) (f : A → B) (xs : List A) :
     (xs.flatMap fun x => if P x then [f x] else []).head? = (xs.find? P).map f := by
   induction xs with
@@ -208,7 +199,7 @@ theorem escape_spec {text : List Nat} (h : text.length ≤ 100000) :
           text.isPrefixOf (points.drop j)).map fun j => [some j, some (j + text.length)] := by
   refine ⟨program (joined (text.map one)), ?_, fun points start hs => ?_⟩
   · unfold compile; rw [parse_escape, ite_eq_right (by omega)]; rfl
-  · rw [search_first (plain_joined text) hs, ← head_flatMap]
+  · rw [search_first _ hs, ← head_flatMap]
     congr 1
     refine congrArg List.flatten (List.map_congr_left fun j _ => ?_)
     unfold matchesAt

@@ -1,494 +1,282 @@
 import Stilt.Library.Regex.Language
 import Stilt.Library.Regex.Compiled
+import Stilt.Library.Regex.Size
 
 /-!
-# Whether a pattern matches
+# A search finds a match wherever there is one
 
-`search_isSome`: for every pattern, with repeated parts that may match nothing too, `search`
-gives a match exactly when the text has a part that the pattern matches, from its start on.
-`is_match` and whether `find` gives `none` follow from it (std.regex-matching).
+`search_isSome`: the choices that a pattern prefers lose none of the parts of the text that it
+matches, though a repetition that matched nothing ends its quantifier. Leaving that repetition
+out gives the same part of the text.
 -/
 
 namespace Stilt.Library.Regex
 
-variable {P : List Op} {points : List Nat}
+variable {points : List Nat}
 
-variable (P points) in
-/-- Some way leads from the instruction, at the position, to the end of a match. -/
-def Finishes (pc i : Nat) : Prop := ∃ n, Ends P points n pc i
+/-- Whether `k` gives a match doesn't depend on what the groups hold. -/
+def Uniform (k : Cont) : Prop := ∀ j s s', k j s ≠ [] → k j s' ≠ []
 
-/-- The instruction has the mark of the position, or it isn't one of the program. -/
-def Marked (M : Marks) (i pc : Nat) : Prop := M[pc]? = some (some i) ∨ M.length ≤ pc
+def Alive (k : Cont) (j : Nat) : Prop := ∃ s, k j s ≠ []
 
-variable (P points) in
-/-- What an instruction with a mark leads to has a mark too, or is in the list. -/
-def Followed (L : List Thread) (M : Marks) (i pc : Nat) : Prop :=
-  match P[pc]? with
-  | some (.jump to) => Marked M i to
-  | some (.split a b) => Marked M i a ∧ Marked M i b
-  | some (.save _) => Marked M i (pc + 1)
-  | some (.assert w) => holds w points i = true → Marked M i (pc + 1)
-  | _ => ∃ t ∈ L, t.pc = pc
+/-- `f` gives a match from where it starts just when `R` leads to where `k` gives one. -/
+def Reaches (f : Cont → Cont) (R : Nat → Nat → Prop) : Prop :=
+  ∀ k, Uniform k → ∀ i s, f k i s ≠ [] ↔ ∃ e, R i e ∧ Alive k e
 
-/-- `L'` and `M'` have the threads and the marks of `L` and `M`. -/
-structure Grown (i : Nat) (L : List Thread) (M : Marks) (L' : List Thread) (M' : Marks) : Prop where
-  threads : ∀ t ∈ L, t ∈ L'
-  marks : ∀ v : Nat, M[v]? = some (some i) → M'[v]? = some (some i)
-  length : M'.length = M.length
+section
+variable {f : Cont → Cont} {R : Nat → Nat → Prop} {k rest : Cont}
 
-theorem Grown.trans {i : Nat} {L L' L'' : List Thread} {M M' M'' : Marks}
-    (h : Grown i L M L' M') (h' : Grown i L' M' L'' M'') : Grown i L M L'' M'' :=
-  ⟨fun t ht => h'.threads t (h.threads t ht), fun v hv => h'.marks v (h.marks v hv),
-    h'.length.trans h.length⟩
+theorem Reaches.uniform (h : Reaches f R) (hk : Uniform k) : Uniform (f k) :=
+  fun j s s' hn => (h k hk j s').2 ((h k hk j s).1 hn)
 
-theorem Grown.marked {i pc : Nat} {L L' : List Thread} {M M' : Marks} (h : Grown i L M L' M')
-    (hm : Marked M i pc) : Marked M' i pc :=
-  hm.imp (h.marks pc) fun hl => by rw [h.length]; exact hl
+theorem oneMore_reaches (hf : Reaches f R) (hk : Uniform k) (hr : Uniform rest) (i : Nat) (s : Slots) :
+    oneMore f k rest i s ≠ [] ↔ ∃ m, R i m ∧ (m = i ∧ Alive k i ∨ m ≠ i ∧ Alive rest m) := by
+  have hu : Uniform fun j s => if j = i then k j s else rest j s := by
+    intro j s s' h
+    dsimp only at h ⊢
+    split at h
+    · rename_i hj; rw [ite_eq_left hj]; exact hk j s s' h
+    · rename_i hj; rw [ite_eq_right hj]; exact hr j s s' h
+  refine (hf _ hu i s).trans ⟨?_, ?_⟩
+  · rintro ⟨m, h1, s', h2⟩
+    refine ⟨m, h1, ?_⟩
+    dsimp only at h2
+    split at h2
+    · rename_i hj; subst hj; exact .inl ⟨rfl, s', h2⟩
+    · rename_i hj; exact .inr ⟨hj, s', h2⟩
+  · rintro ⟨m, h1, ⟨rfl, s', h2⟩ | ⟨hj, s', h2⟩⟩
+    · exact ⟨m, h1, s', by dsimp only; rw [ite_eq_left rfl]; exact h2⟩
+    · exact ⟨m, h1, s', by dsimp only; rw [ite_eq_right hj]; exact h2⟩
 
-theorem Grown.followed {i pc : Nat} {L L' : List Thread} {M M' : Marks} (h : Grown i L M L' M')
-    (hf : Followed P points L M i pc) : Followed P points L' M' i pc := by
-  unfold Followed at hf ⊢
-  split at hf
-  · exact h.marked hf
-  · exact ⟨h.marked hf.1, h.marked hf.2⟩
-  · exact h.marked hf
-  · exact fun hw => h.marked (hf hw)
-  · obtain ⟨t, ht, he⟩ := hf
-    exact ⟨t, h.threads t ht, he⟩
-
-/-- Marks that are followed lead to a thread that leads to a match, when they do. -/
-theorem leads_thread {L : List Thread} {M : Marks} {i : Nat} (hl : M.length = P.length)
-    (hf : ∀ v, M[v]? = some (some i) → Followed P points L M i v) {pc : Nat}
-    (hm : Marked M i pc) (h : Finishes P points pc i) : ∃ t ∈ L, Finishes P points t.pc i := by
-  obtain ⟨n, h⟩ := h
-  have hin : ∀ {n pc}, Ends P points n pc i → pc < P.length := by
-    intro n pc h
-    have : ∃ op, P[pc]? = some op := by cases h <;> exact ⟨_, ‹P[pc]? = some _›⟩
-    obtain ⟨op, h⟩ := this
-    exact (List.getElem?_eq_some_iff.1 h).1
-  induction n generalizing pc with
-  | zero =>
-    have hf := hf pc (hm.resolve_right (by have := hin h; omega))
-    unfold Followed at hf
-    have hx := h
-    cases h with
-    | done h1 =>
-      rw [h1] at hf
-      obtain ⟨t, ht, rfl⟩ := hf
-      exact ⟨t, ht, _, hx⟩
-  | succ n ih =>
-    have hf := hf pc (hm.resolve_right (by have := hin h; omega))
-    unfold Followed at hf
-    have hx := h
-    cases h with
-    | cls h1 h2 h3 =>
-      rw [h1] at hf
-      obtain ⟨t, ht, rfl⟩ := hf
-      exact ⟨t, ht, _, hx⟩
-    | jump h1 h2 => rw [h1] at hf; exact ih hf h2
-    | first h1 h2 => rw [h1] at hf; exact ih hf.1 h2
-    | second h1 h2 => rw [h1] at hf; exact ih hf.2 h2
-    | save h1 h2 => rw [h1] at hf; exact ih hf h2
-    | assert h1 h2 h3 => rw [h1] at hf; exact ih (hf h2) h3
-
-/-- An instruction at which a thread of a list waits. -/
-theorem waits_or {pc : Nat} (h : pc < P.length) (h1 : ∀ to, P[pc]? ≠ some (.jump to))
-    (h2 : ∀ a b, P[pc]? ≠ some (.split a b)) (h3 : ∀ k, P[pc]? ≠ some (.save k))
-    (h4 : ∀ w, P[pc]? ≠ some (.assert w)) : Waits P pc := by
-  have he : P[pc]? = some P[pc] := List.getElem?_eq_getElem h
-  cases hp : P[pc] with
-  | done => exact .inl (by rw [he, hp])
-  | cls rs => exact .inr ⟨rs, by rw [he, hp]⟩
-  | jump to => exact absurd (by rw [he, hp]) (h1 to)
-  | split a b => exact absurd (by rw [he, hp]) (h2 a b)
-  | save k => exact absurd (by rw [he, hp]) (h3 k)
-  | assert w => exact absurd (by rw [he, hp]) (h4 w)
-
-/-- What `add` makes of a list and its marks. -/
-structure Closed (P : List Op) (points : List Nat) (i : Nat) (t : Thread) (L : List Thread)
-    (M : Marks) (L' : List Thread) (M' : Marks) : Prop where
-  grown : Grown i L M L' M'
-  start : Marked M' i t.pc
-  followed : ∀ v : Nat, M'[v]? = some (some i) → M[v]? = some (some i) ∨ Followed P points L' M' i v
-  old : ∀ v j : Nat, M'[v]? = some (some j) → j = i ∨ M[v]? = some (some j)
-  threads : ∀ u ∈ L', u ∈ L ∨ Waits P u.pc ∧ (Finishes P points u.pc i → Finishes P points t.pc i)
-  left : unmarked i M' ≤ unmarked i M
-
-theorem getElem_set_self {M : Marks} {pc i : Nat} (h : pc < M.length) :
-    (M.set pc (some i))[pc]? = some (some i) := List.getElem?_set_self h
-
-theorem grown_set {i pc : Nat} {L : List Thread} {M : Marks} (h : pc < M.length) :
-    Grown i L M L (M.set pc (some i)) where
-  threads _ ht := ht
-  marks v hv := by
-    by_cases he : pc = v
-    · subst he; exact getElem_set_self h
-    · rw [List.getElem?_set_ne he]; exact hv
-  length := List.length_set
-
-/-- An instruction that leads to one other: what adding the other does. -/
-theorem Closed.one {i pc' : Nat} {t : Thread} {s : Slots} {L L' : List Thread} {M M' : Marks}
-    (h : Closed P points i ⟨pc', s⟩ L (M.set t.pc (some i)) L' M') (hpc : t.pc < M.length)
-    (hm : M[t.pc]? ≠ some (some i)) (hf : Marked M' i pc' → Followed P points L' M' i t.pc)
-    (hl : Finishes P points pc' i → Finishes P points t.pc i) : Closed P points i t L M L' M' where
-  grown := (grown_set hpc).trans h.grown
-  start := .inl (h.grown.marks _ (getElem_set_self hpc))
-  followed v hv := by
-    rcases h.followed v hv with hv | hv
-    · rcases getElem_set hv with ⟨rfl, -⟩ | hv
-      · exact .inr (hf h.start)
-      · exact .inl hv
-    · exact .inr hv
-  old v j hv := by
-    rcases h.old v j hv with hv | hv
-    · exact .inl hv
-    · rcases getElem_set hv with ⟨-, h⟩ | hv
-      · exact .inl h
-      · exact .inr hv
-  threads u hu := (h.threads u hu).imp_right fun hu => ⟨hu.1, fun hh => hl (hu.2 hh)⟩
-  left := by have := h.left; have := unmarked_set hpc hm; omega
-
-/-- An instruction that leads to nothing more: only its mark, and perhaps a thread. -/
-theorem Closed.alone {i : Nat} {t : Thread} {L L' : List Thread} {M : Marks} (hpc : t.pc < M.length)
-    (hm : M[t.pc]? ≠ some (some i)) (hL : L' = L ∨ L' = L ++ [t] ∧ Waits P t.pc)
-    (hf : Followed P points L' (M.set t.pc (some i)) i t.pc) :
-    Closed P points i t L M L' (M.set t.pc (some i)) where
-  grown := by
-    have := grown_set (i := i) (L := L) hpc
-    refine ⟨fun u hu => ?_, this.marks, this.length⟩
-    rcases hL with rfl | ⟨rfl, -⟩
-    · exact hu
-    · exact List.mem_append_left _ hu
-  start := .inl (getElem_set_self hpc)
-  followed v hv := by
-    rcases getElem_set hv with ⟨rfl, -⟩ | hv
-    · exact .inr hf
-    · exact .inl hv
-  old v j hv := by
-    rcases getElem_set hv with ⟨-, h⟩ | hv
-    · exact .inl h
-    · exact .inr hv
-  threads u hu := by
-    rcases hL with rfl | ⟨rfl, hw⟩
-    · exact .inl hu
-    · rcases List.mem_append.1 hu with hu | hu
-      · exact .inl hu
-      · cases List.mem_singleton.1 hu; exact .inr ⟨hw, id⟩
-  left := by have := unmarked_set hpc hm; omega
-
-/-- `add` marks everything that the thread leads to at the position, and puts into the list the
-threads that wait there. -/
-theorem add_closed (i : Nat) : ∀ (n : Nat) (t : Thread) (L : List Thread) (M : Marks),
-    unmarked i M < n → M.length = P.length →
-      Closed P points i t L M (add P points i n t (L, M)).1 (add P points i n t (L, M)).2 := by
+/-- Up to `n` repetitions, or any number of them where the text has fewer than `n` scalar values
+left. -/
+theorem atMost_reaches (hf : Reaches f R) (hk : Uniform k) (hR : Forward points R) (greedy : Bool) :
+    ∀ n, Uniform (atMost f greedy k n) ∧ ∀ i s,
+      (atMost f greedy k n i s ≠ [] → ∃ r e, r ≤ n ∧ Power R r i e ∧ Alive k e) ∧
+      ∀ r e, r ≤ n ∨ points.length - i < n → Power R r i e → Alive k e →
+        atMost f greedy k n i s ≠ [] := by
   intro n
-  induction n with
-  | zero => intro _ _ _ h; omega
-  | succ n ih =>
-    intro t L M hu hl
-    unfold add
-    by_cases hc : M.length ≤ t.pc ∨ M[t.pc]? = some (some i)
-    · rw [ite_eq_left hc]
-      exact ⟨⟨fun _ h => h, fun _ h => h, rfl⟩, hc.symm, fun _ h => .inl h, fun _ _ h => .inr h,
-        fun _ h => .inl h, Nat.le_refl _⟩
-    · rw [ite_eq_right hc]
-      obtain ⟨h1, hm⟩ := not_or.1 hc
-      have hpc : t.pc < M.length := by omega
-      have hu' := unmarked_set hpc hm
-      have hl' : (M.set t.pc (some i)).length = P.length := by rw [List.length_set, hl]
-      dsimp only
-      split
-      · rename_i to hop
-        refine .one (ih ⟨to, t.slots⟩ L _ (by omega) hl') hpc hm (fun h => ?_) fun h => ?_
-        · unfold Followed; rw [hop]; exact h
-        · exact h.imp' (· + 1) fun _ h => .jump hop h
-      · rename_i a b hop
-        have ha := ih ⟨a, t.slots⟩ L _ (by omega) hl'
-        have hb := ih ⟨b, t.slots⟩ (add P points i n ⟨a, t.slots⟩ (L, M.set t.pc (some i))).1
-          (add P points i n ⟨a, t.slots⟩ (L, M.set t.pc (some i))).2
-          (by have := ha.left; omega) (by rw [ha.grown.length, hl'])
-        generalize add P points i n ⟨a, t.slots⟩ (L, M.set t.pc (some i)) = st at ha hb ⊢
-        obtain ⟨L1, M1⟩ := st
-        dsimp only at ha hb ⊢
-        generalize add P points i n ⟨b, t.slots⟩ (L1, M1) = st' at hb ⊢
-        have hf : Followed P points st'.1 st'.2 i t.pc := by
-          unfold Followed; rw [hop]; exact ⟨hb.grown.marked ha.start, hb.start⟩
-        refine ⟨(grown_set hpc).trans (ha.grown.trans hb.grown),
-          .inl (hb.grown.marks _ (ha.grown.marks _ (getElem_set_self hpc))), fun v hv => ?_,
-          fun v j hv => ?_, fun u hu => ?_, ?_⟩
-        · rcases hb.followed v hv with hv | hv
-          · rcases ha.followed v hv with hv | hv
-            · rcases getElem_set hv with ⟨rfl, -⟩ | hv
-              · exact .inr hf
-              · exact .inl hv
-            · exact .inr (hb.grown.followed hv)
-          · exact .inr hv
-        · rcases hb.old v j hv with hv | hv
-          · exact .inl hv
-          · rcases ha.old v j hv with hv | hv
-            · exact .inl hv
-            · rcases getElem_set hv with ⟨-, h⟩ | hv
-              · exact .inl h
-              · exact .inr hv
-        · rcases hb.threads u hu with hu | hu
-          · rcases ha.threads u hu with hu | hu
-            · exact .inl hu
-            · exact .inr ⟨hu.1, fun h => (hu.2 h).imp' (· + 1) fun _ h => .first hop h⟩
-          · exact .inr ⟨hu.1, fun h => (hu.2 h).imp' (· + 1) fun _ h => .second hop h⟩
-        · have := ha.left; have := hb.left; omega
-      · rename_i k hop
-        refine .one (ih ⟨t.pc + 1, t.slots.set k (some i)⟩ L _ (by omega) hl') hpc hm
-          (fun h => ?_) fun h => ?_
-        · unfold Followed; rw [hop]; exact h
-        · exact h.imp' (· + 1) fun _ h => .save hop h
-      · rename_i w hop
-        by_cases hw : holds w points i = true
-        · rw [ite_eq_left hw]
-          refine .one (ih ⟨t.pc + 1, t.slots⟩ L _ (by omega) hl') hpc hm (fun h => ?_) fun h => ?_
-          · unfold Followed; rw [hop]; exact fun _ => h
-          · exact h.imp' (· + 1) fun _ h => .assert hop hw h
-        · rw [ite_eq_right hw]
-          refine .alone hpc hm (.inl rfl) ?_
-          unfold Followed; rw [hop]; exact fun h => absurd h hw
-      · rename_i h1 h2 h3 h4
-        have hw : Waits P t.pc := waits_or (by omega) h1 h2 h3 h4
-        refine .alone hpc hm (.inr ⟨rfl, hw⟩) ?_
-        unfold Followed
-        rcases hw with hw | ⟨rs, hw⟩ <;> rw [hw] <;> exact ⟨t, by simp, rfl⟩
-
-/-! ## One position after another -/
-
-/-- The list that the machine has for the position `i`, with its marks. -/
-structure Ready (P : List Op) (points : List Nat) (i : Nat) (L : List Thread) (M : Marks) : Prop where
-  length : M.length = P.length
-  followed : ∀ v : Nat, M[v]? = some (some i) → Followed P points L M i v
-  old : ∀ v j : Nat, M[v]? = some (some j) → j ≤ i
-  waits : ∀ t ∈ L, Waits P t.pc
-
-theorem Ready.add {i : Nat} {t : Thread} {L : List Thread} {M : Marks} (h : Ready P points i L M) :
-    Ready P points i (Regex.add P points i (P.length + 1) t (L, M)).1
-      (Regex.add P points i (P.length + 1) t (L, M)).2 := by
-  have hc := add_closed (P := P) (points := points) i (P.length + 1) t L M
-    (by have : unmarked i M ≤ M.length := List.countP_le_length
-        have := h.length; omega) h.length
-  refine ⟨hc.grown.length.trans h.length, fun v hv => ?_, fun v j hv => ?_, fun u hu => ?_⟩
-  · exact (hc.followed v hv).elim (fun hv => hc.grown.followed (h.followed v hv)) id
-  · exact (hc.old v j hv).elim (fun h => by omega) (h.old v j)
-  · exact (hc.threads u hu).elim (h.waits u) (·.1)
-
-theorem Ready.added {i : Nat} {t : Thread} {L : List Thread} {M : Marks} (h : Ready P points i L M) :
-    Closed P points i t L M (Regex.add P points i (P.length + 1) t (L, M)).1
-      (Regex.add P points i (P.length + 1) t (L, M)).2 :=
-  add_closed i (P.length + 1) t L M
-    (by have : unmarked i M ≤ M.length := List.countP_le_length
-        have := h.length; omega) h.length
-
-/-- A thread that leads to a match, among those of a list. -/
-def Alive (P : List Op) (points : List Nat) (i : Nat) (L : List Thread) : Prop :=
-  ∃ t ∈ L, Finishes P points t.pc i
-
-theorem hit_lt {rs : List (Nat × Nat)} {i : Nat} (h : hit points rs i = true) :
-    i < points.length := by
-  rcases Nat.lt_or_ge i points.length with hl | hl
-  · exact hl
-  · unfold hit at h; rw [List.getElem?_eq_none hl] at h; cases h
-
-/-- One position: a thread of the list leads to a match exactly when one of them is done, or
-one of the next list leads to a match, unless a thread that is done cut the list there. -/
-theorem turn_alive (i : Nat) : ∀ (ts L : List Thread) (M : Marks), (∀ t ∈ ts, Waits P t.pc) →
-    Ready P points (i + 1) L M →
-    Ready P points (i + 1) (turn P points i ts (L, M)).1.1 (turn P points i ts (L, M)).1.2 ∧
-    (Alive P points i ts → (turn P points i ts (L, M)).2 ≠ none ∨
-      i < points.length ∧ Alive P points (i + 1) (turn P points i ts (L, M)).1.1) ∧
-    (Alive P points (i + 1) L → Alive P points (i + 1) (turn P points i ts (L, M)).1.1) ∧
-    ((turn P points i ts (L, M)).2 ≠ none → Alive P points i ts) ∧
-    (Alive P points (i + 1) (turn P points i ts (L, M)).1.1 →
-      Alive P points i ts ∨ Alive P points (i + 1) L) := by
-  intro ts
-  induction ts with
-  | nil =>
-    intro L M _ h
-    exact ⟨h, fun ⟨_, h, _⟩ => (by cases h), id, fun h => absurd rfl h, .inr⟩
-  | cons t ts ih =>
-    intro L M hw h
-    have cons : Alive P points i ts → Alive P points i (t :: ts) :=
-      fun ⟨v, hv, h⟩ => ⟨v, List.mem_cons_of_mem _ hv, h⟩
-    have hts : ∀ u ∈ ts, Waits P u.pc := fun u hu => hw u (List.mem_cons_of_mem _ hu)
-    unfold turn
-    rcases hw t List.mem_cons_self with hop | ⟨rs, hop⟩
-    · rw [hop]
-      have : Alive P points i (t :: ts) := ⟨t, List.mem_cons_self, 0, .done hop⟩
-      exact ⟨h, fun _ => .inl (fun h => by cases h), id, fun _ => this, fun _ => .inl this⟩
-    · rw [hop]
-      dsimp only
-      have hcase : ∀ {n}, Ends P points n t.pc i →
-          hit points rs i = true ∧ Finishes P points (t.pc + 1) (i + 1) := fun h => by
-        obtain ⟨h1, m, -, h2⟩ := h.of_cls hop
-        exact ⟨h1, m, h2⟩
-      by_cases hh : hit points rs i = true
-      · rw [ite_eq_left hh]
-        have hr := h.add (t := ⟨t.pc + 1, t.slots⟩)
-        have hc := h.added (t := ⟨t.pc + 1, t.slots⟩)
-        obtain ⟨r1, r2, r3, r4, r5⟩ := ih _ _ hts hr
-        refine ⟨r1, ?_, fun ⟨u, hu, hl⟩ => r3 ⟨u, hc.grown.threads u hu, hl⟩, fun h => cons (r4 h),
-          fun h => ?_⟩
-        · rintro ⟨u, hu, n, hl⟩
-          rcases List.mem_cons.1 hu with rfl | hu
-          · exact .inr ⟨hit_lt hh, r3 (leads_thread hr.length hr.followed hc.start (hcase hl).2)⟩
-          · exact r2 ⟨u, hu, n, hl⟩
-        · rcases r5 h with h | ⟨u, hu, hl⟩
-          · exact .inl (cons h)
-          · rcases hc.threads u hu with hu | hu
-            · exact .inr ⟨u, hu, hl⟩
-            · obtain ⟨n, hl⟩ := hu.2 hl
-              exact .inl ⟨t, List.mem_cons_self, n + 1, .cls hop hh hl⟩
-      · rw [ite_eq_right hh]
-        obtain ⟨r1, r2, r3, r4, r5⟩ := ih _ _ hts h
-        refine ⟨r1, ?_, r3, fun h => cons (r4 h), fun h => (r5 h).imp_left cons⟩
-        rintro ⟨u, hu, n, hl⟩
-        rcases List.mem_cons.1 hu with rfl | hu
-        · exact absurd (hcase hl).1 hh
-        · exact r2 ⟨u, hu, n, hl⟩
-
-theorem loop_isSome {empty : Slots} : ∀ (n i : Nat) (now : List Thread) (M : Marks)
-    (found : Option Slots), i + n = points.length + 1 → Ready P points i now M →
-    (loop P points empty n i now M found ≠ none ↔ found ≠ none ∨ Alive P points i now ∧ 0 < n ∨
-      ∃ j, i < j ∧ j ≤ points.length ∧ Finishes P points 0 j) := by
-  intro n
+  suffices H : ∀ i s, _ from ⟨fun j s s' h => by
+    obtain ⟨r, e, h1, h2, h3⟩ := (H j s).1 h
+    exact (H j s').2 r e (.inl h1) h2 h3, H⟩
   induction n with
   | zero =>
-    intro i now M found hi _
-    unfold loop
-    refine ⟨.inl, ?_⟩
-    rintro (h | ⟨-, h⟩ | ⟨j, h1, h2, -⟩)
-    · exact h
-    · omega
-    · omega
+    refine fun i s => ⟨fun h => ⟨0, i, Nat.le_refl _, rfl, s, h⟩, fun r e h h1 h2 => ?_⟩
+    obtain rfl : r = 0 := by omega
+    cases h1
+    obtain ⟨s', h2⟩ := h2
+    exact hk i s' s h2
   | succ n ih =>
-    intro i now M found hi hr
-    unfold loop
-    by_cases hc : now = [] ∧ found ≠ none
-    · rw [ite_eq_left hc]
-      exact ⟨.inl, fun _ => hc.2⟩
-    · rw [ite_eq_right hc]
-      dsimp only
-      have hM : Ready P points (i + 1) [] M := by
-        refine ⟨hr.length, fun v hv => ?_, fun v j hv => ?_, fun t ht => by cases ht⟩
-        · have := hr.old v _ hv; omega
-        · have := hr.old v _ hv; omega
-      obtain ⟨r1, r2, -, r4, r5⟩ := turn_alive i now [] M hr.waits hM
-      generalize turn P points i now ([], M) = r at r1 r2 r4 r5 ⊢
-      obtain ⟨⟨L1, M1⟩, f⟩ := r
-      dsimp only at r1 r2 r4 r5 ⊢
-      have r5 : Alive P points (i + 1) L1 → Alive P points i now := fun h =>
-        (r5 h).resolve_right fun ⟨_, h, _⟩ => by cases h
-      by_cases hf : f.or found = none ∧ i < points.length
-      · rw [ite_eq_left hf]
-        obtain ⟨hf, hi'⟩ := hf
-        have hfn : f = none := by cases f with
-          | none => rfl
-          | some _ => cases hf
-        subst hfn
-        have hfound : found = none := hf
-        subst hfound
-        have ha := r1.add (t := ⟨0, empty⟩)
-        have hc := r1.added (t := ⟨0, empty⟩)
-        rw [show (Option.none.or Option.none : Option Slots) = none from rfl, ih _ _ _ _ (by omega) ha]
-        constructor
-        · rintro (h | ⟨⟨u, hu, hl⟩, -⟩ | ⟨j, h1, h2, h3⟩)
-          · exact absurd rfl h
-          · rcases hc.threads u hu with hu | hu
-            · exact .inr (.inl ⟨r5 ⟨u, hu, hl⟩, by omega⟩)
-            · exact .inr (.inr ⟨i + 1, by omega, by omega, hu.2 hl⟩)
-          · exact .inr (.inr ⟨j, by omega, h2, h3⟩)
-        · rintro (h | ⟨h, -⟩ | ⟨j, h1, h2, h3⟩)
-          · exact absurd rfl h
-          · rcases r2 h with h | ⟨-, u, hu, hl⟩
-            · exact absurd rfl h
-            · exact .inr (.inl ⟨⟨u, hc.grown.threads u hu, hl⟩, by omega⟩)
-          · rcases Nat.eq_or_lt_of_le (Nat.succ_le_of_lt h1) with h | h
-            · obtain rfl : j = i + 1 := h.symm
-              exact .inr (.inl ⟨leads_thread ha.length ha.followed hc.start h3, by omega⟩)
-            · exact .inr (.inr ⟨j, h, h2, h3⟩)
-      · rw [ite_eq_right hf, ih _ _ _ _ (by omega) r1]
-        by_cases hff : f.or found = none
-        · have hn : n = 0 := by have : ¬ i < points.length := fun h => hf ⟨hff, h⟩; omega
-          subst hn
-          have hfn : f = none := by cases f with
-            | none => rfl
-            | some _ => cases hff
-          subst hfn
-          have hfound : found = none := hff
-          subst hfound
-          constructor
-          · rintro (h | ⟨-, h⟩ | ⟨j, h1, h2, -⟩)
-            · exact absurd rfl h
-            · omega
-            · omega
-          · rintro (h | ⟨h, -⟩ | ⟨j, h1, h2, -⟩)
-            · exact absurd rfl h
-            · rcases r2 h with h | ⟨h, -⟩
-              · exact absurd rfl h
-              · omega
-            · omega
-        · refine ⟨fun _ => ?_, fun _ => .inl hff⟩
-          cases f with
-          | none => exact .inl hff
-          | some s => exact .inr (.inl ⟨r4 (fun h => by cases h), by omega⟩)
+    have hr : Uniform (atMost f greedy k n) := fun j s s' h => by
+      obtain ⟨r, e, h1, h2, h3⟩ := (ih j s).1 h
+      exact (ih j s').2 r e (.inl h1) h2 h3
+    intro i s
+    have hs : atMost f greedy k (n + 1) i s ≠ [] ↔
+        oneMore f k (atMost f greedy k n) i s ≠ [] ∨ k i s ≠ [] := by
+      show (if greedy then _ ++ _ else _ ++ _) ≠ [] ↔ _
+      split <;> rw [Ne, List.append_eq_nil_iff, Classical.not_and_iff_not_or_not]
+      exact Or.comm
+    rw [hs, oneMore_reaches hf hk hr]
+    constructor
+    · rintro (⟨m, h1, ⟨rfl, h2⟩ | ⟨-, s', h2⟩⟩ | h)
+      · exact ⟨0, m, Nat.zero_le _, rfl, h2⟩
+      · obtain ⟨r, e, h3, h4, h5⟩ := (ih m s').1 h2
+        exact ⟨r + 1, e, by omega, ⟨m, h1, h4⟩, h5⟩
+      · exact ⟨0, i, Nat.zero_le _, rfl, s, h⟩
+    · intro r
+      induction r with
+      | zero => intro e _ h1 ⟨s', h2⟩; cases h1; exact .inr (hk i s' s h2)
+      | succ r ihr =>
+        rintro e h ⟨m, h1, h2⟩ h3
+        by_cases hm : m = i
+        · subst hm; exact ihr e (by omega) h2 h3
+        · have := hR i m h1
+          exact .inl ⟨m, h1, .inr ⟨hm, s, (ih m s).2 r e (by omega) h2 h3⟩⟩
 
-theorem ready_nil (start : Nat) :
-    Ready P points start [] (List.replicate P.length none) := by
-  have h : ∀ (v j : Nat), (List.replicate P.length (none : Option Nat))[v]? ≠ some (some j) := by
-    intro v j h
-    rw [List.getElem?_replicate] at h
-    split at h <;> cases h
-  exact ⟨List.length_replicate, fun v hv => absurd hv (h v _), fun v j hv => absurd hv (h v j),
-    fun t ht => by cases ht⟩
+theorem atLeast_reaches (hf : Reaches f R) (hk : Uniform k) {n : Nat} (hu : Uniform rest)
+    (h1 : ∀ i s, rest i s ≠ [] → ∃ r e, r ≤ n ∧ Power R r i e ∧ Alive k e)
+    (h2 : ∀ i s r e, r ≤ n ∨ points.length < n → Power R r i e → Alive k e → rest i s ≠ []) :
+    ∀ (min i : Nat) (s : Slots),
+      (atLeast f rest k min i s ≠ [] → ∃ r e, min ≤ r ∧ r ≤ min + n ∧ Power R r i e ∧ Alive k e) ∧
+      ∀ r e, min ≤ r → r ≤ min + n ∨ points.length < n → Power R r i e → Alive k e →
+        atLeast f rest k min i s ≠ []
+  | 0, i, s => by
+    refine ⟨fun h => ?_, fun r e _ h => h2 i s r e (by omega)⟩
+    obtain ⟨r, e, h3, h4⟩ := h1 i s h
+    exact ⟨r, e, Nat.zero_le _, by omega, h4⟩
+  | 1, i, s => by
+    show (oneMore f k rest i s ≠ [] → _) ∧ ∀ r e, _ → _ → _ → _ → oneMore f k rest i s ≠ []
+    rw [oneMore_reaches hf hk hu]
+    constructor
+    · rintro ⟨m, h3, ⟨rfl, h4⟩ | ⟨-, s', h4⟩⟩
+      · exact ⟨1, m, Nat.le_refl _, by omega, ⟨m, h3, rfl⟩, h4⟩
+      · obtain ⟨r, e, h5, h6, h7⟩ := h1 m s' h4
+        exact ⟨r + 1, e, by omega, by omega, ⟨m, h3, h6⟩, h7⟩
+    · intro r
+      induction r with
+      | zero => intro e h; omega
+      | succ r ih =>
+        rintro e - h ⟨m, h3, h4⟩ h5
+        by_cases hm : m = i
+        · subst hm
+          cases r with
+          | zero => cases h4; exact ⟨_, h3, .inl ⟨rfl, h5⟩⟩
+          | succ r => exact ih e (by omega) (by omega) h4 h5
+        · exact ⟨m, h3, .inr ⟨hm, s, h2 m s r e (by omega) h4 h5⟩⟩
+  | min + 2, i, s => by
+    have ih := atLeast_reaches hf hk hu h1 h2 (min + 1)
+    have hu' : Uniform (atLeast f rest k (min + 1)) := fun j s s' h => by
+      obtain ⟨r, e, h3, h4, h5, h6⟩ := (ih j s).1 h
+      exact (ih j s').2 r e h3 (.inl h4) h5 h6
+    show (f _ i s ≠ [] → _) ∧ ∀ r e, _ → _ → _ → _ → f _ i s ≠ []
+    rw [hf _ hu' i s]
+    constructor
+    · rintro ⟨m, h3, s', h4⟩
+      obtain ⟨r, e, h5, h6, h7, h8⟩ := (ih m s').1 h4
+      exact ⟨r + 1, e, by omega, by omega, ⟨m, h3, h7⟩, h8⟩
+    · rintro r e hr h h3 h4
+      obtain ⟨r, rfl⟩ : ∃ q, r = q + 1 := ⟨r - 1, by omega⟩
+      obtain ⟨m, h5, h6⟩ := h3
+      exact ⟨m, h5, s, (ih m s).2 r e (by omega) (by omega) h6 h4⟩
 
-/-- `search` gives a match exactly when a way through the program leads to one, from a position
-between the start and the end of the text. -/
-theorem search_leads {empty : Slots} {start : Nat} (hs : start ≤ points.length) :
-    search P points empty start ≠ none ↔ ∃ j, start ≤ j ∧ j ≤ points.length ∧ Finishes P points 0 j := by
-  have hr := (ready_nil (P := P) (points := points) start).add (t := ⟨0, empty⟩)
-  have hc := (ready_nil (P := P) (points := points) start).added (t := ⟨0, empty⟩)
-  unfold search
-  dsimp only
-  rw [loop_isSome _ _ _ _ _ (by omega) hr]
+/-- A quantifier with up to `n` repetitions beyond its lower bound, where `S` holds of the numbers
+of repetitions that it allows, and of more only where the text has fewer than `n` scalar
+values. -/
+theorem rep_reaches (hf : Reaches f R) (hR : Forward points R) (greedy : Bool) {min n : Nat}
+    {S : Nat → Prop} (hS : ∀ r, min ≤ r → r ≤ min + n → S r)
+    (hS' : ∀ r, S r → min ≤ r ∧ (r ≤ min + n ∨ points.length < n)) :
+    Reaches (fun k => atLeast f (atMost f greedy k n) k min) fun i e => ∃ r, S r ∧ Power R r i e := by
+  intro k hk i s
+  obtain ⟨hu, h⟩ := atMost_reaches hf hk hR greedy n
+  have := atLeast_reaches (points := points) (n := n) hf hk hu (fun i s => (h i s).1)
+    (fun i s r e hr => (h i s).2 r e (by omega)) min i s
   constructor
-  · rintro (h | ⟨⟨u, hu, hl⟩, -⟩ | ⟨j, h1, h2, h3⟩)
-    · exact absurd rfl h
-    · rcases hc.threads u hu with hu | hu
-      · cases hu
-      · exact ⟨start, Nat.le_refl _, hs, hu.2 hl⟩
-    · exact ⟨j, by omega, h2, h3⟩
-  · rintro ⟨j, h1, h2, h3⟩
-    rcases Nat.eq_or_lt_of_le h1 with rfl | h1
-    · exact .inr (.inl ⟨leads_thread hr.length hr.followed hc.start h3, by omega⟩)
-    · exact .inr (.inr ⟨j, h1, h2, h3⟩)
+  · intro hn
+    obtain ⟨r, e, h1, h2, h3, h4⟩ := this.1 hn
+    exact ⟨e, ⟨r, hS r h1 h2, h3⟩, h4⟩
+  · rintro ⟨e, ⟨r, h1, h3⟩, h4⟩
+    exact this.2 r e (hS' r h1).1 (hS' r h1).2 h3 h4
+
+theorem Reaches.congr {R' : Nat → Nat → Prop} (h : Reaches f R) (hr : ∀ i e, R i e ↔ R' i e) :
+    Reaches f R' := fun k hk i s => by simp only [h k hk i s, hr]
+
+end
+
+mutual
+
+theorem choices_reaches : ∀ (n : Node), inBounds n = true →
+    Reaches (choices points n) (Lang points n)
+  | .empty, _ => fun k hk i s => by
+    simp only [choices, Lang]
+    exact ⟨fun h => ⟨i, rfl, s, h⟩, fun ⟨e, h, s', h'⟩ => by cases h; exact hk i s' s h'⟩
+  | .chars rs, _ => fun k hk i s => by
+    simp only [choices, Lang]
+    constructor
+    · intro h
+      split at h
+      · rename_i hh; exact ⟨i + 1, ⟨hh, rfl⟩, s, h⟩
+      · exact absurd rfl h
+    · rintro ⟨e, ⟨h, rfl⟩, s', h'⟩
+      rw [ite_eq_left h]; exact hk _ s' s h'
+  | .test w, _ => fun k hk i s => by
+    simp only [choices, Lang]
+    constructor
+    · intro h
+      split at h
+      · rename_i hh; exact ⟨i, ⟨hh, rfl⟩, s, h⟩
+      · exact absurd rfl h
+    · rintro ⟨e, ⟨h, rfl⟩, s', h'⟩
+      rw [ite_eq_left h]; exact hk _ s' s h'
+  | .seq items, h => fun k hk i s => by
+    rw [inBounds] at h
+    simp only [choices, Lang]
+    exact choicesSeq_reaches items h k hk i s
+  | .either options, h => fun k hk i s => by
+    rw [inBounds] at h
+    simp only [choices, Lang]
+    exact choicesEither_reaches options h k hk i s
+  | .group index inner, h => fun k hk i s => by
+    rw [inBounds] at h
+    simp only [choices, Lang]
+    rw [choices_reaches inner h _ (fun j s s' h => hk j _ _ h) i _]
+    constructor
+    · rintro ⟨e, h1, s', h2⟩; exact ⟨e, h1, _, h2⟩
+    · rintro ⟨e, h1, s', h2⟩; exact ⟨e, h1, s', hk e s' _ h2⟩
+  | .rep inner min none greedy, h => fun k hk i s => by
+    simp only [inBounds, Bool.and_eq_true] at h
+    simp only [choices]
+    refine ((rep_reaches (choices_reaches inner h.1) (lang_forward inner) greedy
+      (S := fun r => min ≤ r) (fun _ h _ => h)
+      fun r h => ⟨h, .inr (by omega)⟩).congr fun i e => ?_) k hk i s
+    simp only [Lang]
+  | .rep inner min (some max) greedy, h => fun k hk i s => by
+    simp only [inBounds, Bool.and_eq_true, decide_eq_true_eq] at h
+    simp only [choices]
+    refine ((rep_reaches (choices_reaches inner h.1.1) (lang_forward inner) greedy
+      (S := fun r => min ≤ r ∧ r ≤ max) (fun r h1 h2 => ⟨h1, by omega⟩)
+      fun r h => ⟨h.1, .inl (by omega)⟩).congr fun i e => ?_) k hk i s
+    simp only [Lang, and_assoc]
+
+theorem choicesSeq_reaches : ∀ (ns : List Node), allInBounds ns = true →
+    Reaches (choicesSeq points ns) (LangSeq points ns)
+  | [], _ => fun k hk i s => by
+    simp only [choicesSeq, LangSeq]
+    exact ⟨fun h => ⟨i, rfl, s, h⟩, fun ⟨e, h, s', h'⟩ => by cases h; exact hk i s' s h'⟩
+  | n :: ns, h => fun k hk i s => by
+    simp only [allInBounds, Bool.and_eq_true] at h
+    have hs := choicesSeq_reaches ns h.2
+    simp only [choicesSeq, LangSeq]
+    rw [choices_reaches n h.1 _ (hs.uniform hk) i s]
+    constructor
+    · rintro ⟨m, h1, s', h2⟩
+      obtain ⟨e, h3, h4⟩ := (hs k hk m s').1 h2
+      exact ⟨e, ⟨m, h1, h3⟩, h4⟩
+    · rintro ⟨e, ⟨m, h1, h3⟩, h4⟩
+      exact ⟨m, h1, s, (hs k hk m s).2 ⟨e, h3, h4⟩⟩
+
+theorem choicesEither_reaches : ∀ (ns : List Node), allInBounds ns = true →
+    Reaches (choicesEither points ns) (LangEither points ns)
+  | [], _ => fun k hk i s => by
+    simp only [choicesEither, LangEither]
+    exact ⟨fun h => ⟨i, rfl, s, h⟩, fun ⟨e, h, s', h'⟩ => by cases h; exact hk i s' s h'⟩
+  | [n], h => fun k hk i s => by
+    simp only [allInBounds, Bool.and_true] at h
+    simp only [choicesEither, LangEither]
+    exact choices_reaches n h k hk i s
+  | n :: o :: ns, h => fun k hk i s => by
+    rw [allInBounds, Bool.and_eq_true] at h
+    simp only [choicesEither, LangEither]
+    rw [Ne, List.append_eq_nil_iff, Classical.not_and_iff_not_or_not]
+    have h1 := choices_reaches n h.1 k hk i s
+    have h2 := choicesEither_reaches (o :: ns) h.2 k hk i s
+    constructor
+    · rintro (h | h)
+      · obtain ⟨e, h3, h4⟩ := h1.1 h; exact ⟨e, .inl h3, h4⟩
+      · obtain ⟨e, h3, h4⟩ := h2.1 h; exact ⟨e, .inr h3, h4⟩
+    · rintro ⟨e, h3 | h3, h4⟩
+      · exact .inl (h1.2 ⟨e, h3, h4⟩)
+      · exact .inr (h2.2 ⟨e, h3, h4⟩)
+
+end
 
 /-- A search finds a match exactly when some part of the text from its start on is one that
 the pattern matches, whatever the pattern repeats (std.regex-matching). -/
 theorem search_isSome {n : Node} (hn : inBounds n = true) {empty : Slots} {start : Nat}
     (hs : start ≤ points.length) : (search (program n) points empty start).isSome = true ↔
       ∃ j e, start ≤ j ∧ j ≤ points.length ∧ Lang points n j e := by
-  rw [Option.isSome_iff_ne_none, search_leads hs]
-  have hp : program n = .save 0 :: (code n 1 ++ [.save 1, .done]) := by
-    unfold program; rw [emit_eq]; simp
-  have hh : Here (program n) 0 (.save 0 :: (code n 1 ++ [.save 1, .done])) := by
-    intro m _; rw [hp, Nat.zero_add]
-  obtain ⟨h0, h1⟩ := here_cons hh
-  obtain ⟨h1, h2⟩ := here_append h1
-  rw [length_code] at h2
-  obtain ⟨h2, h3⟩ := here_cons h2
-  have h3 := (here_cons h3).1
-  have hm := matching_code (P := program n) (points := points) n hn 1 h1
+  rw [search_first n hs, Option.isSome_iff_ne_none, Ne, List.head?_eq_none_iff,
+    List.flatMap_eq_nil_iff]
+  have key : ∀ j, matchesAt points n empty j ≠ [] ↔ ∃ e, Lang points n j e := fun j => by
+    unfold matchesAt
+    rw [choices_reaches n hn _ (fun _ _ _ _ => List.cons_ne_nil _ _) j _]
+    exact ⟨fun ⟨e, h, _⟩ => ⟨e, h⟩, fun ⟨e, h⟩ => ⟨e, h, [], List.cons_ne_nil _ _⟩⟩
   constructor
-  · rintro ⟨j, h4, h5, k, h⟩
-    obtain ⟨m, -, h⟩ := h.of_save h0
-    obtain ⟨e, _, -, hl, -⟩ := (hm j).1 m h
-    exact ⟨j, e, h4, h5, hl⟩
-  · rintro ⟨j, e, h4, h5, hl⟩
-    obtain ⟨m, h⟩ := (hm j).2 e _ hl (.save h2 (.done h3))
-    exact ⟨j, h4, h5, m + 1, .save h0 h⟩
+  · intro h
+    refine Classical.byContradiction fun hc => h fun j hj => Classical.byContradiction fun hj' => ?_
+    obtain ⟨e, he⟩ := (key j).1 hj'
+    rw [List.mem_range'_1] at hj
+    exact hc ⟨j, e, by omega, by omega, he⟩
+  · rintro ⟨j, e, h1, h2, h3⟩ h
+    exact (key j).2 ⟨e, h3⟩ (h j (List.mem_range'_1.2 (by omega)))
 
 end Stilt.Library.Regex

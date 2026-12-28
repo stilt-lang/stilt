@@ -122,6 +122,7 @@ conformance/reflection/tier
 conformance/reflection/trait_parameter_name.lt
 conformance/reflection/visibility
 conformance/regex/matching.lt
+conformance/regex/sizes.lt
 conformance/std/argument_edges.lt
 conformance/std/arguments.lt
 conformance/std/cli_env.lt

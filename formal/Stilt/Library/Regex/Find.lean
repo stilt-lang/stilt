@@ -52,7 +52,7 @@ theorem Stops.self : Stops points fun k => k := fun _ i s _ hr =>
 
 /-- One repetition, and then the rest, or what follows the quantifier. -/
 theorem Stops.one {f g : Cont → Cont} (hf : Stops points f) (hg : Stops points g) :
-    Stops points fun k i s => f (fun j s => if j = i then k j s else g k j s) i s := by
+    Stops points fun k => oneMore f k (g k) := by
   intro k i s r hr
   obtain ⟨e, s1, h1, h2, h3, h4, hr⟩ := hf _ i s r hr
   split at hr
@@ -66,7 +66,7 @@ theorem stops_atMost {f : Cont → Cont} (hf : Stops points f) (greedy : Bool) (
   | zero => exact .self
   | succ n ih =>
     intro k i s r hr
-    have hr : r ∈ f (fun j s => if j = i then k j s else atMost f greedy k n j s) i s ++ k i s := by
+    have hr : r ∈ oneMore f k (atMost f greedy k n) i s ++ k i s := by
       unfold atMost at hr
       dsimp only at hr
       split at hr
@@ -76,11 +76,11 @@ theorem stops_atMost {f : Cont → Cont} (hf : Stops points f) (greedy : Bool) (
     · exact hf.one ih k i s r hr
     · exact Stops.self k i s r hr
 
-theorem stops_atLeast {f g : Cont → Cont} (hf : Stops points f) (hg : Stops points g) (n : Nat) :
-    Stops points fun k => atLeast f (g k) k n := by
-  induction n with
-  | zero => exact hg
-  | succ n ih => exact fun k i s r hr => hf.one ih k i s r hr
+theorem stops_atLeast {f g : Cont → Cont} (hf : Stops points f) (hg : Stops points g) :
+    ∀ n, Stops points fun k => atLeast f (g k) k n
+  | 0 => hg
+  | 1 => hf.one hg
+  | n + 2 => hf.trans (stops_atLeast hf hg (n + 1))
 
 mutual
 
@@ -248,10 +248,10 @@ theorem Matches.unique {first : Nat → Option Slots} {length start : Nat} {last
     | skip _ h6 h7 h8 => rw [h2] at h6; cases h6; exact absurd ⟨h7, h8⟩ h3
     | take _ h6 _ h7 => rw [h2] at h6; cases h6; rw [ih h7]
 
-theorem search_leftmost {n : Node} (hp : plain n = true) (hn : numbered n = true) {empty : Slots}
+theorem search_leftmost {n : Node} (hn : numbered n = true) {empty : Slots}
     (he : 2 ≤ empty.length) : Leftmost (search (program n) points empty) points.length := by
   intro start s hs hf
-  rw [search_first hp hs] at hf
+  rw [search_first n hs] at hf
   have key : ∀ (l start : Nat), start + l = points.length + 1 →
       ((List.range' start l).flatMap (matchesAt points n empty)).head? = some s →
       start ≤ slot s 0 ∧ slot s 0 ≤ slot s 1 ∧ slot s 1 ≤ points.length ∧
@@ -281,7 +281,7 @@ theorem search_leftmost {n : Node} (hp : plain n = true) (hn : numbered n = true
         obtain rfl : j = start := by omega
         rw [show points.length + 1 - j = l + 1 by omega]; exact h0
   obtain ⟨h1, h2, h3, h4⟩ := key _ start (by omega) hf
-  exact ⟨h1, h2, h3, fun j hj hj' => by rw [search_first hp (by omega)]; exact h4 j hj hj'⟩
+  exact ⟨h1, h2, h3, fun j hj hj' => by rw [search_first n (by omega)]; exact h4 j hj hj'⟩
 
 /-- `all(re, text, groups)`. -/
 def all (P : List Op) (points : List Nat) (empty : Slots) : List Slots :=
@@ -290,10 +290,10 @@ def all (P : List Op) (points : List Nat) (empty : Slots) : List Slots :=
 /-- `find_all` gives the matches from left to right. Each search starts where the last match
 ended, an empty match that starts there is left out, and the search then goes on from the next
 scalar value (std.regex-matching). -/
-theorem all_matches {n : Node} (hp : plain n = true) (hn : numbered n = true) {empty : Slots}
+theorem all_matches {n : Node} (hn : numbered n = true) {empty : Slots}
     (he : 2 ≤ empty.length) :
     Matches (search (program n) points empty) points.length 0 none (all (program n) points empty) :=
-  allLoop_matches (search_leftmost hp hn he) _ _ _ (by omega)
+  allLoop_matches (search_leftmost hn he) _ _ _ (by omega)
 
 /-! ## The parts between the matches -/
 

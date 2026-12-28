@@ -1,4 +1,4 @@
-import Stilt.Library.Regex.Program
+import Stilt.Library.Regex.Code
 import Stilt.Library.Regex.Machine
 
 /-!
@@ -7,7 +7,7 @@ import Stilt.Library.Regex.Machine
 `choices` gives the matches of a pattern as the Reference orders them (std.regex-matching),
 from the parsed pattern alone. The pattern prefers an alternative over those after it, a greedy
 quantifier's next repetition over stopping, and a lazy quantifier's stopping over its next
-repetition. A repetition that matched nothing ends its quantifier.
+repetition. Once a quantifier has its lower bound, a repetition that matched nothing ends it.
 -/
 
 namespace Stilt.Library.Regex
@@ -16,17 +16,22 @@ namespace Stilt.Library.Regex
 groups hold so far. -/
 abbrev Cont := Nat → Slots → List Slots
 
+/-- One repetition of `f`, then `rest`, or `k` when it matched nothing. -/
+def oneMore (f : Cont → Cont) (k rest : Cont) : Cont :=
+  fun i s => f (fun j s => if j = i then k j s else rest j s) i s
+
 /-- At most `n` more repetitions of `f`, then `k`. -/
 def atMost (f : Cont → Cont) (greedy : Bool) (k : Cont) : Nat → Cont
   | 0 => k
   | n + 1 => fun i s =>
-    let more := f (fun j s => if j = i then k j s else atMost f greedy k n j s) i s
+    let more := oneMore f k (atMost f greedy k n) i s
     if greedy then more ++ k i s else k i s ++ more
 
-/-- `n` repetitions of `f`, then `rest`, or `k` after one that matched nothing. -/
+/-- `n` repetitions of `f`, then `rest`, or `k` when the last of them matched nothing. -/
 def atLeast (f : Cont → Cont) (rest k : Cont) : Nat → Cont
   | 0 => rest
-  | n + 1 => fun i s => f (fun j s => if j = i then k j s else atLeast f rest k n j s) i s
+  | 1 => oneMore f k rest
+  | n + 2 => f (atLeast f rest k (n + 1))
 
 variable (points : List Nat)
 
@@ -57,46 +62,6 @@ def choicesEither : List Node → Cont → Cont
   | [], k => k
   | [n], k => choices n k
   | n :: o :: ns, k => fun i s => choices n k i s ++ choicesEither (o :: ns) k i s
-
-end
-
-mutual
-
-/-- Whether a pattern may match nothing, its assertions holding or not. -/
-def nullable : Node → Bool
-  | .empty | .test _ => true
-  | .chars _ => false
-  | .seq items => allNullable items
-  | .either options => anyNullable options
-  | .group _ inner => nullable inner
-  | .rep inner min _ _ => min == 0 || nullable inner
-
-def allNullable : List Node → Bool
-  | [] => true
-  | n :: ns => nullable n && allNullable ns
-
-def anyNullable : List Node → Bool
-  | [] => true
-  | [n] => nullable n
-  | n :: o :: ns => nullable n || anyNullable (o :: ns)
-
-end
-
-mutual
-
-/-- Whether each part that a pattern repeats more than once takes at least one scalar value. -/
-def plain : Node → Bool
-  | .empty | .chars _ | .test _ => true
-  | .seq items => allPlain items
-  | .either options => allPlain options
-  | .group _ inner => plain inner
-  | .rep inner _ none _ => plain inner && !nullable inner
-  | .rep inner min (some max) _ =>
-    plain inner && (!nullable inner || (decide (min ≤ 1) && decide (max ≤ 1)))
-
-def allPlain : List Node → Bool
-  | [] => true
-  | n :: ns => plain n && allPlain ns
 
 end
 
