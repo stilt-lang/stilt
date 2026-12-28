@@ -10,6 +10,8 @@
 
 mod fix;
 mod print;
+#[cfg(test)]
+mod tests;
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};

@@ -673,14 +673,16 @@ Of the bodies that are the same, the **first** is the one that comes first in th
 Tests: [hygiene/copies.lt](../conformance/hygiene/copies.lt), [hygiene/copies_across_modules](../conformance/hygiene/copies_across_modules/), [hygiene/methods.lt](../conformance/hygiene/methods.lt), [hygiene/three_copies.lt](../conformance/hygiene/three_copies.lt), [procedural/copies.lt](../conformance/procedural/copies.lt).
 
 <a id="docs.duplicate-body-fix"></a>
-W0302 offers a fix when two conditions hold:
+W0302 offers a fix when four conditions hold:
 
 - The two functions have the same signature but for their names and their parameters' names. They have the same generics with their bounds, the same modes, types and `escaping` marks of parameters, the same return type and the same row.
 - The later's module can call the first without a new `use`. The first is a function of the later's own module or of an inherent impl in it. Or it is a `pub` function of a module that the later's module imports, whose type is `pub` too when it is a member of an impl. No parameter of the later has the name that the call starts with.
+- The bodies don't name the later function, by its name or through its impl's trait. Calling the first from it would make the two call each other, and mutual recursion has `div` ([facts.shrinking-recursion](15-facts.md#facts.shrinking-recursion)), where the later's calls of itself may have none.
+- Each type parameter and value parameter of the first, those of its impl block included, is in the type of a parameter or in the result type, so the call gives it.
 
 The fix replaces the later body with a call of the first, with the later's parameters in order. Each is marked `inout` where it is an `inout` parameter, and the call is marked with `try` when the row raises: `{ mass(p) }`, `{ orders.mass(p) }`, `{ Point.norm(self) }` or `{ try parse(text) }`.
 
-Checked by: `just diagnostics`, which applies the fix in W0302's snapshots in `tests/diagnostics/` and checks that no diagnostic is left, since a conformance test's results carry no fixes.
+Checked by: `just diagnostics`, which applies the fix in W0302's snapshots in `tests/diagnostics/` and checks that no diagnostic is left, since a conformance test's results carry no fixes, and the compiler's tests of the fix (`compiler/stilt-types/src/copies/tests.rs`), which check when it is offered.
 
 <a id="docs.warnings-in-conformance"></a>
 W0302 depends on the program alone, so it is part of conformance. The reference interpreter and the compiler both report it, and conformance tests expect it. W0002 depends on `docs.lock`, the toolchain's record of what each doc was written against, which isn't part of the program. No conformance test holds one, and the reference interpreter never reads it.
