@@ -51,7 +51,7 @@ fn a_layout_edit_stops_a_run_waiting_for_input_before_its_new_code_goes_in() {
         .replace("waiting x={p.x}", "waiting z={p.z}");
     fs::write(dir.join("main.lt"), moved).expect("the program can be written");
     let stderr = wait(&out, &err, "the new run", |o, e| {
-        o.contains("waiting z=3") && e.contains("so it starts again")
+        o.contains("waiting z=3") && e.contains("so the program starts again")
     });
     let _ = child.kill();
     let _ = child.wait();

@@ -392,7 +392,7 @@ fn an_edit_made_while_a_run_runs_is_patched_in_by_the_engine() {
         .replace("x={p.x}", "z={p.z}");
     engine.write("main.lt", &moved);
     run.wait("the new run", |out, err| {
-        out.contains("patched 0 z=3") && err.contains("so it starts again")
+        out.contains("patched 0 z=3") && err.contains("so the program starts again")
     });
 }
 
