@@ -1460,7 +1460,9 @@ formal: build
 # (`stilt-grammar model`), and that the model's lexer and parser (`stilt-syntax`) print the
 # compiler's syntax trees, and report each part's first syntax error where the compiler does, on the
 # files of `just parse`. Those of conformance/packages and two others are left out: which files a
-# package with a faulty manifest has isn't a matter of syntax. `just nightly` runs it.
+# package with a faulty manifest has isn't a matter of syntax. The model's formatter writes what the
+# outputs of tests/format/ hold, with the tree of the input, and changes nothing the second time.
+# `just nightly` runs it.
 [doc('Check the Lean model of the syntax against the Reference and the compiler.')]
 [group('differential')]
 formal-syntax: build
@@ -1477,6 +1479,10 @@ formal-syntax: build
         --from target/formal-syntax-examples --out target/formal-syntax-broken
     {{ runner }} --impl {{ compiler }} --parse formal/.lake/build/bin/stilt-syntax --logs target/formal-syntax-logs \
         target/formal-syntax-generated target/formal-syntax-broken
+    rm -rf target/formal-format && mkdir -p target/formal-format
+    for f in tests/format/*.in.lt; do cp "$f" "target/formal-format/$(basename "$f" .in.lt).lt"; done
+    formal/.lake/build/bin/stilt-syntax fmt target/formal-format/*.lt
+    for f in tests/format/*.out.lt; do diff "$f" "target/formal-format/$(basename "$f" .out.lt).lt.model" || exit 1; done
 
 # Check that the Lean model refuses programs with a mistake: tools/runner/mutants puts one fault of each
 # kind in the programs of the suite that the reference interpreter exports and the model derives
