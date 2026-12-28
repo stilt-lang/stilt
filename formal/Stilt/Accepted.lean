@@ -27,6 +27,7 @@ import Stilt.Handling.WithPaired
 import Stilt.Natives.Theorem
 import Stilt.Analysis.Agree.Theorem
 import Stilt.Kinds
+import Stilt.Unreachable.Arms
 import Stilt.ValueParams.Theorem
 
 /-!
@@ -413,6 +414,11 @@ structure Program.Promises (p : Program) (fuel : Nat) (input : String) : Prop wh
   choice, and a constant argument is the value its expression runs to
   (`Program.ValueParams.kept`). -/
   valueParams : p.ValueParamsKept
+  /-- What the checks of a `match`'s arms say is so (`Decls.ArmsKept`): an arm found never to match
+  is never the one that runs (patterns.unreachable-arms), an `if let` covers every value
+  (expressions.if-let-matching), and one whose pattern is found to cover its type never runs its
+  `else` (expressions.if-let-always). -/
+  arms : p.decls.ArmsKept
 
 /-- **Soundness**: every run of an accepted program, on every input, keeps the promises. -/
 def Soundness : Prop :=
@@ -444,6 +450,7 @@ theorem soundness : Soundness := fun p fuel input h =>
     fun n _ _ _ _ _ _ _ _ hf hio hp hγ =>
       call_keeps (h.wellTyped.typedDecls.quiet n) h.wellTyped.typedDecls hf hp hio _ hγ,
     fun hio => h.wellTyped.quiet hio fuel input, Natives.kept,
-    Program.runRelease_eq p fuel input, h.kinds.kept, h.valueParams.kept h.wellTyped.decls⟩
+    Program.runRelease_eq p fuel input, h.kinds.kept, h.valueParams.kept h.wellTyped.decls,
+    h.wellTyped.decls.armsKept⟩
 
 end Stilt

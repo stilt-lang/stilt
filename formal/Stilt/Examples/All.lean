@@ -36,6 +36,7 @@ import Stilt.Examples.SharedHandles
 import Stilt.Examples.SharedReaders
 import Stilt.Examples.Kinds
 import Stilt.Examples.ValueParams
+import Stilt.Examples.Unreachable
 
 /-!
 # The examples
