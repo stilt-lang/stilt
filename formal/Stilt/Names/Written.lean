@@ -1,4 +1,5 @@
 import Stilt.Grammar.Productions
+import Stilt.Grammar.Rules.Neighbours
 
 /-!
 # What declarations can't be written as
@@ -37,14 +38,6 @@ theorem symbols_sound {r : Rx T N} {w : List (Sym T N)} (h : Gen r w) : ∀ s �
   | left _ ih => exact fun s hs => List.mem_append_left _ (ih s hs)
   | right _ ih => exact fun s hs => List.mem_append_right _ (ih s hs)
   | more _ _ iha ihb => exact fun s hs => (List.mem_append.mp hs).elim (iha s) (ihb s)
-
-/-- The symbols that end a word. -/
-def lasts : Rx T N → List (Sym T N)
-  | eps => []
-  | sym s => [s]
-  | seq a b => lasts b ++ if nullable b then lasts a else []
-  | alt a b => lasts a ++ lasts b
-  | star a => lasts a
 
 /-- The symbols that begin a word, and those that end one, side by side. -/
 def cross (a b : List (Sym T N)) : List (Sym T N × Sym T N) := a.flatMap fun x => b.map (x, ·)
@@ -87,55 +80,6 @@ theorem mem_firsts {r : Rx T N} {w : List (Sym T N)} (h : Gen r w) :
           simp only [List.cons_append, List.cons.injEq] at e
           exact iha (by rw [e.1])
 
-theorem mem_lasts {r : Rx T N} {w : List (Sym T N)} (h : Gen r w) :
-    ∀ {s v}, w = v ++ [s] → s ∈ lasts r := by
-  induction h with
-  | eps | none => intro s v e; simp at e
-  | sym s =>
-      intro t v e
-      cases v with
-      | nil => simp at e; simp [lasts, e]
-      | cons x v => simp at e
-  | @seq a b u v ha hb iha ihb =>
-      intro s t e
-      simp only [lasts, List.mem_append]
-      rcases List.eq_nil_or_concat v with rfl | ⟨v, x, rfl⟩
-      · right
-        rw [ite_eq_left (nullable_iff.mpr hb)]
-        exact iha (by simpa using e)
-      · left
-        rw [List.concat_eq_append, ← List.append_assoc] at e
-        obtain ⟨_, hx⟩ := List.append_inj' e rfl
-        exact ihb (v := v) (by rw [List.concat_eq_append, hx])
-  | left _ ih => exact fun e => List.mem_append_left _ (ih e)
-  | right _ ih => exact fun e => List.mem_append_right _ (ih e)
-  | @more a u v _ _ iha ihb =>
-      intro s t e
-      rcases List.eq_nil_or_concat v with rfl | ⟨v, x, rfl⟩
-      · exact iha (by simpa using e)
-      · rw [List.concat_eq_append, ← List.append_assoc] at e
-        obtain ⟨_, hx⟩ := List.append_inj' e rfl
-        exact ihb (v := v) (by rw [List.concat_eq_append, hx])
-
-/-- Two symbols side by side in two words, one after the other, are so in one of them, or end
-the first and begin the second. -/
-theorem split_pair {u v p q : List (Sym T N)} {x y : Sym T N} (h : u ++ v = p ++ x :: y :: q) :
-    (∃ q', u = p ++ x :: y :: q') ∨ (∃ p', v = p' ++ x :: y :: q) ∨
-      (u = p ++ [x] ∧ v = y :: q) := by
-  rcases List.append_eq_append_iff.mp h with ⟨m, rfl, rfl⟩ | ⟨m, rfl, hm⟩
-  · exact .inr (.inl ⟨m, rfl⟩)
-  · cases m with
-    | nil => exact .inr (.inl ⟨[], by simpa using hm.symm⟩)
-    | cons a m =>
-        simp only [List.cons_append, List.cons.injEq] at hm
-        obtain ⟨rfl, hm⟩ := hm
-        cases m with
-        | nil => exact .inr (.inr ⟨rfl, by simpa using hm.symm⟩)
-        | cons b m =>
-            simp only [List.cons_append, List.cons.injEq] at hm
-            obtain ⟨rfl, _⟩ := hm
-            exact .inl ⟨m, rfl⟩
-
 /-- Every two symbols side by side in a word of a right-hand side are among its `pairs`. -/
 theorem pairs_sound {r : Rx T N} {w : List (Sym T N)} (h : Gen r w) :
     ∀ {p q x y}, w = p ++ x :: y :: q → (x, y) ∈ pairs r := by
@@ -149,19 +93,19 @@ theorem pairs_sound {r : Rx T N} {w : List (Sym T N)} (h : Gen r w) :
   | @seq a b u v ha hb iha ihb =>
       intro p q x y e
       simp only [pairs, List.mem_append]
-      rcases split_pair e with ⟨q', h⟩ | ⟨p', h⟩ | ⟨h, h'⟩
+      rcases split_pair e with ⟨q', h⟩ | ⟨h, h'⟩ | ⟨p', h⟩
       · exact .inl (iha h)
-      · exact .inr (.inl (ihb h))
       · exact .inr (.inr (mem_cross.mpr ⟨mem_lasts ha h, mem_firsts hb h'⟩))
+      · exact .inr (.inl (ihb h))
   | left _ ih => exact fun e => List.mem_append_left _ (ih e)
   | right _ ih => exact fun e => List.mem_append_right _ (ih e)
   | @more a u v ha hb iha ihb =>
       intro p q x y e
-      rcases split_pair e with ⟨q', h⟩ | ⟨p', h⟩ | ⟨h, h'⟩
+      rcases split_pair e with ⟨q', h⟩ | ⟨h, h'⟩ | ⟨p', h⟩
       · exact List.mem_append_left _ (iha h)
-      · exact ihb h
       · exact List.mem_append_right _
           (mem_cross.mpr ⟨mem_lasts ha h, by simpa [heads] using mem_firsts hb h'⟩)
+      · exact ihb h
 
 end Rx
 
