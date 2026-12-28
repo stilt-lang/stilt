@@ -98,10 +98,10 @@ test "a bad number" { assert Result.of(|| try parse("x")) == Err(NoNumber("x")) 
 
 These need no `use`. Methods that change their value need a `var`.
 
-- **List**: `len is_empty get first last push pop insert(i, x) remove(i) contains index_of slice(a, b) take skip concat extend reversed sorted sorted_by(key) sorted_desc_by(key) map filter filter_map flat_map fold(init, f) any all find count(p) zip enumerate(start) chunks windows min max min_by max_by distinct group_by(key) count_by(key) partition clear`, `List.repeat(x, n)`, `i64.sum(xs)`, `f64.sum(xs)`. Sort by several keys with a tuple: `xs.sorted_by(|p| (-p.score, p.name))`.
+- **List**: `len is_empty get first last push pop insert(i, x) remove_at(i) contains index_of slice(a, b) take skip concat extend reversed sorted sorted_by(key) sorted_desc_by(key) map filter filter_map flat_map fold(init, f) any all find count(p) zip enumerate(start) chunks windows min max min_by max_by distinct group_by(key) count_by(key) partition clear`, `List.repeat(x, n)`, `i64.sum(xs)`, `f64.sum(xs)`. Sort by several keys with a tuple: `xs.sorted_by(|p| (-p.score, p.name))`.
 - **Map** (keeps insertion order): `m[k] = v len get get_or(k, d) contains insert remove entries keys values filter(|k, v| …) map_values`, `Map.new()`, `Map.from_entries(pairs)`. `Map.with_default(0)` makes `m[k] += 1` work on a new key.
 - **Set**: `Set.new() Set.from_list(xs) insert remove contains len union intersection difference to_list`.
-- **str**: `chars split(sep) split_once(sep) split_whitespace lines trim starts_with ends_with strip_prefix strip_suffix contains find replace repeat pad_start(n, fill) pad_end ascii_lower ascii_upper is_ascii_digit is_ascii_alpha to_i64 to_f64`, and `sep.join(parts)`.
+- **str**: `chars split(sep) split_once(sep) split_whitespace lines trim starts_with ends_with strip_prefix strip_suffix contains index_of replace repeat pad_start(n, fill) pad_end ascii_lower ascii_upper is_ascii_digit is_ascii_alpha to_i64 to_f64`, and `sep.join(parts)`.
 - **Option**: `map is_some is_none unwrap ok_or(e)`. **Result**: `Ok`, `Err`, `Result.of(|| try f())`.
 - **i64**, **f64**: `abs min max pow clamp`, `f64`: `sqrt floor ceil round`.
 - `use std.io`: `io.read_lines()`, `io.read_all()`, `io.write(s)`. `print` and `eprint` need no `use`. `use std.cli`: `cli.args()` without the program's name, `cli.arg(0)`. `use std.fs`: `fs.read(path)`, `fs.read_lines(path)`, `fs.write(path, text)`, `fs.exists(path)`; they raise `io.IoError`.

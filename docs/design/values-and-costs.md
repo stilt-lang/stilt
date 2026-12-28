@@ -38,7 +38,7 @@ fn normalize(inout v: Vec3) {
 // A view (advanced tier). It can't outlive `line`, the one parameter
 // it could view, and nothing in the signature has to say so.
 fn first_word(line: str) -> View<str> {
-  line.view(0, line.find(" ") else line.len())
+  line.view(0, line.index_of(" ") else line.len())
 }
 
 // Functional style, imperative speed: `insert` consumes `tree`, so when

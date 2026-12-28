@@ -23,7 +23,7 @@ fn main() / io {
   let upper = replaced.ascii_upper()
   var digits = 0
   for b in upper.bytes() { if b >= 48 && b <= 57 { digits += 1 } }
-  let found = upper.find("ONE-99 ") else -1
+  let found = upper.index_of("ONE-99 ") else -1
   let lines = text.replace(" w5", "\nw5").lines()
   var longest = 0
   for line in lines { if line.len() > longest { longest = line.len() } }
