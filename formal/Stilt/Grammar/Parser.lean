@@ -1,4 +1,4 @@
-import Stilt.Grammar.Unambiguous
+import Stilt.Grammar.FirstError
 import Stilt.Grammar.TreeForm.Exprs
 
 /-!
@@ -65,7 +65,7 @@ parser reads the tokens before it. -/
 def parseExample (cs : Text) : Grammar.Answer Term Name Seen × List Seen :=
   let ts := before (lex cs).2 (placed cs)
   let us := classify (endOfFile ts) (grammarTokens ts)
-  (parseAs (.expr .fallback false) us.dropLast, us.drop (us.length - 1))
+  (parseTokens (.expr .fallback false) us.dropLast, us.drop (us.length - 1))
 
 /-- The errors of a doc comment's example, whose text begins after the comment's `///`. -/
 def exampleErrors (d : DocComment) : List Error :=
@@ -84,7 +84,7 @@ def parseFile (cs : Text) : Parsed :=
   match tooDeep (before (lex cs).2 (placed cs)) with
   | some t => .error ⟨"E0008", t.offset, t.line⟩
   | none =>
-    let answer := parseAs .file (read cs)
+    let answer := parseTokens .file (read cs)
     let docs := (docComments 0 1 (lex cs).1).filter fun d =>
       (lex cs).2.all fun f => d.offset < f.offset
     match lexicalErrors cs ++ grammarErrors cs answer ++ docs.flatMap exampleErrors, answer with

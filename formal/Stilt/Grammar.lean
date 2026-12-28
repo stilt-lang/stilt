@@ -2,11 +2,13 @@ import Stilt.Grammar.Checked
 import Stilt.Grammar.DeclExamples
 import Stilt.Grammar.Docs
 import Stilt.Grammar.Examples
+import Stilt.Grammar.FirstError
 import Stilt.Grammar.Heads
 import Stilt.Grammar.Operators
 import Stilt.Grammar.Parser
 import Stilt.Grammar.Placement
 import Stilt.Grammar.Precedence
+import Stilt.Grammar.Readings
 import Stilt.Grammar.RoundTrip
 import Stilt.Grammar.Unambiguous
 import Stilt.Grammar.Ways
@@ -21,6 +23,6 @@ and `error_first` that it reports an error at the first token from which no prog
 `print_parse` gives a tree back from its text.
 
 The parser reads classes of tokens, some of which depend on the tokens after them, such as a
-`lower` before a `:`. What `error_first` says of the tokens before an error, it says of
-their classes.
+`lower` before a `:`. `error_first` says of real tokens that no program goes on from an error, and
+of classes that one goes on from the tokens before it.
 -/

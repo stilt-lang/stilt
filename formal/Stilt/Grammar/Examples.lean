@@ -140,6 +140,15 @@ example : errorAt (text% "fn f( {}\n\"a") = some ("E0100", 6)
     ∧ errorAt (text% "fn f() {}\n\"a") = some ("E0005", 10)
     ∧ errorAt (text% "fn f()\n`") = some ("E0002", 7) := by decide +kernel
 
+/-- A `$` could begin a splice, and a `without` after a function type its limits, so the error is at
+the token after them (syntax.grammar-errors). After another type, `without` is the error. -/
+example : errorAt (text% "fn f() { quote { $..x } }") = some ("E0100", 18)
+    ∧ errorAt (text% "fn f() { quote type { $..x } }") = some ("E0100", 23)
+    ∧ errorAt (text% "fn f(g: fn() without 5) {}") = some ("E0100", 21)
+    ∧ errorAt (text% "fn f() { let g: fn() without alloc = h }") = some ("E0100", 29)
+    ∧ errorAt (text% "fn f() -> fn() without 5 {}") = some ("E0100", 23)
+    ∧ errorAt (text% "fn f(g: i64 without 5) {}") = some ("E0100", 12) := by decide +kernel
+
 /-- An error at the end of a file is after its last token (syntax.inserted-token-positions). -/
 example : errorAt (text% "fn f(\n\n") = some ("E0100", 5)
     ∧ errorAt (text% "fn f() {;; ") = some ("E0100", 10) := by decide +kernel

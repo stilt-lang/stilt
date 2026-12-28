@@ -1,14 +1,15 @@
 import Lean.ToExpr
 import Stilt.Grammar.CheckWays
 import Stilt.Grammar.ClassSets
-import Stilt.Grammar.Unambiguous
+import Stilt.Grammar.FirstError
 
 /-!
 # Before an error, the text goes on to a program
 
 `Solve.words` finds, once, a word that finishes each point of the productions, and
-`Solve.enders` the tokens that end each name. `ways` checks them, and `error_viable`
-is what follows: an error is at the first token that no program goes on with.
+`Solve.enders` the tokens that end each name. `ways` checks them, and what follows is the first
+half of syntax.grammar-errors: the tokens before an error go on to a program. `parseTokens_error`
+has the other half, that with the token at the error, no text does.
 -/
 
 namespace Stilt.Grammar
@@ -136,23 +137,57 @@ theorem tokenOf_index (m : Name) (p : Point Term Name) :
   simpa using List.all_eq_true.1
     (List.all_eq_true.1 (List.all_eq_true.1 words_classes m m.mem_all) w hw) c hc
 
-/-- An error is at the first token from which no program can go on: the tokens before it do go on
-to a program, and with it they don't, whatever comes after it (syntax.grammar-errors). -/
-theorem error_first {n : Name} {us r : List Seen} {u : Seen}
-    (h : parseAs n (us ++ u :: r) = .error (u :: r)) :
-    (∃ v f, IsTree n (us ++ v) f ∧ Settled n f)
-      ∧ ∀ r' f, ¬ (IsTree n (us ++ u :: r') f ∧ Settled n f) := by
-  refine ⟨?_, parseAs_error h⟩
+/-- The tokens before the one where `parseAs` stops go on to a program. `v` holds one token for
+each class: this is about classes, and no text is shown to have those tokens. -/
+theorem parseAs_viable {n : Name} {us r : List Seen} (h : parseAs n (us ++ r) = .error r) :
+    ∃ v f, IsTree n (us ++ v) f ∧ Settled n f := by
   obtain ⟨us', v, f, hu, hf⟩ := Grammar.parse_viable sound ways tokenOf_index h
   obtain rfl := List.append_cancel_right hu
   exact ⟨v, f, parseAs_eq_tree.1 ((Grammar.parse_eq_tree sound).2 hf)⟩
 
-/-- A text with an error at its end goes on to a program too. -/
-theorem error_end {n : Name} {us : List Seen} (h : parseAs n us = .error []) :
-    ∃ v f, IsTree n (us ++ v) f ∧ Settled n f := by
-  obtain ⟨us', v, f, hu, hf⟩ := Grammar.parse_viable sound ways tokenOf_index h
-  rw [List.append_nil] at hu
-  subst hu
-  exact ⟨v, f, parseAs_eq_tree.1 ((Grammar.parse_eq_tree sound).2 hf)⟩
+/-- Where `goesOnTo` says yes, one of the ways to read the tokens goes on to a program. -/
+theorem goesOnTo_spec {n : Name} {us : List Seen} (h : goesOnTo n us) :
+    ∃ vs ∈ readings us, ∃ ws f, IsTree n (vs ++ ws) f ∧ Settled n f := by
+  obtain ⟨vs, hv, hp⟩ := List.any_eq_true.1 h
+  refine ⟨vs, hv, ?_⟩
+  cases he : parseAs n vs with
+  | tree f => exact ⟨[], f, by simpa using parseAs_eq_tree.1 he⟩
+  | error rest =>
+    cases rest with
+    | nil => exact parseAs_viable (r := []) (by simpa using he)
+    | cons u r => simp [he] at hp
+
+/-- A grammar error is at the first token from which no program can continue
+(syntax.grammar-errors): the tokens before it, read in one of the ways that they can be, go on to a
+program, and with it no text does, whatever comes after it.
+
+Missing from syntax.grammar-errors: that a text has the tokens that go on, which are given by their
+classes, and where the error is in a file with doc comments, which `parseFile` finds in the same
+way. -/
+theorem error_first {n : Name} {eof : Nat × Nat} {ts : List Placed} {u : Seen} {r : List Seen}
+    (h : parseTokens n (classify eof ts) = .error (u :: r)) :
+    (∃ us, classify eof ts = us ++ u :: r
+        ∧ ∃ vs ∈ readings us, ∃ ws f, IsTree n (vs ++ ws) f ∧ Settled n f)
+      ∧ (u.class_ = .endOfFile ∨ ∃ pre t rest, ts = pre ++ t :: rest ∧ u.tok = t.tok
+        ∧ u.offset = t.offset
+        ∧ ∀ eof' rest' f, ¬ (IsTree n (classify eof' (pre ++ t :: rest')) f ∧ Settled n f)) := by
+  refine ⟨?_, (parseTokens_error h).2⟩
+  unfold parseTokens at h
+  split at h
+  · cases h
+  rename_i start he
+  simp only [Grammar.Answer.error.injEq] at h
+  obtain ⟨xs, hx⟩ := Grammar.parse_suffix sound he
+  have hxs : (classify eof ts).take ((classify eof ts).length - start.length) = xs := by
+    simp [hx]
+  rw [hxs] at h
+  obtain ⟨ws, hw, hgo, _⟩ := firstError_spec (n := n) (us := start) (vs := xs)
+  rw [h] at hw
+  refine ⟨xs ++ ws, by rw [hx, hw, List.append_assoc], ?_⟩
+  rcases hgo with rfl | hgo
+  · rw [List.append_nil]
+    refine ⟨xs, readings_self fun v hv => ?_, parseAs_viable (hx ▸ he)⟩
+    exact own_of_classify (hx ▸ List.mem_append_left _ hv)
+  · exact goesOnTo_spec hgo
 
 end Stilt.Grammar

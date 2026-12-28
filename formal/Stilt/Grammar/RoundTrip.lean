@@ -339,7 +339,7 @@ theorem parseFile_eq_tree {cs : Text} {f : Forest Term Name Seen} (h : parseFile
         · assumption
         · cases this
       rw [hlex] at hn
-      exact ⟨hn, hlex, hf⟩
+      exact ⟨hn, hlex, parseTokens_eq_tree.1 hf⟩
     · cases h
 
 /-- A file whose tree is `f`, and that has no doc comment, has the same tree when it is written as
@@ -385,6 +385,7 @@ theorem print_parse {cs : Text} {f : Forest Term Name Seen} (h : parseFile cs = 
     rwa [marks_eq, place_tokens, hqt, marks_solid, hsolid, ← marks_solid, ← htoks, ← marks_eq]
   obtain ⟨f', hf', hmap⟩ :=
     parseAs_shape (classify_shape (eof' := endOfFile (place 0 1 qs)) (hsame.symm : gs = _)) htree
+  have hf' := parseTokens_eq_tree.2 hf'
   refine ⟨f', ?_, hmap⟩
   have hprint : print f = render gs := by rw [print, hwritten]
   have hlex := lexes_iff.2 hq
