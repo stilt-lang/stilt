@@ -347,35 +347,4 @@ theorem firstChars_eq (n : Nat) {cs : List Nat} (h : ∀ c ∈ cs, Encoding.Scal
       show b :: firstChars n (t ++ _) = _
       rw [tail n t _ ht, ih, List.take_succ_cons, List.flatMap_cons, he]; rfl
 
-/-! ## Examples
-
-The type `{ id: i64, tags: List<str> }` of the source, and an `Option` inside another. -/
-
-def ascii (s : String) : List Nat := s.toList.map Char.toNat
-
-def sample : Json (Int × List (List Nat) × Unit) :=
-  record (.cons (ascii "id") (int .i64 "i64") (.cons (ascii "tags") (list str "List<str>") .nil))
-    "Sample"
-
-/-- `to_text`, whose panics are `none`. -/
-def toText {T : Type} (c : Json T) (x : T) : Option (List Nat) :=
-  (c.write (ascii "$") x).toOption.map render
-
-/-- `from_text`, whose syntax errors are `none`. -/
-def fromText {T : Type} (c : Json T) (text : List Nat) : Option (Except Failure T) :=
-  (parse text).toOption.map (c.read (ascii "$"))
-
-#guard toText sample (7, [ascii "x"], ()) = some (ascii "{\"id\":7,\"tags\":[\"x\"]}")
-#guard fromText sample (ascii "{\"tags\": [], \"id\": 2, \"more\": 1}") = some (.ok (2, [], ()))
-#guard fromText sample (ascii "{\"id\": 2}") = some (.error (.missing (ascii "$.tags")))
-#guard fromText sample (ascii "{\"id\": 1, \"tags\": [\"a\", 3], \"id\": 2}") =
-  some (.error (.mismatch (ascii "$.tags[1]") "str" (ascii "3")))
-#guard fromText (int .u8 "u8") (ascii "300") = some (.error (.mismatch (ascii "$") "u8" (ascii "300")))
-#guard fromText (int .i8 "i8") (ascii "-0") = some (.ok 0)
-#guard fromText (int .u8 "u8") (ascii "-0") = some (.ok 0)
-#guard fromText (int .i8 "i8") (ascii "-0.0") =
-  some (.error (.mismatch (ascii "$") "i8" (ascii "-0.0")))
-#guard fromText (option (option bool "Option<bool>") "Option<Option<bool>>") (ascii "null") =
-  some (.ok none)
-
 end Stilt.Library.Json

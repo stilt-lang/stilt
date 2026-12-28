@@ -10,11 +10,12 @@ import Stilt.Library.Text
 std.json-reading). Each shape is here a function from the JSON of a type's parts to the JSON of
 the type, whose `write` and `read` are the shape's branches in the source. So a type built from
 these shapes is written and read as the source writes and reads it, and the theorems of
-`Stilt.Library.Json.RoundTrip` hold of it. A type with its own impl of `ToJson` or `FromJson`
-is any `Json` at all.
+`Stilt.Library.Json.RoundTrip` hold of it. `Json.withToJson` and `Json.withFromJson` give a type
+its own impl. `float` takes the text of a float and its reading as two functions, which
+`Stilt.Library.Json.Floats` gives for `f32` and `f64`.
 
 Left out are the types that contain themselves, whose JSON is the least fixed point of these
-functions, and the arithmetic of floats, which `float` takes as two functions.
+functions.
 -/
 
 namespace Stilt.Library.Json
@@ -26,13 +27,26 @@ inductive Failure where
   deriving DecidableEq, Repr
 
 /-- The JSON of a type: `T.name()`, `write` and `read` at a path, what `read_field` gives a
-field that no member names, and the text of a value when the type's shape is `Str`. -/
+field that no member names, the text of a value when `entries` writes a map with these keys as an
+object, and whether `read_entries` reads one from an object. -/
 structure Json (T : Type) where
   name : String
   write : List Nat → T → Except Panic Value
   read : List Nat → Value → Except Failure T
   missing : Option T := none
   key : Option (T → List Nat) := none
+  keyed : Bool := key.isSome
+
+/-- A type with an impl of `ToJson`, `c` without it: `to_value(x)` is `x.to_json()`, at any path. A
+map with such keys is written as an array, whatever their shape. -/
+def Json.withToJson {T : Type} (c : Json T) (toJson : T → Except Panic Value) : Json T :=
+  { c with write := fun _ x => toJson x, key := none, keyed := c.keyed }
+
+/-- A type with an impl of `FromJson`, `c` without it: `from_value(v)` is `T.from_json(v)`, whose
+error is raised as it is. A field of the type is missing where no member names it, even when its
+shape is `Option`, and a map with such keys is read from an array. -/
+def Json.withFromJson {T : Type} (c : Json T) (fromJson : Value → Except Failure T) : Json T :=
+  { c with read := fun _ v => fromJson v, missing := none, keyed := false }
 
 /-- `"{path}[{i}]"`. -/
 def atIndex (path : List Nat) (i : Nat) : List Nat :=
@@ -212,9 +226,9 @@ def map [BEq K] (k : Json K) (v : Json V) (pairName name : String) : Json (Map K
   write path m := match k.key with
     | some key => (members key v path (Maps.entries m)).map .object
     | none => (elements (pair k v pairName) path 0 (Maps.entries m)).map .array
-  read path x := match k.key, x with
-    | some _, .object ms => (readMembers k v path ms).map Maps.fromEntries
-    | none, .array items => (readAll (pair k v pairName) path 0 items).map Maps.fromEntries
+  read path x := match k.keyed, x with
+    | true, .object ms => (readMembers k v path ms).map Maps.fromEntries
+    | false, .array items => (readAll (pair k v pairName) path 0 items).map Maps.fromEntries
     | _, _ => wrong name path x
 
 end

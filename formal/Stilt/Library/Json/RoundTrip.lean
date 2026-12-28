@@ -8,8 +8,8 @@ a type whose JSON is `c`, and there is one theorem for each shape: when it holds
 it holds of the whole. The two exceptions of the paragraph show as hypotheses, a `Some(y)`
 whose `y` doesn't write `null` and a map without a default.
 
-A float returns when reading its text gives it back (`float_returns`). The arithmetic of floats
-is not here, so that the text of each `f32` and `f64` does is a hypothesis.
+A float returns when reading its text gives it back (`float_returns`). `floats_return` of
+`Stilt.Library.Json.Floats` proves that the text of each `f32` and `f64` does.
 -/
 
 namespace Stilt.Library.Json
@@ -104,9 +104,7 @@ theorem int_reads {k : IntTy} {name : String} {path : List Nat} {v : Value} {n :
     · show (match parseInt k (unsigned [45, 48]) with | some n => _ | none => _) = _
       rw [show unsigned [45, 48] = intText 0 by decide, parseInt_intText h]
 
-/-- A float returns when its type reads its text as the value it is (std.json-reading).
-
-Missing from std.json-reading: a type's own `from_json`. -/
+/-- A float returns when its type reads its text as the value it is (std.json-reading). -/
 theorem float_returns {F : Type} {name : String} {text : F → Except String (List Nat)}
     {parse : List Nat → Option F} {x : F} (h : ∀ t, text x = .ok t → parse t = some x) :
     Returns (float name text parse) x := by
@@ -120,10 +118,7 @@ theorem float_returns {F : Type} {name : String} {text : F → Except String (Li
     rw [h t ht]
 
 /-- A NaN or an infinity panics with the kind `explicit`, and the message names the path
-(std.json-writing).
-
-Missing from std.json-writing: a type's own `to_json`, and the digits of a float, which the
-shape takes. -/
+(std.json-writing). -/
 theorem float_panics {F : Type} {name : String} {text : F → Except String (List Nat)}
     {parse : List Nat → Option F} {x : F} {path : List Nat} {p : Panic} :
     (float name text parse).write path x = .error p ↔ ∃ t, text x = .error t ∧
@@ -262,6 +257,7 @@ its keys is `Str`, it is written as an object (std.json-reading). -/
 theorem map_returns {k : Json K} {v : Json V} {pairName name : String} {m : Map K V}
     (hd : Maps.Distinct m) (hk : ∀ e ∈ m.entries, Returns k e.1)
     (hkey : ∀ key, k.key = some key → ∀ x path, k.write path x = .ok (.text (key x)))
+    (hkeyed : k.keyed = k.key.isSome)
     (hv : ∀ e ∈ m.entries, Returns v e.2) (path : List Nat) (x : Value)
     (hx : (map k v pairName name).write path m = .ok x) (path' : List Nat) :
     (map k v pairName name).read path' x = .ok { entries := m.entries, default := none } := by
@@ -270,8 +266,9 @@ theorem map_returns {k : Json K} {v : Json V} {pairName name : String} {m : Map 
   dsimp only at hx ⊢
   cases hkk : k.key with
   | some key =>
-    rw [hkk] at hx
-    dsimp only at hx
+    rw [hkk] at hx hkeyed
+    rw [hkeyed]
+    dsimp only [Option.isSome] at hx ⊢
     replace hx := map_ok.1 hx
     obtain ⟨ms, hx, rfl⟩ := hx
     dsimp only
@@ -280,8 +277,9 @@ theorem map_returns {k : Json K} {v : Json V} {pairName name : String} {m : Map 
     show Except.ok _ = _
     rw [fromEntries_entries hd]
   | none =>
-    rw [hkk] at hx
-    dsimp only at hx
+    rw [hkk] at hx hkeyed
+    rw [hkeyed]
+    dsimp only [Option.isSome] at hx ⊢
     replace hx := map_ok.1 hx
     obtain ⟨vs, hx, rfl⟩ := hx
     dsimp only
