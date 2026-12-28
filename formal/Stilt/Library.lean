@@ -70,6 +70,8 @@ import Stilt.Library.Sets
 import Stilt.Library.Shuffling
 import Stilt.Library.Text
 import Stilt.Library.Unicode
+import Stilt.Hashes
+import Stilt.SharedValue
 
 /-!
 # The functions of the standard library
@@ -90,4 +92,7 @@ calculus rests on them. What reaches a file, a process, the network or the clock
 function of its arguments, and isn't here: `std.fs` has its path functions, `std.process` the
 commands it builds, `std.http` the bytes it writes and reads, and `std.clock` its durations and
 times.
+
+Two files state what holds of `std` whatever its source: `Stilt.Hashes`, that equal values have
+equal hashes, and `Stilt.SharedValue`, that every copy of a `Shared` sees a write to it.
 -/
