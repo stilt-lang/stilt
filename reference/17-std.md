@@ -599,7 +599,7 @@ A response to `HEAD`, and one with a status of 1xx, 204 or 304, has no body. A c
 Tests: [http/exchange.lt](../conformance/http/exchange.lt), [http/messages.lt](../conformance/http/messages.lt).
 
 <a id="std.http-client"></a>
-`http.send(request, url)` connects to the host and the port of `url`. It writes `request` with the target of `url` in place of its own, and with the headers `Host`, the authority of `url`, and `Connection: close` before its own. It then reads the response to the request's method, and closes the connection. `http.get(url)` sends `Request.new("GET", "")`. `http.post(url, content_type, body)` sends a `POST` with the header `Content-Type: content_type` and `body`. A URL is `http://`, its scheme in any case, then an authority and a target:
+`http.send(request, url)` connects to the host and the port of `url`. It writes `request` with the target of `url` in place of its own, and with the headers `Host`, the authority of `url`, and `Connection: close` before its own. It then reads the response to the request's method, and closes the connection, also when writing the request or reading the response raises. `http.get(url)` sends `Request.new("GET", "")`. `http.post(url, content_type, body)` sends a `POST` with the header `Content-Type: content_type` and `body`. A URL is `http://`, its scheme in any case, then an authority and a target:
 
 - the authority runs to the first `/` or `?`. It is a host, or an IPv6 address in brackets, and an optional `:` and port, 80 when there is none;
 - the target is the rest, without a `#` and what follows it. It gets a `/` before it when it starts with a `?`, and is `/` when it is empty.
@@ -608,14 +608,14 @@ Any other URL raises `Url(url)`: another scheme, `https` among them, an empty ho
 
 Tests: [http/urls.lt](../conformance/http/urls.lt).
 
-Checked by: for a response fetched whole, which no conformance test can wait for, since its sequential run would never serve it, the toolchain's tests of `get` and `post` against a server of the test's own (`compiler/stilt-cli/tests/http.rs`).
+Checked by: for a response fetched whole, which no conformance test can wait for, since its sequential run would never serve it, the toolchain's tests of `get` and `post` against a server of the test's own (`compiler/stilt-cli/tests/http.rs`), and for connections that fail, those of a program that meets more of them than it may open (`compiler/stilt-cli/tests/http_closes.rs`).
 
 <a id="std.http-server"></a>
-`serve_one(inout listener, handle)` accepts a connection and reads its request. It writes the response that `handle` gives for the request, with `Connection: close` after its headers. For a request whose reading raises `Message`, it writes a response of 400 with no body instead. It then closes the connection. A failure to accept, to read other than by `Message`, or to write raises. `serve(inout listener, handle)` does what `serve_one` does for each connection in turn, for as long as the program runs, giving up a connection that fails. `handle` is called once for each request that it answers, and its effects pass through to the caller ([std.callbacks](#std.callbacks)).
+`serve_one(inout listener, handle)` accepts a connection and reads its request. It writes the response that `handle` gives for the request, with `Connection: close` after its headers. For a request whose reading raises `Message`, it writes a response of 400 with no body instead. It then closes the connection. A failure to accept, to read other than by `Message`, or to write raises, once the connection is closed. `serve(inout listener, handle)` does what `serve_one` does for each connection in turn, for as long as the program runs, giving up a connection that fails. `handle` is called once for each request that it answers, and its effects pass through to the caller ([std.callbacks](#std.callbacks)).
 
 Tests: [http/exchange.lt](../conformance/http/exchange.lt).
 
-Checked by: for `serve`, which never returns, the toolchain's tests of a server that answers clients of the test's own (`compiler/stilt-cli/tests/http.rs`).
+Checked by: for `serve`, which never returns, the toolchain's tests of a server that answers clients of the test's own (`compiler/stilt-cli/tests/http.rs`), and for connections that fail, those of one that meets more of them than it may open (`compiler/stilt-cli/tests/http_closes.rs`).
 
 ## Random numbers
 
