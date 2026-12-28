@@ -39,6 +39,7 @@ import Stilt.Modes.Keeps
 import Stilt.Check
 import Stilt.Counts
 import Stilt.Coverage
+import Stilt.Inference
 import Stilt.Staging
 
 /-!
