@@ -14,6 +14,8 @@ import Stilt.Grammar.Readings
 import Stilt.Grammar.RoundTrip
 import Stilt.Grammar.Rules.Declarations
 import Stilt.Grammar.Rules.Expressions
+import Stilt.Grammar.Rules.TreeItems
+import Stilt.Grammar.Rules.TreeText
 import Stilt.Grammar.Rules.Types
 import Stilt.Grammar.Rules.Words
 import Stilt.Grammar.Unambiguous
@@ -30,13 +32,15 @@ and `error_first` that it reports an error at the first token from which no prog
 `readings` holds what makes that exact: the classes that tokens could have, before others follow.
 `print_parse` gives a tree back from its text. `fileErrors` gives every syntax error of a file,
 one for each of its parts (`textReader`), and `breaks_at_next` says that a declaration that leaves a
-bracket open breaks by the next one. `opTree_allowed` and `allowed_written` say that the levels of an
-expression are the table of precedence, no more and no less.
+bracket open breaks by the next one. `opTree_allowed` and `allowed_written` say that the levels of
+an expression are the table of precedence, no more and no less.
 
 `Rules/` has what the chapter says of its forms beside the productions, such as what an `else`
 belongs to and what can come before a struct literal's `{`, and what the lexical chapter says of
 where a token stands. Each is a theorem about a production wherever it `Occurs` in the tree of a
-text, and most are decided by the kernel, which goes through every point of the production.
+text, and most are decided by the kernel, which goes through every point of the production. Its
+`Tree` modules have the tables of the tree form row by row, with lists of any length, and
+`Sx.write_inj` says that the text of a tree determines the tree.
 
 The parser reads classes of tokens, some of which depend on the tokens after them, such as a
 `lower` before a `:`. `error_first` says of real tokens that no program goes on from an error, and
