@@ -40,6 +40,7 @@ mod names;
 mod prim;
 mod program;
 mod proved;
+mod releases;
 mod runtime;
 mod spares;
 mod stmts;

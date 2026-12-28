@@ -1,0 +1,47 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | root a longer name than fits a word 2
+//~ | child of it, with a longer name too 1
+//~ | [1, 2, 3] {"key": [4, 5]}
+//~ | 7
+
+// Releasing a value of a recursive type releases each kind of part that it holds: strings,
+// lists, some of them lists of the same type, maps and closures. What else holds a part keeps it.
+
+type Item =
+  | Empty
+  | Named(str, List<Item>)
+  | Data(List<i64>, Map<str, List<i64>>, Item)
+  | Step(fn(i64) -> i64, Item)
+
+fn show_name(i: Item) -> str {
+  match i {
+    Named(name, items) => "{name} {items.len()}"
+    _ => "none"
+  }
+}
+
+fn step(i: Item, n: i64) -> i64 {
+  match i {
+    Step(f, rest) => step(rest, f(n))
+    _ => n
+  }
+}
+
+fn main() / io {
+  let child = Named("child of it, with a longer name too", [Empty])
+  var root = Named("root a longer name than fits a word", [child, Named("other", [])])
+  print(show_name(root))
+  root = Empty
+  print(show_name(child))
+  let xs = [1, 2, 3]
+  var m: Map<str, List<i64>> = Map.new()
+  m["key"] = [4, 5]
+  var data = Data(xs, m, Data(xs, m, child))
+  data = Empty
+  print("{xs} {m}")
+  let by = xs.len()
+  let twice = Step(|n| n * 2, Step(|n| n + by, Empty))
+  let held = Step(|n| n + 1, twice)
+  print("{step(held, 1)}")
+}

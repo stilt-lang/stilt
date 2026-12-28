@@ -220,7 +220,16 @@ LT_INLINE void lt_dup(u64 w) {
     }
 }
 
-/* One reference less: the runtime frees the object after its last. */
+/* Frees the object `o`, whose last reference goes: `program.c` defines it for the layouts of the
+ * data objects that the program makes (`releases.rs`), and in a program that makes none it is the
+ * runtime's. */
+#ifdef LT_RELEASES
+extern void lt_release(u64 o);
+#else
+#define lt_release stilt_rt_drop
+#endif
+
+/* One reference less: lt_release frees the object after its last. */
 LT_INLINE void lt_drop(u64 w) {
     if (lt_is_pointer(w)) {
         u64 word = lt_header(w);
@@ -230,7 +239,7 @@ LT_INLINE void lt_drop(u64 w) {
         }
         u32 rc = (u32)word;
         if (rc > 1) *(u32 *)(w + LT_RC) = rc - 1;
-        else if (rc == 1) stilt_rt_drop(w);
+        else if (rc == 1) lt_release(w);
     }
 }
 

@@ -1,0 +1,31 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | 3 3
+//~ | 3
+//~ | 6 1
+//~ | 1
+
+// A part that two values hold lasts until the last of them goes, whichever goes first.
+
+type Tree = | Leaf | Node(Tree, i64, Tree)
+
+fn total(t: Tree) -> i64 {
+  match t {
+    Leaf => 0
+    Node(l, v, r) => total(l) + v + total(r)
+  }
+}
+
+fn main() / io {
+  let part = Node(Leaf, 1, Leaf)
+  // Both sides of `both` and `part` are one value.
+  var both = Node(part, 1, part)
+  var other = both
+  print("{total(both)} {total(other)}")
+  both = Leaf
+  print("{total(other)}")
+  other = Node(other, 2, Node(Leaf, 1, Leaf))
+  print("{total(other)} {total(part)}")
+  other = Leaf
+  print("{total(part)}")
+}
