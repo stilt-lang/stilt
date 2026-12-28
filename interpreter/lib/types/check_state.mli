@@ -76,8 +76,8 @@ type state = {
   locals : (int, Types.ty) Hashtbl.t;
   mutable errors : Diagnostic.t list;
   mutable own_raise : Diagnostic.t option;
-      (** The E0502 of a function's own row for raising, which is among
-          [errors] (errors.rows-that-lack-a-raise). *)
+      (** The E0502 of a function's own row for raising, which is among [errors]
+          (errors.rows-that-lack-a-raise). *)
   mutable broken : bool;
       (** Whether the body holds an error that resolution reported. *)
   mutable vars : Types.ty list;

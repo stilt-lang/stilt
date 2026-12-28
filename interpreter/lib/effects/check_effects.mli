@@ -15,8 +15,9 @@ val reporter :
     once. Each row that effects are fitted into has its own reporter. With
     [unhandled], for the body of [main], a test or a doc example, a user-defined
     effect that the row lacks is E0512 rather than E0502
-    (handlers.no-effect-reaches-main). With [own], the row is the function's own,
-    whose E0502 for raising the state keeps (errors.rows-that-lack-a-raise). *)
+    (handlers.no-effect-reaches-main). With [own], the row is the function's
+    own, whose E0502 for raising the state keeps
+    (errors.rows-that-lack-a-raise). *)
 
 val settle :
   ?unhandled:bool ->
