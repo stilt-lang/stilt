@@ -172,8 +172,11 @@ theorem depth_least {D : Decls} (hn : NoMapName D) (hc : CtorNames D) {τ : Ty}
 /-- `type Tree = | Node(Tree, Tree) | Leaf(i64)`, and `type Loop = | Loop(Loop)`. -/
 def trees : Decls where
   records := []
-  variants := [⟨"Tree", [("Node", [.variant "Tree" [], .variant "Tree" []]), ("Leaf", [.int .i64])],
-    [], []⟩, ⟨"Loop", [("Loop", [.variant "Loop" []])], [], []⟩]
+  variants := [
+    { name := "Tree"
+      ctors := [("Node", [.variant "Tree" [], .variant "Tree" []]), ("Leaf", [.int .i64])]
+      typeParams := [] },
+    { name := "Loop", ctors := [("Loop", [.variant "Loop" []])], typeParams := [] }]
   functions := []
   impls := []
   traits := []
