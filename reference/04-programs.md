@@ -604,9 +604,9 @@ A declaration with a syntax error has no canonical text ([edits.files-with-synta
 Checked by: the toolchain's tests of pins (`compiler/stilt-cli/tests/docs_lock.rs` and `compiler/stilt-edit/src/pins.rs`), since no conformance test holds a `docs.lock` ([docs.warnings-in-conformance](#docs.warnings-in-conformance)).
 
 <a id="docs.pinned-texts"></a>
-The **doc's text** is its lines as the declaration's canonical text ([edits.canonical-text](19-tools.md#edits.canonical-text)) writes them, joined by `\n`. The **signature's text** is the canonical text of the declaration with each body it holds written `{}`. It holds no doc: neither its own nor those of the methods a trait declares. The bodies it holds are its own body and the default bodies of a trait's methods.
+The **doc's text** is its lines as the declaration's canonical text ([edits.canonical-text](19-tools.md#edits.canonical-text)) writes them, joined by `\n`. The **signature's text** is the canonical text of the declaration with each body it holds written `{}`. It holds no doc: neither its own nor those of the methods a trait declares. The bodies it holds are its own body or, for a constant, its value; the default bodies of a trait's methods and the default values of its constants ([traits.trait-constants](11-traits.md#traits.trait-constants)); and the templates of a `syntax` declaration, whose patterns are its signature ([macros.syntax-declarations](16-meta.md#macros.syntax-declarations)).
 
-So the signature of `fn weight(o: Order, unit: Unit) -> f64 { … }` is `fn weight(o: Order, unit: Unit) -> f64 {}`, and a type has no body to leave out. Formatting a file never changes a pin's hashes, and editing a body never changes its declaration's signature.
+So the signature of `fn weight(o: Order, unit: Unit) -> f64 { … }` is `fn weight(o: Order, unit: Unit) -> f64 {}`, that of `const LIMIT: i64 = 10` is `const LIMIT: i64 = {}`, and a type has no body to leave out. Formatting a file never changes a pin's hashes, and editing a body never changes its declaration's signature.
 
 Checked by: the toolchain's tests of pins (`compiler/stilt-edit/src/pins.rs`), the signature's text of each kind of declaration.
 
