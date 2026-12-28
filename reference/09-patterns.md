@@ -180,7 +180,7 @@ An arm with a guard covers nothing for exhaustiveness, and neither does an arm w
 Tests: [effects/catch_covers_error.lt](../conformance/effects/catch_covers_error.lt), [patterns/guards_and_constants.lt](../conformance/patterns/guards_and_constants.lt), [patterns/match_arms.lt](../conformance/patterns/match_arms.lt), [patterns/unreachable_constants.lt](../conformance/patterns/unreachable_constants.lt).
 
 <a id="patterns.non-exhaustive-matches"></a>
-Arms that cover every value of their type are **exhaustive**. A `match` whose arms aren't exhaustive is E0329, *patterns that don't cover every value*, at the `match`, and the diagnostic names one missing pattern as a witness. So are the arms of a `catch` that don't cover its error type ([effects.catch-syntax](12-effects.md#effects.catch-syntax)), at the `try`, so `catch {}` handles only `Never`.
+Arms that cover every value of their type are **exhaustive**. A `match` whose arms aren't exhaustive is E0329, *patterns that don't cover every value*, at the `match`, and the diagnostic names one missing pattern as a witness. The witness is a pattern that an arm of the `match` can be written with as it stands: a record that another module declares is written without its name, as `{ f: p, .. }` ([records.anonymous-patterns](07-types.md#records.anonymous-patterns)). So are the arms of a `catch` that don't cover its error type ([effects.catch-syntax](12-effects.md#effects.catch-syntax)), at the `try`, so `catch {}` handles only `Never`.
 
 A pattern on a part of the value whose type is the error type covers that part. So a mistake in a type gives no further diagnostic in the matches on it. The check runs with the analyses of a body, once its types have no error ([errors.phases](18-errors.md#errors.phases)).
 

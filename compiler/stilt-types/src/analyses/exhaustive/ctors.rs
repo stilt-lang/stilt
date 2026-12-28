@@ -16,6 +16,8 @@ use crate::ty::{SHAPE_CASES, Ty, case_payload, instantiate, is_meta, meta_item};
 pub(crate) struct Types<'a> {
     pub(crate) decls: &'a dyn Lookup,
     pub(crate) bounds: &'a [BoundArg],
+    /// The module of the body, whose own records a witness names.
+    pub(crate) module: &'a str,
 }
 
 impl Types<'_> {

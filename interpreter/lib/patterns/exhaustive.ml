@@ -9,6 +9,7 @@ type ctor =
   | Variant of Hir.item
   | Bool of bool
   | Tuple of int
+  | Array of int  (** An array of this size, matched as a tuple is. *)
   | Record of Hir.item * string list  (** Its fields, in declaration order. *)
   | Int of string  (** {!Literal.int_canonical} of the literal. *)
   | Str of string
@@ -26,6 +27,11 @@ let wilds n = List.init n (fun _ -> Wild)
 (* A type with an error, or one that inference left open because it met an
    error: only such variables are left in a body without errors. *)
 let is_error ty = match T.resolve ty with Error | Var _ -> true | _ -> false
+
+(* What stands for the item of a type parameter's record, whose fields are those that its bound
+   names (records.anonymous-patterns). *)
+let bounded : Hir.item = { T.anonymous with name = ".." }
+let nameless = function T.Param _ -> bounded | _ -> T.anonymous
 
 let record_fields env item =
   match Env.type_info env item with
@@ -54,7 +60,7 @@ let field_types env ty ctor =
   | (Len n | At_least n), Con (_, [ elem ]) -> List.init n (fun _ -> elem)
   (* generics.array-patterns: an array of size [n] is matched as a tuple of [n]
      elements. *)
-  | Tuple n, t when Option.is_some (Check_arrays.parts t) ->
+  | Array n, t when Option.is_some (Check_arrays.parts t) ->
       List.init n (fun _ -> fst (Option.get (Check_arrays.parts t)))
   | _ -> []
 
@@ -74,7 +80,7 @@ let all_ctors env ty =
   | t when Option.is_some (array_size t) ->
       (* No value has a negative size (generics.array-sizes). *)
       let size = Option.get (array_size t) in
-      Some (if size < 0 then [] else live [ Tuple size ])
+      Some (if size < 0 then [] else live [ Array size ])
   | _ when is_prelude ty "bool" -> Some [ Bool false; Bool true ]
   | _ when is_prelude ty "Never" -> Some []
   | Con (item, _) -> (
@@ -87,10 +93,10 @@ let all_ctors env ty =
       | Some { def = Builtin; _ } | None -> None)
   (* records.anonymous-patterns: an anonymous record's one constructor, and a bounded
      parameter's, which has the bound's fields. *)
-  | (Record _ | Param _) as t -> (
-      match Env.record_fields env t with
-      | Some fields -> Some (live [ Record (T.anonymous, List.map fst fields) ])
-      | None -> None)
+  | (Record _ | Param _) as t ->
+      Env.record_fields env t
+      |> Option.map (fun fields ->
+          live [ Record (nameless t, List.map fst fields) ])
   | App _ | Spread _ | Fn _ | Forall _ | Handler _ | Var _ | Value _ | Error ->
       None
 
@@ -113,7 +119,7 @@ let rec of_pattern env (p : pattern) =
         | Con (item, _) -> Some (item, record_fields env item)
         | t ->
             Option.map
-              (fun fs -> (T.anonymous, List.map fst fs))
+              (fun fs -> (nameless t, List.map fst fs))
               (Env.record_fields env t)
       in
       match fields with
@@ -132,7 +138,7 @@ let rec of_pattern env (p : pattern) =
   | P_list (ps, _) when Option.is_some (Check_arrays.parts p.pty) -> (
       let items = List.map (of_pattern env) ps in
       match array_size p.pty with
-      | Some k -> Ctor (Tuple k, items @ wilds (k - List.length ps))
+      | Some k -> Ctor (Array k, items @ wilds (k - List.length ps))
       | None -> Wild)
   | P_list (ps, Exact) ->
       Ctor (Len (List.length ps), List.map (of_pattern env) ps)
@@ -297,32 +303,56 @@ let rec useful env tys rows q =
                 |> Option.map (fun w -> missing env ty ctors seen :: w)))
     | _ -> invalid_arg "Exhaustive.useful"
 
-(* A witness, as a program would write the pattern. *)
-let rec show = function
+(* A witness, as a program of [module_] would write the pattern
+   (patterns.non-exhaustive-matches). *)
+let rec show module_ = function
   | Wild -> "_"
-  | Or ps -> String.concat " | " (List.map show ps)
-  | Prefix ps -> "[" ^ String.concat ", " (List.map show ps @ [ ".." ]) ^ "]"
+  | Or ps -> String.concat " | " (List.map (show module_) ps)
+  | Prefix ps -> show_list module_ ps [ ".." ]
   | Ctor (c, ps) -> (
-      let args = List.map show ps in
+      let args = List.map (show module_) ps in
       match c with
       | Variant v when ps = [] -> v.name
       | Variant v -> v.name ^ "(" ^ String.concat ", " args ^ ")"
       | Bool b -> string_of_bool b
+      | Tuple 1 -> "(" ^ List.hd args ^ ",)"
       | Tuple _ -> "(" ^ String.concat ", " args ^ ")"
-      | Record (item, fields) ->
-          item.name ^ " { "
-          ^ String.concat ", " (List.map2 (fun f a -> f ^ ": " ^ a) fields args)
-          ^ " }"
+      | Record (item, fields) -> show_record module_ item fields args
       | Int _ | Str _ -> "_"
-      | Len _ -> "[" ^ String.concat ", " args ^ "]"
-      | At_least _ -> "[" ^ String.concat ", " (args @ [ ".." ]) ^ "]")
+      | Len _ -> show_list module_ ps []
+      | At_least _ -> show_list module_ ps [ ".." ]
+      (* The last [_] are written [..], as an array's patterns may write them
+         (generics.array-patterns). *)
+      | Array _ ->
+          let rec last = function Wild :: ps -> last ps | ps -> List.rev ps in
+          let kept = last (List.rev ps) in
+          let rest =
+            if List.compare_lengths kept ps < 0 then [ ".." ] else []
+          in
+          show_list module_ kept rest)
+
+and show_list module_ ps rest =
+  "[" ^ String.concat ", " (List.map (show module_) ps @ rest) ^ "]"
+
+(* A record pattern: with its name for a record that [module_] declares. A record
+   of another module, whose name the program may not be able to write, has none
+   and ends with [..], as a type parameter's does (records.anonymous-patterns). *)
+and show_record module_ (item : Hir.item) fields args =
+  let named = item.home = module_ in
+  let parts = List.map2 (fun f a -> f ^ ": " ^ a) fields args in
+  let closed = named || item = T.anonymous in
+  let parts = if closed && parts <> [] then parts else parts @ [ ".." ] in
+  if named && fields = [] then item.name ^ " {}"
+  else
+    (if named then item.name ^ " " else "")
+    ^ "{ " ^ String.concat ", " parts ^ " }"
 
 (* patterns.guards-and-constants, patterns.non-exhaustive-matches and patterns.unreachable-arms over the arms of one [match] or [catch]: its error if the
    arms leave a value, and the warnings for arms that can never match. The
    rows of earlier arms count only when they have no guard and hold no
    constant. An arm that looks inside a part of the error type takes no part
    in reachability. *)
-let check_arms env ~file ~at ~reachability ty (arms : arm list) =
+let check_arms env ~module_ ~file ~at ~reachability ty (arms : arm list) =
   (* Arms matched against the error type take no part in reachability: no
      diagnostic arises from it (errors.error-type). *)
   let reachability = reachability && not (is_error ty) in
@@ -347,7 +377,8 @@ let check_arms env ~file ~at ~reachability ty (arms : arm list) =
     Option.map
       (fun w ->
         Diagnostic.at ~file Code.e0329 at
-          (Printf.sprintf "these patterns don't cover `%s`" (show (List.hd w))))
+          (Printf.sprintf "these patterns don't cover `%s`"
+             (show module_ (List.hd w))))
       (useful env [ ty ] (List.rev !covering) [ Wild ])
   in
   (Option.to_list missing, List.rev !unreachable)
@@ -371,18 +402,19 @@ let always_matches env ~file ty (pattern : pattern) =
 (* Every [match], [catch] and [if let] of a body. The arms of a [catch] that handles
    [Never] aren't checked for reachability: the empty [try] is the mistake
    (effects.empty-try). *)
-let check env ~file block =
+let check env ~module_ ~file block =
   let found = ref [] in
   Walk.iter_block
     (fun (e : expr) ->
       match e.desc with
       | Match (scrutinee, arms) ->
           found :=
-            check_arms env ~file ~at:e.loc ~reachability:true scrutinee.ty arms
+            check_arms env ~module_ ~file ~at:e.loc ~reachability:true
+              scrutinee.ty arms
             :: !found
       | Try (_, Some c) ->
           found :=
-            check_arms env ~file ~at:e.loc
+            check_arms env ~module_ ~file ~at:e.loc
               ~reachability:(not (Marking.handles_never c))
               c.error c.arms
             :: !found

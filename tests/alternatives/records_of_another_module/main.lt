@@ -1,0 +1,23 @@
+// The records of two modules. One of the module itself is named, and one of another isn't, since
+// its name would need the module's.
+
+use shapes
+
+type Own = { ok: bool, value: i64 }
+
+fn own(r: Own) -> i64 {
+  match r { //~ E0329
+    //~ alternative: variant Own { ok: false, value: _ }
+    Own { ok: true, value } => value
+  }
+}
+
+fn other(r: Option<shapes.Reading>) -> i64 {
+  match r { //~ E0329
+    //~ alternative: variant Some({ ok: false, value: _, .. })
+    None => 0
+    Some(shapes.Reading { ok: true, value }) => value
+  }
+}
+
+fn main() {}

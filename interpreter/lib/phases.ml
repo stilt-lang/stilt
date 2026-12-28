@@ -158,7 +158,9 @@ type facts = {
 (* Phase 2's errors of one body, and phase 3's warnings if it has none. *)
 let check_body env { effects; reflects; constant } body block =
   let file = body.module_.file in
-  let exhaustive_errors, unreachable = Exhaustive.check env ~file block in
+  let exhaustive_errors, unreachable =
+    Exhaustive.check env ~module_:body.module_.name ~file block
+  in
   let errors =
     Marking.errors ~file ~pairs:body.pairs ~passed:body.passed block
     @ Resumes.errors ~file block

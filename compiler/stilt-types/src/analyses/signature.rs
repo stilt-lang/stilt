@@ -2,9 +2,11 @@
 //! row variables and parameters, and the fixes that edit it (goal one-diagnostic-shape).
 
 use stilt_diag::{Edit, Fix};
+use stilt_hir::decls::Lookup;
 use stilt_hir::hir::{GenericId, Name, SignatureSpans};
 use stilt_syntax::TextRange;
 
+use super::exhaustive::Types;
 use crate::params::BoundArgs;
 use crate::ty::{RowParam, Table, Ty};
 
@@ -47,6 +49,15 @@ impl SigInfo<'_> {
     pub(crate) fn end(&self, block: &crate::tast::Block) -> stilt_syntax::TextSize {
         self.block_end
             .unwrap_or_else(|| block.last().map_or_else(Default::default, |s| s.at.end()))
+    }
+
+    /// What the check of a `match` knows of the body's types.
+    pub(super) fn types<'s>(&'s self, decls: &'s dyn Lookup) -> Types<'s> {
+        Types {
+            decls,
+            bounds: &self.bounds,
+            module: self.module,
+        }
     }
 }
 

@@ -201,7 +201,11 @@ fn found(ds: &[Diagnostic]) -> Vec<(Code, u32, &str)> {
 
 /// The declarations `decls`, of a body whose type parameters have no bounds.
 fn types(decls: &Declarations) -> Types<'_> {
-    Types { decls, bounds: &[] }
+    Types {
+        decls,
+        bounds: &[],
+        module: "m",
+    }
 }
 
 /// The errors and the warnings for a `match` at offset 0 of a value of type `ty`, whose arms
@@ -467,6 +471,7 @@ fn a_record_bound_gives_a_type_parameter_its_fields() {
             Types {
                 decls: &decls,
                 bounds: &bounds,
+                module: "m",
             },
             &block(matching(&ty, arms, 0)),
         )

@@ -117,13 +117,7 @@ pub(crate) fn check(
     held: Option<(&implicit::Effects, &Scope<'_>)>,
     reflected: Vec<Diagnostic>,
 ) -> Vec<Diagnostic> {
-    let (exhaustive_errors, unreachable) = exhaustive::check(
-        exhaustive::Types {
-            decls,
-            bounds: &sig.bounds,
-        },
-        block,
-    );
+    let (exhaustive_errors, unreachable) = exhaustive::check(sig.types(decls), block);
     let mut errors = marking::errors(sig, &body.pairs, &body.passed, block);
     // meta.types-without-shape: the types without a shape given to functions that reflect.
     errors.extend(reflected);

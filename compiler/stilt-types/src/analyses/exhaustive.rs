@@ -10,6 +10,7 @@ mod patterns;
 #[cfg(test)]
 mod tests;
 mod usefulness;
+mod witness;
 
 use std::collections::HashSet;
 
@@ -24,6 +25,7 @@ pub(super) use ctors::Types;
 use ctors::{all_ctors, arity};
 use patterns::{holds_constant, holds_error, of_pattern, touches_error};
 use usefulness::useful;
+use witness::show;
 
 /// The constructors of patterns.algorithm. Lists have one constructor per length, and `AtLeast(n)`
 /// stands for every length from `n` on, once no pattern tells those lengths apart.
@@ -224,7 +226,7 @@ fn check_arms(
         Diagnostic::new(
             codes::E0329,
             at,
-            format!("these patterns don't cover `{}`", show(&w[0])),
+            format!("these patterns don't cover `{}`", show(&w[0], cx.module)),
         )
         .with_alternatives(alternatives)
     });
@@ -236,71 +238,15 @@ fn check_arms(
 /// the rows miss, in the type's order; for one without, the first `witness` alone.
 fn uncovered(cx: Types<'_>, ty: &Ty, covering: &[Vec<Pat>], witness: &Pat) -> Vec<String> {
     let tys = std::slice::from_ref(ty);
-    let mut found = vec![show(witness)];
+    let mut found = vec![show(witness, cx.module)];
     for c in all_ctors(cx, ty).unwrap_or_default() {
         let q = Pat::Ctor(c.clone(), wilds(arity(cx, ty, &c)));
         if let Some(w) = useful(cx, tys, covering, std::slice::from_ref(&q)) {
-            let text = show(&w[0]);
+            let text = show(&w[0], cx.module);
             if !found.contains(&text) {
                 found.push(text);
             }
         }
     }
     found
-}
-
-/// A witness, as a program would write the pattern.
-fn show(p: &Pat) -> String {
-    match p {
-        Pat::Wild => "_".to_owned(),
-        Pat::Or(ps) => ps.iter().map(show).collect::<Vec<_>>().join(" | "),
-        Pat::Prefix(ps) => list(ps, true),
-        Pat::Ctor(c, ps) => show_ctor(c, ps),
-    }
-}
-
-/// A witness built with a constructor, from the witnesses of its fields. An array's trailing `_`
-/// are written `..`, as its patterns may write them (generics.array-patterns), so that a witness is
-/// never as long as a large array.
-fn show_ctor(c: &Ctor, ps: &[Pat]) -> String {
-    let args = || ps.iter().map(show).collect::<Vec<_>>().join(", ");
-    match c {
-        Ctor::Variant(v) if ps.is_empty() => v.name.to_string(),
-        Ctor::Variant(v) => format!("{}({})", v.name, args()),
-        Ctor::Bool(b) => b.to_string(),
-        Ctor::Tuple(_) => format!("({})", args()),
-        // A pattern on a type parameter ends with `..`, since its bound never names every field
-        // (records.anonymous-patterns).
-        Ctor::Record(item, fields) if item.is_record_bound() => {
-            format!("{{ {}, .. }}", named(fields, ps).join(", "))
-        }
-        Ctor::Record(item, fields) => {
-            format!("{} {{ {} }}", item.name, named(fields, ps).join(", "))
-        }
-        Ctor::Int(_) | Ctor::Str(_) => "_".to_owned(),
-        Ctor::Len(_) => list(ps, false),
-        Ctor::Array(_) => {
-            let kept = ps.len() - ps.iter().rev().take_while(|p| **p == Pat::Wild).count();
-            list(&ps[..kept], kept < ps.len())
-        }
-        Ctor::AtLeast(_) => list(ps, true),
-    }
-}
-
-/// The fields of a record's witness, each as `name: pattern`.
-fn named(fields: &[Name], ps: &[Pat]) -> Vec<String> {
-    fields
-        .iter()
-        .zip(ps)
-        .map(|(f, p)| format!("{f}: {}", show(p)))
-        .collect()
-}
-
-/// A list pattern of these elements, followed by `..` if `open`.
-fn list(ps: &[Pat], open: bool) -> String {
-    let mut parts: Vec<String> = ps.iter().map(show).collect();
-    if open {
-        parts.push("..".to_owned());
-    }
-    format!("[{}]", parts.join(", "))
 }
