@@ -94,14 +94,7 @@ Missing from facts.without: the limits `locks` and `unsafe`.
 
 # Chapter 17.
 
-Missing from std.clamp-and-sum: `sum`, and that `hi` wins on floats when `lo > hi`.
-
 Missing from std.floats: the constants `NAN`, `INFINITY`, `PI` and `E`.
-
-Missing from std.list-sorting: `sorted_with`, and that the order of compound keys is total.
 
 Missing from std.no-panics-by-default: the functions written in Stilt, and the message of a panic.
 
-Missing from std.set-impls: `Hash`, so that no set is a map's key here.
-
-Missing from std.width-fill-and-alignment: the default fill and alignment, which the export chooses.
