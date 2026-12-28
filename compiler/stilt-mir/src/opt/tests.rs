@@ -28,7 +28,7 @@ const LOC: Operand = Operand::word(1 << 20 | 1);
 /// The shape of a list's elements of one word, scalars.
 const SHAPE: Operand = Operand::word(crate::shape::word(false));
 
-fn decl(repr: Repr, slot: bool) -> LocalDecl {
+pub(super) fn decl(repr: Repr, slot: bool) -> LocalDecl {
     LocalDecl {
         repr,
         slot,
@@ -40,11 +40,11 @@ fn decl(repr: Repr, slot: bool) -> LocalDecl {
     }
 }
 
-fn op(i: u32) -> Operand {
+pub(super) fn op(i: u32) -> Operand {
     Operand::Local(Local(i))
 }
 
-fn assign(d: u32, r: Rvalue) -> Stmt {
+pub(super) fn assign(d: u32, r: Rvalue) -> Stmt {
     Stmt::Assign(Local(d), r)
 }
 
@@ -70,7 +70,7 @@ fn branch(stmts: Vec<Stmt>, cond: u32, then: u32, otherwise: u32) -> Block {
     }
 }
 
-fn ret(stmts: Vec<Stmt>) -> Block {
+pub(super) fn ret(stmts: Vec<Stmt>) -> Block {
     Block {
         stmts,
         term: Terminator::Return(vec![Operand::word(0)]),
@@ -90,7 +90,12 @@ fn list_len() -> FnRef {
 
 /// A function whose parameters are its location, then `params`, and whose other locals are
 /// `locals`, each a scalar unless its index is in `heap`.
-fn function(params: &[ParamMode], locals: u32, heap: &[u32], blocks: Vec<Block>) -> Function {
+pub(super) fn function(
+    params: &[ParamMode],
+    locals: u32,
+    heap: &[u32],
+    blocks: Vec<Block>,
+) -> Function {
     let count = 1 + u32::try_from(params.len()).expect("few parameters") + locals;
     let locals = (0..count)
         .map(|i| {

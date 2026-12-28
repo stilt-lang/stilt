@@ -1,0 +1,81 @@
+//~ rule: builds.fusion
+//~ run-output: "[1, 2, 4] 3 [1, 9, 4] [1, 2, 4] 7 [1, 9, 4] 45 45 45"
+
+// A value of several words holds what the first loop makes or computes, in its second word. A
+// pointer to the value reaches that word too, so what goes through one counts as a use of it.
+
+type Kept = { count: i64, last: i64 }
+
+fn put(inout xs: List<i64>, x: i64) { xs[1] = x }
+
+fn add(inout t: i64, x: i64) { t = t +% x }
+
+// The second loop isn't alone in reading the list of `b`: `put` writes an element of it later.
+fn in_a_tuple(xs: List<i64>) -> (List<i64>, i64, List<i64>) {
+  var b = (3, xs.map(|x| x))
+  let c = b.1.map(|x| x)
+  put(inout b.1, 9)
+  (c, b.0, b.1)
+}
+
+fn never_read_again(xs: List<i64>) -> List<i64> {
+  var b = (3, xs.map(|x| x))
+  let c = b.1.map(|x| x)
+  put(inout b.1, 9)
+  c
+}
+
+type Named = { n: i64, items: List<i64> }
+
+fn in_a_record(xs: List<i64>) -> (i64, List<i64>) {
+  var b = Named { n: 7, items: xs.map(|x| x) }
+  let c = b.items.map(|x| x)
+  put(inout b.items, 9)
+  (b.n +% c.len() -% 3, b.items)
+}
+
+// The first loop computes a sum that the second reads, so the second must run after the whole of
+// the first, whose sum is 9. As one loop, it would read 2, 5 and 9.
+fn sum_in_a_tuple(xs: List<i64>) -> i64 {
+  var t = (0, 0)
+  var out = []
+  for x in xs {
+    add(inout t.1, x)
+    out.push(1)
+  }
+  var s = 0
+  for y in out { s = s +% y *% t.1 }
+  s +% t.0 +% 18
+}
+
+fn sum_in_a_record(xs: List<i64>) -> i64 {
+  var kept = Kept { count: 0, last: 0 }
+  var out = []
+  for x in xs {
+    kept.last = kept.last +% x
+    out.push(1)
+  }
+  var s = 0
+  for y in out { s = s +% y *% kept.last }
+  s +% kept.count +% 18
+}
+
+fn sum_in_a_lent_record(inout kept: Kept, xs: List<i64>) -> i64 {
+  var out = []
+  for x in xs {
+    kept.last = kept.last +% x
+    out.push(1)
+  }
+  var s = 0
+  for y in out { s = s +% y *% kept.last }
+  s +% kept.count +% 18
+}
+
+fn main() / io {
+  let xs = [1, 2, 4]
+  let (c, n, b) = in_a_tuple(xs)
+  let (m, items) = in_a_record(xs)
+  var kept = Kept { count: 0, last: 0 }
+  let ys = [2, 3, 4]
+  print("{c} {n} {b} {never_read_again(xs)} {m} {items} {sum_in_a_tuple(ys)} {sum_in_a_record(ys)} {sum_in_a_lent_record(inout kept, ys)}")
+}
