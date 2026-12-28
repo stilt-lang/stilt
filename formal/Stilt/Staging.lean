@@ -24,6 +24,7 @@ import Stilt.Staging.ReflectExamples
 import Stilt.Staging.WalkEnds
 import Stilt.Staging.ExactImpls
 import Stilt.Staging.UnseenExamples
+import Stilt.Staging.Furthest
 
 /-!
 # Macros, staging and reflection
@@ -34,6 +35,8 @@ The model of chapter 16 of the Reference, over the expressions and types of the 
   its template, and `Expansion` ends nested expansions, in every order. `Order` gives the
   one error of an expansion that fails, and `Placed` puts each token of an expansion where the user
   wrote it, or at a use that they wrote.
+* **A use that no arm matches**: `Stops` lists where the arms can't go on, and `Furthest` proves that
+  the token reported is the furthest, and its arm the first that reaches it.
 * **Filling**: `Fill`, `FillFree` and `FillTyped` replace the holes of a template or a quote with
   code, hygienically, and keep its type. `FillNames` and `FillHoles` say whose each name of the
   result is when a quote binds a name that it was given.
