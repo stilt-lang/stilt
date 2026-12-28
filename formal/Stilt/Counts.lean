@@ -1,4 +1,5 @@
 import Stilt.Counts.Examples
+import Stilt.Counts.Headers.Examples
 import Stilt.Counts.Leaks
 import Stilt.Counts.Walk
 
@@ -18,9 +19,25 @@ values gives.
 - `Machine`, `Registers`, `Steps`, `Runs`: programs of registers and calls, run over values and over
   the heap. Both show the same, whenever cycles are collected, and none meets a fault.
 - `Examples`: programs, and builds that break a rule.
+- `Pointers`, `Headers`: the headers of lists that a release build keeps in C variables, and the
+  writes through a pointer into a value of several words, after which it must give them up.
 
-Left out: the runtime computes a collection's sets in place, with a color for each object. It
-doesn't look into the object of a `Shared` whose value a `when` holds, and collects only while no
-other thread runs the program. The machine's programs aren't those of the calculus
-(`Stilt.Syntax`), whose runs share storage without counts (`Stilt.Sharing`).
+**What links this to the calculus is missing.** The machine's programs are written by hand: nothing
+translates those of the calculus (`Stilt.Syntax`), so no theorem here speaks of a program that the
+model's checker accepts. That needs a compiler from expressions to registers and jumps, and a proof
+that its programs show over values what the evaluator with copies shows.
+
+Of what a release build does, this covers the counts, the writes in place, a value built in the
+memory of one that is consumed, and the headers kept in variables. It doesn't cover:
+
+- parameters that are borrowed, which a call passes without counting a reference;
+- the use of a freed object's memory for a new one: an address is never used twice here, so what is
+  proved is that a run never touches an object once it is freed;
+- the memory of the last list, kept for the next copy (`compiler/stilt-codegen-c/src/spares.rs`);
+- fusion and the tests hoisted out of loops, which `Stilt.Builds` proves over a language of its own,
+  where no pointer leads into a value.
+
+The runtime computes a collection's sets in place, with a color for each object. It doesn't look
+into the object of a `Shared` whose value a `when` holds, and collects only while no other thread
+runs the program.
 -/
