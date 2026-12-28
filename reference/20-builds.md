@@ -82,7 +82,7 @@ Checked by: the costs suite, whose `FOR` and `ONCE` annotations its tests check 
 <a id="builds.what-stays-generic"></a>
 Two kinds of code keep their dictionaries in a release build, as in a debug build:
 
-- every function of a recursive group in which a call passes type arguments other than the group's own ([polymorphism.recursion](07-types.md#polymorphism.recursion)), whose instantiations could grow without end;
+- every function of a recursive group ([polymorphism.recursion](07-types.md#polymorphism.recursion)) in which a call passes a type argument that is built from the caller's type parameters and isn't one of them, as `depth(inner)` passes `List<T>` for `T`, since the group's instantiations could grow without end. A call that passes the caller's own parameters, in any order, or types that hold none, gives the group finitely many;
 - a polymorphic argument, a value of a type `fn<T: B>(…)`, called through its dictionaries at each call ([polymorphism.arguments](07-types.md#polymorphism.arguments)), since its callee isn't known where it is called.
 
 Every such call is listed in the performance report ([builds.performance-report](#builds.performance-report)).
