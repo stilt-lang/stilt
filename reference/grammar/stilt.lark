@@ -356,8 +356,7 @@ string_mid: STRING_MID nl*
 string_tail: STRING_TAIL
 format: FORMAT nl*
 
-NL: /
-?\n/
+NL: /?\n/
 LEAD: /(?:[ \t]|\/\/[^\n]*)+/
 ASSIGN_OP: /=|\+=|-=|\*=|\/=|%=|\+%=|-%=|\*%=|&=|\|=|\^=|<<=|>>=/
 BINARY_OP: /\*|\/|%|\*%|\+|-|\+%|-%|<<|>>|&|\^|\||==|!=|<|<=|>|>=|&&|\|\|/
