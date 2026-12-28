@@ -122,11 +122,22 @@ Checked by: the toolchain's tests of versions, two majors and a selection that r
 ## Across releases of the toolchain
 
 <a id="versions.programs-kept"></a>
-Every release of the toolchain accepts every program that the release before it accepted, with the same diagnostics, output and exit status. Each manifest selects the versions it did. A release may accept a program that the one before it rejected, as one whose limit a proof of verification lets it accept ([facts.what-proofs-change](15-facts.md#facts.what-proofs-change)).
+Every release of the toolchain accepts every program that the release before it accepted, with the same diagnostics, output and exit status, but for what a program reads from Unicode's data ([versions.unicode-kept](#versions.unicode-kept)). Each manifest selects the versions it did. A release may accept a program that the one before it rejected, as one whose limit a proof of verification lets it accept ([facts.what-proofs-change](15-facts.md#facts.what-proofs-change)).
 
 Within an edition, the words that a feature needs are keywords already reserved ([lexical.reserved-words](02-lexical.md#lexical.reserved-words)) or contextual keywords, which stay names everywhere else ([lexical.contextual-keywords](02-lexical.md#lexical.contextual-keywords)). The names that the standard library holds beyond the prelude live in its modules, never in the prelude ([program.contents](04-programs.md#program.contents)). So no name in an accepted program changes what it refers to. Only an edition breaks a program ([editions.only-editions-break](04-programs.md#editions.only-editions-break)), and a package keeps its edition until its author moves it with `stilt migrate` ([editions.migrate](04-programs.md#editions.migrate)).
 
 Checked by: the conformance suite, which keeps every approved test whose program has no error, with its expectations, and runs it under both implementations.
+
+<a id="versions.unicode-kept"></a>
+The tables of `std.text` hold one version of Unicode, the same for the packages of every edition ([std.text](17-std.md#std.text)). Only a release of January may change them, and only to a later version of Unicode. A release of any other month holds the version that the release before it held. A result of a function of `std.text` then changes only for these:
+
+- a text that holds a scalar value that the earlier version left unassigned;
+- a text that holds a scalar value whose data the later version corrects or completes, as Unicode's stability policies allow;
+- `text.unicode_version()`.
+
+The release's notes name both versions and list the scalar values of the second kind. No other rule of the Reference depends on the version of Unicode.
+
+Checked by: a test that compares the tables with those at the tag of the last release, unless `VERSION` names the next release and it is of January (`compiler/stilt-db/tests/unicode_tables.rs`).
 
 <a id="versions.checks-across-releases"></a>
 A manifest records no release of the toolchain. So a version's check never depends on the release that wrote the version into a manifest. Every release checks a version, and a selection, against the API as this chapter defines it. A version whose number understates its change by these rules is E0604 where a manifest would write it. It is E0605 where a selection serves a manifest that asks for a version below it. Each names the function and the fact that it gains, whatever release wrote the version before. This is the one way in which a release rejects a program that the release before it accepted, and the version's repository tags a new major version for it.

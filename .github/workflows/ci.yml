@@ -78,6 +78,11 @@ jobs:
             release: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The unit tests compare what only a January release changes with the last release's
+          # tag (versions.unicode-kept, versions.formatting-kept), which a checkout of one
+          # commit doesn't have.
+          fetch-depth: ${{ matrix.shard.name == 'unit tests' && '0' || '1' }}
       - uses: ./.github/actions/setup
         with:
           cache-key: ${{ matrix.os }}-${{ matrix.shard.release }}

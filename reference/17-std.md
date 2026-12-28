@@ -183,7 +183,7 @@ Tests: [ported/run_length.lt](../conformance/ported/run_length.lt), [std/string_
 Tests: [ported/caesar.lt](../conformance/ported/caesar.lt), [std/string_code_points.lt](../conformance/std/string_code_points.lt).
 
 <a id="std.text"></a>
-`std.text` is written in Stilt on tables of Unicode's data. It performs nothing and never panics. `text.unicode_version()` is the version of Unicode that the tables hold, `"17.0.0"`. `text.upper(t)` and `text.lower(t)` replace each scalar value of `t` by its full case mapping in Unicode's data. They leave out the mappings that SpecialCasing.txt makes depend on context or language. One scalar value may become several: `text.upper("straße")` is `"STRASSE"`, `text.lower("İ")` is `"i\u{307}"`, and a final `Σ` lowercases to `σ`, as every `Σ` does. Each of these functions is whether `t` isn't empty and each of its scalar values has a property of Unicode's:
+`std.text` is written in Stilt on tables of Unicode's data. It performs nothing and never panics. `text.unicode_version()` is the version of Unicode that the tables hold, `"17.0.0"`, which a later release may change ([versions.unicode-kept](21-versions.md#versions.unicode-kept)). A scalar value that this version leaves unassigned has no mapping and none of the properties below. `text.upper(t)` and `text.lower(t)` replace each scalar value of `t` by its full case mapping in Unicode's data. They leave out the mappings that SpecialCasing.txt makes depend on context or language. One scalar value may become several: `text.upper("straße")` is `"STRASSE"`, `text.lower("İ")` is `"i\u{307}"`, and a final `Σ` lowercases to `σ`, as every `Σ` does. Each of these functions is whether `t` isn't empty and each of its scalar values has a property of Unicode's:
 
 - `text.is_letter(t)`, Alphabetic;
 - `text.is_upper(t)`, Uppercase;
@@ -192,7 +192,7 @@ Tests: [ported/caesar.lt](../conformance/ported/caesar.lt), [std/string_code_poi
 - `text.is_whitespace(t)`, White_Space;
 - `text.is_alphanumeric(t)`, Alphabetic or a general category of `N`.
 
-Tests: [text/case.lt](../conformance/text/case.lt), [text/classes.lt](../conformance/text/classes.lt).
+Tests: [text/case.lt](../conformance/text/case.lt), [text/classes.lt](../conformance/text/classes.lt), [text/data_of_the_version.lt](../conformance/text/data_of_the_version.lt).
 
 ## Lists
 

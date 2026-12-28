@@ -522,6 +522,17 @@ fmt:
             mv "$file.formatted" "$file"; \
         done
 
+# Write the tables of std/text.lt from the files of a version of the Unicode Character Database,
+# such as 18.0.0, and print what changes from the version that they held, for the release's notes
+# (versions.unicode-kept). The files come from unicode.org, and are checked against
+# compiler/stilt-db/tests/unicode_tables/digests.txt.
+[doc('Write the tables of std.text from the files of a version of Unicode, and list what changes.')]
+[group('build')]
+unicode version: build
+    STILT_UNICODE={{ version }} cargo test -q -p stilt-db --test unicode_tables -- \
+        --ignored --exact --nocapture write
+    {{ compiler }} fmt std/text.lt
+
 # Fail if any code is not formatted.
 [group('test')]
 fmt-check:

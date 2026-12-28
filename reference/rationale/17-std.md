@@ -142,7 +142,7 @@ FNV-1a is the fast hash. A hash that a program stores must be the same in every 
 
 ## Unicode text
 
-Unicode's case mappings and properties are tables in Stilt ([std.text](../17-std.md#std.text)). As natives, they would come from OCaml's and Rust's Unicode data, of different versions, and the two implementations would disagree. The tables are written from Rust's `char`, whose version the toolchain pins, and a test fails when they fall behind it.
+Unicode's case mappings and properties are tables in Stilt ([std.text](../17-std.md#std.text)). As natives, they would come from OCaml's and Rust's Unicode data, of different versions, and the two implementations would disagree. The tables are written from the files of the Unicode Character Database, of the version that they name. Taking them from Rust's `char` is rejected: an update of the Rust that builds the toolchain would then change them, and with them what programs print ([Across releases of the toolchain](21-versions.md#across-releases-of-the-toolchain)). While Rust's version is the same, a test compares the two.
 
 The mappings are those without context, as Rust's `char::to_uppercase` gives them. The conditional ones of SpecialCasing.txt depend on the language of the text or on the scalar values around one, which a function of a scalar value can't see. The tests of properties take a text, as the ASCII tests of `str` do, since a scalar value is a one-character string ([lexical.no-characters](../02-lexical.md#lexical.no-characters)). They hold of no empty text.
 

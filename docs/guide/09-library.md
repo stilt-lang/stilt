@@ -274,6 +274,8 @@ STRASSE οδοσ STRAßE
 true true true
 ```
 
+A January release can move the tables to a later version of Unicode, and no other release changes them ([versions.unicode-kept](../../reference/21-versions.md#versions.unicode-kept)). Results then change only for text that holds a character the later version adds or corrects. If you store data made from the tables, such as keys folded by `text.lower`, store `text.unicode_version()` beside it. Make the data again when the two differ.
+
 `text.upper` leaves out the mappings that depend on the language or the surrounding text, so every final `Σ` lowercases to `σ` ([std.text](../../reference/17-std.md#std.text)).
 
 ### Regular expressions

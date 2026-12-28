@@ -4,7 +4,7 @@ module std.text
 // text. Everything here is written in Stilt, on the tables at the end of this file, which
 // `compiler/stilt-db/tests/unicode_tables.rs` writes from Unicode's data and checks.
 
-/// The version of Unicode whose data this module holds.
+/// The version of Unicode whose data this module holds, which a January release can change.
 /// ex: unicode_version() == "17.0.0"
 pub fn unicode_version() -> str { "17.0.0" }
 

@@ -1,0 +1,28 @@
+//~ rule: std.text
+//~ stdout:
+//~ | U+0277 true true false false false
+//~ | U+027C true true false false false
+//~ | U+AB4B true true false false false
+//~ | U+AB4C true true false false false
+//~ | U+0378 true true false false false false
+
+// Unicode 17.0.0's UnicodeData.txt gives none of the four small letters a capital, and assigns
+// none of the scalar values that Unicode 18.0.0 makes their capitals, so each of those maps to
+// itself and is no letter. DerivedCoreProperties.txt makes the small letters Lowercase. No file
+// assigns U+0378, so it has no mapping and none of the properties.
+use std.text
+
+fn main() / io {
+  for (name, small, capital) in [
+    ("U+0277", "\u{277}", "\u{a7dd}"),
+    ("U+027C", "\u{27c}", "\u{a7e2}"),
+    ("U+AB4B", "\u{ab4b}", "\u{ab6c}"),
+    ("U+AB4C", "\u{ab4c}", "\u{ab6d}"),
+  ] {
+    let upper = text.upper(small)
+    let lower = text.lower(capital)
+    print("{name} {text.is_lower(small)} {upper == small} {upper == capital} {lower == small} {text.is_letter(capital)}")
+  }
+  let none = "\u{378}"
+  print("U+0378 {text.upper(none) == none} {text.lower(none) == none} {text.is_letter(none)} {text.is_upper(none)} {text.is_lower(none)} {text.is_alphanumeric(none)}")
+}

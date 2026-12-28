@@ -11,6 +11,7 @@ Before tagging:
 - [ ] `just ci` passes on `main` on a dedicated machine with `STILT_DEDICATED=1`, and the latest runs of `Nightly` and of `Nightly on macOS` are green: the million generated programs, every run test as a release build on each system, the sanitizers and the debuggers. `just cross`, the matrix, passes on an aarch64 Mac with Docker, or in the nightly run where the repository's variable `DEDICATED_RUNNER` is `true`.
 - [ ] `just coverage` reports every paragraph of the Reference cited and every registered code tested or checked elsewhere; the report goes with the release.
 - [ ] `just covered` reports the lines and functions of each crate that the tests and the suites run, in `target/covered/README.md`; the table goes with the release, beside the report of `just coverage`.
+- [ ] In a January release, the tables of `std.text` hold the version of Unicode that it is to have ([versions.unicode-kept](reference/21-versions.md#versions.unicode-kept)). To move them to a later one, follow [Unicode's tables](#unicodes-tables).
 - [ ] `just dist` builds and installs this host's archive, and a release build from a fresh install works.
 - [ ] The guide, the Reference and the design documents say what the release does; `docs/` was updated with every change to a paragraph.
 - [ ] Each RFC implemented in this release has its status updated in the [RFC repository](https://github.com/stilt-lang/stilt-rfcs) to `stable`, with this version.
@@ -33,6 +34,15 @@ After it succeeds:
 - [ ] Set the grammar's `rev` in `editors/zed/extension.toml` to the tagged commit and its `version` to the release's, commit that to `main`, and publish Zed's extension from that commit: in [zed-industries/extensions](https://github.com/zed-industries/extensions), point the submodule `extensions/stilt` at it and give the entry `stilt` of `extensions.toml` `path = "editors/zed"` and that version.
 - [ ] `uv run tools/release/notes.py --remove`, and commit the removal: the next release's notes start empty.
 - [ ] Announce it.
+
+## Unicode's tables
+
+A January release may move the tables of `std.text` to a later version of Unicode, and no other release changes them ([versions.unicode-kept](reference/21-versions.md#versions.unicode-kept)). The test of the tables fails until `VERSION` names the January release, so do this in the change that sets `VERSION`, or after it:
+
+1. Run `just unicode 18.0.0`, with the version of Unicode. It fetches the files of the Unicode Character Database and writes `std/text.lt` from them. The first run for a version stops and prints the digests of its files. Look at the files, add the digests to `compiler/stilt-db/tests/unicode_tables/digests.txt`, and run it again.
+2. Put the list that it prints, of both versions and the characters whose results change, in a file of `changes/`.
+3. Read the tests and documents that it names. Where one expects a result that changes, write what the later version's files give, citing versions.unicode-kept.
+4. Change the version where the Reference ([std.text](reference/17-std.md#std.text)), `docs/` and `std/README.md` name it, as `git grep -n '17\.0\.0' -- reference docs std` shows.
 
 ## Repository secrets
 
