@@ -6,6 +6,8 @@ import Stilt.Coverage.Always
 import Stilt.Coverage.Bytes
 import Stilt.Coverage.Bound
 import Stilt.Coverage.Irrefutable
+import Stilt.Coverage.WrittenExamples
+import Stilt.Coverage.FieldPatterns
 import Stilt.Coverage.Bits
 import Stilt.Coverage.FloatText
 import Stilt.Coverage.Operands
@@ -23,6 +25,9 @@ operands of an operator.
   calculus's rule accepts every exhaustive `match`.
 - `Binding` and `Bound` prove which part of a value each name of a pattern stands for, and
   `Irrefutable` that an irrefutable pattern matches every value.
+- `Written` reads the bare names of a pattern against the type it is matched against, and proves that
+  it finds the variants that fit, `Positions` decides where a pattern must be irrefutable and what an
+  `else` after one means, and `FieldPatterns` which patterns match a record without its name.
 - `Integers` and `Bits` give the results of the integer operators and when each panics, `Decimal` the
   text of integers, and `Shortest` and `FloatText` the text of floats.
 - `Operands` gives the errors of an operator's operands.
