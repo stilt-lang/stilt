@@ -295,7 +295,8 @@ fn block(
     (named_trait, ended): (bool, Option<usize>),
 ) {
     let tokens = p.all();
-    let of_trait = tokens[..open].iter().any(|t| t.kind == FOR_KW);
+    // The header's own `for`: those of the parts before it are no part of it.
+    let of_trait = (tokens[p.pos()..open].iter()).any(|t| t.kind == FOR_KW);
     p.limit(Some(open));
     let at = p.checkpoint();
     item(p);

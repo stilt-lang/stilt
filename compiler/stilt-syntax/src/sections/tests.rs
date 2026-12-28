@@ -164,3 +164,18 @@ fn the_first_declaration_of_a_name_renames_every_use() {
         .collect();
     assert_eq!(edits, [3, 0]);
 }
+
+/// The `for` of an impl before it is no part of the header of one that breaks, whose members
+/// may be `pub` (errors.broken-blocks).
+#[test]
+fn an_impl_that_breaks_after_a_traits_impl_keeps_its_pub_members() {
+    let broken = "impl S {\n  pub fn a() -> i64 { 1 }\n\n  pub fn b( -> i64 { 1 }\n}\n";
+    let alone = crate::parse(broken);
+    let after = crate::parse(&format!("impl T for S {{}}\n\n{broken}"));
+    let last = |parse: &crate::Parse| {
+        let tree = crate::sexp::module(&parse.tree());
+        tree[tree.rfind("(impl").expect("an impl")..].to_owned()
+    };
+    assert!(last(&alone).contains("(pub (fn a () () i64 (row) (block 1)))"));
+    assert_eq!(last(&after), last(&alone));
+}
