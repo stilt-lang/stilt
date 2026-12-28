@@ -318,11 +318,13 @@ let rec lex_code st =
     | _ -> lex_punctuation st);
     lex_code st)
 
+let is_before ~line ~col at = compare at (line, col) < 0
+
 (* The tokens before a lexical error: those the file would have if it ended
    just before the error, so with no separator after the last of them (lexical.separators). Tokens lexed inside an interpolation that the error leaves open
    come after the error's position, and are dropped too. *)
 let prefix_before (raw : token list) ~line ~col =
-  let before (t : token) = compare (t.line, t.col) (line, col) < 0 in
+  let before (t : token) = is_before ~line ~col (t.line, t.col) in
   let sentinel = { token = Token.EOF; line; col } in
   List.rev (sentinel :: List.filter before raw)
   |> Lexer_separators.insert_separators
@@ -372,6 +374,9 @@ let tokenize ?(line = 1) ?(col = 1) ~file text =
           {
             tokens = prefix_before st.raw ~line ~col;
             written = written st.raw;
-            comments = comments ();
+            comments =
+              List.filter
+                (fun (c : comment) -> is_before ~line ~col (c.line, c.col))
+                (comments ());
             error = diagnostic code line col message;
           })

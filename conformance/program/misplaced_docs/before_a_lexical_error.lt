@@ -1,0 +1,4 @@
+fn f() -> i64 {
+  /// The next line starts with an error, so it holds no code. //~ ERROR E0100
+  007
+}

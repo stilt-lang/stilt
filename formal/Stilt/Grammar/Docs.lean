@@ -194,9 +194,10 @@ def docToken (ts : List Placed) (r : List DocComment) (next : Option Class) : Se
 
 /-- Whether a run comes before a token. A newline becomes a terminator after the comment that ends
 its line, though the terminator is placed at the token before it (lexical.terminator-insertion,
-lexical.terminator-positions). No written token begins where that one ends. -/
+lexical.terminator-positions). No written token begins where that one ends. The end of the file comes
+after every comment, though it is placed there too. -/
 def precedes (ts : List Placed) (r : List DocComment) (u : Seen) : Bool :=
-  r.head?.any fun d =>
+  u.class_ = .endOfFile || r.head?.any fun d =>
     d.offset < u.offset || (d.line == u.line && ts.all fun t => t.offset != u.offset)
 
 /-- Puts each run before the first token that is after it. -/
@@ -277,7 +278,8 @@ def read (cs : Text) : List Seen :=
   let ds := match (lex cs).2 with
     | none => ds
     | some f => ds.filter (·.offset < f.offset)
-  let us := classify (grammarTokens ts)
+  -- The end is after the last token written, a separator that the parser ignores included.
+  let us := classify (endOfFile ts) (grammarTokens ts)
   let rs := runs ts ds
   merge ts (rs.length + us.length) rs us
 

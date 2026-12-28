@@ -1,0 +1,2 @@
+fn f() {
+  /// Neither the block's `}` nor any code follows. //~ ERROR E0100

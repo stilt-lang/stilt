@@ -121,6 +121,14 @@ example : errorAt (text% "/// A.\n/// B.\nfn f() {}") = none
     ∧ errorAt (text% "fn f() /// A.\n{}") = some ("E0100", 7)
     ∧ errorAt (text% "fn f(); /// A.\nfn g() {}") = some ("E0100", 6) := by decide +kernel
 
+/-- One that no code follows, before a lexical error or the end of the file, is an error at the
+comment. One that a string left open holds comes after that error, and isn't read
+(syntax.doc-comment-placement, syntax.lexical-errors). -/
+example : errorAt (text% "fn f() {\n/// a\n007\n}") = some ("E0100", 9)
+    ∧ errorAt (text% "fn f() {\n/// a\n") = some ("E0100", 9)
+    ∧ errorAt (text% "fn f() {}\n/// a\n007") = some ("E0100", 10)
+    ∧ errorAt (inBody (text% "\"a{b /// c")) = some ("E0005", 9) := by decide +kernel
+
 /-- An example is an expression, and its error is at its place in the file (syntax.doc-examples). -/
 example : errorAt (text% "/// ex: f() == 1\nfn f() -> i64 { 1 }") = none
     ∧ errorAt (text% "/// ex: f( == 1\nfn f() -> i64 { 1 }") = some ("E0100", 11) := by decide +kernel
@@ -133,6 +141,7 @@ example : errorAt (text% "fn f( {}\n\"a") = some ("E0100", 6)
     ∧ errorAt (text% "fn f()\n`") = some ("E0002", 7) := by decide +kernel
 
 /-- An error at the end of a file is after its last token (syntax.inserted-token-positions). -/
-example : errorAt (text% "fn f(\n\n") = some ("E0100", 5) := by decide +kernel
+example : errorAt (text% "fn f(\n\n") = some ("E0100", 5)
+    ∧ errorAt (text% "fn f() {;; ") = some ("E0100", 10) := by decide +kernel
 
 end Stilt.Grammar.Examples

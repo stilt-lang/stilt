@@ -98,6 +98,13 @@ example : seen (text% "f()\nwithout alloc") = [text% "f", text% "(", text% ")", 
     ∧ seen (text% "f()\nwithout\nalloc") = [text% "f", text% "(", text% ")", text% ";",
       text% "without", text% ";", text% "alloc"] := by decide +kernel
 
+/-- A file nests 256 levels and no more. The levels are counted up to its first lexical error, so
+those that a string left open holds don't count (lexical.nesting). -/
+example : tokenize (List.replicate 257 '(') = .nesting 256
+    ∧ tokenize (text% "f(\"{" ++ List.replicate 300 '(')
+      = .tokens [⟨.lower ['f'], 0, 1, 1⟩, ⟨.punct .lparen, 1, 1, 1⟩]
+        (some ⟨.unterminatedString, 2⟩) := by decide +kernel
+
 /-- A line that begins with `@` gets no terminator (lexical.terminator-insertion). -/
 example : seen (text% "@a\nb") = [text% "@", text% "a", text% "b"] := by decide +kernel
 

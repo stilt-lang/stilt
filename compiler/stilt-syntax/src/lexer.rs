@@ -50,8 +50,8 @@ pub(crate) struct LexError {
     /// The text in error, which starts at `position`.
     pub(crate) range: TextRange,
     pub(crate) message: String,
-    /// How many tokens the lexer had made when it found the error. They are the tokens that
-    /// the Reference's lexer, which stops at the error, would have made.
+    /// How many tokens start before the error. The lexer has made more of them when the error is at
+    /// the quote of a literal left open, whose interpolations it has read.
     pub(crate) tokens_before: usize,
 }
 
@@ -260,7 +260,9 @@ impl Lexer<'_> {
                     TextSize::from(to_u32(end)),
                 ),
                 message: message.into(),
-                tokens_before: self.tokens.len(),
+                tokens_before: self
+                    .tokens
+                    .partition_point(|t| (t.start as usize) < at.offset),
             });
         }
     }

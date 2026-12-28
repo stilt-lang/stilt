@@ -84,8 +84,9 @@ theorem classifyFrom_shape {ts ts' : List Placed} (h : ts.map Placed.tok = ts'.m
       rw [this]
       rfl
 
-theorem classify_shape {ts ts' : List Placed} (h : ts.map Placed.tok = ts'.map Placed.tok) :
-    (classify ts).map Seen.shape = (classify ts').map Seen.shape := by
+theorem classify_shape {eof eof' : Nat × Nat} {ts ts' : List Placed}
+    (h : ts.map Placed.tok = ts'.map Placed.tok) :
+    (classify eof ts).map Seen.shape = (classify eof' ts').map Seen.shape := by
   simp [classify, classifyFrom_shape h, Seen.shape]
 
 theorem classes_spec (quoted : Bool) (t : Tok) (ts : List Tok) :
@@ -134,7 +135,8 @@ theorem written_classifyFrom (b : List Tok) (qs : List Bool) (ts : List Placed) 
     · simp [hc]
 
 /-- The tokens of a text are those that its tree is written with. -/
-theorem written_classify (ts : List Placed) : written (classify ts) = ts.map Placed.tok := by
+theorem written_classify (eof : Nat × Nat) (ts : List Placed) :
+    written (classify eof ts) = ts.map Placed.tok := by
   have := written_classifyFrom [] [] ts
   simp only [written] at this
   simp [classify, written, this]
@@ -313,9 +315,10 @@ theorem insert_line {ts : List Placed} {l : Nat} (h : ∀ t ∈ ts, t.line = l)
 /-! ## The round trip -/
 
 theorem read_plain {cs : Text} {ps : List Piece} (hl : Lexes {} cs ps)
-    (hd : docComments 0 1 ps = []) : read cs = classify (grammarTokens (place 0 1 ps)) := by
+    (hd : docComments 0 1 ps = []) :
+    read cs = classify (endOfFile (place 0 1 ps)) (grammarTokens (place 0 1 ps)) := by
   simp only [read, placed, lexes_iff.2 hl, before, hd, runs]
-  cases (classify (grammarTokens (place 0 1 ps))).length <;> rfl
+  cases (classify (endOfFile (place 0 1 ps)) (grammarTokens (place 0 1 ps))).length <;> rfl
 
 /-- A file that has a tree has no error before it. -/
 theorem parseFile_eq_tree {cs : Text} {f : Forest Term Name Seen} (h : parseFile cs = .tree f) :
@@ -329,12 +332,14 @@ theorem parseFile_eq_tree {cs : Text} {f : Forest Term Name Seen} (h : parseFile
     · cases h
     · rename_i he hf
       cases h
-      refine ⟨hn, ?_, hf⟩
-      have := (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 he).1).1
-      unfold lexicalErrors at this
-      split at this
-      · assumption
-      · cases this
+      have hlex : (lex cs).2 = none := by
+        have := (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 he).1).1
+        unfold lexicalErrors at this
+        split at this
+        · assumption
+        · cases this
+      rw [hlex] at hn
+      exact ⟨hn, hlex, hf⟩
     · cases h
 
 /-- A file whose tree is `f`, and that has no doc comment, has the same tree when it is written as
@@ -378,12 +383,13 @@ theorem print_parse {cs : Text} {f : Forest Term Name Seen} (h : parseFile cs = 
   have hshallow : tooDeep (place 0 1 qs) = none := by
     rw [tooDeep_eq_none] at hdeep ⊢
     rwa [marks_eq, place_tokens, hqt, marks_solid, hsolid, ← marks_solid, ← htoks, ← marks_eq]
-  obtain ⟨f', hf', hmap⟩ := parseAs_shape (classify_shape (hsame.symm : gs = _)) htree
+  obtain ⟨f', hf', hmap⟩ :=
+    parseAs_shape (classify_shape (eof' := endOfFile (place 0 1 qs)) (hsame.symm : gs = _)) htree
   refine ⟨f', ?_, hmap⟩
   have hprint : print f = render gs := by rw [print, hwritten]
   have hlex := lexes_iff.2 hq
   rw [hprint]
-  simp [parseFile, placed, hlex, hshallow, read_plain hq hdocs, hf', hdocs, lexicalErrors,
+  simp [parseFile, placed, before, hlex, hshallow, read_plain hq hdocs, hf', hdocs, lexicalErrors,
     grammarErrors]
 
 end Stilt.Grammar

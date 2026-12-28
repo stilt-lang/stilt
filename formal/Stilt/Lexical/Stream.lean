@@ -37,7 +37,7 @@ def before (fault : Option Fault) (ts : List Placed) : List Placed :=
 def grammarTokens (ts : List Placed) : List Placed := drop Placed.tok (insert ts)
 
 def tokenize (cs : Text) : Outcome :=
-  match tooDeep (placed cs) with
+  match tooDeep (before (lex cs).2 (placed cs)) with
   | some t => .nesting t.offset
   | none => .tokens (grammarTokens (before (lex cs).2 (placed cs))) (lex cs).2
 
@@ -46,6 +46,53 @@ def tokenizeFile (b : ByteArray) : Outcome :=
   match Source.read b with
   | .error i => .source i
   | .ok cs => tokenize cs
+
+/-- `Reading cs ps e`: by the rules, the text `cs` is the pieces `ps` up to its first lexical error
+`e`, or to its end when it has none. -/
+def Reading (cs : Text) (ps : List Piece) : Option Fault → Prop
+  | none => Lexes {} cs ps
+  | some f => Fails {} cs ps f
+
+theorem lex_eq {cs : Text} {ps : List Piece} {e : Option Fault} :
+    lex cs = (ps, e) ↔ Reading cs ps e := by
+  cases e with
+  | none => exact lexes_iff
+  | some f => exact fails_iff
+
+/-- The tokens before an error are those that begin before its place. -/
+theorem mem_before {e : Option Fault} {ts : List Placed} {t : Placed} :
+    t ∈ before e ts ↔ t ∈ ts ∧ ∀ f, e = some f → t.offset < f.offset := by
+  cases e <;> simp [before]
+
+/-- **What it is to nest too deep** (lexical.nesting): among the tokens before the file's first
+lexical error, in order, some token opens a level with 256 open, and none before it does. The error
+is where that token begins (`tooDeep_token`). -/
+theorem tokenize_eq_nesting {cs : Text} {ps : List Piece} {e : Option Fault} (h : Reading cs ps e)
+    {o : Nat} : tokenize cs = .nesting o ↔ ∃ x t y, before e (place 0 1 ps) = x ++ t :: y
+      ∧ Shallow (marks x) ∧ ¬ Shallow (marks (x ++ [t])) ∧ t.offset = o := by
+  simp only [tokenize, placed, lex_eq.2 h]
+  constructor
+  · intro ht
+    split at ht
+    · rename_i t hd
+      obtain ⟨x, y, hx, hs, hn⟩ := tooDeep_eq_some.1 hd
+      exact ⟨x, t, y, hx, hs, hn, by simpa using ht⟩
+    · cases ht
+  · rintro ⟨x, t, y, hx, hs, hn, rfl⟩
+    rw [tooDeep_eq_some.2 ⟨x, y, hx, hs, hn⟩]
+
+/-- Any other file is parsed: the parser reads the tokens before the first lexical error
+(syntax.lexical-errors). -/
+theorem tokenize_eq_tokens {cs : Text} {ps : List Piece} {e e' : Option Fault}
+    (h : Reading cs ps e) {ts : List Placed} : tokenize cs = .tokens ts e' ↔
+      Shallow (marks (before e (place 0 1 ps))) ∧ ts = grammarTokens (before e (place 0 1 ps))
+        ∧ e' = e := by
+  simp only [tokenize, placed, lex_eq.2 h, ← tooDeep_eq_none]
+  split
+  · rename_i t hd
+    simp [hd]
+  · rename_i hd
+    simp [hd, eq_comm]
 
 /-- The place of the end of a file: just after its last token (lexical.terminator-positions). -/
 def endOfFile (ts : List Placed) : Nat × Nat :=
@@ -78,7 +125,8 @@ theorem tokens_unique {cs : Text} {ps : List Piece} {out : List Placed} {ts : Li
 /-- A text with no lexical error is read whole. -/
 theorem tokenize_eq {cs : Text} {ps : List Piece} (h : Lexes {} cs ps)
     (hd : tooDeep (placed cs) = none) : tokenize cs = .tokens (grammarTokens (place 0 1 ps)) none := by
-  simp only [tokenize, hd]
-  simp [before, placed, lexes_iff.2 h]
+  have hb : before (lex cs).2 (placed cs) = placed cs := by rw [lexes_iff.2 h]; rfl
+  simp only [tokenize, hb, hd]
+  simp [placed, lexes_iff.2 h]
 
 end Stilt.Lexical

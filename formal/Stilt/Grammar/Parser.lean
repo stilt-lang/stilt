@@ -63,7 +63,8 @@ def example? (w : Text) : Option (Bool × Nat × Text) :=
 /-- Parses a text as a whole expression. The end of the text is no token of an expression, so the
 parser reads the tokens before it. -/
 def parseExample (cs : Text) : Grammar.Answer Term Name Seen × List Seen :=
-  let us := classify (grammarTokens (before (lex cs).2 (placed cs)))
+  let ts := before (lex cs).2 (placed cs)
+  let us := classify (endOfFile ts) (grammarTokens ts)
   (parseAs (.expr .fallback false) us.dropLast, us.drop (us.length - 1))
 
 /-- The errors of a doc comment's example, whose text begins after the comment's `///`. -/
@@ -80,7 +81,7 @@ def exampleErrors (d : DocComment) : List Error :=
 
 /-- Parses a file's text. A file that nests too deep isn't parsed. -/
 def parseFile (cs : Text) : Parsed :=
-  match tooDeep (placed cs) with
+  match tooDeep (before (lex cs).2 (placed cs)) with
   | some t => .error ⟨"E0008", t.offset, t.line⟩
   | none =>
     let answer := parseAs .file (read cs)

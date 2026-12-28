@@ -147,9 +147,9 @@ def classifyFrom : (before : List Tok) → (qs : List Bool) → List Placed → 
         (fun c => { class_ := c, tok := t.tok, offset := t.offset, line := t.line })
       ++ classifyFrom (t.tok :: before.take 1) (quotes before t.tok qs) ts
 
-/-- The tokens of a text as the parser reads them, with its end after the last. -/
-def classify (ts : List Placed) : List Seen :=
-  let eof := endOfFile ts
+/-- The tokens of a text as the parser reads them, and its end after the last. The end is at `eof`,
+after so many characters and on such a line. -/
+def classify (eof : Nat × Nat) (ts : List Placed) : List Seen :=
   classifyFrom [] [] ts ++ [{ class_ := .endOfFile, tok := .sep, offset := eof.1, line := eof.2 }]
 
 end Stilt.Grammar

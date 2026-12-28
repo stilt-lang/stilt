@@ -567,7 +567,7 @@ Tests: [lexical/end_of_file_error.lt](../conformance/lexical/end_of_file_error.l
 <a id="syntax.lexical-errors"></a>
 The parser reads the tokens before the first lexical error, without any separator that [lexical.terminator-insertion](02-lexical.md#lexical.terminator-insertion) would insert after the last of them. If it accepts all of them, the lexical error is reported.
 
-Tests: [protocol/syntax_errors_per_part/grammar_before_lexical.lt](../conformance/protocol/syntax_errors_per_part/grammar_before_lexical.lt), [protocol/syntax_errors_per_part/lexical_before_grammar.lt](../conformance/protocol/syntax_errors_per_part/lexical_before_grammar.lt), [lexical/malformed_integers/](../conformance/lexical/malformed_integers/).
+Tests: [protocol/syntax_errors_per_part/grammar_before_lexical.lt](../conformance/protocol/syntax_errors_per_part/grammar_before_lexical.lt), [protocol/syntax_errors_per_part/lexical_before_grammar.lt](../conformance/protocol/syntax_errors_per_part/lexical_before_grammar.lt), [lexical/malformed_integers/](../conformance/lexical/malformed_integers/), [lexical/unterminated_strings/](../conformance/lexical/unterminated_strings/), [program/misplaced_docs/](../conformance/program/misplaced_docs/).
 
 <a id="syntax.first-error"></a>
 A part's first syntax error is the earliest, by line and then by column, of these errors:
