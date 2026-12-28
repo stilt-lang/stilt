@@ -180,6 +180,13 @@ let communicate input (w, out_r, err_r) =
 
 let pipe () = Unix.pipe ~cloexec:true ()
 
+(* Runs [f], and closes [open_] when it fails. *)
+let or_closing open_ f =
+  try f ()
+  with e ->
+    List.iter Unix.close open_;
+    raise e
+
 let register child =
   count := Int64.add !count 1L;
   Hashtbl.replace children !count child;
@@ -196,14 +203,14 @@ let run ~mode ~input ~program ~file ~args ~env ~dir =
   let go = spawn ~program ~file ~args ~env ~dir in
   match mode with
   | 0 ->
-      let in_r, in_w = pipe ()
-      and out_r, out_w = pipe ()
-      and err_r, err_w = pipe () in
+      let in_r, in_w = pipe () in
+      let out_r, out_w = or_closing [ in_r; in_w ] pipe in
+      let err_r, err_w = or_closing [ in_r; in_w; out_r; out_w ] pipe in
       let pid =
-        Fun.protect
-          ~finally:(fun () -> List.iter Unix.close [ in_r; out_w; err_w ])
-          (fun () -> go (in_r, out_w, err_w))
+        or_closing [ in_r; in_w; out_r; out_w; err_r; err_w ] (fun () ->
+            go (in_r, out_w, err_w))
       in
+      List.iter Unix.close [ in_r; out_w; err_w ];
       let captured = communicate input (in_w, out_r, err_r) in
       ended program (status_of (await pid)) captured
   | 1 ->
@@ -211,12 +218,13 @@ let run ~mode ~input ~program ~file ~args ~env ~dir =
         (status_of (await (go (Unix.stdin, Unix.stdout, Unix.stderr))))
         ("", "")
   | _ ->
-      let in_r, in_w = pipe () and out_r, out_w = pipe () in
+      let in_r, in_w = pipe () in
+      let out_r, out_w = or_closing [ in_r; in_w ] pipe in
       let pid =
-        Fun.protect
-          ~finally:(fun () -> List.iter Unix.close [ in_r; out_w ])
-          (fun () -> go (in_r, out_w, Unix.stderr))
+        or_closing [ in_r; in_w; out_r; out_w ] (fun () ->
+            go (in_r, out_w, Unix.stderr))
       in
+      List.iter Unix.close [ in_r; out_w ];
       let output =
         { chan = Some (Unix.in_channel_of_descr out_r); kept = ""; at = 0 }
       in

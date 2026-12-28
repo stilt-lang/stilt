@@ -1,0 +1,50 @@
+//~ rule: std.http-messages
+//~ stdout:
+//~ | [5] hello
+//~ | [0000000000000005] hello
+//~ | [0000000000000000000000000000000000000005] hello
+//~ | [5;name=value] hello
+//~ | [ 5 ;name] hello
+//~ | [00A] hello, all
+//~ | [00a] hello, all
+//~ | [] Message("chunk")
+//~ | [ ] Message("chunk")
+//~ | [;5] Message("chunk")
+//~ | [+5] Message("chunk")
+//~ | [0x5] Message("chunk")
+//~ | [5 5] Message("chunk")
+//~ | [4] Message("chunk")
+//~ | [7] Message("chunk")
+//~ | [7fffffffffffffff] Message("chunk")
+//~ | [8000000000000005] Message("chunk")
+//~ | [10000000000000005] Message("chunk")
+
+use std.http
+use std.io
+use std.net
+
+// The body of a response in one chunk that `size` announces and `text` fills, or the error.
+fn body(inout listener: net.Listener, size: str, text: str) -> str / {io, raise<io.IoError>} {
+  var client = try net.connect("127.0.0.1", listener.port())
+  try client.write("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{size}\r\n{text}\r\n0\r\n\r\n")
+  client.close_write()
+  var served = try listener.accept()
+  served.closing(|inout s| {
+    try http.read_response(inout s, "GET").body catch e because "the test prints it" => "{e}"
+  })
+}
+
+// A chunk's size is any number of hexadecimal digits, in either case, and the number they write
+// is the number of its bytes.
+fn main() / {io, raise<io.IoError>} {
+  var listener = try net.listen("127.0.0.1", 0)
+  for size in [
+    "5", "0000000000000005", "0000000000000000000000000000000000000005", "5;name=value", " 5 ;name",
+  ] { print("[{size}] {try body(inout listener, size, "hello")}") }
+  for size in ["00A", "00a"] { print("[{size}] {try body(inout listener, size, "hello, all")}") }
+  for size in [
+    "", " ", ";5", "+5", "0x5", "5 5", "4", "7", "7fffffffffffffff", "8000000000000005",
+    "10000000000000005",
+  ] { print("[{size}] {try body(inout listener, size, "hello")}") }
+  listener.close()
+}

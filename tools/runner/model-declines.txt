@@ -68,6 +68,7 @@ conformance/generics/arrays_of_values_without_fields.lt
 conformance/generics/large_array.lt
 conformance/handlers/operations_on_values_without_fields.lt
 conformance/handlers/overflow_in_a_body.lt
+conformance/http/chunk_sizes.lt
 conformance/http/exchange.lt
 conformance/http/raising_handler.lt
 conformance/http/urls.lt

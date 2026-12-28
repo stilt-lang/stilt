@@ -21,7 +21,7 @@
  (with-stdout-to
   out_of_descriptors.output
   (system
-   "ulimit -n 32; %{exe:../bin/main.exe} run %{dep:out_of_descriptors.lt}")))
+   "printf '#!/nowhere\\n' > unrunnable; chmod +x unrunnable; ulimit -n 32; %{exe:../bin/main.exe} run %{dep:out_of_descriptors.lt}")))
 
 (rule
  (alias runtest)

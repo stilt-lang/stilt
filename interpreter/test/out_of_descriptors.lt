@@ -1,8 +1,10 @@
 use std.io
 use std.net
+use std.process
 
 // Opens sockets until the system has no descriptor left, which std.net-listeners counts among
-// the other failures. One that closes makes room for the next.
+// the other failures. One that closes makes room for the next. A command that can't start keeps no
+// descriptor: neither when there are too few for its pipes, nor when the system can't run its file.
 fn main() / {io, raise<io.IoError>} {
   var held: List<net.Listener> = []
   let refused = try {
@@ -22,4 +24,20 @@ fn main() / {io, raise<io.IoError>} {
   var client = try net.connect("127.0.0.1", port)
   client.close()
   print("connected")
+  for i in 2..5 { held[i].close() }
+  for _ in 0..3 { print(started("true")) }
+  for i in 2..5 { held[i] = try net.listen("127.0.0.1", 0) }
+  print("listening")
+  for i in 2..12 { held[i].close() }
+  for _ in 0..20 { if started("./unrunnable") == "started" { print("started") } }
+  for i in 2..12 { held[i] = try net.listen("127.0.0.1", 0) }
+  print("listening")
+}
+
+fn started(program: str) -> str / io {
+  try {
+    let _ = process.run(program, [])
+    "started"
+  }
+    catch e because "the test prints it" => "{e}"
 }

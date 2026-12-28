@@ -257,11 +257,14 @@ fn read_chunks(inout conn: net.Stream) -> str / {io, raise<Error>} {
   str.from_utf8_lossy(bytes)
 }
 
+// The number that hexadecimal digits write, or `None` for one from 2^63, which
+// no connection has the bytes for.
 fn hex_number(text: str) -> Option<i64> {
-  if text.is_empty() || text.len() > 15 { return None }
+  if text.is_empty() { return None }
   var n = 0
   for b in text.bytes() {
     let digit = if b >= 48 && b <= 57 { b - 48 } else if b >= 97 && b <= 102 { b - 87 } else if b >= 65 && b <= 70 { b - 55 } else { return None }
+    if n >= 1 << 59 { return None }
     n = n * 16 + digit.to_i64()
   }
   Some(n)

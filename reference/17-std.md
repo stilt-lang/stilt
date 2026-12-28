@@ -591,13 +591,13 @@ Tests: [http/messages.lt](../conformance/http/messages.lt).
 
 `read_request(inout conn)` reads a request line of three parts separated by single spaces, the last starting with `HTTP/1.`, or raises `Message("request line")`. `read_response(inout conn, method)` reads a status line, or raises `Message("status line")`. The status line is a version starting with `HTTP/1.`, a space and a code of three ASCII digits, then nothing or a space and a reason, which it drops. Each then reads headers up to an empty line, or raises `Message("header")`. Each header is `name:value`, with a name that isn't empty and holds no whitespace at its ends, and a value trimmed of ASCII whitespace. Each then reads a body:
 
-- When `Transfer-Encoding` is `chunked`, in any case, it reads chunks up to a chunk of size 0, or raises `Message("chunk")`. Each chunk is a size in hexadecimal digits, with what follows a `;` dropped, then that many bytes and an empty line. After the chunk of size 0, trailing headers are read and dropped.
+- When `Transfer-Encoding` is `chunked`, in any case, it reads chunks up to a chunk of size 0, or raises `Message("chunk")`. Each chunk is a size in hexadecimal digits, with what follows a `;` and the ASCII whitespace around the size dropped, then that many bytes and an empty line. After the chunk of size 0, trailing headers are read and dropped.
 - Otherwise, when there is a `Content-Length`, it reads that many bytes. It raises `Message("Content-Length")` unless `str.to_i64` reads the length as an integer from 0, and `Message("body")` when the connection ends first.
 - Otherwise, a request has no body, and a response's body is what the connection reads until its end.
 
 A response to `HEAD`, and one with a status of 1xx, 204 or 304, has no body. A connection that ends before a part that the message needs raises `Message` with that part.
 
-Tests: [http/exchange.lt](../conformance/http/exchange.lt), [http/messages.lt](../conformance/http/messages.lt).
+Tests: [http/chunk_sizes.lt](../conformance/http/chunk_sizes.lt), [http/exchange.lt](../conformance/http/exchange.lt), [http/messages.lt](../conformance/http/messages.lt).
 
 <a id="std.http-client"></a>
 `http.send(request, url)` connects to the host and the port of `url`. It writes `request` with the target of `url` in place of its own, and with the headers `Host`, the authority of `url`, and `Connection: close` before its own. It then reads the response to the request's method, and closes the connection, also when writing the request or reading the response raises. `http.get(url)` sends `Request.new("GET", "")`. `http.post(url, content_type, body)` sends a `POST` with the header `Content-Type: content_type` and `body`. A URL is `http://`, its scheme in any case, then an authority and a target:
