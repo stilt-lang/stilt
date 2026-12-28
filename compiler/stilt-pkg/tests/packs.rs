@@ -102,6 +102,19 @@ fn a_delta_whose_base_is_itself_is_corrupt() {
 }
 
 #[test]
+fn a_base_further_back_than_a_number_holds_is_corrupt() {
+    // Seven bits a byte: ten bytes make the largest `usize`, and an eleventh follows.
+    let mut delta = header(6, 3);
+    delta.extend([0xfe; 9]);
+    delta.extend([0xff, 0]);
+    delta.extend(compress_to_vec_zlib(&[0, 0, 0], 6));
+    let (data, offsets) = pack(&[delta]);
+    assert!(read_sent(&data).is_err());
+    let index = index(&[(id(1), offsets[0])]);
+    assert!(read_indexed(index, data).is_err());
+}
+
+#[test]
 fn deltas_based_on_each_other_end() {
     let delta_on = |base: Id| {
         let mut object = header(7, 3);

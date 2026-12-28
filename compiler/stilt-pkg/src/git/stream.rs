@@ -21,12 +21,17 @@ impl Loaded {
     pub(super) fn count(&self) -> usize {
         self.objects.len()
     }
+
+    /// The object `id`, which a pack may hold many deltas against.
+    fn get(&self, id: Id) -> Result<&(Kind, Vec<u8>), String> {
+        (self.objects.get(&id))
+            .ok_or_else(|| format!("the repository sent no object {}", super::to_hex(&id)))
+    }
 }
 
 impl Objects for Loaded {
     fn object(&self, id: Id) -> Result<(Kind, Vec<u8>), String> {
-        (self.objects.get(&id).cloned())
-            .ok_or_else(|| format!("the repository sent no object {}", super::to_hex(&id)))
+        self.get(id).cloned()
     }
 }
 
@@ -65,8 +70,8 @@ pub(super) fn read(pack: &[u8]) -> Result<Loaded, String> {
         at += used;
         let (kind, data) = match base {
             Some(id) => {
-                let (kind, base) = loaded.object(id)?;
-                (kind, apply(&base, &data).ok_or_else(corrupt)?)
+                let (kind, base) = loaded.get(id)?;
+                (*kind, apply(base, &data).ok_or_else(corrupt)?)
             }
             None => (whole(kind).ok_or_else(corrupt)?, data),
         };
@@ -100,7 +105,7 @@ fn offset(pack: &[u8], at: &mut usize) -> Option<usize> {
     while byte & 0x80 != 0 {
         *at += 1;
         byte = *pack.get(*at)?;
-        back = ((back + 1) << 7) | usize::from(byte & 0x7f);
+        back = back.checked_add(1)?.checked_mul(128)? | usize::from(byte & 0x7f);
     }
     *at += 1;
     Some(back)
