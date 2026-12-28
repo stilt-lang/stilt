@@ -6,6 +6,7 @@ import Stilt.Grammar.FirstError
 import Stilt.Grammar.Heads
 import Stilt.Grammar.Operators
 import Stilt.Grammar.Parser
+import Stilt.Grammar.PartLaws
 import Stilt.Grammar.Placement
 import Stilt.Grammar.Precedence
 import Stilt.Grammar.Readings
