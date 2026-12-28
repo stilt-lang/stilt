@@ -48,6 +48,16 @@ let rec expr cx (e : Tast.expr) =
       marked_call cx r (fun () -> call cx e callee targs args)
   | Call_value (f, args) ->
       marked_call cx (fn_row f.ty) (fun () -> call_value cx f args e.ty)
+  | Unary _ | Binary _ -> operator cx e
+  | Closure (ps, _, body) -> closure cx e ps body
+  | Block b -> block cx b
+  | Comptime x -> expr cx x
+  | _ -> control cx e
+
+(* An operator on its operands: the calculus's, or the function of the impl it goes through
+   (traits.operators). *)
+and operator cx (e : Tast.expr) =
+  match e.desc with
   | Unary (_, x) when is_never x.ty ->
       (* declarations.never: an operand that never gives a value leaves the operator
          nothing to apply to, as in [-return x]. *)
@@ -63,10 +73,7 @@ let rec expr cx (e : Tast.expr) =
   | Binary (b, x, y) when Model_impls.through_impls cx b x.ty ->
       Model_impls.binary cx b x.ty (expr cx x) (expr cx y)
   | Binary (b, x, y) -> binary_at cx b x.ty y.ty (expr cx x) (expr cx y)
-  | Closure (ps, _, body) -> closure cx e ps body
-  | Block b -> block cx b
-  | Comptime x -> expr cx x
-  | _ -> control cx e
+  | _ -> outside "an operator"
 
 and control cx (e : Tast.expr) =
   let otherwise = function None -> unit_e | Some x -> expr cx x in
@@ -140,10 +147,6 @@ and try_catch cx (e : Tast.expr) x c =
   tag "tryCatch"
     [ operand (); ty cx c.error; Str (var_name error); handler; ty cx e.ty ]
 
-(* A constant's value, a constant expression of literals, tuples, lists,
-   records and variants (declarations.constant-expressions), stands where it is
-   read: evaluating it there gives the value, and the panic of a unary [-] that
-   overflows at its first use (declarations.constant-evaluation). *)
 and for_loop cx e p it b = Model_bodies.for_loop (bodies cx) cx e p it b
 
 and call cx (e : Tast.expr) callee targs args =
