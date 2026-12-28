@@ -229,12 +229,16 @@ pub(crate) fn only_named(node: &SyntaxNode) -> bool {
                     no_params || broken_result
                 })
         }
-        // A trait whose head broke before its block's `{`, so that the parser read no member.
+        // A trait whose head broke before its block's `{`, so that the parser read no member. An
+        // invalid escape leaves its string as it is, which no whole head holds.
         SyntaxKind::TRAIT
             if node
                 .children_with_tokens()
                 .take_while(|e| e.kind() != SyntaxKind::L_CURLY)
-                .any(|e| e.kind() == SyntaxKind::ERROR) =>
+                .any(|e| {
+                    use SyntaxKind::{ERROR, STRING, STRING_HEAD};
+                    matches!(e.kind(), ERROR | STRING | STRING_HEAD)
+                }) =>
         {
             true
         }

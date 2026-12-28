@@ -6,12 +6,28 @@ trait Chooser` { //~ ERROR E0002
   fn choose(self) -> i64
 }
 
+trait Picker "\q" { //~ ERROR E0006
+  fn pick(self) -> i64
+}
+
+trait Sorter "\q{1}" { //~ ERROR E0006
+  fn sort(self) -> i64
+}
+
 type Wallet = { cents: i64 }
 
 impl Chooser for Wallet {
   fn choose(self) -> i64 { self.cents }
 
   fn other(self) -> i64 { 2 }
+}
+
+impl Picker for Wallet {
+  fn pick(self) -> i64 { self.cents }
+}
+
+impl Sorter for Wallet {
+  fn sort(self) -> i64 { self.cents }
 }
 
 fn main() {}
