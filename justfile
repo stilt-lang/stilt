@@ -1147,8 +1147,8 @@ debuggers: build
 # the debug back end and the reference interpreter, a tenth of them under the release back end too, 20,000
 # programs of loops and of writes in place under the release back end, every run
 # test of the conformance suite as a release build, commands answered by engines, the Lean model
-# of the syntax, the whole matrix of hosts and targets, the conformance suite and the generated
-# programs under the sanitizers, and the debuggers on Linux.
+# of the syntax, programs with a mistake in the Lean model, the whole matrix of hosts and targets, the
+# conformance suite and the generated programs under the sanitizers, and the debuggers on Linux.
 [doc('Run the long checks: a million generated programs, the matrix, sanitizers and debuggers.')]
 [group('differential')]
 nightly count="1000000":
@@ -1156,6 +1156,7 @@ nightly count="1000000":
     {{ runner }} --impl tools/runner/release.sh --kinds run --logs target/run-logs
     just engine
     just formal-syntax
+    just formal-mutants
     just cross
     just sanitizers
     STILT_SANITIZER=thread just sanitizers
@@ -1475,6 +1476,16 @@ formal-syntax: build
         --from target/formal-syntax-examples --out target/formal-syntax-broken
     {{ runner }} --impl {{ compiler }} --parse formal/.lake/build/bin/stilt-syntax --logs target/formal-syntax-logs \
         target/formal-syntax-generated target/formal-syntax-broken
+
+# Check that the Lean model refuses programs with a mistake: tools/runner/mutants puts one fault of each
+# kind in the programs of the suite that the reference interpreter exports and the model derives
+# accepted, and `stilt-mutants` judges each. It fails for a program that is still derived, unless
+# tools/runner/mutants/explained.txt gives the reason. `just nightly` runs it.
+[doc('Check that the Lean model refuses programs with one mistake each.')]
+[group('differential')]
+formal-mutants *options: build
+    cd formal && lake build --wfail stilt-mutants
+    python3 -B tools/runner/mutants _build/install/default/bin/stilt-ref formal/.lake/build/bin/stilt-mutants {{ options }}
 
 # Map the Lean model (tools/proof-map/README.md) into target/proof-map/map.json, which
 # the site's proof map shows: every declaration with what its statement and proof use,

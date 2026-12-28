@@ -16,3 +16,7 @@ root = "Main"
 [[lean_exe]]
 name = "stilt-syntax"
 root = "SyntaxMain"
+
+[[lean_exe]]
+name = "stilt-mutants"
+root = "MutantsMain"

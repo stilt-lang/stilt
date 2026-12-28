@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check that Lean compiles every file of the model.
 
-`reached.py FORMAL` follows the imports from the roots that `just formal` builds, `Stilt.lean` and
-the programs' `Main.lean` and `SyntaxMain.lean`, and fails when a file of `Stilt/` isn't reached:
+`reached.py FORMAL` follows the imports from `Stilt.lean` and from the roots of the programs,
+`Main.lean`, `SyntaxMain.lean` and `MutantsMain.lean`, and fails when a file of `Stilt/` isn't reached:
 `lake build` leaves such a file out without a word, so nothing would check its proofs. It also
 fails when `Stilt.lean` imports a module that another of its imports brings in, so that the file
 stays a list of the model's ends.
@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOTS = ["Stilt", "Main", "SyntaxMain"]
+ROOTS = ["Stilt", "Main", "SyntaxMain", "MutantsMain"]
 
 
 def main() -> None:
