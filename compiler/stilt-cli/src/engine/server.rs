@@ -139,11 +139,12 @@ pub(crate) fn serve(path: &Path, idle: u64, record: bool) -> ExitCode {
         idle: Duration::from_secs(idle),
     });
     let watcher = Arc::clone(&engine);
-    std::thread::spawn(move || watcher.watch_idle());
+    stilt_db::parallel::detached(move || watcher.watch_idle()).expect("a thread for the engine");
     // A process of another user gets no answer (engines.private).
     for stream in listener.incoming().flatten().filter(private::same_user) {
         let engine = Arc::clone(&engine);
-        std::thread::spawn(move || engine.answer(&stream));
+        // Without a thread, the stream closes, and the command runs in its own process.
+        let _ = stilt_db::parallel::detached(move || engine.answer(&stream));
     }
     drop(lock);
     ExitCode::SUCCESS

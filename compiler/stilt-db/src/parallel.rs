@@ -11,9 +11,11 @@ use crate::Db;
 
 mod alongside;
 mod stacks;
+mod unjoined;
 
 pub use alongside::{Early, map_costly_alongside};
 pub use stacks::deep;
+pub use unjoined::{detached, unjoined};
 
 /// Below this many items, threads cost more than they save.
 const AT_LEAST: usize = 64;
@@ -196,5 +198,5 @@ where
 /// compile-time-code-rebuilds). When no thread can start, the calling thread frees it.
 pub fn free<T: Send + 'static>(value: T) {
     // A thread that doesn't start drops its closure, and the value with it, here.
-    let _ = thread::Builder::new().spawn(move || drop(value));
+    let _ = detached(move || drop(value));
 }

@@ -10,6 +10,7 @@ use std::sync::mpsc::{self, Sender};
 
 use serde_json::{Value, json};
 
+use crate::detached::detached;
 use crate::jobs::{Finished, Jobs};
 use crate::text::{Lines, offset, path, uri};
 use crate::{Backend, Diagnostic, convert, transport};
@@ -68,7 +69,7 @@ where
 {
     let (send, messages) = mpsc::channel();
     let reader = send.clone();
-    std::thread::spawn(move || {
+    detached(move || {
         let mut input = input;
         loop {
             let (incoming, last) = match transport::read(&mut input) {
@@ -80,7 +81,7 @@ where
                 break;
             }
         }
-    });
+    })?;
     let mut server = Server {
         output,
         backend,

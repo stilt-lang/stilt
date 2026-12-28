@@ -50,14 +50,16 @@ pub(crate) fn compile(
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
     std::thread::scope(|scope| {
         for _ in 0..threads.min(missing.len()) {
-            scope.spawn(|| {
+            let builder = std::thread::Builder::new();
+            stilt_db::parallel::unjoined(builder, scope, || {
                 while let Some((i, key)) = missing.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let object = (one(cc, &flags, &sources[*i], dir))
                         .map(|object| keep(&object, cache, key));
                     let mut compiled = compiled.lock().unwrap_or_else(PoisonError::into_inner);
                     compiled.push((*i, object));
                 }
-            });
+            })
+            .expect("a thread for the C compiler");
         }
     });
     let mut compiled = compiled
