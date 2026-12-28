@@ -25,7 +25,7 @@ what the system, the network or another program does:
   packages.fetching std.io-errors std.fs std.directories std.cli std.clock std.process-starting
   std.process-runs std.children std.net std.net-listeners std.net-streams std.net-datagrams
   builds.fetching-toolchain c.calls-from-c c.finding-libraries c.loading-libraries c.calls
-  c.finding-functions c.linked-functions wasm.what-std-reads
+  c.finding-functions wasm.what-std-reads
 
 a limit on size, time or memory:
   program.recursion-depth generics.large-arrays wasm.handlers-that-resume wasm.limits
@@ -42,7 +42,7 @@ how an implementation is made, or a promise about one:
   conformance.determinism syntax.grammar syntax.published-grammars
   syntax.published-grammars.rewrites syntax.published-grammars.loosening declarations.native-items
   facts.interfaces engines.private engines.toolchains builds.line-tables builds.release-toolchain
-  builds.same-bytes builds.profile-use c.both-implementations
+  builds.same-bytes builds.profile-use c.both-implementations wasm.same-meaning
 
 nothing that other paragraphs don't say:
   declarations.methods declarations.tests std.modules
