@@ -400,12 +400,21 @@ An input without errors is compiled into the session's image, with the code of t
 Checked by: the toolchain's tests of sessions (`compiler/stilt-cli/tests/repl.rs`).
 
 <a id="repl.program-edits"></a>
-Before each input, the session takes in the edits made to the program's files since the input before, as `run` does. Every function of the program that the session's inputs reach is called through a slot that holds its latest code. So each later call of an edited function runs its new code. An edit that leaves the program with errors is taken in too. Its code with an error panics with `check-error` where it is reached ([program.bodies-with-errors](04-programs.md#program.bodies-with-errors)). The program's diagnostics are reported before the input's answer, once for each version of them that holds an error.
+Before each input, the session takes in the edits made to the program's files since the input before, as `run` does. Every function of the program that the session's inputs reach is called through a slot that holds its latest code. So each later call of an edited function runs its new code. A closure keeps the code that it was made with, and the calls in that code reach the latest code of the functions they name. An edit that leaves the program with errors is taken in too. Its code with an error panics with `check-error` where it is reached ([program.bodies-with-errors](04-programs.md#program.bodies-with-errors)). The program's diagnostics are reported before the input's answer, once for each version of them that holds an error.
 
 Checked by: the toolchain's tests of sessions, which edit the program's files between inputs (`compiler/stilt-cli/tests/repl.rs`).
 
 <a id="repl.bindings-across-edits"></a>
-Bindings keep their values across edits, but a binding whose type changed is dropped, with a note on stderr that names it and its type. A binding's type changes when a declaration that it depends on is removed or changed. These are the declarations of the types that the type names, and of the types that their fields and payloads name in turn. A type that holds a function type changes with any change to the declaration of any type or trait. A closure holds values of types that its type doesn't name.
+Bindings keep their values across edits, but a binding whose type changed is dropped, with a note on stderr that names it and its type and says what changed. A binding's type changes when a declaration that it depends on is removed or changed. These are the declarations of the types that the type names, and of the types that their fields and payloads name in turn.
+
+A type **holds code** when it is a function type, a handler's type ([handlers.handler-types](12-effects.md#handlers.handler-types)), a `Lazy<T>` ([polymorphism.lazy-values](07-types.md#polymorphism.lazy-values)) or an `Iter<T>` ([views.std-view](13-modes.md#views.std-view)), and when a type argument, an element, a field or a payload of it holds code. Such a value relies on declarations that its type doesn't name. Its code holds values of other types, and calls functions of the program with the arguments that they took when it was compiled. So a type that holds code also changes with each of these edits, wherever in the program it is made:
+
+- a type, a trait or an effect is removed, or its declaration changes;
+- a function, or a member of an `impl` block, is removed, or its signature changes;
+- an `impl` of a trait is removed, or its type parameters, its bounds or its trait's arguments change;
+- a constant is removed, or its type changes.
+
+An edit of a body, the new name of a parameter and a new declaration change no type.
 
 Checked by: the toolchain's tests of sessions, which edit the program's files between inputs (`compiler/stilt-cli/tests/repl.rs`).
 

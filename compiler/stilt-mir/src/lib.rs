@@ -21,6 +21,7 @@ pub mod check_errors;
 pub mod described;
 pub mod floats;
 mod guards;
+mod interface;
 pub mod items;
 mod layout;
 mod lower;
@@ -45,6 +46,7 @@ use stilt_hir::hir::Item;
 pub use cases::{TestBody, std_tests, tests};
 pub use check_errors::{CheckError, CheckErrors};
 pub use guards::{Guard, Guards, guards, key_of};
+pub use interface::{Interface, interface_of};
 pub use items::{
     Code, Cross, FnRef, Foreign, Held, ImplRef, Known, Shape, Word, bodies, code_of, native_bodies,
 };

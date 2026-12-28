@@ -3,12 +3,13 @@ import Stilt.Recovery.Kept
 /-!
 # Sessions of the REPL
 
-A session holds its module and its bindings, and an input changes them as chapter 19 says. How an
-input is checked and run is a parameter, `Judge`, so what is proved holds whatever the program is:
-an input that is refused, has an error, raises or panics changes no binding, an input that binds
-names changes those names alone, and `:module` keeps every binding. `Session.typed_after` puts
+A session holds its module and its bindings, and an input changes them as chapter 19 says. What an
+input does (`Effect`) isn't computed here: `Session.after` defines what each such effect leaves of
+the session, so that an input that is refused, has an error, raises or panics changes no binding is
+part of the definition. Proved of it is that an input that binds names changes those names alone,
+and that `:module` keeps every binding. `Session.typed_after` puts
 this together with `Stilt.Recovery.Kept`: each binding of a session has its type in the program
-as it is, after any inputs and any edits that keep the signatures of functions.
+as it is, after any inputs and any edits.
 -/
 
 namespace Stilt.Recovery
@@ -195,11 +196,10 @@ inductive Session.Step : Decls × Session → Decls × Session → Prop
   | input {D s e} : (∀ bs, e = .binds bs → ∀ b ∈ bs, ValueHasType D b.value b.type) →
       Step (D, s) (D, (s.after e).1)
   | enter {D s M m} : Step (D, s) (D, (s.enter M m).1)
-  /-- An edit that changes no function's signature. -/
-  | edit {D D' s s'} : s.Edited D D' s' → SameSignatures D D' → Step (D, s) (D', s')
+  | edit {D D' s s'} : s.Edited D D' s' → Step (D, s) (D', s')
 
-/-- **Every binding keeps its type** across inputs and across edits that keep the functions'
-signatures (repl.bindings-across-edits). -/
+/-- **Every binding of a session has its type** in the program as it is, after an input and after an
+edit, whatever the edit changes (repl.bindings-across-edits). -/
 theorem Session.typed_after {D D' : Decls} {s s' : Session} (h : Step (D, s) (D', s'))
     (hs : s.Typed D) : s'.Typed D' := by
   cases h with
@@ -216,19 +216,19 @@ theorem Session.typed_after {D D' : Decls} {s s' : Session} (h : Step (D, s) (D'
     rename_i M m
     rw [(enter_keeps M s m).1] at hb
     exact hs b hb
-  | edit he hF =>
+  | edit he =>
     intro b hb
     have hm := he.2.1.subset hb
     obtain ⟨hu, hf⟩ := (he.2.2 b hm).1 hb
     by_cases hfn : HoldsFn D b.type
-    · exact functions_need_their_signatures (hf hfn).1 hF (hs b hm)
+    · exact kept_functions_keep_their_type (hf hfn) (hs b hm)
     · exact kept_values_keep_their_type (hs b hm) ⟨hu, hfn⟩
 
-/-- **An edit of a body drops no binding**, whatever its type: only a declaration of a type or of a
-trait that changed does. -/
+/-- **An edit of bodies drops no binding**, whatever its type, and neither does a new declaration
+(repl.bindings-across-edits): only what code relies on does, once it changed. -/
 theorem Session.body_edit_keeps {D D' : Decls} {s s' : Session} (h : s.Edited D D' s')
-    (hT : SameTypes D D') (ht : D'.traits = D.traits) : ∀ b ∈ s.bindings, b ∈ s'.bindings :=
-  fun b hb => (h.2.2 b hb).2 ⟨fun n _ => hT n, fun _ => ⟨hT, ht⟩⟩
+    (hD : SameDeclarations D D') : ∀ b ∈ s.bindings, b ∈ s'.bindings :=
+  fun b hb => (h.2.2 b hb).2 ⟨fun n _ => hD.types n, fun _ => hD⟩
 
 /-! ## Examples -/
 

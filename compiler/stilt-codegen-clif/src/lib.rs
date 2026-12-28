@@ -11,7 +11,8 @@
 //! is reached through a slot that holds the address of its code, so a function whose MIR
 //! changed is compiled again and its slot set, while the program runs (hot patching). A function
 //! has a slot for each calling convention it has had, and the slots of the earlier ones hold
-//! bridges to its latest code ([`bridge`]).
+//! bridges to its latest code ([`bridge`]). In the image of a REPL session, a changed closure gets
+//! a slot of its own instead, and those made before keep their code ([`kept`]).
 //!
 //! [`object`] compiles a program into an object file, reusing the machine code of each function
 //! that the build before it compiled, which [`Built`] keeps, while the function's code is the
@@ -33,6 +34,7 @@ mod floats;
 mod foreign;
 mod guards;
 mod inline;
+mod kept;
 mod library;
 mod lists;
 mod locals;
@@ -79,6 +81,8 @@ pub struct Image {
     files: Vec<PathBuf>,
     /// The DWARF of each load, as debuggers see it (goal debuggable-builds).
     registrations: Vec<Registration>,
+    /// Whether a closure keeps the code that it was made with ([`kept`]).
+    keeps_closures: bool,
 }
 
 impl std::fmt::Debug for Image {
@@ -137,6 +141,7 @@ impl Image {
             loaded: HashMap::new(),
             files: Vec::new(),
             registrations: Vec::new(),
+            keeps_closures: false,
         })
     }
 
@@ -165,6 +170,42 @@ impl Image {
         Ok(image)
     }
 
+    /// An empty image for a session of the REPL, whose bindings hold closures across edits:
+    /// a closure keeps the code that it was made with ([`kept`]; repl.program-edits).
+    ///
+    /// # Errors
+    ///
+    /// As [`Image::new`].
+    pub fn session() -> Result<Self, String> {
+        let mut image = Self::new()?;
+        image.keeps_closures = true;
+        Ok(image)
+    }
+
+    /// The functions among `functions` whose MIR differs from the image's, and those of the
+    /// image that must be compiled again as they were: one whose guard changed, and in a
+    /// session's, one that makes a closure whose code changed.
+    fn changed(&mut self, functions: &[Arc<Function>]) -> Vec<Arc<Function>> {
+        let guards = Arc::clone(&self.reg.guards);
+        let guard_of = |f: &FnRef| guards.get(f).copied();
+        let differs = |f: &Arc<Function>| {
+            !self.loaded.get(&f.name).is_some_and(|(l, guard)| {
+                (Arc::ptr_eq(l, f) || **l == **f) && *guard == guard_of(&f.name)
+            })
+        };
+        let mut changed: Vec<Arc<Function>> =
+            functions.iter().filter(|f| differs(f)).cloned().collect();
+        let given: HashSet<&FnRef> = functions.iter().map(|f| &f.name).collect();
+        let regarded = (self.loaded.iter())
+            .filter(|(name, (_, guard))| !given.contains(name) && *guard != guard_of(name));
+        changed.extend(regarded.map(|(_, (f, _))| Arc::clone(f)));
+        if self.keeps_closures {
+            let makers = kept::makers(&mut self.reg, &self.loaded, &changed);
+            changed.extend(makers);
+        }
+        changed
+    }
+
     /// Compiles the functions whose MIR differs from the image's, and makes each call reach
     /// its new code. Functions the image holds but `functions` doesn't keep their code.
     ///
@@ -173,24 +214,9 @@ impl Image {
     /// Fails when a function calls a native the runtime doesn't define, or Cranelift rejects
     /// the code.
     pub fn load(&mut self, functions: &[Arc<Function>]) -> Result<Loaded, String> {
+        let changed = self.changed(functions);
+        let changed: Vec<&Arc<Function>> = changed.iter().collect();
         let module = self.module.as_mut().ok_or("the image is freed")?;
-        let guards = Arc::clone(&self.reg.guards);
-        let guard_of = |f: &FnRef| guards.get(f).copied();
-        let mut changed: Vec<&Arc<Function>> = functions
-            .iter()
-            .filter(|f| {
-                !self.loaded.get(&f.name).is_some_and(|(l, guard)| {
-                    (Arc::ptr_eq(l, f) || **l == ***f) && *guard == guard_of(&f.name)
-                })
-            })
-            .collect();
-        // A function the load doesn't give whose guard changed is compiled again as it was.
-        let given: HashSet<&FnRef> = functions.iter().map(|f| &f.name).collect();
-        let regarded: Vec<Arc<Function>> = (self.loaded.iter())
-            .filter(|(name, (_, guard))| !given.contains(name) && *guard != guard_of(name))
-            .map(|(_, (f, _))| Arc::clone(f))
-            .collect();
-        changed.extend(&regarded);
         let mut facts = compile::compile(module, &mut self.reg, &changed)?;
         let mut bridges = Vec::new();
         for b in bridges_of(&self.reg, &changed) {
@@ -217,7 +243,7 @@ impl Image {
         }
         let compiled = changed.iter().map(|f| f.name.clone()).collect();
         for f in changed {
-            let guard = guards.get(&f.name).copied();
+            let guard = self.reg.guards.get(&f.name).copied();
             self.loaded.insert(f.name.clone(), (Arc::clone(f), guard));
         }
         Ok(Loaded {

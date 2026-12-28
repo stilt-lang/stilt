@@ -1,7 +1,10 @@
 //! The static data of a compiled program: the immortal objects of its constant strings and data
 //! objects, as `stilt-runtime` lays objects out.
 
+use std::collections::HashSet;
+
 use cranelift_module::{DataDescription, DataId, Module};
+use stilt_mir::FnRef;
 use stilt_mir::mir::Const;
 
 use super::{Answer, Asked, HEADER, Registry};
@@ -10,6 +13,13 @@ const DATA: u8 = 0;
 const STR: u8 = 1;
 
 impl Registry {
+    /// Forgets the slots of `functions`, and the static data that holds them, so that code compiled
+    /// from here on reaches new ones, while code that holds the old ones goes on reaching them.
+    pub(crate) fn forget(&mut self, functions: &HashSet<FnRef>) {
+        self.slots.retain(|f, _| !functions.contains(f));
+        self.data.retain(|c, _| !holds_code(c, functions));
+    }
+
     /// The static, immortal object of a constant string or data object.
     pub(crate) fn data(&mut self, module: &mut dyn Module, c: &Const) -> Result<DataId, String> {
         let id = self.data_of(module, c)?;
@@ -83,6 +93,15 @@ impl Registry {
             }
         }
         Ok(())
+    }
+}
+
+/// Whether static data holds the code of one of `functions`.
+fn holds_code(c: &Const, functions: &HashSet<FnRef>) -> bool {
+    match c {
+        Const::Code(f) => functions.contains(f),
+        Const::Data(_, fields) => fields.iter().any(|(c, _)| holds_code(c, functions)),
+        Const::Word(_) | Const::Str(_) => false,
     }
 }
 

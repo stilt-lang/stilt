@@ -419,7 +419,7 @@ panic: bounds: index 3 is out of bounds for a list of length 1
 "Embercat": str
 ```
 
-An input is checked as a test body is, so it can print, and raise with `try`. A raise or a panic ends only that input, and `exit` or the end of the input ends the session. Declarations stay in the program's files, so an input that declares an item is refused, and so is a `var`, an assignment or an `assert`. `:module NAME` moves the session to another module, whose private items the next inputs see. An edit that changes a type that a binding's type names drops the binding, with a note, since its value has the old layout.
+An input is checked as a test body is, so it can print, and raise with `try`. A raise or a panic ends only that input, and `exit` or the end of the input ends the session. Declarations stay in the program's files, so an input that declares an item is refused, and so is a `var`, an assignment or an `assert`. `:module NAME` moves the session to another module, whose private items the next inputs see. An edit that changes a type that a binding's type names drops the binding, with a note, since its value has the old layout. A binding that holds a function is dropped too when the edit changes a function's signature, since the function it holds may call that one with the old arguments.
 
 ## The canonical format
 

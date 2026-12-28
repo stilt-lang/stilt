@@ -111,10 +111,13 @@ An input is an expression or a `let` ([repl.inputs](../19-tools.md#repl.inputs))
 
 An answer shows the value as `show_nested` does ([repl.answers](../19-tools.md#repl.answers)). The alternative is `show`, which writes a string as it is. The value of `"7"` would then read as a number's, and a string that holds a newline would break its answer over two lines. A panic in the input itself is reported without its `at` line, since the input is the line just typed.
 
-Bindings keep their values across edits ([repl.program-edits](../19-tools.md#repl.program-edits), [repl.bindings-across-edits](../19-tools.md#repl.bindings-across-edits)). Two alternatives are rejected:
+Bindings keep their values across edits ([repl.program-edits](../19-tools.md#repl.program-edits), [repl.bindings-across-edits](../19-tools.md#repl.bindings-across-edits)). Three alternatives are rejected:
 
 - **Running the session's inputs again after each edit,** so that bindings follow the program's new code. It repeats every input's `io`, and its time grows with the session.
-- **Dropping every binding when any declaration changes,** as `run` starts a program again. A binding of `i64`, or of a type that the edit left alone, keeps its meaning. Only values whose layout the edit may change are dropped.
+- **Dropping every binding when any declaration changes,** as `run` starts a program again. A binding of `i64`, or of a type that the edit left alone, keeps its meaning. Only the values that the edit may leave without a meaning are dropped: those whose layout it may change, and those that hold code which relies on what it changed.
+- **Dropping a function only when a function that it calls changed its signature.** The rule would keep more, but it would depend on code that the binding's type doesn't show, and on the functions that this code calls in turn. The rule reads the type and the edit alone, so its note names a declaration that the author has just changed.
+
+`let g = f` shows why signatures count. When an edit makes `f` take a `str` instead of an `i64`, a later `g(1)` would give the new code of `f` a number to read as a string. A closure keeps the code that it was made with for the same reason: its new code may read a variable that the old one never captured.
 
 A one-shot `stilt repl --eval EXPR` is rejected ([repl.no-one-shot-evaluation](../19-tools.md#repl.no-one-shot-evaluation)). Tests, doc examples and properties already evaluate code once, and keep it where it is checked again. The REPL's refusals are messages, without diagnostic codes, as `run`'s refusal of a program without `main` is. An input's diagnostics are the language's own.
 

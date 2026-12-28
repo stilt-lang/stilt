@@ -5,10 +5,11 @@ import Stilt.Theorems
 
 A binding holds a value of the type that its `let` gave it. After an edit, the declarations are
 others, and repl.bindings-across-edits drops the bindings whose types changed.
-`kept_values_keep_their_type` proves that this is enough for a type that holds no function: the
-value has its type in the edited program too. `functions_need_their_signatures` proves what a type
-that holds a function needs: that the functions keep their signatures as well. The rule doesn't
-ask for it, and `kept_function_is_untyped` is an edit after which a kept binding has no longer its
+`kept_values_keep_their_type` proves that the declarations that a type depends on are enough for a
+type that holds no function: the value has its type in the edited program too. A value that holds a
+function relies on more, on every type and on the signatures of the functions, and
+`kept_functions_keep_their_type` proves that what the rule asks for is enough.
+`signatures_are_needed` is an edit of one signature after which a value would no longer have its
 type.
 -/
 
@@ -53,17 +54,42 @@ inductive HoldsFn (D : Decls) (τ : Ty) : Prop
   | named : NamesFn τ → HoldsFn D τ
   | through {n σ} : DependsOn D τ n → Writes D n σ → NamesFn σ → HoldsFn D τ
 
+/-- The declaration of the type `n` isn't removed or changed between `D` and `D'`. A type that only
+`D'` declares is no change: nothing that `D` typed names it. -/
+def SameType (D D' : Decls) (n : Name) : Prop :=
+  (∀ r, D.record? n = some r → D'.record? n = some r) ∧
+    ∀ t, D.variant? n = some t → D'.variant? n = some t
+
 /-- No declaration that `τ` depends on is removed or changed between `D` and `D'`. -/
-def Unchanged (D D' : Decls) (τ : Ty) : Prop :=
-  ∀ n, DependsOn D τ n → D'.record? n = D.record? n ∧ D'.variant? n = D.variant? n
+def Unchanged (D D' : Decls) (τ : Ty) : Prop := ∀ n, DependsOn D τ n → SameType D D' n
 
-/-- No declaration of a type is removed or changed. -/
-def SameTypes (D D' : Decls) : Prop :=
-  ∀ n, D'.record? n = D.record? n ∧ D'.variant? n = D.variant? n
+/-- Every function keeps its signature, those of the `impl` blocks and of the trait impls among
+them. -/
+def SameSignatures (D D' : Decls) : Prop :=
+  ∀ f d, D.fn? f = some d → ∃ d', D'.fn? f = some d' ∧ d'.type = d.type ∧
+    d'.typeParams = d.typeParams ∧ d'.rowParams = d.rowParams
 
-/-- **The bindings that an edit keeps** (repl.bindings-across-edits). -/
+/-- **What code relies on of the program that it was checked in** (repl.bindings-across-edits): the
+declarations of the types, the traits and the effects, the signatures of the functions, the
+headers of the trait impls and the types of the constants. An edit of a body leaves all of them,
+and so does a new declaration. -/
+structure SameDeclarations (D D' : Decls) : Prop where
+  types : ∀ n, SameType D D' n
+  signatures : SameSignatures D D'
+  traits : ∀ n t, D.trait? n = some t → D'.trait? n = some t
+  effects : ∀ n e, D.effect? n = some e → D'.effect? n = some e
+  impls : ∀ t h i, D.traitImpl? t h = some i →
+    ∃ i', D'.traitImpl? t h = some i' ∧ i'.args = i.args ∧ i'.typeParams = i.typeParams
+  constants : ∀ n c, D.const? n = some c → ∃ c', D'.const? n = some c' ∧ c'.type = c.type
+
+/-- **The bindings that an edit keeps** (repl.bindings-across-edits): one whose type holds no
+function, while the declarations that the type depends on stay as they are, and any other while
+everything that code relies on does.
+
+Missing from repl.bindings-across-edits: handlers, lazy values, tasks and iterators, which the
+calculus has no types for. -/
 def Kept (D D' : Decls) (τ : Ty) : Prop :=
-  Unchanged D D' τ ∧ (HoldsFn D τ → SameTypes D D' ∧ D'.traits = D.traits)
+  Unchanged D D' τ ∧ (HoldsFn D τ → SameDeclarations D D')
 
 /-! ## The parts of a type at arguments -/
 

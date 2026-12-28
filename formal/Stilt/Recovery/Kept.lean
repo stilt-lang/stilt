@@ -4,19 +4,18 @@ import Stilt.Recovery.Bindings
 # The values of a session keep their types
 
 `kept_values_keep_their_type` is the reason for the rule of repl.bindings-across-edits on types
-that hold no function, and `functions_need_their_signatures` its counterpart for the others.
-`kept_function_is_untyped` is the case that the rule leaves out:
+that hold no function, and `kept_functions_keep_their_type` for the others. `signatures_are_needed`
+is the edit that shows why the rule asks for the signatures of the functions:
 
 ```text
 > let g = f              fn f(x: i64) -> i64 { x + 1 }
 > g(1)
 2: i64
                          the file now has fn f(x: str) -> str { "<{x}>" }
-> g(1)
 ```
 
-No type and no trait changed, so the rule keeps `g` at `fn(i64) -> i64`. Its value is the function
-`f`, whose calls run its latest code (repl.program-edits), which reads the integer as a string.
+No type and no trait changed. The value of `g` is the function `f`, whose calls run its latest code
+(repl.program-edits), which would read an integer as a string. So the edit drops `g`.
 -/
 
 namespace Stilt.Recovery
@@ -116,10 +115,10 @@ theorem kept_values_keep_their_type : ∀ {v : Value} {τ : Ty}, ValueHasType D 
   | _, _, .bool, _ => .bool
   | _, _, .unit, _ => .unit
   | _, _, .record (R := R) (args := args) hr h, hp =>
-    .record (((hp.unchanged R (.named ⟨args, .inl .self⟩)).1).trans hr)
+    .record ((hp.unchanged R (.named ⟨args, .inl .self⟩)).1 _ hr)
       (kept_fields h fun f σ hm => hp.fields hr f σ hm)
   | _, _, .variant (T := T) (args := args) ht hC h, hp =>
-    .variant (((hp.unchanged T (.named ⟨args, .inr .self⟩)).2).trans ht) hC
+    .variant ((hp.unchanged T (.named ⟨args, .inr .self⟩)).2 _ ht) hC
       (kept_all h (hp.payloads ht hC))
   | _, _, .list h, hp =>
     .list (kept_all h fun σ hσ => by
@@ -156,50 +155,48 @@ end
 
 /-! ## Functions -/
 
-/-- Every function keeps its signature. -/
-def SameSignatures (D D' : Decls) : Prop :=
-  ∀ f d, D.fn? f = some d → ∃ d', D'.fn? f = some d' ∧ d'.type = d.type ∧
-    d'.typeParams = d.typeParams ∧ d'.rowParams = d.rowParams
-
 mutual
 
-/-- **What a type that holds a function needs**: beside every declaration of a type, the
-signatures of the functions. A body may change, since a function value runs its latest code
-(repl.program-edits). -/
-theorem functions_need_their_signatures (hT : SameTypes D D') (hF : SameSignatures D D') :
+/-- **A value that holds functions keeps its type** while the edit leaves what code relies on
+(repl.bindings-across-edits). A body may change, since a function value runs its latest code, while
+a closure keeps the code that it was made with (repl.program-edits), which the value holds.
+
+Missing from repl.bindings-across-edits: that the body of a closure, which `ValueHasType` doesn't
+look into, has its type in the edited program too. -/
+theorem kept_functions_keep_their_type (hD : SameDeclarations D D') :
     ∀ {v : Value} {τ : Ty}, ValueHasType D v τ → ValueHasType D' v τ
   | _, _, .int h => .int h
   | _, _, .float => .float
   | _, _, .str => .str
   | _, _, .bool => .bool
   | _, _, .unit => .unit
-  | _, _, .record (R := R) hr h => .record ((hT R).1.trans hr) (sameFields hT hF h)
-  | _, _, .variant (T := T) ht hC h => .variant ((hT T).2.trans ht) hC (sameAll hT hF h)
-  | _, _, .list h => .list (sameAll hT hF h)
-  | _, _, .tuple h => .tuple (sameAll hT hF h)
-  | _, _, .map hk hv hd => .map (sameAll hT hF hk) (sameAll hT hF hv) (sameAll hT hF hd)
-  | _, _, .set h => .set (sameAll hT hF h)
+  | _, _, .record (R := R) hr h => .record ((hD.types R).1 _ hr) (sameFields hD h)
+  | _, _, .variant (T := T) ht hC h => .variant ((hD.types T).2 _ ht) hC (sameAll hD h)
+  | _, _, .list h => .list (sameAll hD h)
+  | _, _, .tuple h => .tuple (sameAll hD h)
+  | _, _, .map hk hv hd => .map (sameAll hD hk) (sameAll hD hv) (sameAll hD hd)
+  | _, _, .set h => .set (sameAll hD h)
   | _, _, .closure h => .closure h
   | _, _, .function (f := f) (d := d) (types := types) h1 h2 h3 h4 h5 => by
-    obtain ⟨d', h, ht, hp, hr⟩ := hF f d h1
+    obtain ⟨d', h, ht, hp, hr⟩ := hD.signatures f d h1
     refine .function h (h2.trans (by rw [hp])) (h3.trans (by rw [hr])) (by rw [ht, hr]; exact h4) ?_
     have : d'.typeArgs types = d.typeArgs types := by simp only [FnDecl.typeArgs, hp]
     rw [ht, this, hr]
     exact h5
 
-theorem sameAll (hT : SameTypes D D') (hF : SameSignatures D D') : ∀ {vs : List Value}
+theorem sameAll (hD : SameDeclarations D D') : ∀ {vs : List Value}
     {τs : List Ty}, ValuesHaveTypes D vs τs → ValuesHaveTypes D' vs τs
   | _, _, .nil => .nil
-  | _, _, .cons h hs => .cons (functions_need_their_signatures hT hF h) (sameAll hT hF hs)
+  | _, _, .cons h hs => .cons (kept_functions_keep_their_type hD h) (sameAll hD hs)
 
-theorem sameFields (hT : SameTypes D D') (hF : SameSignatures D D') : ∀ {fs : List (Name × Value)}
+theorem sameFields (hD : SameDeclarations D D') : ∀ {fs : List (Name × Value)}
     {τs : List (Name × Ty)}, FieldValuesHaveTypes D fs τs → FieldValuesHaveTypes D' fs τs
   | _, _, .nil => .nil
-  | _, _, .cons h hs => .cons (functions_need_their_signatures hT hF h) (sameFields hT hF hs)
+  | _, _, .cons h hs => .cons (kept_functions_keep_their_type hD h) (sameFields hD hs)
 
 end
 
-/-! ## The case that the rule leaves out -/
+/-! ## Why the rule asks for the signatures -/
 
 /-- `fn f(x: T) -> T { x }`. -/
 def fnOfType (τ : Ty) : FnDecl where
@@ -221,18 +218,25 @@ def oneFn (τ : Ty) : Decls where
   traitImpls := []
   effects := []
 
-/-- **A binding that the rule keeps and that has no longer its type.** `let g = f` binds the
-function `f`. An edit changes the types of its parameter and of its result, and no declaration of
-a type or of a trait. By repl.bindings-across-edits `g` stays, at the type that `f` had. -/
-theorem kept_function_is_untyped :
-    ValueHasType (oneFn (.int .i64)) (.function "f" [] []) (fnOfType (.int .i64)).type ∧
-      Kept (oneFn (.int .i64)) (oneFn .str) (fnOfType (.int .i64)).type ∧
-      ¬ValueHasType (oneFn .str) (.function "f" [] []) (fnOfType (.int .i64)).type := by
-  refine ⟨.function (d := fnOfType (.int .i64)) rfl rfl rfl (Ty.instantiableBy_nil _) (.refl _),
-    ⟨fun n _ => ⟨rfl, rfl⟩, fun _ => ⟨fun n => ⟨rfl, rfl⟩, rfl⟩⟩, fun h => ?_⟩
-  cases h with
-  | function hd _ _ _ h =>
-    cases (Option.some.inj hd : fnOfType .str = _)
-    cases h
+/-- **The signatures are needed** (repl.bindings-across-edits). `let g = f` binds the function `f`.
+An edit changes the types of its parameter and of its result, and no declaration of a type or of a
+trait. The value of `g` hasn't the type that `f` had any more, and the edit drops it. -/
+theorem signatures_are_needed :
+    let before := oneFn (.int .i64)
+    let after := oneFn .str
+    let τ := (fnOfType (.int .i64)).type
+    ValueHasType before (.function "f" [] []) τ ∧ (∀ n, SameType before after n) ∧
+      after.traits = before.traits ∧ ¬ValueHasType after (.function "f" [] []) τ ∧
+        ¬Kept before after τ := by
+  have typed : ValueHasType (oneFn (.int .i64)) (.function "f" [] []) (fnOfType (.int .i64)).type :=
+    .function (d := fnOfType (.int .i64)) rfl rfl rfl (Ty.instantiableBy_nil _) (.refl _)
+  have untyped : ¬ValueHasType (oneFn .str) (.function "f" [] []) (fnOfType (.int .i64)).type := by
+    intro h
+    cases h with
+    | function hd _ _ _ h =>
+      cases (Option.some.inj hd : fnOfType .str = _)
+      cases h
+  exact ⟨typed, fun n => ⟨fun _ h => h, fun _ h => h⟩, rfl, untyped, fun h =>
+    untyped (kept_functions_keep_their_type (h.2 (.named ⟨_, _, _, .self⟩)) typed)⟩
 
 end Stilt.Recovery

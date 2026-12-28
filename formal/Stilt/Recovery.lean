@@ -36,9 +36,10 @@ passes.
 * **Edits.** An address names one part or the edit is refused, an edit that applies was made for the
   text that the part has, up to a collision of its hash, and edits of different parts commute
   (`Stilt.Recovery.Resolve`, `Stilt.Recovery.Edits`).
-* **The REPL.** Every binding keeps its type across inputs, and across edits that keep the signatures
-  of functions (`Stilt.Recovery.Session`). Without that condition a binding is kept at a type that its
-  value no longer has (`Stilt.Recovery.Kept`).
+* **The REPL.** Every binding that a session holds has its type, after any inputs and any edits of the
+  program (`Stilt.Recovery.Session`). A value that holds functions keeps it because an edit that
+  changes a signature drops it, and an edit of one signature shows that it must
+  (`Stilt.Recovery.Kept`).
 * **Conformance.** A test passes when its entries are the diagnostics reported, each as many times
   (`Stilt.Recovery.Suite`).
 

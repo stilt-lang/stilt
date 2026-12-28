@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use stilt_db::{Database, Program};
 use stilt_hir::hir::Name;
 use stilt_mir::mir::Function;
-use stilt_mir::{CheckErrors, FnRef, Layouts};
+use stilt_mir::{CheckErrors, FnRef, Interface};
 use stilt_rc::{Counted, Reach};
 
 use super::bindings::Binding;
@@ -93,7 +93,8 @@ pub(crate) struct Front {
     reach: Reach,
     /// The latest version of each function given to the image.
     given: HashMap<FnRef, Arc<Function>>,
-    layouts: Layouts,
+    /// What the program declared when the front last looked.
+    interface: Arc<Interface>,
     /// The paths of the program's files, as the image last had them.
     files: Vec<String>,
     /// The program's diagnostics when they were last reported, if they held an error.
@@ -106,7 +107,7 @@ struct Prepared {
     bindings: Vec<Binding>,
     module: Option<Name>,
     roots: Vec<FnRef>,
-    layouts: Layouts,
+    interface: Arc<Interface>,
     reported: String,
 }
 
@@ -123,7 +124,7 @@ impl Front {
             roots: Vec::new(),
             reach: Reach::default(),
             given: HashMap::new(),
-            layouts: stilt_mir::layouts(db, program),
+            interface: stilt_mir::interface_of(db, program),
             files: files.clone(),
             reported: reported.clone(),
         };
@@ -204,7 +205,7 @@ impl Front {
             .max(self.next);
         self.bindings = p.bindings;
         self.roots = p.roots;
-        self.layouts = p.layouts;
+        self.interface = p.interface;
         self.reported = p.reported;
         answer.functions.retain(|f| {
             let before = self.given.insert(f.name.clone(), Arc::clone(f));
@@ -226,24 +227,28 @@ impl Front {
         if files != self.files {
             answer.files = Some(files);
         }
-        let layouts = stilt_mir::layouts(db, program);
-        let moved = layouts != self.layouts;
+        let interface = stilt_mir::interface_of(db, program);
+        let changes = if Arc::ptr_eq(&interface, &self.interface) {
+            Vec::new()
+        } else {
+            self.interface.changes(&interface)
+        };
         let mut bindings = self.bindings.clone();
         bindings.retain(|b| live.contains(&b.id));
         bindings.retain(|b| {
-            let kept = b.unchanged(db, program, moved);
-            if !kept {
+            let note = b.dropped(&interface, &changes);
+            if let Some(note) = &note {
                 answer.dropped.push(b.id);
-                answer.report += &b.note();
+                answer.report += note;
             }
-            kept
+            note.is_none()
         });
         Prepared {
             answer,
             bindings,
             module: None,
             roots: self.roots.clone(),
-            layouts,
+            interface,
             reported,
         }
     }
