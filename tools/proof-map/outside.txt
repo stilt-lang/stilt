@@ -12,7 +12,7 @@ what a command does, reads or prints:
   conformance.paths syntax.no-options program.report-paths program.stderr-with-status-2
   packages.fetch-report packages.no-build-time-code docs.stilt-doc docs.module-pages docs.markdown
   docs.json docs.std modes.diagnostic-shape views.show projections.show par.atomic-sites
-  cycles.check-at-exit facts.visibility facts.closest-rule facts.shown-proofs errors.primary-spans
+  facts.visibility facts.closest-rule facts.shown-proofs errors.primary-spans
   tests.property-verdict edits.showing-parts edits.command-line edits.edit-results edits.json-form
   edits.fixes-as-edits repl.sessions repl.inputs repl.prompt-and-end repl.no-one-shot-evaluation
   builds.release-builds builds.what-it-refuses builds.finding-clang builds.another-compiler

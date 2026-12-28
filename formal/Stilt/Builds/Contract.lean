@@ -64,7 +64,9 @@ def readList (w : Nat) (t : CType) (m : Bytes) (a : Nat) (n : Int) : List CVal :
   (List.range n.toNat).map fun i => readAt w t m (a + i * size w t)
 
 /-- `read_list` reads what a list that is lent holds, and an array of C the same
-(c.element-types). -/
+(c.element-types).
+
+Missing from c.element-types: `to_str`, and E0353. -/
 theorem readList_write {w : Nat} (hw : Address w) {t : CType} {vs : List CVal}
     (h : ∀ v ∈ vs, CVal.Of w t v) (m : Bytes) (a : Nat) :
     readList w t (writeAt w (.array t vs.length) m a (.parts vs)) a vs.length = vs := by
@@ -80,9 +82,7 @@ def given (w : Nat) (t : CType) (n : Nat) (m : Bytes) (a : Nat) : List CVal := r
 of the elements' type (c.lending-buffer). This asks nothing of the C code.
 
 Missing from c.lending-buffer: that the list holds what C wrote when `f` raises or a handler ends
-the call, and E0353.
-
-Missing from c.element-types: `to_str`, and E0353. -/
+the call, and E0353. -/
 theorem given_of (w : Nat) (t : CType) (n : Nat) (m : Bytes) (a : Nat) :
     (given w t n m a).length = n ∧ ∀ v ∈ given w t n m a, CVal.Of w t v := by
   refine ⟨by simp [given, readList], fun v hv => ?_⟩
