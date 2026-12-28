@@ -41,6 +41,10 @@ pub(crate) enum Flow<'a> {
     /// access raised, which unwinds without any `catch` seeing it (handlers.resuming;
     /// projections.raising-during-access).
     Abandon,
+    /// How the rest of a `with`'s block ended, by a raise or a jump, which ends the `with`: it
+    /// leaves the body that waits at its `resume` without any `catch` or call of the body seeing it
+    /// (handlers.resuming).
+    Leaving(Box<Flow<'a>>),
 }
 
 /// Why a run stops before it finishes (macros.step-limits).
@@ -52,6 +56,8 @@ pub(crate) enum Stop {
     Panic(String, String),
     /// A call that would reach C, through the function this names (c.calls).
     C(String),
+    /// A raise of an operation's body after its `resume` (handlers.raise-after-resume).
+    LateRaise,
 }
 
 impl Stop {
@@ -63,6 +69,7 @@ impl Stop {
             Stop::Memory => "it ran out of memory".to_owned(),
             Stop::Panic(kind, detail) => format!("it panicked: {kind}: {detail}"),
             Stop::C(name) => format!("it reached C through `{name}`"),
+            Stop::LateRaise => "an operation raised after it resumed".to_owned(),
         }
     }
 }

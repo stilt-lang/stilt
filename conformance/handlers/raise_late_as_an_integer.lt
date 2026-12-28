@@ -1,0 +1,29 @@
+//~ tier: advanced
+//~ rule: handlers.raise-after-resume
+//~ exit: 134
+//~ stderr:
+//~ | fatal: an operation raised after it resumed
+
+// The code around the `with` raises an `i64`, and the body a `str` after its `resume`. The `with`
+// doesn't raise it, so the `catch` never takes a `str` for an `i64`.
+
+effect Risky {
+  fn risky(n: i64) -> i64 / raise<str>
+}
+
+fn run(n: i64) -> i64 / raise<i64> {
+  let h = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / raise<str> {
+      let r = resume(n)
+      if r > 1 { raise "large" }
+      r
+    }
+  }
+  if n > 100 { raise n }
+  with h { try Risky.risky(n) catch { why => why.len() } }
+}
+
+fn main() / io {
+  let got = try run(5) catch { code => code }
+  print("{got}")
+}

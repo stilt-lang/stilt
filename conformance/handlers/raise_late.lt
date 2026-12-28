@@ -1,0 +1,25 @@
+//~ tier: advanced
+//~ rule: handlers.raise-after-resume, program.exit-statuses
+//~ exit: 134
+//~ stdout:
+//~ | the rest gave 6
+//~ stderr:
+//~ | fatal: an operation raised after it resumed
+
+// The body raises once the rest of the block has run. No code around the `with` can raise, and
+// nothing takes the error, so the program ends there.
+effect Risky {
+  fn risky(n: i64) -> i64 / raise<str>
+}
+
+fn main() / io {
+  let h = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / raise<str> {
+      let r = resume(n)
+      print("the rest gave {r}")
+      if r > 1 { raise "large" }
+      r
+    }
+  }
+  print("{with h { try Risky.risky(5) catch { why => why.len() } + 1 }}")
+}

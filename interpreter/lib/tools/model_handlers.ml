@@ -56,8 +56,15 @@ let params cx (a : Types.ty) result arg (ps : Tast.pattern list) body =
   go 0 ps types
 
 (* An operation's body as a closure: it takes the argument, binds it, and gives its value
-   (handlers.handler-literals). *)
+   (handlers.handler-literals). The calculus gives a raise of a body that takes control to the
+   context of its [with], where it is the performance's, or ends the program
+   (handlers.raise-after-resume), so it has no such operation. *)
 let clause cb cx (e : Tast.expr) answer (name, a, b) (f : Tast.expr) =
+  (match norm f.ty with
+  | Fn (_, _, r, _) when answer <> None && (Types.row_contents r).raise <> None
+    ->
+      outside "an operation that raises, of a handler that takes control"
+  | _ -> ());
   match f.desc with
   | Closure (ps, _, body) ->
       let arg = temp ("operation-" ^ name) e.loc in

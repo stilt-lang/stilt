@@ -80,7 +80,16 @@ elif [ "$target" = aarch64-linux ]; then
     in_container "$STILT_ARM_MACHINE" "$dir/program" "$@"
 elif [ "$target" = wasm32-wasip1 ]; then
     "$STILT_WASMTIME" run -W max-wasm-stack=4194304 -W timeout=30s -S inherit-env=y \
-        --dir . --dir /tmp "$dir/program" "$@"
+        --dir . --dir /tmp "$dir/program" "$@" 2> "$dir/stderr"
+    status=$?
+    # A module gives 134 by a trap, which wasmtime reports after what the program wrote
+    # (wasm.exit-statuses).
+    if [ $status = 134 ]; then
+        sed '/^Error: failed to run main module/,$d' "$dir/stderr" >&2
+    else
+        cat "$dir/stderr" >&2
+    fi
+    exit $status
 else
     "$dir/program" "$@"
 fi
