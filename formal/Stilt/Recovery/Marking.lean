@@ -200,10 +200,11 @@ def Env.resolve (E : Env) : TyExpr → ETy × List Diag
   | .list t => (.list (E.resolve t).1, (E.resolve t).2)
 
 /-- The type of a binding of `x` to a value of type `t`: a name that no binding may have is a
-diagnostic, and has the error type wherever it is used (errors.primitive-type-bindings). -/
+diagnostic at each such binding, and has the error type wherever it is used
+(errors.primitive-type-bindings). -/
 def Env.binding (E : Env) (p : Nat) (x : Name) (t : ETy) : ETy × List Diag :=
   match E.clash x with
-  | some c => (.err, [⟨p, c, x⟩])
+  | some c => (.err, [⟨p, c, ""⟩])
   | none => (t, [])
 
 /-- The fields of a type, which only a record has; the error type has every field. -/

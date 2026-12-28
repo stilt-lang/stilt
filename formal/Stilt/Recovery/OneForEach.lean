@@ -3,7 +3,8 @@ import Stilt.Recovery.Resuming
 /-!
 # Every declaration with a bracket missing breaks one part
 
-The proof of what `Stilt.Recovery.Resuming` states: `one_for_each`.
+The proof of what `Stilt.Recovery.Resuming` states: `one_for_each`. Its reader, `readerOf`, is one
+of the model's own, whose grammar looks at brackets and at the words that begin a declaration.
 -/
 
 namespace Stilt.Recovery
@@ -376,14 +377,20 @@ theorem reads_all {pre ds : List Written} (h : Good last (pre ++ ds)) (hds : ds 
           Option.isSome_some, Bool.not_false]
         rw [← hes, ih.2, List.map_cons]
 
-/-- **Each declaration with a bracket missing, or one too many, costs one diagnostic, and the
+/-- **Each declaration with a bracket missing, or one too many, breaks one part, and the
 declarations after it are read** (errors.resuming, errors.part-reports). Whatever the number of
 declarations with such a mistake, reading the file from its start gives one part for each
 declaration, with the declaration's own tokens, and the parts that break are those of the
-declarations that don't parse alone.
+declarations whose brackets don't balance.
 
-Missing from errors.part-reports: the errors of doc examples and properties, and E0200, which is
-reported in a part with a syntax error. -/
+Missing from errors.resuming: a file with a lexical error, and one whose last line isn't ended. The
+grammar here is that of brackets, not the one of `Stilt.Grammar`. Of that one,
+`Stilt.Grammar.breaks_at_next` proves that a `fn`, a `type`, a `const` or a `test` that leaves a
+bracket open breaks by the second token of the next declaration. What is missing is the proof here
+from that and `Reader.Laws`, in place of this grammar.
+
+Missing from errors.part-reports: the same grammar, the errors of doc examples and properties, and
+E0200, which is reported in a part with a syntax error. -/
 theorem one_for_each {ds : List Written} (h : Good last ds) (hds : ds ≠ []) :
     ((readerOf last ds).read (startOf last ds)).map Part.view =
       ds.map fun d => (d.tokens, !d.closed) :=

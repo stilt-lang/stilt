@@ -5,7 +5,7 @@ import Stilt.Recovery.Lacking
 import Stilt.Recovery.Order
 import Stilt.Recovery.OneForEach
 import Stilt.Recovery.Blocks
-import Stilt.Recovery.Running
+import Stilt.Recovery.Reached
 import Stilt.Recovery.Generated
 import Stilt.Recovery.Depth
 import Stilt.Recovery.Chains
@@ -26,10 +26,11 @@ passes.
   `Stilt.Recovery.Report` chooses what it reports. No diagnostic arises from the error type
   (`Stilt.Recovery.Blurring`), a body without errors never meets it (`Stilt.Recovery.Clean`), and
   mistakes of phase 1 in different bodies give one diagnostic each, for the class of mistakes that
-  `Stilt.Recovery.TotalRecovery` states. A bracket left out costs one diagnostic
-  (`Stilt.Recovery.OneForEach`), but in a trait or an impl it hides the members after it
-  (`Stilt.Recovery.Blocks`). A run that reaches no body with an error is that of
-  the corrected program (`Stilt.Recovery.Running`).
+  `Stilt.Recovery.TotalRecovery` states. A bracket left out breaks one part of a file
+  (`Stilt.Recovery.OneForEach`), or one member of a trait or an impl (`Stilt.Recovery.Blocks`). A
+  run that reaches no body with an error is that of the corrected program, and one that reaches one
+  panics there, once it has written what the corrected program writes before
+  (`Stilt.Recovery.Reached`).
 * **Properties.** A case is made from its number alone, with values of the parameters' types
   (`Stilt.Recovery.Generated`). Shrinking ends, on values that fail as the case did
   (`Stilt.Recovery.Shrink`, `Stilt.Recovery.Chains`).

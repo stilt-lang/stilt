@@ -286,7 +286,7 @@ none to what the rest of the body would have with another name. -/
 theorem clash_once {E : Env} {Γ : Scope} {w : Option ETy} {k : Bool} {p : Nat} {x : Name}
     {e b : Src} {c : Code} (h : E.clash x = some c) :
     ∃ ds, (check E Γ w k (.letIn p x none e b)).diags =
-        (check E Γ none k e).diags ++ [⟨p, c, x⟩] ++ ds ∧
+        (check E Γ none k e).diags ++ [⟨p, c, ""⟩] ++ ds ∧
       ds.Sublist (check E ((x, (check E Γ none k e).type) :: Γ) w k b).diags :=
   ⟨(check E ((x, .err) :: Γ) w k b).diags, by simp [check, Env.binding, h, Res.against],
     (check_mono (.refl E) k b (.cons (.err _) (.refl _)) (.refl _)).diags⟩

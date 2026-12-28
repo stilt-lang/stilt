@@ -4,9 +4,9 @@
 A path is a list of segments: the module's name, then what edits.paths puts after it for each kind
 of declaration. `module_of_path` proves that a path leaves its module in no doubt
 (edits.reading-paths). `two_parts` proves which declarations of a module may share a path when the
-rules on names hold (edits.one-part-per-path). They are those that the paragraph lists, and one
-more kind, which `traits_of_one_name` shows: two impls for one type of two traits that have one
-name and come from different modules.
+rules on names hold (edits.one-part-per-path). `traits_of_one_name` is an example of the second
+exception that the paragraph lists: two impls for one type of two traits that have one name and
+come from different modules.
 -/
 
 namespace Stilt.Recovery.Edits
@@ -225,7 +225,7 @@ example : (Decl.inherent "Point" "norm").fullPath ["main"] =
   decide
 
 /-- **Impls of two traits of one name for one type** share a path in a module without an error on
-its names:
+its names (edits.one-part-per-path):
 
 ```stilt
 use a
@@ -235,9 +235,7 @@ type Shape = { side: i64 }
 
 impl a.Area for Shape { fn area(self) -> i64 { self.side } }
 impl b.Area for Shape { fn area(self) -> i64 { 0 } }
-```
-
-So the exceptions of edits.one-part-per-path are more than those that it lists. -/
+``` -/
 theorem traits_of_one_name :
     let shape : Ref := ⟨["main"], "Shape"⟩
     let ds := [.item .type "Shape", .implMember ⟨["a"], "Area"⟩ shape "area",

@@ -8,7 +8,9 @@ diagnostic for each. `inserted_let` and `inserted_statement` say why that is so 
 the statement gives one diagnostic, and nothing after it uses its name. The examples plant the
 suite's kinds that the model's language has.
 
-Two single mistakes are outside of the class of `Stilt.Recovery.Mistakes`, and each gives more
+A misspelled local that is used twice is contained too (`misspelled_local`), since a body reports
+an unknown name once. Two single mistakes are outside of the class of `Stilt.Recovery.Mistakes`, and
+each gives more
 than one diagnostic: a wrong type written on a binding (`annotation`), and a declaration whose
 name is misspelled (`misspelled`). So "one diagnostic for one mistake" isn't true of every
 mistake; it is true of those that keep a type that the error type at most blurs.
@@ -22,7 +24,7 @@ theorem inserted_let {E : Env} {Γ : Scope} {w : Option ETy} {k : Bool} {p : Nat
     {ann : Option TyExpr} {m e : Src} {d : Diag} {l : List (Nat × ETy)}
     (hx : e.avoids x = true) (hl : ∀ s ∈ l, s.2 = .err)
     (h : check E Γ w k (.letIn p x ann m (.unit 0)) = ⟨.unit, l, [d]⟩) :
-    Plant E Γ w k (.letIn p x ann m e) e d := by
+    Plant E Γ w k (.letIn p x ann m e) e [d] := by
   simp only [check, Res.mk.injEq, List.append_nil, true_and] at h
   exact .insertLet hx rfl (by rw [h.1]; exact hl) h.2
 
@@ -31,7 +33,7 @@ diagnostic and raises at most the error type. -/
 theorem inserted_statement {E : Env} {Γ : Scope} {w : Option ETy} {k : Bool} {p : Nat}
     {m e : Src} {d : Diag} {l : List (Nat × ETy)} (hl : ∀ s ∈ l, s.2 = .err)
     (h : check E Γ w k (.seq p m (.unit 0)) = ⟨.unit, l, [d]⟩) :
-    Plant E Γ w k (.seq p m e) e d := by
+    Plant E Γ w k (.seq p m e) e [d] := by
   simp only [check, Res.mk.injEq, List.append_nil, true_and] at h
   exact .insertStatement rfl (by rw [h.1]; exact hl) h.2
 
@@ -72,7 +74,7 @@ def suite : List (Diag × (Src → Src)) :=
     -- let planted = []
     (⟨2, .undecided, ""⟩, .letIn 1 "planted" none (.nil 2)),
     -- let i64 = 1
-    (⟨1, .primitiveName, "i64"⟩, .letIn 1 "i64" none (.int 2 1)),
+    (⟨1, .primitiveName, ""⟩, .letIn 1 "i64" none (.int 2 1)),
     -- p.len()
     (⟨2, .unused, ""⟩, .seq 1 (.method 2 (.var 2 "p") "len" .nil)) ]
 
@@ -90,7 +92,7 @@ local macro "planted" : tactic => `(tactic|
 is contained: the body then has the one diagnostic. -/
 theorem suite_contained (w : Option ETy) (k : Bool) (e : Src)
     (hp : e.avoids "planted" = true) (hi : e.avoids "i64" = true) :
-    ∀ m ∈ suite, Plant shop params w k (m.2 e) e m.1 := by
+    ∀ m ∈ suite, Plant shop params w k (m.2 e) e [m.1] := by
   intro m hm
   simp only [suite, List.mem_cons, List.not_mem_nil, or_false] at hm
   rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
@@ -101,6 +103,31 @@ theorem suite_contained (w : Option ETy) (k : Bool) (e : Src)
     | (refine inserted_let (l := [(3, .err)]) hp (by simp) ?_; planted; done)
     | (refine inserted_let (l := []) hi (by simp) ?_; planted; done)
     | (refine inserted_statement (l := []) (by simp) ?_; planted; done)
+
+/-! ## A misspelled local -/
+
+/-- `let sum = 5 ⏎ sum + sum`. -/
+def summed : Src := .letIn 1 "sum" none (.int 2 5) (.add 4 (.var 3 "sum") (.var 5 "sum"))
+
+/-- The same with one mistake: `let smu = 5`. -/
+def mistyped : Src := .letIn 1 "smu" none (.int 2 5) (.add 4 (.var 3 "sum") (.var 5 "sum"))
+
+/-- **A misspelled local is one contained mistake**, however often it is used: two uses have no
+declaration, and the body reports the first (errors.unknown-names). -/
+theorem misspelled_local :
+    Plant shop [] (some (.int .i64)) false mistyped summed
+      [⟨3, .unknownName, "sum"⟩, ⟨5, .unknownName, "sum"⟩] ∧
+    report [⟨3, .unknownName, "sum"⟩, ⟨5, .unknownName, "sum"⟩] = [⟨3, .unknownName, "sum"⟩] := by
+  refine ⟨.here ?_ ?_ ?_, by decide⟩
+  · exact .err _
+  · exact .err (.err (.err .nil))
+  · decide
+
+/-- Two bindings of a primitive type's name are two mistakes, each reported
+(errors.primitive-type-bindings). -/
+example : report (check shop [] none false
+      (.letIn 1 "i64" none (.int 2 1) (.letIn 3 "i64" none (.int 4 2) (.unit 5)))).diags =
+    [⟨1, .primitiveName, ""⟩, ⟨3, .primitiveName, ""⟩] := by decide
 
 /-! ## Mistakes outside of the class -/
 
@@ -118,10 +145,10 @@ theorem annotation_isnt_contained :
     (check shop [] (some (.int .i64)) false counted).diags = [] ∧
     report (check shop [] (some (.int .i64)) false annotation).diags =
       [⟨2, .mismatch, ""⟩, ⟨4, .noOperator, ""⟩] ∧
-    ∀ d, ¬Plant shop [] (some (.int .i64)) false annotation counted d := by
-  refine ⟨by decide, by decide, fun d h => ?_⟩
-  have h := h.swap.diags (by decide)
-  have hl := congrArg List.length h
+    ∀ ds, Plant shop [] (some (.int .i64)) false annotation counted ds → ∀ d, report ds ≠ [d] := by
+  refine ⟨by decide, by decide, fun ds h d hd => ?_⟩
+  rw [← h.swap.diags (by decide)] at hd
+  have hl := congrArg List.length hd
   revert hl
   simp only [List.length_singleton]
   decide

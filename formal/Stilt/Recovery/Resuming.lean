@@ -1,15 +1,15 @@
 import Stilt.Recovery.Parts
 
 /-!
-# A bracket left out costs one diagnostic
+# A bracket left out breaks one part
 
 What reading in parts is for. A file is a list of declarations, each beginning in the first
 column of a line of its own (`Written`), and its parser looks at brackets and at the words that
 begin a declaration: a part is one declaration, whose brackets are closed (`grammar`). Any
 number of the declarations have brackets left out, or too many. `one_for_each`: reading the
 file gives back the declarations, one part for each, and the parts that break are those of the
-declarations with a mistake. So a `}` left out costs one diagnostic, and the declarations after
-it are read (errors.resuming).
+declarations with a mistake. So a `}` left out breaks one part, and the declarations after it are
+read (errors.resuming).
 -/
 
 namespace Stilt.Recovery

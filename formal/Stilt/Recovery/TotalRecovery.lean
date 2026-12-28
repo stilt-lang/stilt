@@ -2,13 +2,16 @@ import Stilt.Recovery.Planted
 import Stilt.Recovery.Report
 
 /-!
-# Total recovery
+# Contained mistakes stay one
 
-What the goal `total-recovery` of the design claims, and where it stops being true: a program
-with mistakes in different bodies gets one diagnostic for each mistake.
+How much of the goal `total-recovery` of the design holds in the model, and where it stops being
+true: a program with mistakes in different bodies gets one diagnostic for each mistake.
 
-* `total_recovery`: it holds for mistakes that are **contained** (`Stilt.Recovery.Mistakes`), at
-  most one in each body, whatever the number of bodies, in a program that had no diagnostic.
+* `contained_mistakes_stay_one`: it holds for mistakes that are **contained**
+  (`Stilt.Recovery.Mistakes`), at most one in each body, whatever the number of bodies, in a program
+  that had no diagnostic. A mistake is contained when its body would report one diagnostic for it
+  alone, where it stands, so the theorem says that such a mistake stays one in the rest of the body
+  and of the program.
 * `signature_errors_once`: an error in a declaration, in its signature or because a syntax error
   breaks it, gives its own diagnostics and none in any body that uses it.
 * `suite_contained`, in `Stilt.Recovery.Mutations`: the mistakes that the mutation suite plants, of
@@ -16,7 +19,8 @@ with mistakes in different bodies gets one diagnostic for each mistake.
 * `annotation_isnt_contained` and `renamed_isnt_contained`, there too: a wrong type written on a
   binding gives a second diagnostic where the binding is used, and a misspelled declaration gives
   one in every body that uses the name it was to have. Each is one mistake, and more than one
-  diagnostic. `hidden`, in `Stilt.Recovery.Facts`, has two mistakes that give one.
+  diagnostic: what a program writes as a type or a name is trusted. `hidden`, in
+  `Stilt.Recovery.Facts`, has two mistakes that give one.
 -/
 
 namespace Stilt.Recovery
@@ -82,22 +86,22 @@ inductive PlantEach (E : Env) : List Decl → List Decl → List Diag → Prop
   | nil : PlantEach E [] [] []
   | same {ds' ds : List Decl} {gs : List Diag} (d : Decl) :
       PlantEach E ds' ds gs → PlantEach E (d :: ds') (d :: ds) (d.errors ++ gs)
-  | mistake {ds' ds : List Decl} {gs : List Diag} {d : Decl} {m : Src} {g : Diag} :
-      d.broken = .nowhere → Plant E d.fn.params (some d.fn.result) false m d.fn.body g →
-      PlantEach E ds' ds gs →
+  | mistake {ds' ds : List Decl} {gs found : List Diag} {d : Decl} {m : Src} {g : Diag} :
+      d.broken = .nowhere → Plant E d.fn.params (some d.fn.result) false m d.fn.body found →
+      report found = [g] → PlantEach E ds' ds gs →
       PlantEach E ({ d with fn := { d.fn with body := m } } :: ds') (d :: ds) (d.errors ++ g :: gs)
 
-/-- A function whose body holds one contained mistake, and had no diagnostic, has the
-mistake's. -/
-theorem FnSrc.found_planted {E : Env} {d : FnSrc} {m : Src} {g : Diag}
-    (hc : d.found E = []) (h : Plant E d.params (some d.result) false m d.body g) :
-    ({ d with body := m } : FnSrc).found E = [g] := by
+/-- In a function whose body holds one mistake that blurs, and had no diagnostic, the mistake's
+diagnostics are found. -/
+theorem FnSrc.found_planted {E : Env} {d : FnSrc} {m : Src} {gs : List Diag}
+    (hc : d.found E = []) (h : Plant E d.params (some d.result) false m d.body gs) :
+    ({ d with body := m } : FnSrc).found E = gs := by
   have h := h.swap.against .mismatch (some d.result) d.pos (q := d.pos)
   simp only [FnSrc.found, List.append_eq_nil_iff] at hc ⊢
   have hr := rowDiags_blurs (w' := d.raises) (w := d.raises) (by
     cases d.raises <;> simp [ETy.Blurs.refl]) h.sites
   rw [hc.2] at hr
-  rw [h.diags hc.1, List.sublist_nil.1 hr]; rfl
+  rw [h.diags hc.1, List.sublist_nil.1 hr]; simp
 
 /-- Mistakes in bodies change nothing of what the bodies are checked under. -/
 theorem PlantEach.declared_eq {E base : Env} {ds' ds : List Decl} {gs : List Diag}
@@ -106,14 +110,18 @@ theorem PlantEach.declared_eq {E base : Env} {ds' ds : List Decl} {gs : List Dia
     funext f
     induction h with
     | nil => rfl
-    | same d _ ih | mistake _ _ _ ih => simp only [fnOf, ih, FnSrc.sig]
+    | same d _ ih | mistake _ _ _ _ ih => simp only [fnOf, ih, FnSrc.sig]
   simp only [declared, this]
 
-/-- **Total recovery.** In a program whose bodies have no diagnostic, contained mistakes, at
-most one in each body, give exactly one diagnostic each, beside the errors of the
+/-- **Contained mistakes stay one.** In a program whose bodies have no diagnostic, contained
+mistakes, at most one in each body, give exactly one diagnostic each, beside the errors of the
 declarations themselves. No mistake hides another, and none causes a second diagnostic
-(errors.root-causes). -/
-theorem total_recovery {base : Env} {ds' ds : List Decl} {gs : List Diag}
+(errors.root-causes). The checker is that of the model's small language.
+
+Missing from errors.root-causes: which mistakes that a person makes are contained. A wrong written
+type, a misspelled declaration and a `}` left out in a block aren't, and assignments aren't
+modeled. -/
+theorem contained_mistakes_stay_one {base : Env} {ds' ds : List Decl} {gs : List Diag}
     (hc : CleanBodies (declared base ds) ds) (h : PlantEach (declared base ds) ds' ds gs) :
     reported base ds' = gs := by
   unfold reported
@@ -129,10 +137,10 @@ theorem total_recovery {base : Env} {ds' ds : List Decl} {gs : List Diag}
     · rename_i hb
       rw [hc d List.mem_cons_self hb]; exact List.append_nil _
     · exact List.append_nil _
-  | mistake hb hp _ ih =>
+  | mistake hb hp hr _ ih =>
     rw [List.flatMap_cons, ih fun e he => hc e (List.mem_cons_of_mem _ he)]
     simp only [Decl.reported, hb, ite_true,
-      FnSrc.found_planted (hc _ List.mem_cons_self hb) hp, report_singleton, List.append_assoc,
+      FnSrc.found_planted (hc _ List.mem_cons_self hb) hp, hr, List.append_assoc,
       List.cons_append, List.nil_append]
 
 /-- **An error in one body changes no diagnostic of another**: whatever a body is replaced by,
@@ -235,9 +243,9 @@ theorem signature_errors_once {base : Env} {ds' ds : List Decl} {gs : List Diag}
 
 /-- Mistakes in declarations and contained mistakes in the bodies of others, together: each
 gives its own diagnostics. -/
-theorem total_recovery_with_signatures {base : Env} {ds'' ds' ds : List Decl} {gs' gs : List Diag}
+theorem contained_mistakes_beside_signatures {base : Env} {ds'' ds' ds : List Decl} {gs' gs : List Diag}
     (hc : reported base ds = []) (h : BlurEach ds' ds gs')
     (h' : PlantEach (declared base ds') ds'' ds' gs) : reported base ds'' = gs :=
-  total_recovery (signature_errors_once (cleanBodies_of_reported hc) h).2 h'
+  contained_mistakes_stay_one (signature_errors_once (cleanBodies_of_reported hc) h).2 h'
 
 end Stilt.Recovery

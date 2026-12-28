@@ -1,21 +1,17 @@
 import Stilt.Fuel
 
 /-!
-# A program with errors runs as one without them, where no error is
+# Replacing bodies that a run doesn't reach
 
 A program with errors runs with each body that has an error replaced by a panic (errors.running,
-program.bodies-with-errors). Everything else runs as in a program without errors. `runs_elsewhere`
-proves it for every program: what replaces the bodies in the set `B` changes nothing of a run that
-reaches none of them.
+program.bodies-with-errors). This module proves the frame of that replacement, for any set `B` of
+functions: what replaces the bodies in `B` changes nothing of a run that reaches none of them
+(`runs_elsewhere`, `withErrors_frame`). `Stilt.Recovery.Reached` takes for `B` the bodies with an
+error, and says what a run does that reaches one.
 
 Whether a run reaches one is said without a trace: `ReachesNone` gives each function in `B` a body
 that never ends, `loop { }`, so a run that ends, with any fuel, has reached none of them. Such a
-run ends the same way with the same outcome, output and state, whatever the bodies in `B` are: the
-panics of kind `check-error` that the program with errors has, or the bodies of the program once
-it is corrected (`corrected`).
-
-What a run does that reaches one is not stated here: it panics where the body starts, which is
-what the replacement is.
+run ends the same way with the same outcome, output and state, whatever the bodies in `B` are.
 -/
 
 namespace Stilt.Recovery
@@ -256,9 +252,8 @@ fuel `n`. -/
 def ReachesNone (B : Name → Bool) (p : Program) (M : Memory σ) (init : σ) (n : Nat) : Prop :=
   (replaceIn B (fun _ => endless) p).run M init n ≠ .outOfFuel
 
-/-- **What replaces the bodies that a run doesn't reach changes nothing of it** (errors.running,
-program.bodies-with-errors): its outcome, its state and its output are the same, with as much fuel
-or more. -/
+/-- **What replaces the bodies that a run doesn't reach changes nothing of it**: its outcome, its
+state and its output are the same, with as much fuel or more. -/
 theorem runs_elsewhere {B : Name → Bool} {p : Program} {M : Memory σ} {init : σ} {n m : Nat}
     (h : ReachesNone B p M init n) (hm : n ≤ m) (b b' : Name → Expr) :
     (replaceIn B b p).run M init m = (replaceIn B b' p).run M init m := by
@@ -291,12 +286,10 @@ theorem elsewhere_original (B : Name → Bool) (b : Name → Expr) (D : Decls) :
     unfold replaced
     cases hB : B f <;> simp
 
-/-- **A program with errors runs as the corrected one**, on every run that reaches no body with an
-error (errors.running): `p` is the program once each body in `B` is corrected.
-
-Missing from errors.running: that a run that reaches a replaced body panics with the kind
-`check-error`, the exit status 2, and the parts that a syntax error breaks. -/
-theorem corrected {B : Name → Bool} {p : Program} {M : Memory σ} {init : σ} {n m : Nat}
+/-- **The frame of the panics**: a run that reaches no body in `B` is the same with those bodies and
+with panics in their place. `B` is any set of functions, so this says nothing of which bodies
+have an error, nor of a run that reaches one: `Stilt.Recovery.Reached` does. -/
+theorem withErrors_frame {B : Name → Bool} {p : Program} {M : Memory σ} {init : σ} {n m : Nat}
     (h : ReachesNone B p M init n) (hm : n ≤ m) :
     (withErrors B p).run M init m = p.run M init m := by
   have h1 : p.run M init n = (replaceIn B (fun _ => endless) p).run M init n :=

@@ -14,8 +14,8 @@ either all apply or none does (edits.all-or-nothing).
   order, when neither edit gives a part the path of the other's. `renamed_onto` shows why the
   condition is there.
 - `second_edit`: of two edits of one part from one hash, the second is refused with E0703 exactly
-  when the first keeps the part's path and changes its hash. edits.concurrent-edits says that it
-  always is. `renamed_first` and `same_text_first` are the two other cases.
+  when the first keeps the part's path and changes its hash (edits.concurrent-edits).
+  `renamed_first` and `same_text_first` are examples of the two other cases.
 -/
 
 namespace Stilt.Recovery.Edits

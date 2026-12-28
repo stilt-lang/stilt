@@ -53,14 +53,15 @@ theorem renamed_onto :
   ⟨rfl, rfl⟩
 
 /-- **The first of two edits of `f` renames it**: the second names no part, and is refused with
-E0701, not with the E0703 of edits.concurrent-edits. -/
+E0701 (edits.concurrent-edits). -/
 theorem renamed_first :
     let h := sums.of (fnNode "f" "{ 1 }")
     resolve sums file (pathOf "f") h = .ok [0] ∧
       resolve sums (file.put [0] (fnNode "h" "{ 1 }")) (pathOf "f") h = .error .noPart :=
   ⟨rfl, rfl⟩
 
-/-- **The first of two edits of `f` gives it the text that it has**: the second applies too. -/
+/-- **The first of two edits of `f` gives it the text that it has**: the second applies too
+(edits.concurrent-edits). -/
 theorem same_text_first :
     let h := sums.of (fnNode "f" "{ 1 }")
     resolve sums (file.put [0] (fnNode "f" "{ 1 }")) (pathOf "f") h = .ok [0] ∧
