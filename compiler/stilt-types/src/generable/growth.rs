@@ -169,13 +169,17 @@ fn written(
 /// as it is written.
 fn kept(decls: &dyn Lookup, shut: &dyn Fn(&Ty) -> bool, roots: &[Ty]) -> HashSet<Node> {
     let mut names = Vec::new();
-    roots.iter().for_each(|t| named(t, &mut names));
+    for t in roots {
+        named(t, &mut names);
+    }
     let mut seen = HashSet::new();
     let mut declarations = Vec::new();
     while let Some(item) = names.pop() {
         if seen.insert(item.clone()) {
             let (types, params) = written(decls, shut, &item);
-            types.iter().for_each(|t| named(t, &mut names));
+            for t in &types {
+                named(t, &mut names);
+            }
             declarations.push((item, types, params));
         }
     }
@@ -198,7 +202,9 @@ fn named(ty: &Ty, names: &mut Vec<Item>) {
     match ty {
         Ty::Con(item, args) => {
             names.push(item.clone());
-            args.iter().for_each(|t| named(t, names));
+            for t in args {
+                named(t, names);
+            }
         }
         Ty::Tuple(ts) => ts.iter().for_each(|t| named(t, names)),
         Ty::Spread(s) => named(&s.elem, names),
