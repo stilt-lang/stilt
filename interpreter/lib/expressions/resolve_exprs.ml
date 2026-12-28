@@ -136,12 +136,7 @@ let rec resolve_expr ctx (e : Ast.expr) : expr =
       | Match (scrutinee, arms) ->
           let scrutinee = resolve_expr ctx scrutinee in
           at (Match (scrutinee, List.map (resolve_arm ctx) arms))
-      | Loop body -> at (Loop (resolve_block { ctx with in_loop = true } body))
-      | While (cond, body) ->
-          let cond = resolve_expr ctx cond in
-          at (While (cond, resolve_block { ctx with in_loop = true } body))
-      | For (pattern, iterable, body) ->
-          at (resolve_for ctx pattern iterable body)
+      | Loop _ | While _ | For _ -> at (resolve_loop ctx e)
       | Macro_use (path, groups) -> resolve_macro ctx e.loc path groups
       | Handler _ | With _ | Resume _ | Comptime _ | Unsafe _ ->
           at (resolve_handling ctx e)
@@ -150,6 +145,16 @@ let rec resolve_expr ctx (e : Ast.expr) : expr =
       | Quote _ | Q_splice _ | Q_spread _ | Q_member _ | Q_record _ | Q_struct _
         ->
           resolve_quoting ctx e)
+
+and resolve_loop ctx (e : Ast.expr) =
+  let inside = { ctx with in_loop = true } in
+  match e.desc with
+  | Loop body -> Loop (resolve_block inside body)
+  | While (cond, body) ->
+      let cond = resolve_expr ctx cond in
+      While (cond, resolve_block inside body)
+  | For (pattern, iterable, body) -> resolve_for ctx pattern iterable body
+  | _ -> invalid_arg "Resolve.resolve_loop"
 
 and resolve_if ctx cond body alt =
   let cond = resolve_expr ctx cond in
