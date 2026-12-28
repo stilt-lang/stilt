@@ -120,7 +120,12 @@ def render (v : Version) : List Char :=
 
 /-- The version that a text writes: three numbers with a `.` between them, none with a
 leading zero. Any other text is E0600 in a manifest, and a tag that is no version
-(packages.dependencies, packages.versions). -/
+(packages.dependencies, packages.versions).
+
+Missing from packages.dependencies: every key of an entry but `version`, and which keys go
+together.
+
+Missing from packages.versions: the `v` of a tag, and the tree that a tag gives. -/
 def parse (cs : List Char) : Option Version :=
   let a := cs.takeWhile (· ≠ '.')
   let r := cs.dropWhile (· ≠ '.')

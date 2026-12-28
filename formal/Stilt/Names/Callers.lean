@@ -38,6 +38,7 @@ structure Package (S : Type) where
   modules : Modules (Decl S)
   tier : ModName → Tier := fun _ => .core
   members : List (Member S) := []
+  /-- Its impls that another package can see. The model takes the list as given. -/
   impls : List (Impl S) := []
   io : Bool := false
   unsafeCode : Bool := false
@@ -120,7 +121,10 @@ theorem entry_mem (Q : Package S) (a : Addr) (e : Entry S) (h : Q.entry a = some
 
 /-- A package's API: its `pub` items, their members and its impls, each with what another
 package can use of it, the tiers of its modules, and what its own code does
-(versions.api). -/
+(versions.api).
+
+Missing from versions.api: what each signature holds, which is one value here, and which
+impls another package can see, which `impls` takes as given. -/
 def api (Q : Package S) : Api S where
   addrs := Q.addrs
   entry := Q.entry

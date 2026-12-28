@@ -48,7 +48,10 @@ def implOk (std : List StdFn) (edition : Nat) (type name : String) : Bool :=
 
 /-- A release adds functions whose first edition is later than the edition of a package,
 after those that there were. The package's calls that named something name it still, and its
-impls that were accepted are (versions.programs-kept, editions.added-methods). -/
+impls that were accepted are (versions.programs-kept, editions.added-methods).
+
+Missing from versions.programs-kept: diagnostics, output and exit status, the words that a
+feature needs, and the versions that manifests select. -/
 theorem release_keeps {std more : List StdFn} {edition : Nat} {given? : Option String}
     {type name : String} (hm : ∀ f ∈ more, edition < f.first)
     (h : callee std edition given? type name ≠ .none) :

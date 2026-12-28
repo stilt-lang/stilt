@@ -142,7 +142,10 @@ def fill (published : String → List Version) (hashOf : String → Version → 
       | none => e
 
 /-- An entry with a version and a hash never changes, whatever is published since: no
-command moves a dependency on its own (packages.filling-in). -/
+command moves a dependency on its own (packages.filling-in).
+
+Missing from packages.filling-in: the check of the version, which manifests are written, and
+the edits that are refused. -/
 theorem fill_full (published : String → List Version) (hashOf : String → Version → String)
     {e : Pinned} (hv : e.version.isSome) (hh : e.hash.isSome) :
     fill published hashOf e = e := by

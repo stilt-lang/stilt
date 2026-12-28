@@ -25,7 +25,9 @@ structure File where
   tests : List (String × End)
   deriving DecidableEq, Repr
 
-/-- The tests of a program, in the order in which they run (program.test-order). -/
+/-- The tests of a program, in the order in which they run (program.test-order).
+
+Missing from program.test-order: doc examples and properties. -/
 def order (files : List File) : List (String × End) :=
   (files.mergeSort fun a b => decide (a.path ≤ b.path)).flatMap (·.tests)
 
@@ -46,7 +48,10 @@ theorem order_files {a b : List File} (h : (a.map (·.path)).Nodup) (hp : a.Perm
   simp [order, this]
 
 /-- A failed test stops no other: without a fatal end, every test has its result, which its
-own body alone decides (program.test-results). -/
+own body alone decides (program.test-results). That the others still run is how `report` is
+defined: what is proved is that no result depends on another test's.
+
+Missing from program.test-results: the message of a fatal end. -/
 theorem report_all {ts : List (String × End)} (h : ∀ t ∈ ts, t.2 ≠ .fatal) :
     report ts = some (ts.map fun t => (t.1, decide (t.2 = .finished))) := by
   induction ts with

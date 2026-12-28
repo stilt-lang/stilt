@@ -45,7 +45,10 @@ theorem enough_less {v w : Version} (h : enough v w .major) : enough v w .minor 
   .inl h
 
 /-- `w` comes after `v` in a repository, through versions that each passed the check
-against the one before it (versions.checked-versions). -/
+against the one before it (versions.checked-versions).
+
+Missing from versions.checked-versions: versions with errors, which are passed over, and
+what E0604 names and offers. -/
 inductive History (api : Version → Api S) : Version → Version → Prop
   | refl (v) : History api v v
   | step {v w x} : History api v w → enough w x ((api w).change (api x)) → History api v x

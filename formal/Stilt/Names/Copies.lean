@@ -12,7 +12,7 @@ before it, naming the first (`reports_iff`).
 
 Types, literals, modes and format specs would each be one more thing to compare, and the
 model has one constructor for whatever refers to a declaration. A body here is compared
-whatever its size (docs.body-size).
+whatever its size, where the Reference leaves out the small ones.
 -/
 
 namespace Stilt.Names.Copies
@@ -142,7 +142,10 @@ theorem number_renameAll {r : String → String} (hr : ∀ x y, r x = r y → x 
 end
 
 /-- A copy whose parameters and locals have other names is the same body: their names never
-matter (docs.same-body). -/
+matter (docs.same-body).
+
+Missing from docs.same-body: types, literals, modes and format specs, and a change of names
+that no one function gives, as `let x; let x` against `let x; let y`. -/
 theorem renamed_same {r : String → String} (hr : ∀ x y, r x = r y → x = y) (f : Fun)
     (path : String) (hf : closed f.params.reverse f.body = true) :
     Same f ⟨path, f.params.map r, rename r f.body⟩ := by

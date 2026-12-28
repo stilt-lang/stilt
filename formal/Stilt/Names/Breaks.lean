@@ -12,8 +12,8 @@ versions.minor-changes-that-break lists three such changes: an added impl that m
 ambiguous (`ambiguous_impl`), an added inherent member that clashes with a method of a trait
 that a dependent implements (`clashing_member`), and an added item that hides a child module
 (`hidden_child`). It says that a dependent that such a change breaks fails at its check,
-never while it runs. Three things here are not in it, and both implementations agree with
-each:
+never while it runs. Three things here are not in it, the last two refute that sentence, and
+both implementations agree with each:
 
 - two of the three breaks need no new minor version either, when the item or the member that
   is added is private: private items are no part of the API (versions.outside-api), and yet
@@ -83,7 +83,11 @@ def constant (items : List (Item (Decl String))) : Package String :=
 /-- An added type `Origin` needs a new minor version, and takes the path `geo.Origin.norm`
 from the constant: its member `norm` is then a function of the type. The path names an item
 both times, so nothing says that the program changed. A private type needs nothing, and
-breaks the path (declarations.name-lookup, versions.minor-changes-that-break). -/
+breaks the path (declarations.name-lookup, versions.minor-changes-that-break).
+
+Missing from versions.minor-changes-that-break: its last sentence, "a dependent that such a
+change breaks fails at its check, never while it runs", which this theorem and
+`shadowed_field` refute. -/
 theorem shadowed_constant :
     let look (Q : Package String) := walk Q.modules.items Q.modules.isNamespace outside
       .value ["geo"] ["Origin", "norm"]

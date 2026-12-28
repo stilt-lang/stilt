@@ -36,8 +36,8 @@ structure Ask where
 namespace Selection
 
 /-- The versions that the manifests ask for, from the entries `todo` still to follow and
-the versions `seen` already followed. A version that is not published can't be had, which
-is E0601 (packages.fetch-failures), and leads no further. -/
+the versions `seen` already followed. A version that isn't published is an error, and leads
+no further. -/
 def collect (published : List Ask) (asks : Ask → List Ask) (todo seen : List Ask) :
     List Ask :=
   match todo with

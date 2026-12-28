@@ -31,7 +31,10 @@ inductive Reached (items : Items) (i : Nat) : Nat → Prop
   | start : Reached items i i
   | step {j k} : Reached items i j → k ∈ (items j).names → Reached items i k
 
-/-- From a `pub` item, signatures reach only `pub` ones (program.private-in-signatures). -/
+/-- From a `pub` item, signatures reach only `pub` ones. The rule is `Clean`, and this is
+what it gives, however many signatures lie between (program.private-in-signatures).
+
+Missing from program.private-in-signatures: the place of E0214. -/
 theorem reached_pub {items : Items} (h : Clean items) {i j : Nat} (hi : (items i).isPub = true)
     (hj : Reached items i j) : (items j).isPub = true := by
   induction hj with

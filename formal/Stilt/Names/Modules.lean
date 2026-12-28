@@ -66,7 +66,7 @@ theorem dotted_injective : ∀ {a b : List (List Char)},
 
 /-! ## Valid names -/
 
-/-- The words that can't be names (lexical.keywords, lexical.reserved-words). -/
+/-- The words that can't be names. -/
 def reserved : List String :=
   ["const", "fn", "impl", "module", "pub", "test", "trait", "type", "use",
    "inout", "let", "var", "break", "continue", "else", "for", "if", "in", "loop", "match",
@@ -74,11 +74,11 @@ def reserved : List String :=
    "async", "await", "comptime", "effect", "extern", "handler", "macro", "quote", "resume",
    "syntax", "unsafe", "when", "where", "with", "yield"]
 
-/-- The primitive types' names (lexical.primitive-type-names). -/
+/-- The primitive types' names. -/
 def primitives : List String :=
   ["bool", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "str"]
 
-/-- A character of an identifier (lexical.identifiers). -/
+/-- A character of an identifier. -/
 def identChar (c : Char) : Bool := c.isAlphanum || c == '_'
 
 /-- A segment of a module's name: a lowercase identifier, by its first letter, that is
@@ -101,6 +101,10 @@ file is E0200 (program.module-names, packages.imports). -/
 def ownOk (deps : List String) (m : ModName) : Bool :=
   !m.isEmpty && m.all segmentOk && !(("std" :: deps).contains (m.headD ""))
 
+/-- A name that a package can give itself, which is its key in the manifests that depend on
+it: a valid first segment of a module's name, other than `main`. -/
+def packageNameOk (name : String) : Bool := ownOk [] [name] && name != "main"
+
 /-! ## A package's view -/
 
 /-- Where a module that a package can name comes from: the package itself, the standard
@@ -120,7 +124,9 @@ def nameIn : Origin → ModName → ModName
   | .dep d, m => if m = ["main"] then [d] else d :: m
 
 /-- A module that the package of the dependencies `deps` can name: a valid one of its own,
-one of `std`, or one of a dependency (packages.imports). -/
+one of `std`, or one of a dependency (packages.imports).
+
+Missing from packages.imports: E0218, for a module of a package that isn't a dependency. -/
 def Nameable (deps : List String) : Origin → ModName → Prop
   | .own, m => ownOk deps m = true
   | .std, m => m ≠ []
@@ -143,11 +149,18 @@ theorem ownOk_head {deps : List String} {m : ModName} (h : ownOk deps m = true) 
 
 /-- Every module has one name in a package's view, and every name one module: two modules
 that the package can name, its own, those of `std` or of its dependencies, never share a
-name (packages.modules-of-dependencies, program.module-names). `std` is no dependency's
-name, since a dependency's name is a valid first segment (packages.package-table). -/
-theorem view_injective {deps : List String} (hstd : "std" ∉ deps) {o o' : Origin}
-    {m m' : ModName} (h : Nameable deps o m) (h' : Nameable deps o' m')
+name (packages.modules-of-dependencies, program.module-names). It needs the rule on
+packages' names, by which no dependency is named `std` (packages.package-table).
+
+Missing from program.module-names: how the files of a program are found, and what E0200 does
+to the file and to the paths that name it.
+
+Missing from packages.package-table: the keys `edition` and `link`, E0600, and when a
+package needs a name. -/
+theorem view_injective {deps : List String} (hdeps : ∀ d ∈ deps, packageNameOk d = true)
+    {o o' : Origin} {m m' : ModName} (h : Nameable deps o m) (h' : Nameable deps o' m')
     (he : nameIn o m = nameIn o' m') : o = o' ∧ m = m' := by
+  have hstd : "std" ∉ deps := fun hd => absurd (hdeps _ hd) (by decide)
   have hh := congrArg List.head? he
   cases o <;> cases o' <;> simp only [Nameable] at h h'
   case own.own => exact ⟨rfl, he⟩
@@ -183,6 +196,8 @@ theorem view_injective {deps : List String} (hstd : "std" ∉ deps) {o o' : Orig
 
 example : ownOk ["json"] ["orders", "parse"] = true := by decide
 example : ownOk [] ["main"] = true := by decide
+example : ["json", "std", "main", "Json"].map packageNameOk = [true, false, false, false] := by
+  decide
 /-- `Util.lt`, `my-module.lt`, `type.lt`, `a.b.lt` and `f64.lt` are invalid. -/
 example : ["Util", "my-module", "type", "a.b", "f64", "_1"].map segmentOk =
     [false, false, false, false, false, false] := by decide

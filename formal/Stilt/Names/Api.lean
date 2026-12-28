@@ -20,7 +20,9 @@ Reference doesn't list, a trait's parameters and constants among them.
 namespace Stilt.Names
 
 /-- The facts that a `without` can name and that callers inherit
-(versions.limitable-facts). -/
+(versions.limitable-facts).
+
+Missing from versions.limitable-facts: that a caller inherits each of them. -/
 inductive Fact where
   | panic | overflow | alloc | div | copy | locks
   | fs | net | clock | env | console | rand | spawn | exec
@@ -28,13 +30,12 @@ inductive Fact where
 
 /-- What a function, a method or a default body has of the facts. -/
 structure Facts where
-  /-- The limitable facts it has when verification proves nothing
-  (versions.facts-without-proofs). -/
+  /-- The limitable facts it has when verification proves nothing. -/
   has : List Fact := []
   /-- The limits for which it has a stored call open (versions.limitable-facts). -/
   stored : List Fact := []
   /-- The facts among `has` that verification proves away, which limits read and the API
-  doesn't (versions.facts-without-proofs). -/
+  doesn't. -/
   proved : List Fact := []
   deriving DecidableEq, Repr
 
@@ -64,8 +65,8 @@ structure ImplEntry (S : Type) where
   methods : List (String × Facts)
   deriving DecidableEq, Repr
 
-/-- The address of an entry (edits.paths): a module, an item of one in a namespace, a member
-of an inherent impl of a type, or an impl of a trait for a type. -/
+/-- The address of an entry: a module, an item of one in a namespace, a member of an
+inherent impl of a type, or an impl of a trait for a type. -/
 inductive Addr where
   | module (m : ModName)
   | item (m : ModName) (s : Space) (x : String)
@@ -150,7 +151,7 @@ theorem beyond_false {β : Type} [DecidableEq β] {xs ys : List β} :
 
 /-- A gained fact, or a stored call open for one more limit, needs a new major version, and
 a lost one a new minor version. What verification proves counts for nothing
-(versions.change-needed, versions.facts-without-proofs). -/
+(versions.change-needed). -/
 def Facts.change (f g : Facts) : Change :=
   .all [breaks (beyond g.has f.has), breaks (beyond g.stored f.stored),
     adds (beyond f.has g.has), adds (beyond f.stored g.stored)]

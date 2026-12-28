@@ -11,7 +11,7 @@ for any check that reads of the other modules only the results of those it depen
   check modules in any order, or at once;
 - modules in cycles fall into groups that share no module, each with a `use` or a path
   inside it to report its one E0206 at (`together_unique`, `cycle_has_place`);
-- when no package depends on itself (packages.dependency-cycles), a cycle of modules lies in
+- when no package depends on itself, which is assumed here, a cycle of modules lies in
   one package (`acyclic_of_packages`), so a dependency never causes an E0206 in the program
   that uses it.
 
@@ -209,7 +209,9 @@ theorem together_unique {m n k : M} (hm : Together dep k m) (hn : Together dep k
   fun _ => ⟨fun h => hn.symm.trans (hm.trans h), fun h => hm.symm.trans (hn.trans h)⟩
 
 /-- Each group of modules in a cycle has a `use` or a path of one of them that names
-another, or itself: the error always has a place (program.no-cycles). -/
+another, or itself: the error always has a place (program.no-cycles).
+
+Missing from program.no-cycles: which of these places E0206 is at, the last one. -/
 theorem cycle_has_place {m : M} (h : TransGen dep m m) :
     ∃ d, dep m d ∧ Together dep m d := by
   obtain ⟨d, e, rfl | h⟩ := first_step h
@@ -225,9 +227,9 @@ section Packages
 variable {M P : Type} {dep : M → M → Prop}
 
 /-- Modules in no cycle within their packages are in no cycle at all, when a module names
-only modules of its own package and of those its package depends on (packages.imports), and
-no package depends on itself (packages.dependency-cycles). So a package without an import
-cycle has none in any program that uses it (program.no-cycles). -/
+only modules of its own package and of those its package depends on, and no package depends
+on itself: both are assumed here. So a package without an import cycle has none in any
+program that uses it (program.no-cycles). -/
 theorem acyclic_of_packages (package : M → P) {needs : P → P → Prop}
     (imports : ∀ m d, dep m d → package m = package d ∨ needs (package m) (package d))
     (packages : ∀ p, ¬TransGen needs p p)

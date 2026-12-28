@@ -92,7 +92,10 @@ theorem narrowest_enough (own : List Own) : ungranted (narrowest own) own = [] :
   ungranted_nil.mpr fun _ ho => narrowest_allows.mpr (.inl ho)
 
 /-- And it is the narrowest: every `may` that leaves no E0608 allows what it allows, and so
-trusts the dependency with no less (facts.ungranted-capabilities). -/
+trusts the dependency with no less (facts.ungranted-capabilities).
+
+Missing from facts.ungranted-capabilities: the function and the call that the message
+names. -/
 theorem narrowest_least {may : List Grant} {own : List Own} (h : ungranted may own = [])
     {o : Own} (ho : allowed (narrowest own) o = true) : allowed may o = true := by
   rw [ungranted_nil] at h
@@ -102,7 +105,10 @@ theorem narrowest_least {may : List Grant} {own : List Own} (h : ungranted may o
     refine List.any_eq_true.mpr ⟨g, hg, ?_⟩
     cases g <;> simp_all [Grant.allows]
 
-/-- The grant offered is one that a manifest can hold (packages.grants). -/
+/-- The grant offered is one that a manifest can hold (packages.grants).
+
+Missing from packages.grants: that a raise needs no grant, nor do the facts that `without`
+limits. -/
 theorem narrowest_ok (own : List Own) : mayOk (narrowest own) = true := by
   have nodup : (Capability.all.filter fun c => own.contains (.cap c)).Nodup :=
     List.Nodup.sublist List.filter_sublist (by decide)

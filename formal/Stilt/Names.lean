@@ -1,5 +1,6 @@
 import Stilt.Names.Modules
 import Stilt.Names.Scope
+import Stilt.Names.Uses
 import Stilt.Names.Stable
 import Stilt.Names.ScopeExamples
 import Stilt.Names.Cycles
@@ -37,9 +38,9 @@ apart from the model of the language: its items are names, kinds and signatures,
 file here runs a Stilt program.
 
 - **Names.** `Modules` (the names of modules, one for each in a package's view), `Scope`
-  (what a path names, and that it is one item at most), `Stable` (an added item changes no
-  other module's names, under two conditions, and why each is needed), `Signatures`
-  (E0214).
+  (what a path names, and that it is one item at most), `Uses` (the errors of `use`, and
+  what must be qualified), `Stable` (an added item changes no other module's names, under
+  two conditions, and why each is needed), `Signatures` (E0214).
 - **Checking.** `Cycles` (modules without a cycle are checked in any order that they allow,
   with one result), `Tiers` (a module's tier is the least that allows what it uses).
 - **Running.** `Tests` (the order and results of tests), `Broken` (a program with errors),

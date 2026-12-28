@@ -10,15 +10,15 @@ its doc (docs.pins). A doc is stale when the signature has changed since and the
 what the rules are for:
 
 - a stale doc has a signature whose text changed, whatever the hash (`stale_changed`), so
-  W0002 is never wrong about that, and an edited body makes no doc stale (`body_edit`);
+  W0002 is never wrong about that;
 - a change is missed only when two texts share a hash (`changed_stale`): the hash is 16
   bits long, so it does happen;
 - writing the pins twice is writing them once (`write_twice`), and a stale doc stays stale
   until its declaration is replaced or its doc is edited (`write_keeps_stale`,
   `replaced_fresh`).
 
-The texts are abstract here: a declaration has a signature, a doc and a body, and that
-formatting changes neither text (docs.pinned-texts) is the formatter's subject. A pin whose
+The texts are abstract here: a declaration has a signature and a doc. What the two texts
+are, and that neither formatting nor editing a body changes them, is outside it. A pin whose
 path names no declaration goes with the declaration, and one whose declaration has a syntax
 error stays: the model has no declaration with a syntax error.
 -/
@@ -27,16 +27,17 @@ namespace Stilt.Names.Pins
 
 variable {Hash : Type}
 
-/-- A declaration with a doc, by its path (edits.paths), with the texts of
-docs.pinned-texts. -/
+/-- A declaration with a doc, by its path, with the two texts that are pinned. -/
 structure Decl where
   path : String
   signature : String
   doc : String
-  body : String
   deriving DecidableEq, Repr
 
-/-- A line of `docs.lock` (docs.pins). -/
+/-- A line of `docs.lock` (docs.pins).
+
+Missing from docs.pins: how a line is written, and declarations with a syntax error, which
+have no pin. -/
 structure Pin (Hash : Type) where
   path : String
   signature : Hash
@@ -72,10 +73,6 @@ theorem changed_stale {hash : String → Hash} {lock : List (Pin Hash)} {old new
     (hp : pinned lock new.path = some (pinOf hash old)) (hd : old.doc = new.doc)
     (hh : hash old.signature ≠ hash new.signature) : Stale hash lock new :=
   ⟨_, hp, hh, by simp [pinOf, hd]⟩
-
-/-- Editing a body makes no doc stale, and freshens none (docs.pinned-texts). -/
-theorem body_edit (hash : String → Hash) (lock : List (Pin Hash)) (d : Decl)
-    (body : String) : Stale hash lock { d with body } ↔ Stale hash lock d := Iff.rfl
 
 /-- A doc that was edited is never stale, whatever became of the signature (docs.stale). -/
 theorem edited_doc {hash : String → Hash} {lock : List (Pin Hash)} {old new : Decl}
@@ -167,7 +164,10 @@ theorem write_twice {hash : String → Hash} {lock : List (Pin Hash)} {kept : De
   rfl
 
 /-- A command that doesn't replace a declaration leaves its stale doc stale, however many
-files it formats: only an edit clears W0002 (docs.writing-pins, docs.stale). -/
+files it formats: only an edit clears W0002 (docs.writing-pins, docs.stale).
+
+Missing from docs.writing-pins: which package's pins a command writes, declarations with a
+syntax error, and commands whose edits are refused. -/
 theorem write_keeps_stale {hash : String → Hash} {lock : List (Pin Hash)}
     {kept : Decl → Bool} {decls : List Decl} (h : OnePath decls) {d : Decl} (hd : d ∈ decls)
     (hk : kept d = false) (hs : Stale hash lock d) :
@@ -177,7 +177,9 @@ theorem write_keeps_stale {hash : String → Hash} {lock : List (Pin Hash)}
   rw [pinned_write h hd]
   simp [rewrite, hp, hdoc, hk]
 
-/-- W0002's fix, an edit that sends the declaration back as it is, clears it (docs.stale). -/
+/-- W0002's fix, an edit that sends the declaration back as it is, clears it (docs.stale).
+
+Missing from docs.stale: where and when W0002 is reported. -/
 theorem replaced_fresh {hash : String → Hash} {lock : List (Pin Hash)} {kept : Decl → Bool}
     {decls : List Decl} (h : OnePath decls) {d : Decl} (hd : d ∈ decls)
     (hk : kept d = true) : ¬Stale hash (write hash lock kept decls) d := by
@@ -190,7 +192,10 @@ theorem replaced_fresh {hash : String → Hash} {lock : List (Pin Hash)} {kept :
   · simp [pinOf] at hs
 
 /-- The lock doesn't depend on the order in which the declarations are found: it is sorted
-by their paths (docs.lock-file). -/
+by their paths (docs.lock-file).
+
+Missing from docs.lock-file: which programs have a `docs.lock`, and lines that pin
+nothing. -/
 theorem write_order {hash : String → Hash} {lock : List (Pin Hash)} {kept : Decl → Bool}
     {decls decls' : List Decl} (h : OnePath decls) (hp : decls.Perm decls') :
     write hash lock kept decls = write hash lock kept decls' := by
@@ -206,10 +211,10 @@ theorem write_order {hash : String → Hash} {lock : List (Pin Hash)} {kept : De
 /-- A signature hash that tells nothing but the length, to show both sides. -/
 def len (s : String) : Nat := s.length
 
-def weight : Decl := ⟨"main.weight", "fn weight(o: Order) -> f64 {}", "Its weight.", "o.w"⟩
+def weight : Decl := ⟨"main.weight", "fn weight(o: Order) -> f64 {}", "Its weight."⟩
 /-- `weight` with one more parameter, and its doc as it was. -/
 def weighed : Decl :=
-  ⟨"main.weight", "fn weight(o: Order, unit: Unit) -> f64 {}", "Its weight.", "o.w"⟩
+  ⟨"main.weight", "fn weight(o: Order, unit: Unit) -> f64 {}", "Its weight."⟩
 
 example : Stale len [pinOf len weight] weighed := ⟨_, rfl, by decide, by decide⟩
 example : ¬Stale len [] weighed := by rintro ⟨_, h, _⟩; cases h

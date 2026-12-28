@@ -160,6 +160,33 @@ theorem item_breaks {A B : Package S} {n : ModName} {x : String} {i : Item (Decl
       · cases hj
       · split at hj <;> cases hj
 
+/-- A function or a constant of a type that goes, or that loses something, breaks the caller
+that names it as `T.x` and needs that. So does a type that goes with its members. -/
+theorem member_breaks {A B : Package S} {t : ModName × String} {x : String}
+    {i : Item (Decl S)} (hs : A.seesType t = true)
+    (hi : named (A.membersOf t) .value x = some i) (hp : i.isPub = true)
+    (h : B.seesType t = true → ∀ j, named (B.membersOf t) .value x = some j →
+      j.isPub = true → i.decl.Loses j.decl)
+    (hself : ∃ d, i.decl.meets d) : ∃ c : Caller S, c.Checks A ∧ ¬c.Checks B := by
+  have need : ∃ d, i.decl.meets d ∧ (B.seesType t = true → ∀ j,
+      named (B.membersOf t) .value x = some j → j.isPub = true → ¬j.decl.meets d) := by
+    by_cases hb : B.seesType t = true ∧
+        ∃ j, named (B.membersOf t) .value x = some j ∧ j.isPub = true
+    · obtain ⟨hsb, j, hj, hjp⟩ := hb
+      obtain ⟨d, hd, hnd⟩ := h hsb j hj hjp
+      exact ⟨d, hd, fun _ k hk _ => by rw [hj, Option.some.injEq] at hk; exact hk ▸ hnd⟩
+    · obtain ⟨d, hd⟩ := hself
+      exact ⟨d, hd, fun hsb j hj hjp => absurd ⟨hsb, j, hj, hjp⟩ hb⟩
+  obtain ⟨d, hd, hno⟩ := need
+  refine ⟨{ members := [⟨t, x, d⟩] },
+    ⟨by simp, ?_, by simp, by simp, by simp, by simp, by simp, by simp⟩, fun hc => ?_⟩
+  · intro u hu
+    simp only [List.mem_singleton] at hu
+    subst hu
+    exact ⟨hs, i, hi, hp, hd⟩
+  · obtain ⟨hsb, j, hj, hjp, hjd⟩ := hc.members _ (List.mem_singleton.mpr rfl)
+    exact hno hsb j hj hjp hjd
+
 /-- A module that goes, or whose tier rises, breaks a caller that imports it, checked by an
 implementation of its old tier (program.unsupported-tiers). -/
 theorem module_breaks {A B : Package S} {m : ModName} (hm : m ∈ A.modules.map (·.name))

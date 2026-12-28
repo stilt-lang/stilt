@@ -10,7 +10,7 @@ and that what verification proves changes nothing either. `Stilt.Names.Breaks` s
 such a version can break a caller all the same.
 
 Bodies, constants' values, doc comments, tests and a package's edition are in no part of the
-model, and versions.outside-api and versions.edition keep them out of the API as well.
+model.
 -/
 
 namespace Stilt.Names
@@ -78,7 +78,10 @@ theorem private_item_outside [DecidableEq S] {Q : Package S} (hQ : Q.Ok) {n : Mo
 def Package.withPrivateMember (Q : Package S) (k : Member S) : Package S :=
   { Q with members := Q.members ++ [k] }
 
-/-- It has the API that it had (versions.outside-api). -/
+/-- It has the API that it had (versions.outside-api).
+
+Missing from versions.outside-api: bodies, what a macro expands to, constants' values, doc
+comments and tests. -/
 theorem private_member_outside [DecidableEq S] {Q : Package S} (hQ : Q.Ok) {k : Member S}
     (hp : k.item.isPub = false) : Q.api.change (Q.withPrivateMember k).api = .patch := by
   refine Api.same_patch (fun a => ?_) rfl rfl fun _ _ => hQ.once
@@ -96,9 +99,11 @@ theorem private_member_outside [DecidableEq S] {Q : Package S} (hQ : Q.Ok) {k : 
       rfl
   | _ => rfl
 
-/-- What verification proves changes no version's number: only the facts that a function has
-when nothing is proved, and the limits that a stored call is open for
-(versions.facts-without-proofs, versions.facts-in-api). -/
+/-- A change of what verification proves needs no new version (versions.facts-without-proofs).
+It holds by the definition of `Facts.change`, which reads the facts that a function has when
+nothing is proved, and takes them as given.
+
+Missing from versions.facts-without-proofs: where each of these facts comes from. -/
 theorem proofs_outside (f g : Facts) (p q : List Fact) :
     ({ f with proved := p } : Facts).change { g with proved := q } = f.change g := rfl
 

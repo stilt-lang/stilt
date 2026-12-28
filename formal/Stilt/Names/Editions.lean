@@ -97,7 +97,11 @@ def migrate : List Renames → Method → Method
 
 /-- A migration keeps what a program means: a use that named an item before it, with the
 renames of the editions up to the package's, names the same item after it, with the later
-ones too (editions.migrate). It doesn't need the renames to be good. -/
+ones too (editions.migrate). It doesn't need the renames to be good. The proof is short,
+since `migrate` rewrites a name as `nameAt` does.
+
+Missing from editions.migrate: the checks before and after, the manifest's edition, and the
+report. -/
 theorem migrate_item {items : Method → Prop} (old new : List Renames) {u i : Method}
     (h : Means items old u i) : Means items (old ++ new) (migrate new u) i := by
   refine ⟨h.1, ?_⟩
@@ -118,7 +122,9 @@ theorem migrate_append (a b : List Renames) (u : Method) :
 /-- Every edition has a name for every item, and it names no other: a package reaches all of
 `std` in its own edition, and two packages of different editions that name an item reach one
 item. So they make one program, and a package that moves to another edition loses nothing
-(editions.what-an-edition-changes). -/
+(editions.what-an-edition-changes).
+
+Missing from editions.what-an-edition-changes: what parses and which words are keywords. -/
 theorem every_edition {items : Method → Prop} {rs : List Renames} (h : AllGood items rs)
     {i : Method} (hi : items i) : ∃ u, Means items rs u i ∧ ∀ j, Means items rs u j → j = i :=
   ⟨nameAt rs i, ⟨hi, rfl⟩, fun _ hj => means_unique h hj ⟨hi, rfl⟩⟩

@@ -1,4 +1,5 @@
 import Stilt.Names.Stable
+import Stilt.Names.Uses
 
 /-!
 # Programs whose names the rules accept and reject
@@ -125,7 +126,7 @@ def user : Module Unit := ⟨["main"], [], [["geo"]]⟩
 
 /-- An added `pub` type `Origin`, which needs only a new minor version, makes the path name
 a member of the type, with no error when the type has it. So a minor change can change what
-a dependent means, and not only whether it checks (versions.minor-changes-that-break). -/
+a dependent means, and not only whether it checks: `shadowed_constant` proves it. -/
 theorem added_type_is_silent :
     resolve geo user [] .value ["geo", "Origin", "norm"] =
         .item ["geo"] (item "Origin" .const) ["norm"] ∧

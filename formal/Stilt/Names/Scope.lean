@@ -14,8 +14,9 @@ file proves what they buy together:
   (`binds_unique`, `top_iff`);
 - a prelude name means the prelude's item in every module (`prelude_fixed`);
 - the path that names an item is the end of the item's one address, so a reader finds its
-  home by its text (`resolve_address`);
-- no local captures an import (`import_not_captured`).
+  home by its text (`resolve_address`), and one written bare is the module's own or the
+  prelude's (`qualified`, in `Stilt.Names.Uses`);
+- no local captures an import (`import_not_captured`, in `Stilt.Names.Uses`).
 
 What an item holds is a parameter `α`. The model stops at the item: `rest`, what a path has
 after it, is looked up among the item's members by type checking. It leaves out patterns,
@@ -86,7 +87,9 @@ def Modules.isNamespace (P : Modules α) (n : ModName) : Bool :=
 def prelude : ModName := ["std", "prelude"]
 
 /-- The item of a name in a namespace, the earlier one where two have it
-(errors.several-places). -/
+(errors.several-places).
+
+Missing from errors.several-places: where the error is, and the order of files. -/
 def named (is : List (Item α)) (s : Space) (x : String) : Option (Item α) :=
   is.find? (fun i => i.name == x && i.space == s)
 
@@ -212,7 +215,14 @@ inductive Binds (P : Modules α) (m : Module α) (s : Space) (x : String) : Top 
   (program.one-value-namespace);
 - outside `std.prelude`, no item and no import has the name of a prelude item in its
   namespace (E0209, program.prelude-names);
-- each `use` names a namespace (E0205 and E0230, program.namespaces). -/
+- each `use` names a namespace (E0205 and E0230, which `useError` tells apart).
+
+Missing from declarations.unique-names: every place that declares names, but a module's
+namespaces.
+
+Missing from program.one-value-namespace: E0212, for `let m = fs` after `use std.fs`.
+
+Missing from program.prelude-names: E0210, and the error type that the name then has. -/
 structure Module.Ok (P : Modules α) (m : Module α) : Prop where
   unique : m.items.Pairwise (fun i j => ¬(i.name = j.name ∧ i.space = j.space))
   clash : m.uses.Pairwise (fun u v => u.getLast? ≠ v.getLast?)
@@ -397,7 +407,12 @@ theorem top_iff {P : Modules α} {m : Module α} (hP : P.Ok) (hm : m ∈ P)
 declares and imports, wherever no local has it: no other item and no import captures it
 (program.prelude-names, program.contents). So does a variant's name beside a trait's of
 one name, as `Eq` in a module with a variant `Eq` is still the trait where a trait is read
-(program.prelude-namespaces). -/
+(program.prelude-namespaces).
+
+Missing from program.contents: the list of the prelude's items, which is a parameter here.
+
+Missing from program.prelude-namespaces: a name that a member follows, which takes the type
+namespace first, and patterns. -/
 theorem prelude_fixed {P : Modules α} {m : Module α} (hP : P.Ok) (hm : m ∈ P)
     {i : Item α} (hi : i ∈ P.items prelude) {locals : List String}
     (hl : i.space = .value → i.name ∉ locals) :
@@ -406,8 +421,10 @@ theorem prelude_fixed {P : Modules α} {m : Module α} (hP : P.Ok) (hm : m ∈ P
 
 /-- The path that names an item is the end of the item's address, its module's name and its
 own, with what follows it: an item has one home, which each path to it spells the end of,
-since `use` renames nothing (program.what-use-binds, program.qualified-names). Another
-module's item is named only when it is `pub` (program.visibility). -/
+since `use` renames nothing (program.what-use-binds). Another module's item is named only
+when it is `pub` (program.visibility).
+
+Missing from program.visibility: members of `impl` blocks, and methods of trait impls. -/
 theorem resolve_address {P : Modules α} {m : Module α} (hP : P.Ok) (hm : m ∈ P)
     {locals : List String} {s : Space} {p : List String} {home : ModName} {i : Item α}
     {rest : List String} (h : resolve P m locals s p = .item home i rest) :
@@ -455,29 +472,5 @@ theorem resolve_address {P : Modules α} {m : Module α} (hP : P.Ok) (hm : m ∈
           obtain ⟨n', rfl⟩ := List.getLast?_eq_some_iff.mp hn
           exact ⟨⟨n', by rw [← hw]; simp⟩, hi, hv⟩
       · simp at h
-
-/-! ## Locals and imports -/
-
-/-- A local named after an imported module is E0207 (program.one-value-namespace). -/
-def LocalsOk (m : Module α) (locals : List String) : Prop :=
-  ∀ x ∈ locals, ∀ u ∈ m.uses, u.getLast? ≠ some x
-
-/-- An import means its module at every place of every body: with no local named after it,
-`m.f` is what the namespace `m` holds under `f`, whatever locals are in scope
-(program.one-value-namespace). The type namespace, which `m` is read in first, holds no
-`m`: a type's name is an uppercase identifier, and a module's a lowercase one. -/
-theorem import_not_captured {P : Modules α} {m : Module α} (hP : P.Ok) (hm : m ∈ P)
-    {locals : List String} (hl : LocalsOk m locals) {n : ModName} (hn : n ∈ m.uses)
-    {x : String} (hx : n.getLast? = some x) (hcase : ∀ t, ¬Binds P m .type x t)
-    {s : Space} {y : String} {rest : List String} :
-    resolve P m locals s (x :: y :: rest)
-      = walk P.items P.isNamespace m.name s n (y :: rest) := by
-  have ht : top P m locals .type x = none := by
-    cases h : top P m locals .type x with
-    | none => rfl
-    | some t => exact absurd ((top_iff hP hm (by simp)).mp h) (hcase t)
-  have hv : top P m locals .value x = some (.module n) :=
-    (top_iff hP hm (fun _ h => hl x h n hn hx)).mpr (.use hn hx rfl)
-  simp [resolve, first, ht, hv]
 
 end Stilt.Names

@@ -82,7 +82,9 @@ theorem foldl_le (used : List Feature) (t₀ t : Tier) :
   | cons f used ih => simp [ih, Tier.max_le, and_assoc]
 
 /-- The tier of a module allows every feature it uses, and every tier that does comes at or
-after it: it is the first such tier (program.module-tier). -/
+after it: it is the first such tier (program.module-tier).
+
+Missing from program.module-tier: the interface that records the tier, and what shows it. -/
 theorem tier_first (used : List Feature) (t : Tier) :
     moduleTier used ≤ t ↔ ∀ f ∈ used, t.allows f := by
   unfold moduleTier
