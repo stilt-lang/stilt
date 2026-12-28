@@ -109,14 +109,18 @@ def Expr.callsAccess (res k : Name) (caught : Bool) (n : Nat) : Expr → Bool
 mutual
 
 /-- The call of a `yield`'s access, `k`, once: the call itself, or bindings of what the call
-reads and of what it gives, as a place through a map's element is passed `inout`, and the
-code after it, none of which runs a `yield`; or, when the operand of the `yield` is a
-projection's call, that call, whose access calls `k` once (projections.yield,
-projections.when-projection-runs and projections.nested). -/
+reads and of what it gives, and the code after it, none of which runs a `yield`; or, when the
+operand of the `yield` is a projection's call, that call, whose access calls `k` once
+(projections.yield, projections.when-projection-runs and projections.nested). A binding that the
+access modifies is a `var`, such as the entry of a map that a place through the map's element
+reads, passes `inout` and stores back. The code after the call may assign that `var` again before
+it stores it: the operand of a `yield` may be rooted in a `var` of the body, and the body resumes
+after the access and runs to its end, so what it stores is its own affair
+(projections.when-projection-runs). -/
 def Expr.accessOnce (res k : Name) (caught : Bool) (n : Nat) : Expr → Bool
   | .call (.var z) args _ => z == k && yieldArgsOnce res k caught n args
   | .form .project (.call (.fnRef ..) args _) => projectAccessOnce res k caught n args
-  | .letIn x _ init body =>
+  | .letIn x _ init body | .varIn x _ init body =>
     x != res && x != k &&
       ((init.callsAccess res k caught n && body.keeps res k caught n) ||
         (init.keeps res k caught n && body.accessOnce res k caught n))

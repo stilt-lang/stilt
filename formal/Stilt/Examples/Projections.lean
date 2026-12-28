@@ -175,6 +175,21 @@ example : (withBody (.if (.bool true) .unit yieldX .unit)).projectionChecked = f
 example : (withBody (.seq (.return (.yieldedOf "r")) yieldX)).projectionChecked = false := by decide
 example : (withBody (.while (.bool false) yieldX)).projectionChecked = false := by decide
 
+/-- `yield` of a `var` that holds what `x` holds, and is stored in `x` once the access ends and
+`after` has run, as a `yield` through a map's element is written. -/
+private def yieldVar (after : Expr) : Expr :=
+  .form .yield (.assign ⟨"r", []⟩ (.op (.list .push) [.var "r", .try
+    (.varIn "t" .i64 (.var "x") (.letIn "v" .unit (.call (.var "k") [.inout ⟨"t", []⟩] .unit)
+      (.seq after (.seq (.assign ⟨"x", []⟩ (.var "t")) (.var "v")))))]))
+
+/-- A `yield` through a `var` runs the access once. The body may assign the `var` again after the
+access (projections.when-projection-runs), but not run the access again
+(projections.once-on-every-path). -/
+example : (withBody (yieldVar .unit)).projectionChecked = true := by decide
+example : (withBody (yieldVar (.assign ⟨"t", []⟩ (.int 5)))).projectionChecked = true := by decide
+example : (withBody (yieldVar (.call (.var "k") [.inout ⟨"t", []⟩] .unit))).projectionChecked = false := by
+  decide
+
 /-- E0427: a projection's body raises nothing of its own, but may raise inside a `catch`'s operand. -/
 example : (withBody (.seq (.raise (.int 1)) yieldX)).projectionChecked = false := by decide
 example : (withBody (.seq (.tryCatch (.raise (.int 1)) .i64 "e" .unit .unit) yieldX)).projectionChecked =
