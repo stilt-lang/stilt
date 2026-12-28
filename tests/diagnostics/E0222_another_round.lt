@@ -1,0 +1,9 @@
+syntax total {
+  ($($part: name)* times $scale: expr) => (0 $(+ $part)*) * $scale
+}
+
+fn main() / io {
+  let width = 3
+  let height = 4
+  print("{total!(width height 2)}")
+}
