@@ -501,7 +501,7 @@ A diagnostic in expanded code is reported at the tokens the user wrote:
 
 Each token that a template or a quote writes is placed at the start of the use's path, the parentheses around a fragment included. Each token of a fragment or a part is placed where the user wrote it. An expansion inside an expansion is placed at the outermost use. One diagnostic is reported once, at one place, and the conformance tests compare these positions ([conformance.inline-annotations](01-conformance.md#conformance.inline-annotations)).
 
-Tests: [macros/expansion_size.lt](../conformance/macros/expansion_size.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt), [procedural/errors/main.lt](../conformance/procedural/errors/main.lt).
+Tests: [macros/ambiguous_method.lt](../conformance/macros/ambiguous_method.lt), [macros/expansion_size.lt](../conformance/macros/expansion_size.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt), [procedural/errors/main.lt](../conformance/procedural/errors/main.lt).
 
 <a id="macros.expansion-effects"></a>
 Expanded code is the using function's code. Its effects, implicit effects and facts are inferred there ([effects.inference](12-effects.md#effects.inference), [facts.inference](15-facts.md#facts.inference)), and the function's `without` limits them. The capabilities that an expansion's own tokens name are the declaring package's, as a call into that package would be. A dependency's template or quote that names a native its grant doesn't cover is E0608, *effect that the manifest doesn't grant*, at the dependency's entry in the manifest. The dependency's own functions are reported the same way ([facts.ungranted-capabilities](15-facts.md#facts.ungranted-capabilities)).

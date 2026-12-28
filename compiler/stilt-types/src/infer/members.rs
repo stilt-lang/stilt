@@ -51,12 +51,14 @@ impl State<'_> {
                     Ambiguous::Method { at, receiver, args } => {
                         let rest = args.first().map_or(at.end(), |a| a.at.start());
                         let close = if args.is_empty() { ")" } else { ", " };
+                        // The use of a macro may give the receiver after the arguments.
+                        let span = |from, to| (from <= to).then(|| TextRange::new(from, to));
                         vec![
                             Edit::replace(
-                                TextRange::new(at.start(), receiver.start()),
+                                span(at.start(), receiver.start())?,
                                 format!("{tr}.{m}("),
                             ),
-                            Edit::replace(TextRange::new(receiver.end(), rest), close),
+                            Edit::replace(span(receiver.end(), rest)?, close),
                         ]
                     }
                     Ambiguous::Member(ty) => vec![Edit::replace(*ty, tr.clone())],
