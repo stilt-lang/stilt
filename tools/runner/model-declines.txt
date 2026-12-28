@@ -139,6 +139,7 @@ conformance/protocol/args_and_stdin.lt
 conformance/protocol/working_directory.lt
 conformance/reflection/bound_tests.lt
 conformance/reflection/build.lt
+conformance/reflection/fields_reflected_alone.lt
 conformance/reflection/fresh_types.lt
 conformance/reflection/growing_types_accepted.lt
 conformance/reflection/impl_of_an_unknown_type.lt

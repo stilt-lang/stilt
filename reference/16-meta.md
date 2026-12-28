@@ -256,7 +256,7 @@ A function **reflects** on a type parameter `T` when its body names `T.shape()`,
 
 `reflects T` is an inferred fact, as implicit effects are ([facts.implicit-effects](15-facts.md#facts.implicit-effects)). No bound declares it, and `stilt show` prints it beside the function's signature. No `without` names it, and it is no part of a package's API ([versions.facts-in-api](21-versions.md#versions.facts-in-api)).
 
-Tests: [reflection/build.lt](../conformance/reflection/build.lt), [reflection/fresh_types.lt](../conformance/reflection/fresh_types.lt), [reflection/reflects_accepted.lt](../conformance/reflection/reflects_accepted.lt), [reflection/reflects_errors.lt](../conformance/reflection/reflects_errors.lt).
+Tests: [reflection/build.lt](../conformance/reflection/build.lt), [reflection/fields_reflected_alone.lt](../conformance/reflection/fields_reflected_alone.lt), [reflection/fresh_types.lt](../conformance/reflection/fresh_types.lt), [reflection/reflects_accepted.lt](../conformance/reflection/reflects_accepted.lt), [reflection/reflects_errors.lt](../conformance/reflection/reflects_errors.lt).
 
 <a id="meta.types-without-shape"></a>
 A function type, a handler type, and a native type of `std` to which [meta.shapes](#meta.shapes) gives no case have no shape. `View`, `Iter`, `Lazy`, `Shared`, `Task` and `Scope` are among those native types.
@@ -267,7 +267,7 @@ A type **grows** when a parameter of its declaration is on a cycle with a growin
 
 The first type that fails is E0350, *type without a shape given to a function that reflects*. It is reported once, at the first argument whose type holds it, or at the call or the name when none does. Its message names that type, the types that hold it, and the chain of functions that reflect, from the one instantiated to the one that names `T.shape()`. The arguments' types are not read past a type that grows, whatever the guards.
 
-Tests: [json/reflection_errors.lt](../conformance/json/reflection_errors.lt), [reflection/growing_types.lt](../conformance/reflection/growing_types.lt), [reflection/growing_types_accepted.lt](../conformance/reflection/growing_types_accepted.lt), [reflection/reflects_accepted.lt](../conformance/reflection/reflects_accepted.lt), [reflection/reflects_errors.lt](../conformance/reflection/reflects_errors.lt).
+Tests: [json/reflection_errors.lt](../conformance/json/reflection_errors.lt), [reflection/fields_reflected_alone.lt](../conformance/reflection/fields_reflected_alone.lt), [reflection/growing_types.lt](../conformance/reflection/growing_types.lt), [reflection/growing_types_accepted.lt](../conformance/reflection/growing_types_accepted.lt), [reflection/reflects_accepted.lt](../conformance/reflection/reflects_accepted.lt), [reflection/reflects_errors.lt](../conformance/reflection/reflects_errors.lt).
 
 <a id="meta.unseen-instantiations"></a>
 A type given for a type parameter of the function in which the instantiation stands makes that function reflect ([meta.reflects](#meta.reflects)). So the error is reported where a type without a shape is first written. Where an instantiation can't be seen, E0350 is at the expression that reflects or instantiates. These instantiations can't be seen:

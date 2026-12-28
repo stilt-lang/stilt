@@ -79,7 +79,7 @@ let rec walk sc ~param (need : need) seen held ty =
           None
       | Param p -> (
           match origin sc p with
-          | Some o -> walk sc ~param { need with parts = true } seen held o
+          | Some o -> part_of sc ~param need seen held o
           | None -> Some { missing = ty; grows = false; held })
       (* A type left unknown, by an earlier error or one that nothing
          solved, which E0312 reports, fails nothing here, since only root
@@ -101,6 +101,18 @@ let rec walk sc ~param (need : need) seen held ty =
               List.find_map
                 (fun (p, by) -> walk sc ~param need seen (held @ [ by ]) p)
                 (parts ty case)))
+
+(* A fresh type of the shape of [ty]. The body reflects on the parts of a type
+   parameter whose shape it is of; of any other type, which is known here, each
+   part must meet the need. *)
+and part_of sc ~param (need : need) seen held ty =
+  match (T.resolve ty, S.case_of sc.env ty) with
+  | Param _, _ | _, None ->
+      walk sc ~param { need with parts = true } seen held ty
+  | _, Some case ->
+      List.find_map
+        (fun (p, by) -> walk sc ~param need seen (held @ [ by ]) p)
+        (parts ty case)
 
 let first sc ~param need ty = walk sc ~param need (ref []) [] ty
 

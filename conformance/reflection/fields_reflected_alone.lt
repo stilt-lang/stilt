@@ -1,0 +1,28 @@
+//~ tier: meta
+//~ rule: meta.types-without-shape, meta.reflects
+//~ stdout:
+//~ | record
+//~ | other
+
+use std.meta
+
+type Inner = { run: fn() -> i64 }
+
+type Outer = { inner: Inner, count: i64 }
+
+// Reflects on `T` alone, so each field given for it needs a shape, and what the field holds
+// needs none.
+fn kind<T>(value: T) -> str {
+  match T.shape() {
+    Record(_) => "record"
+    _ => "other"
+  }
+}
+
+fn main() / io {
+  let o = Outer { inner: Inner { run: || 1 }, count: 2 }
+  match Outer.shape() {
+    Record(fields) => { for f in fields { print(kind(f.get(o))) } }
+    _ => {}
+  }
+}
