@@ -15,10 +15,12 @@ use stilt_hir::WrittenName;
 use stilt_hir::hir::{Name, Source};
 use stilt_pkg::edition;
 use stilt_syntax::{TextRange, TextSize};
-use stilt_types::dated::Means;
+use stilt_types::dated::{Form, Means, Qualified};
+
+use super::closures::Closures;
 
 /// An edit of a file: the span it replaces, and its text.
-type Edit = (TextRange, String);
+pub(super) type Edit = (TextRange, String);
 
 /// What the migration writes and says.
 #[derive(Default)]
@@ -27,6 +29,9 @@ pub(super) struct Plan {
     pub(super) edits: Vec<(SourceFile, Vec<Edit>)>,
     /// A line for each name rewritten, then one for each left.
     pub(super) report: String,
+    /// A line for each call that the newest edition would give to another method, and that no edit
+    /// keeps. With one, nothing is written.
+    pub(super) refused: String,
 }
 
 /// A place that writes a name.
@@ -48,8 +53,14 @@ enum Decision {
     Keep,
     /// The edits, with what the report says is written.
     Write(Vec<Edit>, String),
+    /// The edits of a call in the key path at the span, which becomes a closure, with what the
+    /// report says is written.
+    Close(TextRange, Vec<Edit>, String),
     /// Nothing, for a reason that the report gives.
     Leave(String),
+    /// Nothing, for a reason that the report gives, where the newest edition would run another
+    /// method.
+    Refuse(String),
 }
 
 /// What moving the package `root` to the newest edition writes.
@@ -122,6 +133,7 @@ impl Plan {
         let lines = LineIndex::new(&text);
         let path = file.path(db);
         let mut edits = Vec::new();
+        let mut closures = Closures::default();
         for site in sites {
             let line = lines.position(&text, site.at.start()).line;
             match decide(site, &text) {
@@ -130,11 +142,19 @@ impl Plan {
                     let _ = writeln!(self.report, "{path}:{line}: {to}, for {}", site.name);
                     edits.extend(own);
                 }
+                Decision::Close(at, own, to) => {
+                    let _ = writeln!(self.report, "{path}:{line}: {to}, for {}", site.name);
+                    closures.add(at, own);
+                }
                 Decision::Leave(why) => {
                     let _ = writeln!(left, "{path}:{line}: {}, not rewritten: {why}", site.name);
                 }
+                Decision::Refuse(why) => {
+                    let _ = writeln!(self.refused, "{path}:{line}: {}: {why}", site.name);
+                }
             }
         }
+        edits.extend(closures.edits(&text));
         if !edits.is_empty() {
             self.edits.push((file, edits));
         }
@@ -149,7 +169,15 @@ fn decide(site: &Site, text: &str) -> Decision {
     };
     if site.uses.iter().any(|(means, _)| !agree(means, first)) {
         let user = named(site.within);
-        return Decision::Leave(format!("the uses of {user} call it on types that differ"));
+        let why = format!("the uses of {user} call it on types that differ");
+        let mut traits = site.uses.iter().filter_map(|(means, _)| match means {
+            Means::Yielding(q) => Some(&q.path),
+            _ => None,
+        });
+        return match traits.next() {
+            Some(path) => Decision::Refuse(format!("{why}, and one names `{path}`")),
+            None => Decision::Leave(why),
+        };
     }
     // A name that a macro's code makes stands in no text.
     let stands = text.get(std::ops::Range::from(site.at)) == Some(&*site.name);
@@ -159,23 +187,51 @@ fn decide(site: &Site, text: &str) -> Decision {
             Decision::Write(vec![(site.at, to.to_string())], to.to_string())
         }
         Means::Renamed(to) => Decision::Leave(format!("a macro makes the name, now `{to}`")),
-        Means::Yielding(q) => match &q.edits {
-            Some(edits) if stands => {
-                let edits = edits.iter().map(|(at, t)| (*at + *start, t.clone()));
-                let edits: Vec<Edit> = edits.collect();
-                if written_whole(text, &edits, site.at) {
-                    return Decision::Write(edits, q.path.clone());
-                }
-                Decision::Leave(format!("call the trait's as `{}(…)`", q.path))
-            }
-            _ => Decision::Leave(format!("call the trait's as `{}(…)`", q.path)),
-        },
+        Means::Yielding(q) => qualified(q, *start, site.at, stands.then_some(text)),
     }
 }
 
-/// Whether the text that the edits of a call replace before its name holds only its receiver's
-/// parentheses and its `.`: no comment, which the edits would lose, and no macro's use, whose
-/// template writes a part of the call.
+/// What to do with a call of a trait's method by the name at `name`, in a body that starts at
+/// `start` of `text`, if the name stands in it.
+fn qualified(q: &Qualified, start: TextSize, name: TextRange, text: Option<&str>) -> Decision {
+    let placed = |edits: &[Edit]| -> Vec<Edit> {
+        let edits = edits.iter().map(|(at, t)| (*at + start, t.clone()));
+        edits.collect()
+    };
+    let by_hand = |why: &str| Decision::Refuse(format!("{why}, so write it as `{}(…)`", q.path));
+    let within = "a comment or a macro's use splits the call";
+    let Some(text) = text else {
+        return by_hand("a macro writes the call");
+    };
+    match &q.form {
+        Form::Call(edits) => {
+            let edits = placed(edits);
+            if written_whole(text, &edits, name) {
+                Decision::Write(edits, q.path.clone())
+            } else {
+                by_hand(within)
+            }
+        }
+        Form::KeyPath(at, edits) => {
+            let (at, edits) = (*at + start, placed(edits));
+            let starts = text.get(usize::from(at.start())..);
+            if starts.is_some_and(|t| t.starts_with('.')) && written_whole(text, &edits, name) {
+                Decision::Close(at, edits, q.path.clone())
+            } else {
+                by_hand(within)
+            }
+        }
+        Form::Written => by_hand("a macro writes the call"),
+        Form::Private(home) => Decision::Refuse(format!(
+            "`{}` is private to module `{home}`, so no other module can name it",
+            q.path
+        )),
+    }
+}
+
+/// Whether the text that the edits of a call replace holds only the receiver's parentheses, the
+/// call's `.` and its name, and the `(` of its arguments: no comment, which the edits would lose,
+/// and no macro's use, whose template writes a part of the call.
 fn written_whole(text: &str, edits: &[Edit], name: TextRange) -> bool {
     let only = |from: TextSize, to: TextSize, dot: &str| {
         let between = text.get(usize::from(from)..usize::from(to));
@@ -187,7 +243,9 @@ fn written_whole(text: &str, edits: &[Edit], name: TextRange) -> bool {
     match edits {
         [(ty, _)] => only(ty.end(), name.start(), "."),
         [(before, _), (after, _)] => {
-            only(before.start(), before.end(), "") && only(after.start(), name.start(), ".")
+            only(before.start(), before.end(), "")
+                && only(after.start(), name.start(), ".")
+                && only(name.end(), after.end(), "")
         }
         _ => false,
     }

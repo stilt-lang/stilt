@@ -229,8 +229,8 @@ pub(crate) enum Command {
     ///
     /// It rewrites each method that an edition renames, in macros too, and names the trait in a
     /// call that the edition would give to a method of the library. Then it writes the edition
-    /// into stilt.toml, checks the package again, and lists what it left. A package with errors
-    /// is left as it is.
+    /// into stilt.toml, checks the package again, and lists what it left. A package with errors,
+    /// or with a call that no rewrite would keep, is left as it is.
     Migrate {
         /// A package's directory. Defaults to the working directory.
         #[arg(default_value = ".")]

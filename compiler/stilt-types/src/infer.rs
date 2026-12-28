@@ -208,6 +208,9 @@ pub(crate) struct State<'a> {
     poly_copies: u32,
     /// The uses of names that a later edition reads otherwise ([`crate::tast::TypedBody::dated`]).
     dated: Vec<Dated>,
+    /// The parameter of each key path's closure, with where the key path stands
+    /// (expressions.key-paths).
+    key_paths: Vec<(LocalId, TextRange)>,
     /// What a `when` around a read of a `Shared<T>`'s field would hold, for E0313's fix: the
     /// statement being checked, or a binding's value; none in a closure or a `when`.
     wrap: Option<TextRange>,
@@ -298,6 +301,7 @@ impl<'a> State<'a> {
             unknown_names: Vec::new(),
             poly_copies: 0,
             dated: Vec::new(),
+            key_paths: Vec::new(),
             wrap: None,
             fresh_count: 0,
             fresh_pending: Vec::new(),

@@ -188,26 +188,14 @@ fn a_call_of_a_traits_method_is_qualified() {
                 print(\"{line.index_of(\";\")} {str.index_of(line, \"b\")}\")\n  \
                 print(\"{line.last_index_of(\";\").index_of(\";\")} {xs.pop_at(7)} {xs}\")\n  \
                 print(\"{[line].map(.index_of(\";\"))}\")\n}\n";
-    let dir = package(
-        "qualified",
-        &[
-            (
-                "stilt.toml",
-                "[package]\nname = \"app\"\n\n[dependencies]\nsearch = { path = \"search\" }\n",
-            ),
-            ("search/stilt.toml", "[package]\nname = \"search\"\n"),
-            ("search/src/main.lt", SEARCH),
-            ("src/main.lt", main),
-        ],
-    );
+    let dir = searching("qualified", "2027", SEARCH, main);
     let report = command(&dir);
     let expected = "src/main.lt:6: search.Indexed.index_of, for index_of\n\
                     src/main.lt:6: search.Indexed.index_of, for index_of\n\
                     src/main.lt:7: search.Indexed.last_index_of, for last_index_of\n\
                     src/main.lt:7: search.Indexed.index_of, for index_of\n\
                     src/main.lt:7: search.Popping.pop_at, for pop_at\n\
-                    src/main.lt:8: index_of, not rewritten: call the trait's as \
-                    `search.Indexed.index_of(…)`\n\
+                    src/main.lt:8: search.Indexed.index_of, for index_of\n\
                     app: edition 2027 → 2028, 1 file rewritten\n";
     assert_eq!(report.stdout, expected, "{}", report.stderr);
     assert_eq!(report.status, 0, "{}", report.stderr);
@@ -216,8 +204,119 @@ fn a_call_of_a_traits_method_is_qualified() {
                {search.Indexed.index_of(line, \"b\")}\")\n  \
                print(\"{search.Indexed.index_of(search.Indexed.last_index_of(line, \";\"), \
                \";\")} {search.Popping.pop_at(inout xs, 7)} {xs}\")\n  \
-               print(\"{[line].map(.index_of(\";\"))}\")\n}\n";
+               print(\"{[line].map(|it| search.Indexed.index_of(it, \";\"))}\")\n}\n";
     assert_eq!(read(&dir, "src/main.lt"), new);
+}
+
+/// A package of 2027 that depends on `search`, of the edition `edition`.
+fn searching(test: &str, edition: &str, search: &str, main: &str) -> PathBuf {
+    let app = "[package]\nname = \"app\"\n\n[dependencies]\nsearch = { path = \"search\" }\n";
+    let dependency = format!("[package]\nname = \"search\"\nedition = \"{edition}\"\n");
+    let files = [
+        ("stilt.toml", app),
+        ("search/stilt.toml", &dependency),
+        ("search/src/main.lt", search),
+        ("src/main.lt", main),
+    ];
+    package(test, &files)
+}
+
+/// editions.migrate and expressions.key-paths: a key path that holds a call of a trait's method
+/// becomes the closure that it stands for, whose parameter has a name that the file doesn't write,
+/// in parentheses where it isn't a whole argument.
+#[test]
+fn a_key_path_becomes_a_closure() {
+    let main = "use search\n\ntype Line = { text: str, parts: List<str> }\n\nfn main() / io {\n  \
+                let it = \";\"\n  let lines = [Line { text: \"a;b\", parts: [\"x;y\"] }]\n  \
+                print(\"{lines.map(.text.last_index_of(it).index_of(it))}\")\n  \
+                print(\"{lines.map(.parts.map(.index_of(it)).len())} {lines.map(.text.find(it))}\")\n  \
+                let at: fn(Line) -> bool = .parts[0].index_of(it).to_f64().is_nan()\n  \
+                print(\"{lines.map(at)}\")\n}\n";
+    let dir = searching("closure", "2027", SEARCH, main);
+    let report = command(&dir);
+    let expected = "src/main.lt:8: search.Indexed.last_index_of, for last_index_of\n\
+                    src/main.lt:8: search.Indexed.index_of, for index_of\n\
+                    src/main.lt:9: search.Indexed.index_of, for index_of\n\
+                    src/main.lt:9: index_of, for find\n\
+                    src/main.lt:10: search.Indexed.index_of, for index_of\n\
+                    app: edition 2027 → 2028, 1 file rewritten\n";
+    assert_eq!(report.stdout, expected, "{}", report.stderr);
+    assert_eq!(report.status, 0, "{}", report.stderr);
+    let new = main
+        .replace(
+            ".text.last_index_of(it).index_of(it)",
+            "|it2| search.Indexed.index_of(search.Indexed.last_index_of(it2.text, it), it)",
+        )
+        .replace(
+            ".parts.map(.index_of(it))",
+            ".parts.map(|it2| search.Indexed.index_of(it2, it))",
+        )
+        .replace(".find(", ".index_of(")
+        .replace(
+            ".parts[0].index_of(it).to_f64().is_nan()",
+            "(|it2| search.Indexed.index_of(it2.parts[0], it).to_f64().is_nan())",
+        );
+    assert_eq!(read(&dir, "src/main.lt"), new);
+}
+
+/// Checks that `migrate` leaves every file of the package at `dir` as it is, and says `why`.
+fn assert_kept(dir: &Path, main: &str, why: &str) {
+    let manifest = read(dir, "stilt.toml");
+    let report = command(dir);
+    let end = "app: edition 2027, kept: edition 2028 would call other methods\n";
+    assert_eq!(
+        (&*report.stdout, &*report.stderr),
+        ("", &*format!("{why}{end}"))
+    );
+    assert_eq!(report.status, 1);
+    assert_eq!(read(dir, "src/main.lt"), main);
+    assert_eq!(read(dir, "stilt.toml"), manifest);
+}
+
+/// editions.migrate: with a call of a trait's method that no rewrite keeps, nothing is written.
+#[test]
+fn a_call_that_no_rewrite_keeps_keeps_the_edition() {
+    let main = "use search\n\nsyntax at {\n  ($s: expr, $x: expr) => $s.index_of($x)\n}\n\n\
+                syntax swapped {\n  ($x: expr, $s: expr) => $s.last_index_of($x)\n}\n\n\
+                fn main() / io {\n  print(\"{at!(\"a;b\", \";\")} {swapped!(\";\", \"a\")}\")\n  \
+                let n = \"a;b\"\n    // How many.\n    .index_of(\";\")\n  \
+                let m = \"a;b\".index_of( // Again.\n    \";\")\n  \
+                print(\"{n} {m} {\"ab\".find(\"b\")}\")\n}\n";
+    let dir = searching("refused", "2027", SEARCH, main);
+    let write = "write it as `search.Indexed.index_of(…)`";
+    let why = format!(
+        "src/main.lt:4: index_of: a macro writes the call, so {write}\n\
+         src/main.lt:8: last_index_of: a macro writes the call, so write it as \
+         `search.Indexed.last_index_of(…)`\n\
+         src/main.lt:15: index_of: a comment or a macro's use splits the call, so {write}\n\
+         src/main.lt:16: index_of: a comment or a macro's use splits the call, so {write}\n"
+    );
+    assert_kept(&dir, main, &why);
+}
+
+/// editions.migrate and traits.private-traits: no path names the trait of such a call.
+#[test]
+fn a_call_of_a_private_trait_keeps_the_edition() {
+    let main = "use search\n\nfn main() / io { print(\"{\"a;b\".index_of(\";\")}\") }\n";
+    let search = SEARCH.replace("pub trait Indexed", "trait Indexed");
+    let dir = searching("private", "2027", &search, main);
+    let why = "src/main.lt:3: index_of: `search.Indexed.index_of` is private to module `search`, \
+               so no other module can name it\n";
+    assert_kept(&dir, main, why);
+}
+
+/// editions.migrate: a name that `migrate` can't rewrite, since the uses of the macro that writes it
+/// differ, names a trait's method in the new edition.
+#[test]
+fn a_name_that_would_name_something_else_keeps_the_edition() {
+    let main = "use search\n\nsyntax first {\n  ($xs: expr, $x: expr) => $xs.find($x)\n}\n\n\
+                fn main() / io {\n  let big = first!([1, 2], |n| n > 1)\n  \
+                print(\"{big} {first!(\"ab\", \"b\")}\")\n}\n";
+    let search = "pub trait Finds {\n  fn find(self, sub: str) -> str\n}\n\n\
+                  impl Finds for str {\n  fn find(self, sub: str) -> str { sub }\n}\n";
+    let dir = searching("changed", "2028", search, main);
+    let why = "src/main.lt:9: names str.index_of, and search.Finds.find in edition 2028\n";
+    assert_kept(&dir, main, why);
 }
 
 /// editions.migrate: uses in tests, in a doc comment's examples and in closures are rewritten, and

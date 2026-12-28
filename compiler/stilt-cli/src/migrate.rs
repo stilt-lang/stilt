@@ -1,14 +1,17 @@
 //! `stilt migrate`: moves a package to the newest edition (editions.migrate). It checks the
-//! package as it is, rewrites what the newest edition would read otherwise ([`plan`]), writes the
-//! edition into the manifest, and checks it again.
+//! package as it is, plans what to rewrite of what the newest edition would read otherwise
+//! ([`plan`]), checks the package rewritten and that its names name what they did ([`meaning`]),
+//! and only then writes its files and the edition into the manifest.
 
+mod closures;
+mod meaning;
 mod plan;
 
 use std::fmt::Write as _;
 use std::path::Path;
 
 use salsa::Setter as _;
-use stilt_db::{Database, Program};
+use stilt_db::{Database, Program, SourceFile};
 use stilt_pkg::edition;
 
 use crate::report::{self, Report};
@@ -39,20 +42,32 @@ fn migrate(db: &mut Database, program: Program) -> Report {
         return printed(format!("{name}: edition {newest}, the newest\n"));
     }
     let plan = plan::of(db, program, &root);
+    if !plan.refused.is_empty() {
+        return kept(&name, root.edition, newest, &plan.refused);
+    }
+    let texts: Vec<(String, String)> = root.files.iter().map(|f| text(db, *f)).collect();
+    let meaning = meaning::of(db, program, &root.files);
     for (file, edits) in &plan.edits {
         let new = plan::edited(file.bytes(db), edits);
-        if let Err(e) = std::fs::write(dir.join(file.path(db)), &new) {
-            return Report::refuse(&format!("cannot write {}: {e}", file.path(db)));
-        }
         file.set_bytes(db).to(new);
     }
-    let bytes = manifest.bytes(db).clone();
-    let written = stilt_pkg::manifest::with_edition(&bytes, newest);
-    if let Err(e) = std::fs::write(dir.join("stilt.toml"), &written) {
-        return Report::refuse(&format!("cannot write stilt.toml: {e}"));
-    }
+    let written = stilt_pkg::manifest::with_edition(manifest.bytes(db), newest);
     manifest.set_bytes(db).to(written);
     set_edition(db, program, newest);
+    let changed = meaning.changed(&meaning::of(db, program, &root.files), &texts, newest);
+    if !changed.is_empty() {
+        return kept(&name, root.edition, newest, &changed);
+    }
+    let sources = plan
+        .edits
+        .iter()
+        .map(|(file, _)| (file.path(db), file.bytes(db)));
+    let manifest = std::iter::once(("stilt.toml", manifest.bytes(db)));
+    for (path, bytes) in sources.map(|(p, b)| (p.as_str(), b)).chain(manifest) {
+        if let Err(e) = std::fs::write(dir.join(path), bytes) {
+            return Report::refuse(&format!("cannot write {path}: {e}"));
+        }
+    }
     let rewritten = plan.edits.len();
     let files = if rewritten == 1 { "file" } else { "files" };
     let mut out = plan.report;
@@ -74,6 +89,23 @@ fn set_edition(db: &mut Database, program: Program, name: &'static str) {
     let mut packages = program.packages(db).clone();
     packages.list[0].edition = name;
     program.set_packages(db).to(packages);
+}
+
+/// A file's path and its text.
+fn text(db: &Database, file: SourceFile) -> (String, String) {
+    let text = String::from_utf8_lossy(file.bytes(db)).into_owned();
+    (file.path(db).clone(), text)
+}
+
+/// The report of a package that keeps its edition, since the edition `newest` would change what it
+/// does at the places of `why`.
+fn kept(name: &str, edition: &str, newest: &str, why: &str) -> Report {
+    let end = format!("edition {edition}, kept: edition {newest} would call other methods");
+    Report {
+        stderr: format!("{why}{name}: {end}\n"),
+        status: 1,
+        ..Report::default()
+    }
 }
 
 fn printed(stdout: String) -> Report {

@@ -9,7 +9,7 @@ use stilt_pkg::edition::{self, Named, resolve};
 
 use super::State;
 use super::members::Unqualified;
-use crate::dated::{Dated, Means, Qualified};
+use crate::dated::{Dated, Form, Means, Qualified};
 use crate::ty::Ty;
 
 impl State<'_> {
@@ -44,16 +44,25 @@ impl State<'_> {
         if !taken {
             return self.dated_other(name);
         }
-        let spelled = self.spelled(item);
-        let edits = (spelled.as_ref())
-            .filter(|_| name.source.is_none() && call.is_plain(name))
-            .and_then(|tr| {
-                let edits = call.qualified(tr, m)?.into_iter();
-                Some(edits.map(|e| (e.range, e.text)).collect())
-            });
-        let tr = spelled.unwrap_or_else(|| format!("{}.{}", item.home, item.name));
+        // A trait in scope is the module's own, the prelude's, or a module's that it imports.
+        let tr = self
+            .spelled(item)
+            .unwrap_or_else(|| format!("{}.{}", item.home, item.name));
+        let key_path = self.key_path_of(call);
+        let form = if self.sees_trait(item, name.at) {
+            let root = key_path.filter(|(_, first)| *first).map(|(at, _)| at);
+            let edits = (call.qualified(&tr, m, root)).filter(|_| name.source.is_none());
+            let edits = edits.map(|all| all.into_iter().map(|e| (e.range, e.text)).collect());
+            match (edits, key_path) {
+                (None, _) => Form::Written,
+                (Some(edits), Some((at, _))) => Form::KeyPath(at, edits),
+                (Some(edits), None) => Form::Call(edits),
+            }
+        } else {
+            Form::Private(item.home)
+        };
         let path = format!("{tr}.{}", m.name);
-        self.dated(name, Means::Yielding(Qualified { path, edits }));
+        self.dated(name, Means::Yielding(Qualified { path, form }));
     }
 
     /// Records a use of a name that an edition renames for another type, or that is a field's.

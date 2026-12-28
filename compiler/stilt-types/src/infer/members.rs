@@ -2,7 +2,7 @@
 
 use stilt_diag::{Diagnostic, Edit, Fix, MAX_FIXES, codes};
 use stilt_hir::decls::{MemberInfo, MemberKindInfo, TraitMethod, TypeDefInfo};
-use stilt_hir::hir::{Arg, Ident, Item, MemberOwner, Mode, TypeRef};
+use stilt_hir::hir::{self, Arg, Ident, Item, MemberOwner, Mode, TypeRef};
 use stilt_syntax::{TextRange, TextSize};
 
 use super::lookup::Found;
@@ -14,10 +14,10 @@ use crate::ty::{Subst, Ty};
 /// How a call names a trait's method without its trait, which a fix or `stilt migrate` rewrites to
 /// name it (traits.qualified-calls).
 pub(super) enum Unqualified<'h> {
-    /// The call `r.m(…)`, at `at`, of the receiver at `receiver`.
+    /// The call `r.m(…)`, at `at`.
     Method {
         at: TextRange,
-        receiver: TextRange,
+        receiver: &'h hir::Expr,
         args: &'h [Arg],
     },
     /// `Type.m`, whose type is at the span.
@@ -25,22 +25,21 @@ pub(super) enum Unqualified<'h> {
 }
 
 impl Unqualified<'_> {
-    /// Whether the call by `name` is written with its receiver before the name, which a key path's
-    /// isn't.
-    pub(super) fn is_plain(&self, name: &Ident) -> bool {
-        match self {
-            Self::Method { receiver, .. } => receiver.end() <= name.at.start(),
-            Self::Member(_) => true,
-        }
-    }
-
     /// The edits that write the call as `Trait.m(x, …)`, of the method `m` of the trait that the
-    /// module writes `tr`, with an `inout` receiver marked. None where a macro writes the parts of
-    /// the call in another order than the call's.
-    pub(super) fn qualified(&self, tr: &str, m: &TraitMethod) -> Option<Vec<Edit>> {
+    /// module writes `tr`, with an `inout` receiver marked. For a call whose receiver is the
+    /// parameter of the closure that the key path at `root` means, the edits leave the parameter
+    /// out, which stands nowhere. None where a macro writes the parts of the call in another
+    /// order than the call's.
+    pub(super) fn qualified(
+        &self,
+        tr: &str,
+        m: &TraitMethod,
+        root: Option<TextRange>,
+    ) -> Option<Vec<Edit>> {
         let span = |from, to| (from <= to).then(|| TextRange::new(from, to));
         Some(match self {
             Self::Method { at, receiver, args } => {
+                let receiver = root.map_or(receiver.at, |r| TextRange::empty(r.start()));
                 let mark = match m.kind {
                     MemberKindInfo::Method(Mode::Inout) => "inout ",
                     _ => "",
@@ -74,15 +73,16 @@ impl State<'_> {
     pub(super) fn ambiguous(&mut self, name: &Ident, traits: &[Item], call: &Unqualified<'_>) {
         let listed: Vec<String> = traits.iter().map(|t| format!("`{}`", t.name)).collect();
         let message = format!("`{}` is a method of {}", name.name, listed.join(" and "));
+        let in_key_path = self.key_path_of(call).is_some();
         // One that is private to another module can't be named (program.visibility).
         let fixes = traits
             .iter()
-            .filter(|t| self.sees_trait(t, name.at))
+            .filter(|t| !in_key_path && self.sees_trait(t, name.at))
             .take(MAX_FIXES)
             .filter_map(|t| {
                 let tr = self.spelled(t)?;
                 let m = self.trait_methods(t, &name.name).first().copied()?;
-                let edits = call.qualified(&tr, m)?;
+                let edits = call.qualified(&tr, m, None)?;
                 Some(Fix::new(format!("call `{tr}`'s `{}`", m.name), edits))
             })
             .collect();

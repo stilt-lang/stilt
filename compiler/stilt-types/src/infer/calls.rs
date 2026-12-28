@@ -409,11 +409,7 @@ impl State<'_> {
         let Some(ty) = self.known(receiver.at, &r.ty) else {
             return self.give_up(cx, at, args);
         };
-        let call = Unqualified::Method {
-            at,
-            receiver: receiver.at,
-            args,
-        };
+        let call = Unqualified::Method { at, receiver, args };
         match self.find_called(&ty, name) {
             Found::Inherent(m) => {
                 self.dated_method(name, m);

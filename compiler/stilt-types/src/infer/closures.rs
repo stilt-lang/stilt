@@ -4,6 +4,7 @@ use stilt_diag::codes;
 use stilt_hir::hir::{self, ClosureParam, ExprKind, LocalId, Mode};
 use stilt_syntax::TextRange;
 
+use super::members::Unqualified;
 use super::{Cx, State, error_node, node};
 use crate::tast;
 use crate::ty::{FnLimits, Row, Ty};
@@ -31,10 +32,34 @@ fn rebase(e: &hir::Expr, v: LocalId) -> hir::Expr {
     hir::Expr { kind, at: e.at }
 }
 
+/// The variable that a chain of fields, indexes and calls starts at, if it starts at one.
+fn root(e: &hir::Expr) -> Option<LocalId> {
+    let mut e = e;
+    loop {
+        e = match &e.kind {
+            ExprKind::Field(base, _) | ExprKind::Index(base, _) => base,
+            ExprKind::Call(callee, _) => callee,
+            ExprKind::Local(v) => return Some(*v),
+            _ => return None,
+        };
+    }
+}
+
 /// A function type's parameters, return type, row and limits.
 type Parts = (Vec<(Mode, Ty)>, Ty, Row, FnLimits);
 
 impl State<'_> {
+    /// Where the key path stands whose chain holds the call `call`, if one does, and whether the
+    /// call's receiver is all that the key path starts at.
+    pub(super) fn key_path_of(&self, call: &Unqualified<'_>) -> Option<(TextRange, bool)> {
+        let Unqualified::Method { receiver, .. } = call else {
+            return None;
+        };
+        let start = root(receiver).filter(|_| !self.key_paths.is_empty())?;
+        let (_, at) = self.key_paths.iter().find(|(v, _)| *v == start)?;
+        Some((*at, matches!(receiver.kind, ExprKind::Local(_))))
+    }
+
     /// expressions.key-paths: `.chain` means `|x| x.chain` where a function type of one parameter
     /// is expected.
     pub(super) fn key_path_closure(&mut self, expected: Option<&Ty>, e: &hir::Expr) -> tast::Expr {
@@ -44,6 +69,7 @@ impl State<'_> {
                 let param = f.params[0].1.clone();
                 let v = self.synthetic("it");
                 self.locals.insert(v, param.clone());
+                self.key_paths.push((v, e.at));
                 let mut inner = Cx::new(f.ret.clone());
                 self.enter_regions(&mut inner);
                 let body = self.check(&mut inner, &f.ret, &rebase(e, v));
