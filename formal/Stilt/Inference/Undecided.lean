@@ -150,9 +150,7 @@ theorem St.open_iff {S : St} (h : S.Ok) {x : Name} (hx : x ∈ S.store.opened.ma
 
 /-- The unknowns that became `x` are those whose type is the type of `x` in every instantiation
 that agrees with the body: inference makes no two types one that the body doesn't
-(types.undecided-type-location).
-
-Missing from types.undecided-type-location: the literal of a generic record type. -/
+(types.undecided-type-location). -/
 theorem St.became_iff {S : St} (h : S.Ok) {x y : Name} {p : Nat} (hx : x ∈ S.open) :
     (y, p) ∈ S.became x ↔ (y, p) ∈ S.origins ∧
       ∀ ρ, S.store.Sat ρ → (Ty.param y).substTys ρ = (Ty.param x).substTys ρ := by

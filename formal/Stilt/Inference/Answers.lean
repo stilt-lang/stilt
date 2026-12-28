@@ -54,10 +54,9 @@ literal that nothing decides at its default type (numbers.literal-defaults). Che
 expected type, the body has a type that fits it, which is that type or `Never`
 (types.expected-types and declarations.never).
 
-Missing from types.inferred-per-body: the forms that `Term` leaves out, such as a `match`, a record
-literal and a trait's method, and rows, which a term holds as effects.inference gives them.
-
-Missing from types.expected-types: a field's type, for the expression that a record literal gives it. -/
+Missing from types.inferred-per-body: the forms that `Term` leaves out, such as a trait's method, a
+record update and a constant's pattern, and rows, which a term holds as effects.inference gives
+them. -/
 theorem body_hasType (hD : D.WellFormed) (hΓ : Written Γ) {h : Option Ty} {t : Term} {o : Out} {S : St}
     (hb : body (sigs D) scope Γ fx h t = .ok (o, S)) (hl : S.later D S.final) :
     (∃ σ, HasType D scope Γ fx (o.expr S.final) σ ∧ Fits σ (o.type.substTys S.final)) ∧

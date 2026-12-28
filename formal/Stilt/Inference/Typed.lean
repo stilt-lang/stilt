@@ -1,3 +1,4 @@
+import Stilt.Inference.PatternTypes
 import Stilt.Inference.Reads
 
 /-!
@@ -103,6 +104,28 @@ theorem infer_typed (hD : D.WellFormed) (Γ : Ctx) (fx : TySubst → Effects) (h
         · exact .fail
       · exact .fail
     · exact .fail
+  | .record p R fs es => by
+    unfold infer
+    split
+    · rename_i r hr
+      split
+      · rename_i hp
+        refine .given (.step (.freshes _ _) fun τs => .step (.later _) fun _ => ?_)
+        split
+        · rename_i σs hσ
+          refine .step (inferAll_typed hD Γ fx _ es) fun os => .ends ?_
+          rintro ρ ⟨⟨⟨-, hlen⟩, hw⟩, hos⟩
+          have hos := hos.full ((fieldTypes_length hσ).trans hp.2)
+          have hl : fs.length = (os.exprs ρ).length := by
+            rw [exprsFit_length hos, List.length_map, fieldTypes_length hσ]
+          simp only [Ty.substTys, substTyList_eq_map]
+          refine .record hr (by simpa using hlen) (by simpa using hw) ?_
+            (fieldsFit (hD.fieldsAt_substTys ρ hr hlen) hσ hos)
+          rw [List.map_fst_zip (Nat.le_of_eq hl)]
+          exact hp.1
+        · exact .fail
+      · exact .fail
+    · exact .fail
   | .closure p q ps row b => by
     unfold infer
     exact .closureOf fun τs r => infer_typed hD _ _ _ b
@@ -173,6 +196,16 @@ theorem infer_typed (hD : D.WellFormed) (Γ : Ctx) (fx : TySubst → Effects) (h
       rcases hj with ⟨rfl, -⟩ | ⟨h, -⟩
       · exact ⟨hb.1, _, hif, by rw [hb.1]; exact .refl _⟩
       · cases h
+  | .«match» p e as => by
+    unfold infer
+    refine .given (.step (infer_typed hD Γ fx none e) fun o => .step (inferArms_typed hD Γ fx _ p _ h as) fun os =>
+      .bind (.later _) (fun _ => .pure (P := fun _ o' => o' = _) fun _ => rfl) ?_)
+    rintro ρ _ _ hw rfl ⟨⟨-, ho⟩, hr, hs, hh⟩
+    have ho : HasType .. := ho
+    have hm := HasType.match hw.1 ho (hr ▸ hw.2) hs
+    cases h with
+    | none => exact hm
+    | some τ => rw [hh τ rfl] at hm ⊢; exact ⟨rfl, _, hm, .refl _⟩
   | .binary o a b => by
     unfold infer
     refine .given (.step (infer_typed hD Γ fx none a) fun oa => .step (.resolve _) fun _ => ?_)
@@ -277,6 +310,45 @@ theorem inferAll_typed (hD : D.WellFormed) (Γ : Ctx) (fx : TySubst → Effects)
       simp only [List.length_cons, List.take_succ_cons]
       rw [show o.type = τ from ho.1, show List.take hs.length os.types = hs from hos.2.2 (by simpa [Terms.length] using hn)]
 
+/-- Arms fit the type that inference gives them, with their patterns' names at the types of what
+they match (patterns.arm-types). -/
+theorem inferArms_typed (hD : D.WellFormed) (Γ : Ctx) (fx : TySubst → Effects) (t : Term) (p₀ : Nat) (σ : Ty) :
+    ∀ (h : Option Ty) (as : Arms), Sound D (inferArms (sigs D) scope strict Γ fx t p₀ σ h as)
+      fun ρ os => os.Typed D scope Γ fx σ h as ρ
+  | h, .nil => by
+    unfold inferArms
+    exact .pure fun ρ => ⟨rfl, .nil, fun _ h => h⟩
+  | h, .cons p b as => by
+    unfold inferArms
+    split
+    · rename_i hn
+      refine .given (.step (.binds hD t p₀ σ p) fun σs => .step (infer_typed hD _ fx h b) fun o =>
+        .step (.common _ _) fun h' => .bind (inferArms_typed hD Γ fx t p₀ σ h' as)
+          (fun os => .pure (P := fun _ os' => os' = _) fun _ => rfl) ?_)
+      rintro ρ os _ ⟨hr, hs, hh⟩ rfl ⟨⟨⟨-, hp⟩, ho⟩, hj⟩
+      obtain ⟨⟨δ, hb, hf⟩, hh⟩ := body_fits ho hj hh
+      rw [Ctx.bindAll_substTys_map] at hb
+      refine ⟨?_, .cons hp rfl hn .none hb hf hs, hh⟩
+      unfold Arms.rows
+      rw [← hr]
+      cases hc : p.hasConst <;> simp [armRows, Arm.counts, hc]
+    · exact .fail
+  | h, .guarded p g b as => by
+    unfold inferArms
+    split
+    · rename_i hn
+      refine .given (.step (.binds hD t p₀ σ p) fun σs => .step (infer_typed hD _ fx _ g) fun og =>
+        .step (infer_typed hD _ fx h b) fun o => .step (.common _ _) fun h' =>
+          .bind (inferArms_typed hD Γ fx t p₀ σ h' as) (fun os => .pure (P := fun _ os' => os' = _) fun _ => rfl) ?_)
+      rintro ρ os _ ⟨hr, hs, hh⟩ rfl ⟨⟨⟨⟨-, hp⟩, -, δg, hg, hfg⟩, ho⟩, hj⟩
+      obtain ⟨⟨δ, hb, hf⟩, hh⟩ := body_fits ho hj hh
+      rw [Ctx.bindAll_substTys_map] at hb hg
+      refine ⟨?_, .cons hp rfl hn (.some hg hfg) hb hf hs, hh⟩
+      unfold Arms.rows
+      rw [← hr]
+      simp [armRows, Arm.counts]
+    · exact .fail
+
 /-- What inference takes for a place is one, which an assignment may change
 (expressions.mutable-places). -/
 theorem inferPlace_typed (hD : D.WellFormed) (Γ : Ctx) (fx : TySubst → Effects) :
@@ -322,7 +394,7 @@ theorem inferPlace_typed (hD : D.WellFormed) (Γ : Ctx) (fx : TySubst → Effect
       exact placeFits_follow hP (.index hi hf .nil)
     · exact .fail
   | .lit .. | .const _ | .list .. | .tuple _ | .use .. | .variant .. | .closure .. | .keyPath .. | .call ..
-  | .bind .. | .seq .. | .ite .. | .binary .. | .len _ | .push .. | .forIn .. | .range .. | .assign ..
+  | .record .. | .«match» .. | .bind .. | .seq .. | .ite .. | .binary .. | .len _ | .push .. | .forIn .. | .range .. | .assign ..
   | .stop | .hole _ => by unfold inferPlace; exact .fail
 
 end

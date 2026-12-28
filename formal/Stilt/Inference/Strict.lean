@@ -93,6 +93,16 @@ theorem infer_strict (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty) : ∀
         · exact .refl
       · exact .refl
     · exact .refl
+  | .record _ R fs es => by
+    unfold infer
+    split
+    · split
+      · refine .bind .refl fun _ => .bind .refl fun _ => ?_
+        split
+        · exact .bind (inferAll_strict Γ fx _ es) fun _ => .refl
+        · exact .refl
+      · exact .refl
+    · exact .refl
   | .closure _ _ ps row b => by
     unfold infer
     exact .closureOf fun _ _ => infer_strict _ _ _ b
@@ -117,6 +127,9 @@ theorem infer_strict (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty) : ∀
     unfold infer
     exact .bind (infer_strict Γ fx _ c) fun _ => .bind (infer_strict Γ fx h a) fun _ =>
       .bind .refl fun _ => .bind (infer_strict Γ fx _ b) fun _ => .refl
+  | .«match» _ e as => by
+    unfold infer
+    exact .bind (infer_strict Γ fx none e) fun _ => .bind (inferArms_strict Γ fx _ _ _ h as) fun _ => .refl
   | .binary _ a b => by
     unfold infer
     refine .bind (infer_strict Γ fx none a) fun _ => .bind .refl fun _ => ?_
@@ -165,6 +178,23 @@ theorem inferAll_strict (Γ : Ctx) (fx : TySubst → Effects) : ∀ (hs : List T
     unfold inferAll
     exact .bind (infer_strict Γ fx _ e) fun _ => .bind (inferAll_strict Γ fx _ es) fun _ => .refl
 
+theorem inferArms_strict (Γ : Ctx) (fx : TySubst → Effects) (t : Term) (p₀ : Nat) (σ : Ty) :
+    ∀ (h : Option Ty) (as : Arms),
+      Early (inferArms G scope true Γ fx t p₀ σ h as) (inferArms G scope false Γ fx t p₀ σ h as)
+  | _, .nil => by unfold inferArms; exact .refl
+  | h, .cons p b as => by
+    unfold inferArms
+    split
+    · exact .bind .refl fun _ => .bind (infer_strict _ fx h b) fun _ => .bind .refl fun _ =>
+        .bind (inferArms_strict Γ fx t p₀ σ _ as) fun _ => .refl
+    · exact .refl
+  | h, .guarded p g b as => by
+    unfold inferArms
+    split
+    · exact .bind .refl fun _ => .bind (infer_strict _ fx _ g) fun _ => .bind (infer_strict _ fx h b) fun _ =>
+        .bind .refl fun _ => .bind (inferArms_strict Γ fx t p₀ σ _ as) fun _ => .refl
+    · exact .refl
+
 theorem inferPlace_strict (Γ : Ctx) (fx : TySubst → Effects) : ∀ t : Term,
     Early (inferPlace G scope true Γ fx t) (inferPlace G scope false Γ fx t)
   | .var _ => by unfold inferPlace; exact .refl
@@ -182,7 +212,7 @@ theorem inferPlace_strict (Γ : Ctx) (fx : TySubst → Effects) : ∀ t : Term,
     · exact .bind (infer_strict Γ fx _ i) fun _ => .refl
     · exact .refl
   | .lit .. | .const _ | .list .. | .tuple _ | .use .. | .variant .. | .closure .. | .keyPath .. | .call ..
-  | .bind .. | .seq .. | .ite .. | .binary .. | .len _ | .push .. | .forIn .. | .range .. | .assign ..
+  | .record .. | .«match» .. | .bind .. | .seq .. | .ite .. | .binary .. | .len _ | .push .. | .forIn .. | .range .. | .assign ..
   | .stop | .hole _ => by unfold inferPlace; exact .refl
 
 end

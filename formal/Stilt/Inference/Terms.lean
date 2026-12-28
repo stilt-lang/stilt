@@ -10,10 +10,10 @@ that inference carries through a body (types.inferred-per-body).
 A term gives the source position of each expression that may introduce an unknown, which places
 the error of a type that stays undecided (types.undecided-type-location).
 
-The terms are those whose types the paragraphs on inference speak of. Two parts of the checker
-are taken as done: the row of a closure and of a call of a function of unknown type
-(effects.inference), which a term carries, and the types of `match` and of trait methods, which no
-term here has. A function used is one without row variables.
+The terms are those whose types the paragraphs on inference speak of. Two things are done before
+inference here: a closure, and a call of a function of unknown type, carry their rows
+(effects.inference), and the bare names of a pattern are read (patterns.variants-by-type). No term
+calls a trait's method, and a function used is one without row variables.
 -/
 
 namespace Stilt.Inference
@@ -105,6 +105,9 @@ inductive Term where
   | use (at' : Nat) (f : Name)
   /-- `C(e, …)`, a variant of the variant type `T`, instantiated afresh. -/
   | variant (at' : Nat) (T C : Name) (es : Terms)
+  /-- `R { f: e, … }`, the fields `fs` given the expressions `es`, as they are written, of the
+  record type `R`, instantiated afresh. -/
+  | record (at' : Nat) (R : Name) (fs : List Name) (es : Terms)
   /-- `|x, y: T| body`, each parameter with its annotation, if it has one; `atBody` is where its
   body starts, which introduces the closure's result type where the body has type `Never`
   (types.undecided-type-location). -/
@@ -118,6 +121,8 @@ inductive Term where
   | bind (mutable : Bool) (x : Name) (ann : Option Ty) (e rest : Term)
   | seq (a rest : Term)
   | ite (c a b : Term)
+  /-- `match e { p => b, … }`. -/
+  | «match» (at' : Nat) (e : Term) (arms : Arms)
   | binary (o : BinOp) (a b : Term)
   /-- `e.f`, a field of a record or, as `e.0`, of a tuple, or one read through an `Option`. -/
   | field (e : Term) (f : Name)
@@ -141,6 +146,14 @@ inductive Term where
 inductive Terms where
   | nil
   | cons (e : Term) (es : Terms)
+
+/-- The arms of a `match`. -/
+inductive Arms where
+  | nil
+  /-- `p => b`. -/
+  | cons (p : Pattern) (b : Term) (arms : Arms)
+  /-- `p if g => b`. -/
+  | guarded (p : Pattern) (g b : Term) (arms : Arms)
 
 end
 

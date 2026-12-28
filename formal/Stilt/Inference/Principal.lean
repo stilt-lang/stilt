@@ -1,4 +1,4 @@
-import Stilt.Inference.CompleteCases
+import Stilt.Inference.CompletePatterns
 
 /-!
 # Inference gives the most general answer
@@ -113,6 +113,22 @@ theorem infer_complete (hD : D.WellFormed) (hw : ∀ p ∈ scope.types, ∀ n, p
       refine .bind (inferAll_complete hD hw es hes hs₂ ((hΓ.next hn₁).next hn₂) ((hf.next hn₁).next hn₂) (.inr hσs))
         fun os S₃ ρ₃ hs₃ hn₃ _ => ?_
       exact .finish hs₃ (((hh.next hn₁).next hn₂).next hn₃) _ _ (.mkVariant (hτs₂.next hn₃))
+  | .record p R fs es, Γ, Γ', fx, fx', h, τ', S, ρ, ht, hs, hΓ, hf, hh => by
+    cases ht with
+    | @record _ _ _ _ _ _ r τs' σs' hR hlen hwf hp hσ hes =>
+      unfold infer
+      have hsig : (sigs D).record R = some r := hR
+      have hn : fs.length = es.length := (fieldTypes_length hσ).symm.trans hes.length_eq
+      simp only [hsig, hp, hn, and_self, ↓reduceIte, ← hlen]
+      refine .bind (.freshes p τs' hs) fun τs S₁ ρ₁ hs₁ hn₁ hτs => ?_
+      refine .bind (.later hs₁ fun ρ' h τ hτ => ?_) fun _ S₂ ρ₂ hs₂ hn₂ _ => ?_
+      · exact hwf _ (by rw [← hτs.at h]; exact List.mem_map_of_mem hτ)
+      have hτs₂ := hτs.next hn₂
+      obtain ⟨σs, hσ₂, hσs⟩ := fieldTypes_is (fun f τ' hl => RecordDecl.fields_is hD hR hτs₂ hlen hl) hσ
+      simp only [hσ₂]
+      refine .bind (inferAll_complete hD hw es hes hs₂ ((hΓ.next hn₁).next hn₂) ((hf.next hn₁).next hn₂) (.inr hσs))
+        fun os S₃ ρ₃ hs₃ hn₃ _ => ?_
+      exact .finish hs₃ (((hh.next hn₁).next hn₂).next hn₃) _ _ (Frame.make_is (F := .record R _) (hτs₂.next hn₃) rfl)
   | .closure p q ps row b, Γ, Γ', fx, fx', h, τ', S, ρ, ht, hs, hΓ, hf, hh => by
     cases ht with
     | closure hnd han hwf hb =>
@@ -173,6 +189,16 @@ theorem infer_complete (hD : D.WellFormed) (hw : ∀ p ∈ scope.types, ∀ n, p
       refine .bind (infer_complete hD hw b hb hs₃ (hΓ.next hn) (hf.next hn) hh') fun ob S₄ ρ₄ hs₄ hn₄ hob => ?_
       refine .bind (.later hs₄ fun ρ' h => by rw [hob.at h]; exact hwf) fun _ S₅ ρ₅ hs₅ hn₅ _ => ?_
       exact .pure hs₅ (hob.next hn₅)
+  | .«match» p e as, Γ, Γ', fx, fx', h, τ', S, ρ, ht, hs, hΓ, hf, hh => by
+    cases ht with
+    | «match» hwf he hex hnil has =>
+      unfold infer
+      refine .bind (infer_complete hD hw e he hs hΓ hf .none) fun o S₁ ρ₁ hs₁ hn₁ ho => ?_
+      refine .bind (inferArms_complete hD hw as has hs₁ (hΓ.next hn₁) (hf.next hn₁) ho (hh.next hn₁)
+        fun _ => (Classical.em (as = .nil)).elim (fun h => .inr (hnil h)) .inl) fun os S₂ ρ₂ hs₂ hn₂ hos => ?_
+      refine .bind (.later hs₂ fun ρ' ha => ?_) fun _ S₃ ρ₃ hs₃ hn₃ _ => .pure hs₃ (hos.next hn₃)
+      rw [hos.at ha, (ho.next hn₂).at ha]
+      exact ⟨hwf, hex⟩
   | .binary o a b, Γ, Γ', fx, fx', h, τ', S, ρ, ht, hs, hΓ, hf, hh => by
     cases ht with
     | binary ha hb hop =>
@@ -281,6 +307,52 @@ theorem inferAll_complete (hD : D.WellFormed) (hw : ∀ p ∈ scope.types, ∀ n
         fun os S₂ ρ₂ hs₂ hn₂ hos => ?_
       exact .pure hs₂ (.cons (ho.next hn₂) hos)
 
+/-- Arms keep their typings too. -/
+theorem inferArms_complete (hD : D.WellFormed) (hw : ∀ p ∈ scope.types, ∀ n, p.name ≠ unknown n) {t : Term}
+    {p₀ : Nat} : ∀ (as : Arms) {Γ Γ' : Ctx} {fx : TySubst → Effects} {fx' : Effects} {h : Option Ty} {σ σ' τ' : Ty}
+      {S : St} {ρ : TySubst}, TypesArms D scope Γ' fx' σ' as τ' → Sol D S ρ → CtxIs S ρ Γ Γ' → FxIs S ρ fx fx' →
+      Is S ρ σ σ' → HintIs S ρ h τ' → (h = none → as ≠ .nil ∨ τ' = .never) →
+      Complete D (inferArms (sigs D) scope true Γ fx t p₀ σ h as) S ρ fun S' ρ' os =>
+        Is S' ρ' (os.type.getD .never) τ'
+  | .nil, _, _, _, _, h, _, _, _, _, _, _, hs, _, _, _, hh, hn => by
+    unfold inferArms
+    refine .pure hs ?_
+    cases h with
+    | none =>
+      rcases hn rfl with h | rfl
+      · exact absurd rfl h
+      · exact .const rfl
+    | some τ => exact hh τ rfl
+  | .cons p b as, _, _, _, _, _, _, _, _, _, _, ht, hs, hΓ, hf, hσ, hh, _ => by
+    cases ht with
+    | cons hp hc hnd hb has =>
+      unfold inferArms
+      simp only [hnd, ↓reduceIte]
+      refine .bind (.binds hD t p₀ hp hc hs hσ) fun σs S₁ ρ₁ hs₁ hn₁ hσs => ?_
+      refine .bind (infer_complete hD hw b hb hs₁ ((hΓ.next hn₁).bindAll _ hσs) (hf.next hn₁) (hh.next hn₁))
+        fun o S₂ ρ₂ hs₂ hn₂ ho => ?_
+      have hn := hn₁.trans hn₂
+      refine .bind (.arm_common hs₂ (hh.next hn) ho) fun h' S₃ ρ₃ hs₃ hn₃ hh' => ?_
+      have hn := hn.trans hn₃
+      exact .bind (inferArms_complete hD hw as has hs₃ (hΓ.next hn) (hf.next hn) (hσ.next hn) hh'.1
+        fun h => .inr (hh'.2 h)) fun os _ _ hs₄ _ hos => .pure hs₄ hos
+  | .guarded p g b as, _, _, _, _, _, _, _, _, _, _, ht, hs, hΓ, hf, hσ, hh, _ => by
+    cases ht with
+    | guarded hp hc hnd hg hb has =>
+      unfold inferArms
+      simp only [hnd, ↓reduceIte]
+      refine .bind (.binds hD t p₀ hp hc hs hσ) fun σs S₁ ρ₁ hs₁ hn₁ hσs => ?_
+      refine .bind (infer_complete hD hw g hg hs₁ ((hΓ.next hn₁).bindAll _ hσs) (hf.next hn₁) (.some (.const rfl)))
+        fun og S₂ ρ₂ hs₂ hn₂ _ => ?_
+      have hn := hn₁.trans hn₂
+      refine .bind (infer_complete hD hw b hb hs₂ ((hΓ.next hn).bindAll _ (hσs.next hn₂)) (hf.next hn) (hh.next hn))
+        fun o S₃ ρ₃ hs₃ hn₃ ho => ?_
+      have hn := hn.trans hn₃
+      refine .bind (.arm_common hs₃ (hh.next hn) ho) fun h' S₄ ρ₄ hs₄ hn₄ hh' => ?_
+      have hn := hn.trans hn₄
+      exact .bind (inferArms_complete hD hw as has hs₄ (hΓ.next hn) (hf.next hn) (hσ.next hn) hh'.1
+        fun h => .inr (hh'.2 h)) fun os _ _ hs₅ _ hos => .pure hs₅ hos
+
 /-- A place keeps its typings too: what isn't a place in inference has no type as one. -/
 theorem inferPlace_complete (hD : D.WellFormed) (hw : ∀ p ∈ scope.types, ∀ n, p.name ≠ unknown n) :
     ∀ (t : Term) {Γ Γ' : Ctx} {fx : TySubst → Effects} {fx' : Effects} {τ' : Ty} {S : St} {ρ : TySubst},
@@ -315,6 +387,7 @@ theorem inferPlace_complete (hD : D.WellFormed) (hw : ∀ p ∈ scope.types, ∀
   | .list .., _, _, _, _, _, _, _, ht, _, _, _ | .tuple _, _, _, _, _, _, _, _, ht, _, _, _
   | .use .., _, _, _, _, _, _, _, ht, _, _, _ | .variant .., _, _, _, _, _, _, _, ht, _, _, _
   | .closure .., _, _, _, _, _, _, _, ht, _, _, _ | .keyPath .., _, _, _, _, _, _, _, ht, _, _, _
+  | .record .., _, _, _, _, _, _, _, ht, _, _, _ | .«match» .., _, _, _, _, _, _, _, ht, _, _, _
   | .call .., _, _, _, _, _, _, _, ht, _, _, _ | .bind .., _, _, _, _, _, _, _, ht, _, _, _
   | .seq .., _, _, _, _, _, _, _, ht, _, _, _ | .ite .., _, _, _, _, _, _, _, ht, _, _, _
   | .binary .., _, _, _, _, _, _, _, ht, _, _, _ | .len _, _, _, _, _, _, _, _, ht, _, _, _

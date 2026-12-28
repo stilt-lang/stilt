@@ -1,4 +1,5 @@
 import Stilt.Inference.Fields
+import Stilt.Inference.Patterns
 
 /-!
 # Inference
@@ -80,6 +81,12 @@ def finish (t : Term) (h : Option Ty) (o : Out) : M Out :=
   match h with
   | none => pure o
   | some τ => do fits t τ o.type; pure ⟨o.expr, τ⟩
+
+/-- The arms of a match, for each instantiation of the unknowns, and their type, where one isn't
+`Never`. -/
+structure ArmsOut where
+  arms : TySubst → List Arm
+  type : Option Ty
 
 /-- The parameter type and the result of the function type `fn(T) -> U` that a key path needs
 (expressions.key-paths). -/
@@ -171,6 +178,19 @@ def infer (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty) : Term → M Out
         else fail (.wrong (.variant p T C es))
       | none => fail (.wrong (.variant p T C es))
     | none => fail (.wrong (.variant p T C es))
+  | .record p R fs es => match Sg.record R with
+    | some r =>
+      if fs.Perm (r.fields.map Prod.fst) ∧ fs.length = es.length then do
+        let τs ← freshes p r.typeParams.length
+        later fun _ ρ => ∀ τ ∈ τs, (τ.substTys ρ).WellFormed scope
+        match fieldTypes (r.fieldsAt τs) fs with
+        | some σs => do
+          let os ← inferAll Γ fx σs es
+          finish (.record p R fs es) h
+            ⟨fun ρ => .record R (τs.map (Ty.substTys ρ)) (fs.zip (os.exprs ρ)), .record R τs⟩
+        | none => fail (.wrong (.record p R fs es))
+      else fail (.wrong (.record p R fs es))
+    | none => fail (.wrong (.record p R fs es))
   | .closure p q ps row b =>
     closureOf scope h p q ps row b fun τs r =>
       infer (Γ.freeze.params (closureParams ps τs)) (bodyFx row fx r) (some r) b
@@ -201,6 +221,12 @@ def infer (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty) : Term → M Out
     let ob ← infer Γ fx h' b
     later fun _ ρ => (ob.type.substTys ρ).WellFormed scope
     pure ⟨fun ρ => .if (oc.expr ρ) (ob.type.substTys ρ) (oa.expr ρ) (ob.expr ρ), ob.type⟩
+  | .«match» p e as => do
+    let o ← infer Γ fx none e
+    let os ← inferArms Γ fx (.match p e as) p o.type h as
+    let τ := os.type.getD .never
+    later fun D ρ => (τ.substTys ρ).WellFormed scope ∧ Exhaustive D as.rows [o.type.substTys ρ]
+    pure ⟨fun ρ => .match (o.expr ρ) (τ.substTys ρ) (os.arms ρ), τ⟩
   | .binary o a b => do
     let oa ← infer Γ fx none a
     if o.undefinedAt (← resolve oa.type) then fail (.wrong (.binary o a b)) else
@@ -266,6 +292,27 @@ def inferAll (Γ : Ctx) (fx : TySubst → Effects) : List Ty → Terms → M Out
     let o ← infer Γ fx hs.head? e
     let os ← inferAll Γ fx hs.tail es
     pure ⟨fun ρ => o.expr ρ :: os.exprs ρ, o.type :: os.types⟩
+
+/-- Infers the arms of the match `t`, whose scrutinee has the type `σ`. Each body is checked against
+the expected type of the match or, where there is none, against the type of the first body that
+isn't `Never` (patterns.arm-types), and each guard against `bool` (patterns.guards). -/
+def inferArms (Γ : Ctx) (fx : TySubst → Effects) (t : Term) (p₀ : Nat) (σ : Ty) : Option Ty → Arms → M ArmsOut
+  | h, .nil => pure ⟨fun _ => [], h⟩
+  | h, .cons p b as => if p.binders.Nodup then do
+      let σs ← binds Sg t p₀ σ p
+      let o ← infer (Γ.bindAll p.binders σs) fx h b
+      let h' ← common h o.type
+      let os ← inferArms Γ fx t p₀ σ h' as
+      pure ⟨fun ρ => ⟨p, p.binders, none, o.expr ρ⟩ :: os.arms ρ, os.type⟩
+    else fail (.wrong t)
+  | h, .guarded p g b as => if p.binders.Nodup then do
+      let σs ← binds Sg t p₀ σ p
+      let og ← infer (Γ.bindAll p.binders σs) fx (some .bool) g
+      let o ← infer (Γ.bindAll p.binders σs) fx h b
+      let h' ← common h o.type
+      let os ← inferArms Γ fx t p₀ σ h' as
+      pure ⟨fun ρ => ⟨p, p.binders, some (og.expr ρ), o.expr ρ⟩ :: os.arms ρ, os.type⟩
+    else fail (.wrong t)
 
 /-- Infers an expression that must be a place that can be modified: a `var`, a field of a record or
 a tuple that is a place, or an element of a list that is one (modes.places). A field read through an

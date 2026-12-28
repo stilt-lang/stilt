@@ -219,10 +219,10 @@ has one type in its whole block (types.closures-not-generalized). -/
 theorem idTwice_untyped (D : Decls) (scope : RowScope) (Γ : Ctx) (fx : Effects) (τ : Ty) :
     ¬ Types D scope Γ fx (idTwice text) τ := by
   intro h
-  obtain _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨-, -, -, h⟩ := h
-  obtain _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨-, -, h₁, h₂⟩ := h
-  obtain _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨hf, hes, -⟩ := h₁
-  obtain _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨hf', hes', -⟩ := h₂
+  cases h with | bind _ _ _ h => ?_
+  cases h with | bind _ _ h₁ h₂ => ?_
+  cases h₁ with | call hf hes _ => ?_
+  cases h₂ with | call hf' hes' _ => ?_
   obtain ⟨hx⟩ := hf
   obtain ⟨hx'⟩ := hf'
   obtain _ | ⟨he, hn⟩ := hes

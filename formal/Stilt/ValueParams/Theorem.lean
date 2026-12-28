@@ -153,10 +153,8 @@ structure Program.ValueParamsKept (p : Program) : Prop where
       ∀ w ∈ (d.instance τs ρs).written, w.kinded p.decls [] = true
   /-- generics.value-parameters-determined and generics.value-parameter-inference: two uses of a
   function at which its type is the same give each of its own value parameters the same argument,
-  so the types of a use determine the value arguments, which no call writes.
-
-  Missing from generics.value-parameter-inference: E0312, at a use that leaves a value parameter
-  undetermined. -/
+  so the types of a use determine the value arguments, which no call writes. `Stilt.Inference`
+  finds them, and gives E0312 at a use that leaves one undetermined. -/
   determined : ∀ d ∈ p.decls.writtenFns, ∀ s s' : TySubst, d.type.substTys s = d.type.substTys s' →
     ∀ q ∈ d.typeParams, q.isValue = true →
       (Ty.param q.name).substTys s = (Ty.param q.name).substTys s'
