@@ -69,10 +69,11 @@ A type that the whole body leaves undecided is E0312, which asks for an annotati
 Tests: [expressions/if_let_hole.lt](../conformance/expressions/if_let_hole.lt), [expressions/undecided_types.lt](../conformance/expressions/undecided_types.lt), [types/undecided_type.lt](../conformance/types/undecided_type.lt).
 
 <a id="types.undecided-type-location"></a>
-The error is at the expression that introduced the undecided type. Three kinds of expression introduce one:
+The error is at the expression that introduced the undecided type. Four kinds of expression introduce one:
 
 - a `[]`;
 - a closure parameter without an annotation;
+- the body of a closure, when it has type `Never`, which leaves the closure's result type undecided;
 - a use of a generic function, variant or record type, which gives each of its type parameters a type to decide.
 
 Where inference makes several such types one, the error is at whichever of the expressions that introduced them starts first in source order. These examples follow the rule:
@@ -83,7 +84,7 @@ Where inference makes several such types one, the error is at whichever of the e
 
 An expression that introduced several undecided types is one error. So `let m = Map.new()`, with nothing else that uses `m`, is one error, at `Map.new()`. After `let xs = []`, the call `xs.len()` decides nothing, and the error is at `[]`.
 
-Tests: [types/undecided_after_len.lt](../conformance/types/undecided_after_len.lt), [types/undecided_in_tuple.lt](../conformance/types/undecided_in_tuple.lt), [types/undecided_inside_call.lt](../conformance/types/undecided_inside_call.lt), [types/undecided_map_once.lt](../conformance/types/undecided_map_once.lt), [types/undecided_on_two_lines.lt](../conformance/types/undecided_on_two_lines.lt), [types/undecided_record_of_generic_type.lt](../conformance/types/undecided_record_of_generic_type.lt).
+Tests: [types/undecided_after_len.lt](../conformance/types/undecided_after_len.lt), [types/undecided_closure_result.lt](../conformance/types/undecided_closure_result.lt), [types/undecided_in_tuple.lt](../conformance/types/undecided_in_tuple.lt), [types/undecided_inside_call.lt](../conformance/types/undecided_inside_call.lt), [types/undecided_map_once.lt](../conformance/types/undecided_map_once.lt), [types/undecided_on_two_lines.lt](../conformance/types/undecided_on_two_lines.lt), [types/undecided_record_of_generic_type.lt](../conformance/types/undecided_record_of_generic_type.lt).
 
 <a id="types.closures-not-generalized"></a>
 A `let` that binds a closure gives it one type, which is never generalized. So after `let id = |x| x`, the calls `id(1)` and `id("s")` are a type mismatch at `"s"` (E0311).
