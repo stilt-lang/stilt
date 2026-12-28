@@ -122,3 +122,15 @@ let%expect_test "limits after the comma of a where clause" =
   (* An impl has no limit clause, so a [without] is a name there. *)
   show "impl A where C.I: Show, without panic {}";
   [%expect {| t.lt:1:33: E0100: unexpected `panic` |}]
+
+(* syntax.function-type-limits: after a function type, a [without] that starts no clause can only
+   start the type's limits, so the error is at the token after it (syntax.grammar-errors). *)
+let%expect_test "a function type's limits without a brace" =
+  show "fn f(g: fn() without 5) {}";
+  [%expect {| t.lt:1:22: E0100: unexpected the number `5` |}];
+  show "fn f() { let g: fn() without alloc = h }";
+  [%expect {| t.lt:1:30: E0100: unexpected `alloc` |}];
+  show "fn f() -> fn() without 5 {}";
+  [%expect {| t.lt:1:24: E0100: unexpected the number `5` |}];
+  show "fn f(g: i64 without 5) {}";
+  [%expect {| t.lt:1:13: E0100: unexpected `without` |}]
