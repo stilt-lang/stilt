@@ -119,12 +119,12 @@ fn own_form(decls: &dyn Lookup, d: &Described, ty: &Ty) -> Option<(Described, Ve
         return None;
     }
     let mut params = Vec::new();
-    let form = held.iter().zip(args).map(|(h, a)| match h {
-        Described::Value(v) => Described::Value(*v),
-        _ => {
-            params.push(a.clone());
-            Described::Param(u32::try_from(params.len() - 1).expect("under 4G parameters"))
+    let form = held.iter().zip(args).map(|(h, a)| {
+        if let Described::Value(v) = h {
+            return Described::Value(*v);
         }
+        params.push(a.clone());
+        Described::Param(u32::try_from(params.len() - 1).expect("under 4G parameters"))
     });
     let form = Described::Con(item.clone(), form.collect());
     (form != *d).then_some((form, params))
