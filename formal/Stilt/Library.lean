@@ -76,6 +76,7 @@ import Stilt.Library.Regex.Search
 import Stilt.Library.Regex.Size
 import Stilt.Library.Sets
 import Stilt.Library.Shuffling
+import Stilt.Library.Specs
 import Stilt.Library.Text
 import Stilt.Library.Unicode
 import Stilt.Hashes
