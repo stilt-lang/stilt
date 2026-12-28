@@ -261,7 +261,7 @@ Each of these is E0336, *`where` bound that isn't on a member type*:
 
 `where` is a keyword ([lexical.keywords](02-lexical.md#lexical.keywords)), and a `where` clause is part of the advanced tier.
 
-Tests: [checking/bound_on_a_broken_trait.lt](../conformance/checking/bound_on_a_broken_trait.lt), [parameters/where_clauses.lt](../conformance/parameters/where_clauses.lt), [parameters/where_errors.lt](../conformance/parameters/where_errors.lt), [parameters/where_fixed.lt](../conformance/parameters/where_fixed.lt), [parameters/where_on_a_missing_member.lt](../conformance/parameters/where_on_a_missing_member.lt).
+Tests: [checking/bound_on_a_broken_trait.lt](../conformance/checking/bound_on_a_broken_trait.lt), [parameters/where_clauses.lt](../conformance/parameters/where_clauses.lt), [parameters/where_errors.lt](../conformance/parameters/where_errors.lt), [parameters/where_fixed.lt](../conformance/parameters/where_fixed.lt), [parameters/where_on_a_missing_member.lt](../conformance/parameters/where_on_a_missing_member.lt), [parameters/where_clause_lists.lt](../conformance/parameters/where_clause_lists.lt), [parameters/where_clause_without_path.lt](../conformance/parameters/where_clause_without_path.lt).
 
 ## Trait functions without `self` and trait constants
 

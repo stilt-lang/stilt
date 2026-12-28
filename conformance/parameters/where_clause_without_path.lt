@@ -1,0 +1,17 @@
+//~ tier: advanced
+//~ rule: syntax.contextual-keywords, traits.where
+
+trait Collection<Item> {
+  fn first(self) -> Item
+}
+
+// After the comma, a `without` that a `.` follows begins the path of another bound.
+fn path<C: Collection>(c: C) where C.Item: Show, without.Item: Show {} //~ ERROR E0211
+
+// Any other begins the limit clause, which takes no such limit.
+fn limit<C: Collection>(c: C) where C.Item: Show, without total {} //~ ERROR E0100
+
+// No limit clause follows the `where` clause of an impl, so there it is a name.
+impl<C: Collection> Show for List<C> where C.Item: Show, without panic { //~ ERROR E0100
+  fn show(self) -> str { "" }
+}

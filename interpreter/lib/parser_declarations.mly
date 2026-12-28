@@ -77,7 +77,7 @@ macro_decl:
 
 (* A [where] clause bounds member types (traits.where). *)
 %public where_clause:
-  | WHERE bs = separated_nonempty_list(COMMA, where_bound) { node bs $startpos }
+  | WHERE bs = nonempty_comma_list(where_bound) { node bs $startpos }
 
 where_bound:
   | bounded = upper_path COLON bounds = bounds { { bounded; bounds } }

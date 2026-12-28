@@ -1,9 +1,9 @@
 //! The heads of expressions.heads, derived from `expr` as `reference/03-syntax.md` defines them
 //! under "Heads": the rules of `expr`, `postfix`, `built`, `primary` and `catch_arm` get a copy
-//! with the suffix `_h`, in which the struct literal, block, `if`, `match`, loop, `with`, `when`
-//! and `unsafe` forms, the handler literal, the staging annotations, the block form of `catch` and
-//! the trailing block of a `macro_use` are missing, and which refers to the copies wherever an
-//! expression stands outside `(…)` and `[…]`.
+//! with the suffix `_h`, in which the struct and record literals, the block, `if`, `match`, loop,
+//! `with`, `when`, `unsafe` and `quote` forms, the handler literal, the staging annotations, the
+//! block form of `catch` and the trailing block of a `macro_use` are missing, and which refers to
+//! the copies wherever an expression stands outside `(…)` and `[…]`.
 
 use crate::ebnf::Expr;
 use crate::expand::Grammar;
@@ -11,7 +11,7 @@ use crate::expand::Grammar;
 /// The rules that a head copies.
 const FAMILY: [&str; 5] = ["expr", "postfix", "built", "primary", "catch_arm"];
 /// The primary forms that a head leaves out.
-const LEFT_OUT_RULES: [&str; 3] = ["struct", "block", "if"];
+const LEFT_OUT_RULES: [&str; 4] = ["struct", "block", "if", "quote"];
 /// The keywords that start the primary forms a head leaves out.
 const LEFT_OUT_KEYWORDS: [&str; 9] = [
     "match", "loop", "while", "for", "with", "when", "unsafe", "handler", "comptime",
@@ -82,8 +82,8 @@ fn headed(expr: &Expr, depth: usize) -> Expr {
 }
 
 /// Whether the alternative is a form that a head leaves out, by its first element: a struct
-/// literal, block, `if`, `match`, loop or staging annotation, or the `{` of the block form of
-/// `catch`.
+/// literal, block, `if`, `match`, loop, quote or staging annotation, or the `{` of a record literal
+/// or of the block form of `catch`.
 fn left_out(branch: &Expr) -> bool {
     match branch {
         Expr::Ref(name) => LEFT_OUT_RULES.contains(&name.as_str()),

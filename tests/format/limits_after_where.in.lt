@@ -1,0 +1,10 @@
+// A `without` clause may follow the comma of a `where` clause, which the format leaves out: the
+// tree is the same without it (syntax.contextual-keywords).
+fn largest<C: Bag>(c: C) -> C.Item where C.Item: Ord, without panic { c.any() }
+
+fn largest_of_two<C: Bag>(first: C, second: C, fallback: C.Item) -> C.Item where C.Item: Ord,
+  without panic, alloc { first.any() }
+
+fn plain<C: Bag>(c: C) -> C.Item where C.Item: Ord without panic { c.any() }
+
+fn unlimited<C: Bag>(c: C) -> C.Item where C.Item: Ord, C.Key: Show { c.any() }

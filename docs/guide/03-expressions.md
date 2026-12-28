@@ -241,7 +241,7 @@ fn remaining(hp: i64, damage: i64) -> i64 {
 
 To return early, write `if damage > hp { return 0 }`.
 
-The condition ends at the first `{` outside parentheses and brackets, which always opens the body. So `if hp == MAX_HP {` means what it says. A struct literal, a block or another `if` in a condition needs parentheses, as in `if c == (Point { x: 0, y: 0 }) {` ([expressions.heads](../../reference/08-expressions.md#expressions.heads)). The same rule holds for `while`, `match` and the list of a `for`.
+The condition ends at the first `{` outside parentheses and brackets, which opens the body. So `if hp == MAX_HP {` means what it says. Only a `{` in a pattern or a type, in a closure's parameters or after `catch`, doesn't count. A struct literal, a block or another `if` in a condition needs parentheses, as in `if c == (Point { x: 0, y: 0 }) {` ([expressions.heads](../../reference/08-expressions.md#expressions.heads)). The same rule holds for `while`, `match` and the list of a `for`.
 
 ## `match`
 

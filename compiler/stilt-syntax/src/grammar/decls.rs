@@ -37,7 +37,7 @@ fn fn_head(p: &mut Parser<'_>) {
 pub(super) fn fn_decl(p: &mut Parser<'_>) {
     fn_head(p);
     if p.at(WHERE_KW) {
-        where_clause(p);
+        where_clause(p, true);
     }
     if p.at_contextual(WITHOUT_KW) {
         limits(p);
@@ -63,7 +63,7 @@ pub(super) fn extern_decl(p: &mut Parser<'_>, public: bool) {
         return;
     }
     if p.at(WHERE_KW) {
-        where_clause(p);
+        where_clause(p, true);
         if p.at_contextual(WITHOUT_KW) {
             limits(p);
         }
@@ -250,8 +250,9 @@ pub(super) fn bound(p: &mut Parser<'_>) {
     m.complete(p, BOUND);
 }
 
-/// A `where` clause, which bounds member types (traits.where).
-pub(super) fn where_clause(p: &mut Parser<'_>) {
+/// A `where` clause, which bounds member types (traits.where). A `without` clause may follow a
+/// function's, which is `limited`, and never an impl's.
+pub(super) fn where_clause(p: &mut Parser<'_>, limited: bool) {
     let m = p.start();
     p.bump(WHERE_KW);
     loop {
@@ -261,6 +262,11 @@ pub(super) fn where_clause(p: &mut Parser<'_>) {
         bound_list(p);
         b.complete(p, WHERE_BOUND);
         if !p.eat(COMMA) || !matches!(p.current(), UPPER_IDENT | LOWER_IDENT | SELF_TYPE_KW) {
+            break;
+        }
+        // After the comma, a `without` begins the limit clause, unless a `.` makes it the start of
+        // a path (syntax.contextual-keywords).
+        if limited && p.at_contextual(WITHOUT_KW) && p.nth(1) != DOT {
             break;
         }
     }
@@ -416,7 +422,7 @@ pub(super) fn trait_member(p: &mut Parser<'_>) {
     } else if p.at(FN_KW) {
         fn_head(p);
         if p.at(WHERE_KW) {
-            where_clause(p);
+            where_clause(p, true);
         }
         let limited = p.at_contextual(WITHOUT_KW);
         if limited {

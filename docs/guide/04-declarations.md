@@ -72,7 +72,7 @@ fn egg() -> Creature { Creature { name: "Egg", element: Fire, hp: 1 } }
 
 Reading a field the record doesn't have is E0313, *no such field*. A record type's name isn't a value, so `Creature(…)` is E0212, *wrong kind of name* ([declarations.wrong-kind-of-name](../../reference/10-declarations.md#declarations.wrong-kind-of-name)). A record may have no fields, as in `type Marker = {}`.
 
-A `{` starts a record literal only after an uppercase name, `Self`, or a path that ends in one, such as `arena.Creature`. In the head of an `if`, `while`, `match` or `for`, the first `{` always opens the body, so a literal there goes in parentheses ([expressions.struct-literals](../../reference/08-expressions.md#expressions.struct-literals)).
+A `{` starts a record literal only after an uppercase name, `Self`, or a path that ends in one, such as `arena.Creature`. In the head of an `if`, `while`, `match` or `for`, a `{` after a name opens the body, so a literal there goes in parentheses ([expressions.struct-literals](../../reference/08-expressions.md#expressions.struct-literals)).
 
 Records are **nominal**: a record type is its declaration, not its list of fields. Two record types with the same fields are different types, and a function that takes a `Creature` takes nothing else. A function over any record with a `name` field, or a record type written inline, belongs to the advanced tier ([Records and variadic generics](15-records.md)).
 

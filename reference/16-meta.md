@@ -19,7 +19,7 @@ An arm's pattern is a group, `( … )` or `[ … ]`, of **matchers**, optionally
 - a group, `( … )`, `[ … ]` or `{ … }`, of matchers;
 - any other token, which matches itself.
 
-Tests: [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/repetitions.lt](../conformance/macros/repetitions.lt).
+Tests: [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/repetitions.lt](../conformance/macros/repetitions.lt), [macros/reserved_tokens.lt](../conformance/macros/reserved_tokens.lt).
 
 <a id="macros.pattern-checks"></a>
 A pattern must keep these rules:

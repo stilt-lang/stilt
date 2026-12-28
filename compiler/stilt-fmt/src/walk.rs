@@ -33,6 +33,7 @@ fn node(n: &SyntaxNode, b: &mut Builder) {
         HEADER => header(n, b),
         DOCS => docs(n, b),
         LIMITS => limits(n, b),
+        WHERE_CLAUSE => where_clause(n, b),
         BLOCK | MATCH_EXPR | IMPL | TRAIT | EFFECT | HANDLER_EXPR => braces::lines(n, b),
         CATCH_CLAUSE if has_token(n, L_CURLY) => braces::lines(n, b),
         RECORD_DEF => braces::record(n, b),
@@ -148,6 +149,23 @@ fn type_signature(n: &SyntaxNode, b: &mut Builder) {
     }
     if let Some(group) = params {
         b.tie(group);
+    }
+}
+
+/// A `where` clause, without the comma after its last bound when a `without` clause follows
+/// (syntax.contextual-keywords).
+fn where_clause(n: &SyntaxNode, b: &mut Builder) {
+    let limited = n.next_sibling().is_some_and(|next| next.kind() == LIMITS);
+    let mut elements = significant(n).peekable();
+    while let Some(element) = elements.next() {
+        match &element {
+            NodeOrToken::Token(comma)
+                if comma.kind() == COMMA && limited && elements.peek().is_none() =>
+            {
+                b.drop(comma);
+            }
+            _ => emit(&element, b),
+        }
     }
 }
 

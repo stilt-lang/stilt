@@ -58,13 +58,13 @@ Only a path whose last name is uppercase, or `Self`, can begin a struct literal 
 
 ## Heads
 
-The head of an `if`, a `while` or a `match`, and the iterable of a `for`, end at the first `{` outside brackets ([syntax.heads](../03-syntax.md#syntax.heads)). So a struct literal or a block can't stand unparenthesized in a head, as in Rust. `if x {` never needs lookahead to tell the block from a struct literal.
+The head of an `if`, a `while` or a `match`, and the iterable of a `for`, end at the first `{` outside brackets that isn't part of a pattern or a type ([syntax.heads](../03-syntax.md#syntax.heads)). So a struct literal or a block can't stand unparenthesized in a head, as in Rust. `if x {` never needs lookahead to tell the block from a struct literal.
 
 ## Settling ambiguities
 
 The productions are ambiguous on their own, as most expression grammars are. A short, closed list of rules settles every ambiguity ([syntax.ambiguities](../03-syntax.md#syntax.ambiguities)). So a reader and every tool resolve each one the same way, and no rule elsewhere quietly adds another.
 
-`return` takes an operand whenever one can start ([syntax.longest-operands](../03-syntax.md#syntax.longest-operands)), so `return -1` returns `-1` and never means `(return) - 1`. An `if let`'s pattern ends at its `=` and its head at its `{`, so an `else` between them is the fallback ([syntax.if-let-heads](../03-syntax.md#syntax.if-let-heads)), and every `if let` parses one way.
+`return` takes an operand whenever one can start ([syntax.longest-operands](../03-syntax.md#syntax.longest-operands)), so `return -1` returns `-1` and never means `(return) - 1`. An `if let`'s pattern ends at its `=` and its head at the `{` of its block, so an `else` between them is the fallback ([syntax.if-let-heads](../03-syntax.md#syntax.if-let-heads)), and every `if let` parses one way.
 
 ## Doc comments
 

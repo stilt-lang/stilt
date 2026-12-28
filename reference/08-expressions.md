@@ -130,9 +130,9 @@ A struct literal's fields are written `Name { f: e, g }`, where a bare `g` is sh
 Tests: [expressions/field_punning.lt](../conformance/expressions/field_punning.lt), [expressions/record_literal_fields.lt](../conformance/expressions/record_literal_fields.lt), [expressions/struct_literal_forms.lt](../conformance/expressions/struct_literal_forms.lt), [ported/knapsack.lt](../conformance/ported/knapsack.lt), [types/fields.lt](../conformance/types/fields.lt), [values/evaluation_order.lt](../conformance/values/evaluation_order.lt).
 
 <a id="expressions.heads"></a>
-The head of an `if`, a `while` or a `match` ends at the first `{` that isn't inside parentheses or brackets. So does the iterable of a `for`. That `{` always opens the body. So `if x == None {` and `while n < MAX {` mean what they say. A head's grammar is the `head` production ([syntax.heads](03-syntax.md#syntax.heads)).
+The head of an `if`, a `while` or a `match` ends at the first `{` outside parentheses and brackets that isn't part of a pattern or a type. So does the iterable of a `for`. That `{` opens the body. So `if x == None {` and `while n < MAX {` mean what they say. A head holds patterns and types only in a closure's parameters and in the arm of a `catch`, so the body of `if f == |r: { x: i64 }| r.x {` opens at the last `{`. A head's grammar is the `head` production ([syntax.heads](03-syntax.md#syntax.heads)).
 
-Tests: [expressions/bracketed_heads.lt](../conformance/expressions/bracketed_heads.lt), [expressions/parenthesized_heads.lt](../conformance/expressions/parenthesized_heads.lt), [expressions/return_in_head.lt](../conformance/expressions/return_in_head.lt).
+Tests: [expressions/bracketed_heads.lt](../conformance/expressions/bracketed_heads.lt), [expressions/parenthesized_heads.lt](../conformance/expressions/parenthesized_heads.lt), [expressions/return_in_head.lt](../conformance/expressions/return_in_head.lt), [expressions/heads_with_patterns_and_types.lt](../conformance/expressions/heads_with_patterns_and_types.lt).
 
 <a id="expressions.head-contents"></a>
 A head that holds one of these outside parentheses and brackets is a syntax error (E0100):
@@ -144,7 +144,7 @@ A head that holds one of these outside parentheses and brackets is a syntax erro
 
 Wrapped in parentheses, all of these are allowed, as in `if p == (Point { x: 0, y: 0 }) {`.
 
-Tests: [expressions/head_block.lt](../conformance/expressions/head_block.lt), [expressions/head_catch_block.lt](../conformance/expressions/head_catch_block.lt), [expressions/head_for.lt](../conformance/expressions/head_for.lt), [expressions/head_if.lt](../conformance/expressions/head_if.lt), [expressions/head_loop.lt](../conformance/expressions/head_loop.lt), [expressions/head_match.lt](../conformance/expressions/head_match.lt), [expressions/head_struct_literal.lt](../conformance/expressions/head_struct_literal.lt), [expressions/head_while.lt](../conformance/expressions/head_while.lt), [expressions/parenthesized_heads.lt](../conformance/expressions/parenthesized_heads.lt).
+Tests: [expressions/head_block.lt](../conformance/expressions/head_block.lt), [expressions/head_catch_block.lt](../conformance/expressions/head_catch_block.lt), [expressions/head_for.lt](../conformance/expressions/head_for.lt), [expressions/head_if.lt](../conformance/expressions/head_if.lt), [expressions/head_loop.lt](../conformance/expressions/head_loop.lt), [expressions/head_match.lt](../conformance/expressions/head_match.lt), [expressions/head_struct_literal.lt](../conformance/expressions/head_struct_literal.lt), [expressions/head_while.lt](../conformance/expressions/head_while.lt), [expressions/parenthesized_heads.lt](../conformance/expressions/parenthesized_heads.lt), [expressions/head_quote.lt](../conformance/expressions/head_quote.lt).
 
 ## Closures
 

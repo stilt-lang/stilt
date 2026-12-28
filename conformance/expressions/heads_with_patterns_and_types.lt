@@ -1,0 +1,41 @@
+//~ tier: advanced
+//~ rule: expressions.heads, syntax.heads, syntax.if-let-heads, syntax.ambiguities
+//~ stdout:
+//~ | 3
+//~ | 5
+//~ | seven
+//~ | 7
+//~ | 0
+
+type Point = { x: i64, y: i64 }
+
+fn parse(n: i64) -> i64 / raise<{ code: i64 }> {
+  if n < 0 { raise { code: -n } } else { n }
+}
+
+fn name(n: i64) -> str {
+  // The `{` of the pattern isn't the body's.
+  match try parse(n) catch { code } => code {
+    7 => "seven"
+    _ => "other"
+  }
+}
+
+fn code(n: i64) -> i64 {
+  // A `{` that begins no pattern begins the arms, here one whose pattern is a name.
+  try parse(n) catch { e => e.code }
+}
+
+fn main() / io {
+  // The `{` of the parameter's type isn't the body's.
+  match |r: { x: i64 }| r.x {
+    get => print("{get({ x: 3 })}")
+  }
+  // Nor is the `{` of the parameter's pattern.
+  match |Point { x, y }| x + y {
+    add => print("{add(Point { x: 2, y: 3 })}")
+  }
+  print(name(-7))
+  print("{code(-7)}")
+  if let 0 = try parse(-1) catch { .. } => 0 { print("0") }
+}

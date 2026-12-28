@@ -1,0 +1,14 @@
+//~ tier: advanced
+//~ rule: lexical.reserved-tokens, macros.patterns, syntax.macros
+//~ run-output: "1 12 103"
+
+// A pattern macro's patterns, and so its uses, may hold the tokens that no other form does.
+syntax marked {
+  (@ $a: expr) => $a
+  (# $a: expr) => $a + 10
+  (' $a: expr) => $a + 100
+}
+
+fn main() / io {
+  print("{marked!(@ 1)} {marked!(# 2)} {marked!(' 3)}")
+}

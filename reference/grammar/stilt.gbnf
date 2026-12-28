@@ -33,7 +33,7 @@ value-param ::= lower op-colon type
 type-param ::= upper (op-colon bounds)?
 bounds ::= bound (op-plus bound)*
 bound ::= upper-path (op-lt list1-type op-gt)? |
-    op-lbrace sep? list1-field (op-comma op-dot-dot)? sep? op-rbrace
+    op-lbrace sep? field (op-comma field)* (op-comma op-dot-dot?)? sep? op-rbrace
 where ::= kw-where list1-where-bound
 where-bound ::= upper-path op-colon bounds
 impl-generics ::= op-lt list1-impl-generic op-gt
@@ -88,7 +88,7 @@ upper-path ::= (upper | kw-cap-self | lower-path op-dot upper) (op-dot upper)*
 type ::= lower |
     upper-path (op-lt list1-type-arg op-gt)? |
     op-lparen list-elem-type op-rparen |
-    op-lbrace sep? list1-field (op-comma op-dot-dot)? sep? op-rbrace |
+    op-lbrace sep? field (op-comma field)* (op-comma op-dot-dot?)? sep? op-rbrace |
     fn-type |
     kw-handler effect-ref (op-minus-gt type)? (op-slash row)? |
     macro-use |
@@ -196,13 +196,13 @@ q-splice ::= op-dollar (lower | op-lparen expr op-rparen)
 q-spread ::= op-dollar op-dot-dot (lower | op-lparen expr op-rparen)
 list1-generic ::= generic (op-comma generic)* op-comma?
 list1-type ::= type (op-comma type)* op-comma?
-list1-field ::= field (op-comma field)* op-comma?
 list1-where-bound ::= where-bound (op-comma where-bound)* op-comma?
 list1-impl-generic ::= impl-generic (op-comma impl-generic)* op-comma?
 list-param ::= list1-param?
 list1-param ::= param (op-comma param)* op-comma?
 list1-type-generic ::= type-generic (op-comma type-generic)* op-comma?
 list-field ::= list1-field?
+list1-field ::= field (op-comma field)* op-comma?
 list1-payload ::= payload (op-comma payload)* op-comma?
 list1-type-name ::= type-name (op-comma type-name)* op-comma?
 list1-upper ::= upper (op-comma upper)* op-comma?
@@ -246,7 +246,6 @@ primary-h ::= int |
     op-lparen list-elem op-rparen |
     op-lbracket list-elem op-rbracket |
     macro-use |
-    quote |
     q-splice
 catch-arm-h ::= pattern (kw-if expr-h | kw-because string)? op-eq-gt expr-h
 sep ::= (op-semi | nl) (op-semi | nl)*
@@ -354,7 +353,7 @@ one-of-op-minus-or-op-bang-lexeme ::= "-" | "!"
 one-of-op-star-or-op-plus ::= nl* one-of-op-star-or-op-plus-lexeme blanks nl*
 one-of-op-star-or-op-plus-lexeme ::= "*" | "+"
 punctuation ::= nl* punctuation-lexeme blanks nl*
-punctuation-lexeme ::= "+" | "-" | "*" | "/" | "%" | "+%" | "-%" | "*%" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "&&" | "||" | "!" | "&" | "|" | "^" | "<<" | ">>" | "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "+%=" | "-%=" | "*%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" | "->" | "=>" | "." | ".." | "..=" | "," | ":" | "?" | "_"
+punctuation-lexeme ::= "+" | "-" | "*" | "/" | "%" | "+%" | "-%" | "*%" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "&&" | "||" | "!" | "&" | "|" | "^" | "<<" | ">>" | "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "+%=" | "-%=" | "*%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" | "->" | "=>" | "." | ".." | "..=" | "," | ":" | "?" | "@" | "'" | "#" | "_"
 type-limit ::= type-limit-lexeme blanks nl*
 type-limit-lexeme ::= "panic" | "overflow" | "alloc" | "div" | "copy" | "fs" | "net" | "clock" | "env" | "console" | "rand" | "spawn" | "exec" | "locks"
 lower ::= lower-lexeme blanks

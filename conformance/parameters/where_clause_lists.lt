@@ -1,0 +1,41 @@
+//~ tier: advanced
+//~ rule: traits.where, syntax.declarations, syntax.contextual-keywords, syntax.limit-clauses
+//~ stdout:
+//~ | 3
+//~ | 3
+//~ | 3
+//~ | [3]
+
+trait Collection<Item> {
+  fn first(self) -> Item
+}
+
+type One<T> = { item: T }
+
+impl<T> Collection<T> for One<T> {
+  fn first(self) -> T { self.item }
+}
+
+// The list of bounds may end with a comma, before a body and before a limit clause.
+fn shown<C: Collection>(c: C) -> str where C.Item: Show, { "{c.first()}" }
+
+fn limited<C: Collection>(c: C) -> C.Item where C.Item: Show, without panic { c.first() }
+
+fn on_the_next_line<C: Collection>(c: C) -> C.Item where C.Item: Show,
+  without panic, alloc {
+  c.first()
+}
+
+type Shelf<C> = { books: C }
+
+impl<C: Collection> Show for Shelf<C> where C.Item: Show, {
+  fn show(self) -> str { "[{self.books.first()}]" }
+}
+
+fn main() / io {
+  let one = One { item: 3 }
+  print(shown(one))
+  print("{limited(one)}")
+  print("{on_the_next_line(one)}")
+  print("{Shelf { books: one }}")
+}

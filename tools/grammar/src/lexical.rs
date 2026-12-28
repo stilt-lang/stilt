@@ -40,10 +40,11 @@ impl Lexical {
     }
 
     /// The tokens that a `TOKEN` of macros.patterns may be: those of lexical.tokens but the
-    /// brackets, which group matchers, `;`, a separator, `$`, which starts a fragment, and the
-    /// reserved tokens, with the `_` of a pattern, which is no identifier (lexical.wildcard).
+    /// brackets, which group matchers, `;`, a separator, and `$`, which starts a fragment, with the
+    /// `_` of a pattern, which is no identifier (lexical.wildcard). The reserved tokens are among
+    /// them (lexical.reserved-tokens).
     pub(crate) fn macro_tokens(&self) -> Result<Vec<String>, String> {
-        let left_out = ["Brackets", "Macros and quotes", "Reserved"];
+        let left_out = ["Brackets", "Macros and quotes"];
         for group in left_out {
             self.group(group)?;
         }

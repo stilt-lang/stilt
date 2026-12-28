@@ -51,6 +51,7 @@ An output changes only in a January release ([versions.formatting-kept](../../re
 | `if_let` | `if let`, with `else if let`, a record pattern in its head, and a head that breaks before its `else` |
 | `negation` | A `-` apart from its number, which stays apart |
 | `trailing_commas` | A trailing comma where a list breaks and nowhere else, and in a tuple of one element |
+| `limits_after_where` | A `without` clause after the comma of a `where` clause, which goes, on the line of the signature and on the next one ([syntax.contextual-keywords](../../reference/03-syntax.md#syntax.contextual-keywords)) |
 | `literal_list` | Lists of literals that fill their lines: negated numbers, a `-` apart from its number, strings and booleans, and one that fits |
 | `mixed_list` | A list that mixes literals and a call, one element per line |
 | `literal_rows` | A list of lists of literals, one row per line, and a row that fills its own lines |

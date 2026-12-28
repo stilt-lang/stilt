@@ -1,9 +1,9 @@
 // The heads of expressions.heads, derived from `expr` as `reference/03-syntax.md` defines them under
 // "Heads": the rules of `expr`, `postfix`, `built`, `primary` and `catch_arm` get a copy with
-// the suffix `_h`, in which the struct literal, block, `if`, `match`, loop, `with`, `when`
-// and `unsafe` forms, the handler literal, the staging annotations, the block form of `catch` and
-// the trailing block of a `macro_use` are missing, and which refers to the copies wherever an
-// expression stands outside `(…)` and `[…]`.
+// the suffix `_h`, in which the struct and record literals, the block, `if`, `match`, loop, `with`,
+// `when`, `unsafe` and `quote` forms, the handler literal, the staging annotations, the block form
+// of `catch` and the trailing block of a `macro_use` are missing, and which refers to the copies
+// wherever an expression stands outside `(…)` and `[…]`.
 
 use ebnf
 use expand
@@ -12,7 +12,7 @@ use expand
 const FAMILY: List<str> = ["expr", "postfix", "built", "primary", "catch_arm"]
 
 /// The primary forms that a head leaves out.
-const LEFT_OUT_RULES: List<str> = ["struct", "block", "if"]
+const LEFT_OUT_RULES: List<str> = ["struct", "block", "if", "quote"]
 
 /// The keywords that start the primary forms a head leaves out.
 const LEFT_OUT_KEYWORDS: List<str> = [
@@ -83,8 +83,8 @@ fn is_left_out_option(item: ebnf.Expr) -> bool {
 }
 
 /// Whether the alternative is a form that a head leaves out, by its first element: a struct
-/// literal, block, `if`, `match`, loop or staging annotation, or the `{` of the block form of
-/// `catch`.
+/// literal, block, `if`, `match`, loop, quote or staging annotation, or the `{` of a record literal
+/// or of the block form of `catch`.
 /// ex: left_out(ebnf.Ref("block"))
 /// ex: left_out(ebnf.Seq([ebnf.Lit("match"), ebnf.Ref("head")]))
 /// ex: !left_out(ebnf.Ref("call"))

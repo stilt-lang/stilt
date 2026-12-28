@@ -34,7 +34,8 @@ let error_message : Token.t -> string = function
    everywhere else (lexical.contextual-keywords). A keyword that a template writes is one
    still, with its mark (macros.hygiene). A [without] that [next], the token after it,
    shows to be followed by a [{] starts a function type's limits, which a function's
-   clause never does (syntax.function-type-limits). *)
+   clause never does (syntax.function-type-limits). One that a [.] follows, after a comma in a
+   [where] clause, begins another bound, never the limit clause (syntax.contextual-keywords). *)
 let contextual ~macros ~next checkpoint (t : Lexer.token) position =
   if
     macros
@@ -49,6 +50,10 @@ let contextual ~macros ~next checkpoint (t : Lexer.token) position =
           when next = Some Token.LBRACE
                && I.acceptable checkpoint WITHOUT_BRACE position ->
             WITHOUT_BRACE
+        | Some WITHOUT
+          when next = Some Token.DOT && I.acceptable checkpoint t.token position
+          ->
+            t.token
         | Some keyword when I.acceptable checkpoint keyword position -> keyword
         | _ -> t.token)
     | token -> token

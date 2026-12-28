@@ -30,7 +30,7 @@ value_param: lower op_colon type
 type_param: upper (op_colon bounds)?
 bounds: bound (op_plus bound)*
 bound: upper_path (op_lt list1_type op_gt)?
-    | op_lbrace sep? list1_field (op_comma op_dot_dot)? sep? op_rbrace
+    | op_lbrace sep? field (op_comma field)* (op_comma op_dot_dot?)? sep? op_rbrace
 where: kw_where list1_where_bound
 where_bound: upper_path op_colon bounds
 impl_generics: op_lt list1_impl_generic op_gt
@@ -85,7 +85,7 @@ upper_path: (upper | kw_cap_self | lower_path op_dot upper) (op_dot upper)*
 type: lower
     | upper_path (op_lt list1_type_arg op_gt)?
     | op_lparen list_elem_type op_rparen
-    | op_lbrace sep? list1_field (op_comma op_dot_dot)? sep? op_rbrace
+    | op_lbrace sep? field (op_comma field)* (op_comma op_dot_dot?)? sep? op_rbrace
     | fn_type
     | kw_handler effect_ref (op_minus_gt type)? (op_slash row)?
     | macro_use
@@ -193,13 +193,13 @@ q_splice: op_dollar (lower | op_lparen expr op_rparen)
 q_spread: op_dollar op_dot_dot (lower | op_lparen expr op_rparen)
 list1_generic: generic (op_comma generic)* op_comma?
 list1_type: type (op_comma type)* op_comma?
-list1_field: field (op_comma field)* op_comma?
 list1_where_bound: where_bound (op_comma where_bound)* op_comma?
 list1_impl_generic: impl_generic (op_comma impl_generic)* op_comma?
 list_param: list1_param?
 list1_param: param (op_comma param)* op_comma?
 list1_type_generic: type_generic (op_comma type_generic)* op_comma?
 list_field: list1_field?
+list1_field: field (op_comma field)* op_comma?
 list1_payload: payload (op_comma payload)* op_comma?
 list1_type_name: type_name (op_comma type_name)* op_comma?
 list1_upper: upper (op_comma upper)* op_comma?
@@ -243,7 +243,6 @@ primary_h: int
     | op_lparen list_elem op_rparen
     | op_lbracket list_elem op_rbracket
     | macro_use
-    | quote
     | q_splice
 catch_arm_h: pattern (kw_if expr_h | kw_because string)? op_eq_gt expr_h
 sep: (op_semi | nl) (op_semi | nl)*
@@ -357,7 +356,8 @@ string_mid: STRING_MID nl*
 string_tail: STRING_TAIL
 format: FORMAT nl*
 
-NL: /?\n/
+NL: /
+?\n/
 LEAD: /(?:[ \t]|\/\/[^\n]*)+/
 ASSIGN_OP: /=|\+=|-=|\*=|\/=|%=|\+%=|-%=|\*%=|&=|\|=|\^=|<<=|>>=/
 BINARY_OP: /\*|\/|%|\*%|\+|-|\+%|-%|<<|>>|&|\^|\||==|!=|<|<=|>|>=|&&|\|\|/
@@ -366,7 +366,7 @@ ONE_OF_OP_COMMA_OR_OP_SEMI: /,|;/
 ONE_OF_OP_DOT_DOT_OR_OP_DOT_DOT_EQ: /\.\.|\.\.=/
 ONE_OF_OP_MINUS_OR_OP_BANG: /-|!/
 ONE_OF_OP_STAR_OR_OP_PLUS: /\*|\+/
-PUNCTUATION: /\+|-|\*|\/|%|\+%|-%|\*%|==|!=|<|<=|>|>=|&&|\|\||!|&|\||\^|<<|>>|=|\+=|-=|\*=|\/=|%=|\+%=|-%=|\*%=|&=|\|=|\^=|<<=|>>=|->|=>|\.|\.\.|\.\.=|,|:|\?|_/
+PUNCTUATION: /\+|-|\*|\/|%|\+%|-%|\*%|==|!=|<|<=|>|>=|&&|\|\||!|&|\||\^|<<|>>|=|\+=|-=|\*=|\/=|%=|\+%=|-%=|\*%=|&=|\|=|\^=|<<=|>>=|->|=>|\.|\.\.|\.\.=|,|:|\?|@|'|#|_/
 TYPE_LIMIT: /panic|overflow|alloc|div|copy|fs|net|clock|env|console|rand|spawn|exec|locks/
 LOWER: /(?:_[0-9_]*)?[a-z][A-Za-z0-9_]*/
 UPPER: /(?:_[0-9_]*)?[A-Z][A-Za-z0-9_]*/

@@ -59,9 +59,9 @@ The grammar reads the tokens of [Lexical structure](02-lexical.md) after [lexica
 Tests: [lexical/identifiers.lt](../conformance/lexical/identifiers.lt), [lexical/interpolation.lt](../conformance/lexical/interpolation.lt), [lexical/wrong_case/](../conformance/lexical/wrong_case/).
 
 <a id="syntax.contextual-keywords"></a>
-In the productions, the contextual keywords of [lexical.contextual-keywords](02-lexical.md#lexical.contextual-keywords) appear quoted, like keywords. The parser reads one as the keyword exactly where a production accepts the keyword at that point, and as a `lower` everywhere else.
+In the productions, the contextual keywords of [lexical.contextual-keywords](02-lexical.md#lexical.contextual-keywords) appear quoted, like keywords. The parser reads one as the keyword exactly where a production accepts the keyword at that point, and as a `lower` everywhere else. After a comma in a function's `where` clause, `without` could begin the path of another bound or, since a list may end with a comma, the limit clause. There a `without` that a `.` follows begins a path, as in `where C.Item: Show, without.T: Show`, and any other begins the limit clause, as in `where C.Item: Show, without panic`.
 
-Tests: [lexical/contextual_keywords.lt](../conformance/lexical/contextual_keywords.lt), [lexical/escaping_as_parameter.lt](../conformance/lexical/escaping_as_parameter.lt), [lexical/because_outside_catch.lt](../conformance/lexical/because_outside_catch.lt).
+Tests: [lexical/contextual_keywords.lt](../conformance/lexical/contextual_keywords.lt), [lexical/escaping_as_parameter.lt](../conformance/lexical/escaping_as_parameter.lt), [lexical/because_outside_catch.lt](../conformance/lexical/because_outside_catch.lt), [parameters/where_clause_lists.lt](../conformance/parameters/where_clause_lists.lt), [parameters/where_clause_without_path.lt](../conformance/parameters/where_clause_without_path.lt).
 
 ## Programs
 
@@ -109,7 +109,7 @@ value_param = lower ":" type ;
 type_param  = Upper [ ":" bounds ] ;
 bounds      = bound { "+" bound } ;
 bound       = upper_path [ "<" list1(type) ">" ]
-            | "{" list1(field) [ "," ".." ] "}" ;
+            | "{" field { "," field } [ "," [ ".." ] ] "}" ;
 where       = "where" list1(where_bound) ;
 where_bound = upper_path ":" bounds ;
 impl_generics = "<" list1(impl_generic) ">" ;
@@ -138,7 +138,7 @@ effect      = "effect" Upper [ "<" list1(Upper) ">" ] "{" [ operation { SEP oper
 operation   = [ DOC ] "fn" lower params [ "->" type ] [ "/" row ] ;
 ```
 
-Tests: [declarations/functions.lt](../conformance/declarations/functions.lt), [declarations/variants.lt](../conformance/declarations/variants.lt), [declarations/default_parameter.lt](../conformance/declarations/default_parameter.lt), [declarations/const_without_type.lt](../conformance/declarations/const_without_type.lt).
+Tests: [declarations/functions.lt](../conformance/declarations/functions.lt), [declarations/variants.lt](../conformance/declarations/variants.lt), [declarations/default_parameter.lt](../conformance/declarations/default_parameter.lt), [declarations/const_without_type.lt](../conformance/declarations/const_without_type.lt), [parameters/where_clause_lists.lt](../conformance/parameters/where_clause_lists.lt), [records/commas_before_rest.lt](../conformance/records/commas_before_rest.lt).
 
 <a id="syntax.projection-results"></a>
 A result written `inout T` makes the function a projection, whose body yields a place of type `T` ([projections.declaring-projection](13-modes.md#projections.declaring-projection)). A function type has no such result, so `fn() -> inout i64` is a syntax error at the `inout`.
@@ -179,7 +179,7 @@ Tests: [declarations/single_variant_without_bar.lt](../conformance/declarations/
 <a id="syntax.limit-clauses"></a>
 The grammar lets a header hold several `limits`. A second `without` in a header, and a limit named twice, are errors after parsing, not syntax errors ([program.module-header](04-programs.md#program.module-header), [declarations.function-declarations](10-declarations.md#declarations.function-declarations)). A newline between a signature and its `where` inserts a terminator, which ends the signature. So a `where` clause starts on the line where its signature ends. A line that begins with `without` and a limit continues the line before it ([lexical.continuation-lines](02-lexical.md#lexical.continuation-lines)). So a `without` clause starts on the line where its signature or its header's path ends, or on the next line, and a header's clause may also follow a `;`.
 
-Tests: [lexical/without_on_next_line_rejected.lt](../conformance/lexical/without_on_next_line_rejected.lt), [lexical/without_on_next_line.lt](../conformance/lexical/without_on_next_line.lt), [program/header_limits_on_path_line.lt](../conformance/program/header_limits_on_path_line.lt), [declarations/repeated_limit.lt](../conformance/declarations/repeated_limit.lt).
+Tests: [lexical/without_on_next_line_rejected.lt](../conformance/lexical/without_on_next_line_rejected.lt), [lexical/without_on_next_line.lt](../conformance/lexical/without_on_next_line.lt), [program/header_limits_on_path_line.lt](../conformance/program/header_limits_on_path_line.lt), [declarations/repeated_limit.lt](../conformance/declarations/repeated_limit.lt), [parameters/where_clause_lists.lt](../conformance/parameters/where_clause_lists.lt).
 
 ## Macros
 
@@ -203,7 +203,7 @@ tokens      = { TOKEN | SEP | "(" tokens ")" | "[" tokens "]" | "{" tokens "}" }
 macro       = "macro" lower [ generics ] params "->" type [ "/" row ] [ limits ] block ;
 ```
 
-Tests: [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/repetitions.lt](../conformance/macros/repetitions.lt), [procedural/forms/](../conformance/procedural/forms/).
+Tests: [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/repetitions.lt](../conformance/macros/repetitions.lt), [procedural/forms/](../conformance/procedural/forms/), [macros/reserved_tokens.lt](../conformance/macros/reserved_tokens.lt).
 
 <a id="syntax.macro-checks"></a>
 A fragment's kind is a word that the grammar reads as a `lower`, an `Upper` or `type`. Which words are kinds, a trailing block's kind, and the rest of a pattern macro's patterns and templates are checked after parsing ([macros.patterns](16-meta.md#macros.patterns), [macros.templates](16-meta.md#macros.templates)). `$` stands only in a `syntax` declaration and in a quote ([macros.splices](16-meta.md#macros.splices)), and is a syntax error everywhere else. A procedural macro's result type must be written, so `macro m(e: meta.Expr) { … }` is a syntax error at the `{`. Its generics, its `without` clause and the types of its parameters and result are checked after parsing ([macros.procedural-declarations](16-meta.md#macros.procedural-declarations)).
@@ -232,7 +232,7 @@ Types are written by these productions.
 type        = lower
             | upper_path [ "<" list1(type_arg) ">" ]
             | "(" list(elem_type) ")"
-            | "{" list1(field) [ "," ".." ] "}"
+            | "{" field { "," field } [ "," [ ".." ] ] "}"
             | fn_type
             | "handler" effect_ref [ "->" type ] [ "/" row ]
             | macro_use
@@ -250,7 +250,7 @@ row         = row_elem | "{" list(row_elem) "}" ;
 row_elem    = "io" | "async" | "raise" "<" type ">" | upper_path [ "<" list1(type) ">" ] | lower ;
 ```
 
-Tests: [declarations/unit_and_tuples.lt](../conformance/declarations/unit_and_tuples.lt), [polymorphism/fields.lt](../conformance/polymorphism/fields.lt), [records/anonymous.lt](../conformance/records/anonymous.lt), [handlers/values.lt](../conformance/handlers/values.lt).
+Tests: [declarations/unit_and_tuples.lt](../conformance/declarations/unit_and_tuples.lt), [polymorphism/fields.lt](../conformance/polymorphism/fields.lt), [records/anonymous.lt](../conformance/records/anonymous.lt), [handlers/values.lt](../conformance/handlers/values.lt), [records/commas_before_rest.lt](../conformance/records/commas_before_rest.lt).
 
 <a id="syntax.lowercase-types"></a>
 A `lower` type is a primitive type name, which takes no type arguments, or, as a type argument, a value parameter ([generics.value-arguments](07-types.md#generics.value-arguments)).
@@ -439,7 +439,7 @@ Tests: [macros/expressions.lt](../conformance/macros/expressions.lt), [procedura
 <a id="syntax.quotes"></a>
 A quote holds a block, or, after `type`, `pattern` or `field`, one form of that kind in braces ([macros.quote](16-meta.md#macros.quote)). Its splices, `$x` and `$(e)`, and its spreads, `$..x` and `$..(e)`, stand only inside a quote. Where a splice may stand, by its value's type, and which spreads a list holds are checked after parsing ([macros.splices](16-meta.md#macros.splices)). In a quote, a `{` followed by a spread, or by a splice and a `:`, begins an anonymous record literal, never a block.
 
-Tests: [procedural/quote_syntax.lt](../conformance/procedural/quote_syntax.lt), [procedural/forms/](../conformance/procedural/forms/), [procedural/splices/](../conformance/procedural/splices/).
+Tests: [procedural/quote_syntax.lt](../conformance/procedural/quote_syntax.lt), [procedural/forms/](../conformance/procedural/forms/), [procedural/splices/](../conformance/procedural/splices/), [expressions/head_quote.lt](../conformance/expressions/head_quote.lt).
 
 <a id="syntax.effect-forms"></a>
 In a row, an `Upper` path is an effect ([handlers.effects-in-rows](12-effects.md#handlers.effects-in-rows)), and `async` the effect of [tasks.async](14-tasks.md#tasks.async). `Name.op(…)` is a call of a field of a path, which name resolution reads as a performance when `Name` is an effect ([handlers.performing-operation](12-effects.md#handlers.performing-operation)). `t.await()` reads `await`, a keyword, as a member's name ([tasks.std-task](14-tasks.md#tasks.std-task)). The handlers of a `with` are heads, so a handler literal is written in parentheses there, or bound first ([handlers.with](12-effects.md#handlers.with)).
@@ -466,20 +466,28 @@ Tests: [expressions/closure_inout_not_a_pattern.lt](../conformance/expressions/c
 <a id="syntax.heads"></a>
 `head` is the grammar of the heads of [expressions.heads](08-expressions.md#expressions.heads). It is `expr` without these forms:
 
-- the `primary` forms `struct`, `block`, `if`, `match`, `loop`, `while`, `for`, `with`, `when` and `unsafe`, the handler literal and the staging annotations;
+- the `primary` forms `struct`, `block`, `if`, `match`, `loop`, `while`, `for`, `with`, `when`, `unsafe` and `quote`, the anonymous record literal and update, the handler literal and the staging annotations;
 - the block form of `catch`;
 - the trailing block of a `macro_use`.
 
 Inside a `head`, every `expr` that appears within `(…)` or `[…]`, as an argument, an index or an interpolation, is a full `expr` again. Every other `expr` inside a head is a `head`, as are the guard and the body of a `catch_arm` and the body of a closure.
 
-Tests: [expressions/head_struct_literal.lt](../conformance/expressions/head_struct_literal.lt), [expressions/head_catch_block.lt](../conformance/expressions/head_catch_block.lt), [expressions/bracketed_heads.lt](../conformance/expressions/bracketed_heads.lt), [expressions/parenthesized_heads.lt](../conformance/expressions/parenthesized_heads.lt).
+Tests: [expressions/head_struct_literal.lt](../conformance/expressions/head_struct_literal.lt), [expressions/head_catch_block.lt](../conformance/expressions/head_catch_block.lt), [expressions/bracketed_heads.lt](../conformance/expressions/bracketed_heads.lt), [expressions/parenthesized_heads.lt](../conformance/expressions/parenthesized_heads.lt), [expressions/head_quote.lt](../conformance/expressions/head_quote.lt), [expressions/heads_with_patterns_and_types.lt](../conformance/expressions/heads_with_patterns_and_types.lt).
 
 ## Settling ambiguities
 
 <a id="syntax.ambiguities"></a>
-The productions are ambiguous on their own. The rules of this section, with [syntax.closing-angle-brackets](#syntax.closing-angle-brackets) and [syntax.rows](#syntax.rows), settle every ambiguity, and nothing else does.
+The productions are ambiguous on their own. The rules of this section settle every ambiguity, with those of these paragraphs, and nothing else does:
 
-Tests: [expressions/precedence_levels.lt](../conformance/expressions/precedence_levels.lt), [expressions/chained_comparison.lt](../conformance/expressions/chained_comparison.lt), [expressions/bar_token.lt](../conformance/expressions/bar_token.lt).
+- [syntax.contextual-keywords](#syntax.contextual-keywords), for a word that a production accepts both as a keyword and as a name;
+- [syntax.closing-angle-brackets](#syntax.closing-angle-brackets), for `>>`;
+- [syntax.rows](#syntax.rows) and [syntax.function-type-limits](#syntax.function-type-limits), for the function type that a `/` or a `without` belongs to;
+- [syntax.record-literal-braces](#syntax.record-literal-braces) and [syntax.quotes](#syntax.quotes), for a `{` that could begin a block or a record;
+- [syntax.bound-tests](#syntax.bound-tests), for an `Upper` after `if`.
+
+After `catch`, a `{` could begin the pattern of one arm or a list of arms. It begins an anonymous record's pattern when a `..` follows it, or a `lower` or a splice with a `:`, a `,` or a `}` after it, and a list of arms otherwise. So `catch { x } => 0` has one arm, whose pattern is `{ x }`, and `catch { x => 0 }` has one arm, whose pattern is `x`.
+
+Tests: [expressions/precedence_levels.lt](../conformance/expressions/precedence_levels.lt), [expressions/chained_comparison.lt](../conformance/expressions/chained_comparison.lt), [expressions/bar_token.lt](../conformance/expressions/bar_token.lt), [expressions/heads_with_patterns_and_types.lt](../conformance/expressions/heads_with_patterns_and_types.lt).
 
 <a id="syntax.operator-precedence"></a>
 Operators bind as the precedence table of [expressions.precedence](08-expressions.md#expressions.precedence) says. Prefix `-` and `!` bind more tightly than every binary operator, and comparisons don't chain.
@@ -502,11 +510,11 @@ An `else` directly after the block of an `if` belongs to that `if` ([expressions
 Tests: [expressions/else_after_if.lt](../conformance/expressions/else_after_if.lt), [expressions/if_else_chains.lt](../conformance/expressions/if_else_chains.lt), [expressions/if_let_chains.lt](../conformance/expressions/if_let_chains.lt).
 
 <a id="syntax.if-let-heads"></a>
-The pattern of an `if let` ends at the `=` after it, which no pattern holds. Its head ends at the first `{` outside parentheses and brackets, as every head does. An `else` before that `{` doesn't follow a block, so it is the fallback inside the head. The `let` of an `if let` is no statement, so it is never a let-else ([expressions.option-fallback](08-expressions.md#expressions.option-fallback), [expressions.let-else](08-expressions.md#expressions.let-else), [expressions.if](08-expressions.md#expressions.if)). So `if let Some(x) = a else b {` matches `a else b`.
+The pattern of an `if let` ends at the `=` after it, which no pattern holds. Its head ends where every head does ([expressions.heads](08-expressions.md#expressions.heads)). An `else` before the `{` that opens the block doesn't follow a block, so it is the fallback inside the head. The `let` of an `if let` is no statement, so it is never a let-else ([expressions.option-fallback](08-expressions.md#expressions.option-fallback), [expressions.let-else](08-expressions.md#expressions.let-else), [expressions.if](08-expressions.md#expressions.if)). So `if let Some(x) = a else b {` matches `a else b`.
 
 A line that ends with the pattern or the head inserts a terminator, unless the next line begins with the `|` of another alternative. That terminator is a syntax error before the `=` or the `{`. A line that ends with `let` or `=` continues. So every `if let` parses one way.
 
-Tests: [expressions/if_let.lt](../conformance/expressions/if_let.lt), [expressions/if_let_chains.lt](../conformance/expressions/if_let_chains.lt), [expressions/if_let_loops.lt](../conformance/expressions/if_let_loops.lt), [expressions/if_let_head_fallback.lt](../conformance/expressions/if_let_head_fallback.lt), [expressions/if_let_line_breaks.lt](../conformance/expressions/if_let_line_breaks.lt).
+Tests: [expressions/if_let.lt](../conformance/expressions/if_let.lt), [expressions/if_let_chains.lt](../conformance/expressions/if_let_chains.lt), [expressions/if_let_loops.lt](../conformance/expressions/if_let_loops.lt), [expressions/if_let_head_fallback.lt](../conformance/expressions/if_let_head_fallback.lt), [expressions/if_let_line_breaks.lt](../conformance/expressions/if_let_line_breaks.lt), [expressions/heads_with_patterns_and_types.lt](../conformance/expressions/heads_with_patterns_and_types.lt).
 
 <a id="syntax.range-precedence"></a>
 `..` and `..=` bind more loosely than every operator ([expressions.ranges](08-expressions.md#expressions.ranges)).
@@ -646,7 +654,7 @@ Checked by: the pairs `wrapped_arguments`, `wrapped_patterns`, `wrapped_operator
 <a id="syntax.format.signatures"></a>
 If a signature with a `without` clause fits on one line with the clause and the body's `{`, it goes on that line. Otherwise the clause starts the next line, a level in, followed by the `{`. The signature before it is then laid out as a signature that has no clause. A signature that doesn't fit breaks its parameter list first. Its return type breaks only when `) -> T {` still doesn't fit on its own line, or `) -> T` before a clause on the next line. A function type, as in `fn(str) -> T`, breaks its parameter list before its return type in the same way.
 
-Checked by: the pairs `wrapped_signatures`, `parameters_first`, `return_type_breaks` and `without_clauses` of `tests/format/`.
+Checked by: the pairs `wrapped_signatures`, `parameters_first`, `return_type_breaks`, `without_clauses` and `limits_after_where` of `tests/format/`.
 
 <a id="syntax.format.literal-lists"></a>
 Here, a literal is a number, possibly negated, a string or a boolean. A list whose elements are all literals fills each line with as many elements as fit in 100 columns, each followed by a comma. Its lines are one level deeper than the line that opens it, and its closing bracket is on a line of its own. A list that holds a comment, or any element that isn't a literal, keeps one element per line. A nested list of literals is not a literal, so a table written as a list of rows keeps one row per line.
