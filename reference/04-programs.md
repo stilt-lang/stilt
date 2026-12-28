@@ -97,7 +97,7 @@ Tests: [names/private_in_public.lt](../conformance/names/private_in_public.lt), 
 <a id="program.what-use-binds"></a>
 `use a.b.c` makes module `a.b.c` available under the name `c`. Code names the module's items through that name, by qualified names such as `fs.read(…)` and `orders.Order`. `use` imports modules, never individual items. There are no import aliases and no re-exports.
 
-A `use` whose path names no namespace ([program.namespaces](#program.namespaces)), but names an item of a module as a path in code does, is E0230, *`use` of an item*, at the `use`. Its path names an item when, after the first name along it that is a module, the next name is an item that the module declares, whatever its visibility. The item is a function, a constant, a type or one of its variants, a trait, an effect or a macro.
+A `use` whose path names no namespace ([program.namespaces](#program.namespaces)), but names an item of a module as a path in code does, is E0230, *`use` of an item*, at the `use`. Its path names an item when some name along it is a module and the next name is an item that this module declares, whatever its visibility. The first such module is the one that the message and the fix name. The item is a function, a constant, a type or one of its variants, a trait, an effect or a macro.
 
 So `use std.sync.Shared`, `use std.io.read_line` and `use std.sync.Shared.new` are E0230. The message names the item as code names it through its module, as `sync.Shared`, and the fix writes the module's path, `use std.sync`.
 
