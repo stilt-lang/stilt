@@ -32,6 +32,8 @@ Each manifest that asks for a lower version gets one whose API must keep everyth
 
 Every release keeps every program that the release before it accepted ([versions.programs-kept](../21-versions.md#versions.programs-kept)). The words that new features need are reserved ahead of them or contextual. New names of the standard library live in its modules, never in the prelude. So no name in an accepted program changes what it refers to. A program that needs a breaking change gets it only through an edition, which its author chooses to move to.
 
+A fault is the exception, since the promise is about the language and not about its first compiler. A `match` that a compiler takes for complete, and that isn't, ends the program where the Reference promised an error. To keep it, every later compiler would have to keep an unsound rule that no document states. The exception is narrow so that it can't be used to break programs on purpose: it needs a paragraph that the release already contradicted, and the notes must name it.
+
 The one exception is what a program reads from Unicode's data ([versions.unicode-kept](../21-versions.md#versions.unicode-kept)). Unicode adds characters most years, and `std.text` would otherwise never know them. The letter `ɷ`, U+0277, shows the difference: it has no capital in Unicode 17.0.0, and Unicode 18.0.0 adds one, U+A7DD. So `text.upper("ɷ")` is `"ɷ"` on the tables of the first and `"\u{a7dd}"` on those of the second. Four other choices are rejected:
 
 - **One version for good.** Each program that needs later data would carry its own tables, each of another version. `std.text` exists to end that disagreement.
