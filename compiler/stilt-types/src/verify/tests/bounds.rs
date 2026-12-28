@@ -95,14 +95,14 @@ fn numbers(mut state: u64) -> impl FnMut(u32) -> u32 {
 
 /// Adds a fact, or makes a term non-zero, in both.
 fn change(next: &mut impl FnMut(u32) -> u32, kept: &mut Facts, written: &mut Written) {
-    let (t, u, c) = (next(5), next(5), i128::from(next(12)) - 5);
-    let (i, j) = (t as usize, u as usize);
+    let (t, u, bound) = (next(5), next(5), i128::from(next(12)) - 5);
+    let (row, column) = (t as usize, u as usize);
     if next(6) == 0 && t != ZERO {
         kept.mark_nonzero(t);
-        written.nonzero[i] = true;
+        written.nonzero[row] = true;
     } else if t != u {
-        kept.assume(t, u, c);
-        written.c[i][j] = written.c[i][j].min(c);
+        kept.assume(t, u, bound);
+        written.c[row][column] = written.c[row][column].min(bound);
     }
     written.close();
 }

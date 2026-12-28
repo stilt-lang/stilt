@@ -346,15 +346,15 @@ impl Facts {
             if i == j {
                 continue;
             }
-            let mut c = i128::MIN;
+            let mut greatest = i128::MIN;
             for ((f, _), at) in paths.iter().zip(&at) {
-                let v = match (at[i], at[j]) {
+                let bound = match (at[i], at[j]) {
                     (Some(a), Some(b)) => f.bound(a, b),
                     _ => INF,
                 };
-                c = c.max(v);
+                greatest = greatest.max(bound);
             }
-            out.m[k] = c;
+            out.m[k] = greatest;
         }
         out.nonzero = out
             .terms
