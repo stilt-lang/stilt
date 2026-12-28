@@ -36,12 +36,9 @@ pub mod special;
 mod synth;
 mod walk;
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use stilt_db::{Db, Program};
-use stilt_hir::decls::{TraitInfo, TypeInfo};
-use stilt_hir::hir::Item;
 
 pub use cases::{TestBody, std_tests, tests};
 pub use check_errors::{CheckError, CheckErrors};
@@ -99,23 +96,4 @@ pub fn every_function(db: &dyn Db, program: Program) -> Vec<FnRef> {
     all.sort_by_cached_key(FnRef::symbol);
     all.insert(0, FnRef::Main);
     all
-}
-
-/// What the layout of a program's values follows: its types' declarations, and its traits', which
-/// its dictionaries follow. A value made before a change to them has no meaning after it, so a
-/// running program whose layouts change starts again.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Layouts {
-    types: HashMap<Item, TypeInfo>,
-    traits: HashMap<Item, TraitInfo>,
-}
-
-/// The layouts of a program's values.
-#[must_use]
-pub fn layouts(db: &dyn Db, program: Program) -> Layouts {
-    let decls = stilt_hir::declarations(db, program);
-    Layouts {
-        types: decls.types.clone(),
-        traits: decls.traits.clone(),
-    }
 }

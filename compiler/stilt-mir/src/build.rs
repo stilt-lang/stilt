@@ -230,6 +230,7 @@ impl Builder {
             locals,
             blocks,
             broken: broken.get(),
+            object: None,
         })
     }
 }

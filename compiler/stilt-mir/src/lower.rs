@@ -29,6 +29,7 @@ mod names;
 pub(crate) mod natives;
 mod notes;
 mod numeric;
+mod objects;
 pub(crate) mod packs;
 mod pairs;
 mod patterns;

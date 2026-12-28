@@ -1,12 +1,18 @@
 //! What code compiled before an edit relies on of the program's declarations: what each type,
-//! trait, effect, constant, function, member and impl declares, without the bodies.
+//! trait, effect, constant, function, member and impl declares, and the few facts of the bodies
+//! that the code of their callers follows.
 //!
 //! Code reaches a function through its slot, which holds the function's latest code, so code that
 //! an edit doesn't compile again calls the new version as it called the old one. That is sound only
 //! while the declarations it was compiled against say what they said: the signatures give the
 //! arguments and the result of a call, the types and the traits the layouts of values and of
 //! dictionaries. The REPL keeps a value that holds code on that condition alone
-//! (repl.bindings-across-edits).
+//! (repl.bindings-across-edits), and `run` goes on with the program it runs (run.starting-again).
+//!
+//! Three facts of the bodies shape that code too. A caller gives a function the descriptor of each
+//! type parameter that it reflects on or names (meta.reflects), and unshared storage for each
+//! parameter that it writes in place (facts.in-place-promise). A descriptor holds the impls of the
+//! traits that the program's bound tests name (meta.bound-tests), each at its place in their list.
 //!
 //! A declaration says the same wherever it stands in its file, so an [`Interface`] forgets the
 //! places of the declarations that its generics name ([`unplaced`]).
@@ -14,18 +20,20 @@
 mod changes;
 mod unplaced;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use stilt_db::{Db, Program};
 use stilt_hir::decls::{EffectInfo, FnSig, ImplInfo, MemberInfo, TraitInfo, TypeInfo};
-use stilt_hir::hir::{Item, Name, Ty};
+use stilt_hir::hir::{GenericId, Item, Name, Ty};
+use stilt_types::promises::{Key, in_place_params};
+use stilt_types::reflects::{described, tested_traits};
 
 /// The trait that a member's impl block is of, if it is a trait's, then the type constructor the
 /// block is for, and the member's name.
 type MemberKey = (Option<Item>, Item, Name);
 
-/// What a program's declarations say, without their bodies and their places.
+/// What a program's declarations say, without their places, and what callers follow of their bodies.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Interface {
     types: HashMap<Item, TypeInfo>,
@@ -37,6 +45,12 @@ pub struct Interface {
     members: HashMap<MemberKey, Vec<MemberInfo>>,
     /// The impl of each trait, first, for each type constructor, second, without its members.
     impls: HashMap<(Item, Item), ImplInfo>,
+    /// The type parameters that each function takes a descriptor of, if it takes any.
+    described: BTreeMap<Key, Vec<GenericId>>,
+    /// The parameters that each function writes in place, if it does, by their places.
+    in_place: BTreeMap<Key, Vec<usize>>,
+    /// The traits whose impls a descriptor holds, in order.
+    tested: Vec<Item>,
 }
 
 impl Interface {
@@ -47,8 +61,9 @@ impl Interface {
     }
 }
 
-/// What the program's declarations say, kept so that asking for it again after an edit of bodies
-/// alone reads nothing again (goal interactive-evaluation).
+/// What the program's declarations say, kept so that asking for it again after an edit that
+/// changes no declaration and none of the facts of bodies above computes nothing again (goal
+/// interactive-evaluation).
 #[salsa::tracked(returns(clone))]
 pub fn interface_of(db: &dyn Db, program: Program) -> Arc<Interface> {
     let decls = stilt_hir::declarations(db, program);
@@ -77,6 +92,12 @@ pub fn interface_of(db: &dyn Db, program: Program) -> Arc<Interface> {
         functions: each(&decls.functions, unplaced::function),
         members,
         impls: each(&decls.trait_impls, unplaced::header),
+        described: described(db, program)
+            .into_iter()
+            .map(|(key, params)| (key, unplaced::generics(params)))
+            .collect(),
+        in_place: in_place_params(db, program).clone(),
+        tested: tested_traits(db, program).clone(),
     };
     Arc::new(interface)
 }

@@ -49,6 +49,7 @@ fn function(heap: u32, extra: u32, stmts: Vec<Stmt>, term: Terminator) -> Functi
         locals,
         blocks: vec![Block { stmts, term }],
         broken: false,
+        object: None,
     }
 }
 

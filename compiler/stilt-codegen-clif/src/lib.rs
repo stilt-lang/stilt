@@ -11,8 +11,9 @@
 //! is reached through a slot that holds the address of its code, so a function whose MIR
 //! changed is compiled again and its slot set, while the program runs (hot patching). A function
 //! has a slot for each calling convention it has had, and the slots of the earlier ones hold
-//! bridges to its latest code ([`bridge`]). In the image of a REPL session, a changed closure gets
-//! a slot of its own instead, and those made before keep their code ([`kept`]).
+//! bridges to its latest code ([`bridge`]). A changed closure that relies on other captures gets
+//! a slot of its own instead, and those made before keep their code, as every changed closure of
+//! a REPL session does ([`kept`]).
 //!
 //! [`object`] compiles a program into an object file, reusing the machine code of each function
 //! that the build before it compiled, which [`Built`] keeps, while the function's code is the
@@ -81,7 +82,7 @@ pub struct Image {
     files: Vec<PathBuf>,
     /// The DWARF of each load, as debuggers see it (goal debuggable-builds).
     registrations: Vec<Registration>,
-    /// Whether a closure keeps the code that it was made with ([`kept`]).
+    /// Whether every changed closure keeps the code that it was made with ([`kept`]).
     keeps_closures: bool,
 }
 
@@ -171,7 +172,7 @@ impl Image {
     }
 
     /// An empty image for a session of the REPL, whose bindings hold closures across edits:
-    /// a closure keeps the code that it was made with ([`kept`]; repl.program-edits).
+    /// every closure keeps the code that it was made with ([`kept`]; repl.program-edits).
     ///
     /// # Errors
     ///
@@ -183,8 +184,8 @@ impl Image {
     }
 
     /// The functions among `functions` whose MIR differs from the image's, and those of the
-    /// image that must be compiled again as they were: one whose guard changed, and in a
-    /// session's, one that makes a closure whose code changed.
+    /// image that must be compiled again as they were: one whose guard changed, and one that
+    /// makes a closure whose code changed and that keeps the code it was made with ([`kept`]).
     fn changed(&mut self, functions: &[Arc<Function>]) -> Vec<Arc<Function>> {
         let guards = Arc::clone(&self.reg.guards);
         let guard_of = |f: &FnRef| guards.get(f).copied();
@@ -199,10 +200,8 @@ impl Image {
         let regarded = (self.loaded.iter())
             .filter(|(name, (_, guard))| !given.contains(name) && *guard != guard_of(name));
         changed.extend(regarded.map(|(_, (f, _))| Arc::clone(f)));
-        if self.keeps_closures {
-            let makers = kept::makers(&mut self.reg, &self.loaded, &changed);
-            changed.extend(makers);
-        }
+        let makers = kept::makers(&mut self.reg, &self.loaded, &changed, self.keeps_closures);
+        changed.extend(makers);
         changed
     }
 

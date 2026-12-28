@@ -1,5 +1,6 @@
 //! Tests that an interface tells each declaration whose meaning an edit changed, and no other: not
-//! a body's, nor one that only moved, nor one that is new (repl.bindings-across-edits).
+//! a body's, nor one that only moved, nor one that is new (repl.bindings-across-edits); and that it
+//! tells the facts of bodies that the code of their callers follows.
 
 use stilt_db::{Database, program, source_file};
 
@@ -35,7 +36,12 @@ fn main() {}
 
 /// What the program's interface says changed when each text of `edits` replaces the one before it.
 fn changes(edits: &[(&str, &str)]) -> Vec<String> {
-    let mut text = PROGRAM.to_owned();
+    changes_of(PROGRAM, edits)
+}
+
+/// What the interface of `program` says changed when each text of `edits` replaces the one before.
+fn changes_of(before: &str, edits: &[(&str, &str)]) -> Vec<String> {
+    let mut text = before.to_owned();
     for (from, to) in edits {
         assert!(text.contains(from), "the program holds {from:?}");
         text = text.replace(from, to);
@@ -45,7 +51,7 @@ fn changes(edits: &[(&str, &str)]) -> Vec<String> {
         let main = source_file(&db, "main.lt".into(), vec!["main".into()], text.into());
         interface_of(&db, program(&db, vec![main]))
     };
-    of(PROGRAM).changes(&of(&text))
+    of(before).changes(&of(&text))
 }
 
 #[test]
@@ -61,6 +67,10 @@ fn a_body_a_place_and_a_new_declaration_change_nothing() {
         changes(&[("(x: T, keep", "(y: T, keep"), ("keep(x)", "keep(y)")]),
         none
     );
+    // Nor is who may name a declaration.
+    for name in ["type Box<T> =", "trait Area", "fn text"] {
+        assert_eq!(changes(&[(name, &format!("pub {name}"))]), none, "{name}");
+    }
 }
 
 #[test]
@@ -120,4 +130,75 @@ fn an_impl_tells_its_header_apart_from_its_members() {
         "removed the member `Box.area`",
     ];
     assert_eq!(removed, expected);
+}
+
+/// Bodies whose callers' code follows what they do: which type parameters they reflect on or
+/// name, which parameters they write in place, and which traits their bound tests name.
+const FACTS: &str = "\
+use std.meta
+
+trait Label {
+  fn label(self) -> str
+}
+
+type Box<T> = { it: T }
+
+impl<T> Box<T> {
+  fn text(self) -> str { \"box\" }
+}
+
+impl<T> Label for Box<T> {
+  fn label(self) -> str { \"label\" }
+}
+
+fn named<T>(x: T) -> str { \"named\" }
+
+fn reset(inout xs: List<i64>) without alloc { let _ = xs.len() }
+
+fn tested<T>(x: T) -> str { if T: Show { \"{x}\" } else { \"\" } }
+
+fn main() {}
+";
+
+#[test]
+fn a_body_tells_the_facts_that_its_callers_follow() {
+    for (from, to, change) in [
+        (
+            "\"named\"",
+            "T.name()",
+            "changed the type parameters that `named` reflects on or names",
+        ),
+        (
+            "\"box\"",
+            "T.name()",
+            "changed the type parameters that `Box.text` reflects on or names",
+        ),
+        (
+            "\"label\"",
+            "T.name()",
+            "changed the type parameters that `Box.label` reflects on or names",
+        ),
+        (
+            "let _ = xs.len()",
+            "xs[0] = 0",
+            "changed the parameters that `reset` writes in place",
+        ),
+        (
+            "if T: Show {",
+            "if T: Label { x.label() } else if T: Show {",
+            "changed the traits that bound tests name",
+        ),
+    ] {
+        assert_eq!(
+            changes_of(FACTS, &[(from, to)]),
+            [change],
+            "{from:?} by {to:?}"
+        );
+    }
+    // A new function's facts change nothing: no code compiled before calls it.
+    let new = "fn other<T>(x: T) -> str { T.name() }\n\nfn main() {}";
+    assert_eq!(
+        changes_of(FACTS, &[("fn main() {}", new)]),
+        Vec::<String>::new()
+    );
 }

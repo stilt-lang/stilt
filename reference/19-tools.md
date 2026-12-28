@@ -1,9 +1,10 @@
 # 19. Properties, edits, the REPL and engines
 
-This chapter gives what the toolchain promises of four tools:
+This chapter gives what the toolchain promises of five tools:
 
 - properties, the doc lines whose cases `stilt test` generates and shrinks the same way in every implementation;
 - path-and-hash edits, which address a declaration or its body, and are refused when the code at that address has changed since its author read it;
+- `stilt run`, which takes in the edits of a program's files while the program runs;
 - the REPL, which evaluates inputs in a module's scope and keeps its bindings across edits of the program's files;
 - engines, the processes that hold a program's checks between commands.
 
@@ -361,6 +362,23 @@ A fix has no edits when it changes text outside every part, as in a `use` declar
 
 Checked by: the toolchain's tests of fixes as edits (`compiler/stilt-cli/tests/edit_fixes.rs`), and every fix of every snapshot in `tests/diagnostics/`, applied through `--edit` (`compiler/stilt-cli/tests/snapshots.rs`).
 
+## Edits of a running program
+
+<a id="run.patches"></a>
+While a program runs, `stilt run` takes in the edits made to its files. An edit that leaves the program without errors and with its `main` is **patched** into it. The program keeps its state, and each later call of an edited function runs its new code, in the calls already under way too. An edit that leaves the program with errors, or without `main`, is reported on stderr and patches nothing. So the program goes on with the code of the last edit that was patched. `run --profile` takes in no edit ([builds.profiles](20-builds.md#builds.profiles)).
+
+Checked by: the toolchain's tests of edits of running programs (`compiler/stilt-cli/tests/run.rs`).
+
+<a id="run.starting-again"></a>
+The code already running, and the values it holds, rely on what the program declared when that code was compiled. So the program starts again after each edit that changes a type that holds code, by the list of [repl.bindings-across-edits](#repl.bindings-across-edits). It stops where it is, and `main` runs again from its start, with the same arguments. A note on stderr says what the edit changed. What the program wrote before it stopped stays written, the text of a line that it hadn't ended included, and so does everything else that it did outside its memory.
+
+Checked by: the toolchain's tests of edits of running programs, which change signatures, types and what a function reflects on (`compiler/stilt-cli/tests/run.rs` and `compiler/stilt-cli/tests/run/again.rs`).
+
+<a id="run.closures-across-edits"></a>
+A closure of the running program takes the new code of the closure at the same place in its function's code, as long as both capture variables of the same types, in the same order, and have the same function type. Otherwise it keeps the code that it was made with, and the calls in that code reach the latest code of the functions they name. The closures that the function makes after the edit have the new code either way.
+
+Checked by: the toolchain's tests of edits of running programs (`compiler/stilt-cli/tests/run/again.rs`).
+
 ## The REPL
 
 <a id="repl.sessions"></a>
@@ -400,7 +418,7 @@ An input without errors is compiled into the session's image, with the code of t
 Checked by: the toolchain's tests of sessions (`compiler/stilt-cli/tests/repl.rs`).
 
 <a id="repl.program-edits"></a>
-Before each input, the session takes in the edits made to the program's files since the input before, as `run` does. Every function of the program that the session's inputs reach is called through a slot that holds its latest code. So each later call of an edited function runs its new code. A closure keeps the code that it was made with, and the calls in that code reach the latest code of the functions they name. An edit that leaves the program with errors is taken in too. Its code with an error panics with `check-error` where it is reached ([program.bodies-with-errors](04-programs.md#program.bodies-with-errors)). The program's diagnostics are reported before the input's answer, once for each version of them that holds an error.
+Before each input, the session takes in the edits made to the program's files since the input before, as `run` does ([run.patches](#run.patches)). Every function of the program that the session's inputs reach is called through a slot that holds its latest code. So each later call of an edited function runs its new code. A closure keeps the code that it was made with, and the calls in that code reach the latest code of the functions they name. An edit that leaves the program with errors is taken in too. Its code with an error panics with `check-error` where it is reached ([program.bodies-with-errors](04-programs.md#program.bodies-with-errors)). The program's diagnostics are reported before the input's answer, once for each version of them that holds an error.
 
 Checked by: the toolchain's tests of sessions, which edit the program's files between inputs (`compiler/stilt-cli/tests/repl.rs`).
 
@@ -412,9 +430,11 @@ A type **holds code** when it is a function type, a handler's type ([handlers.ha
 - a type, a trait or an effect is removed, or its declaration changes;
 - a function, or a member of an `impl` block, is removed, or its signature changes;
 - an `impl` of a trait is removed, or its type parameters, its bounds or its trait's arguments change;
-- a constant is removed, or its type changes.
+- a constant is removed, or its type changes;
+- a function, a method included, reflects on other type parameters than before ([meta.reflects](16-meta.md#meta.reflects)), or names others with `T.name()` ([meta.shape-and-name](16-meta.md#meta.shape-and-name)), or has other in-place parameters ([facts.in-place-parameters](15-facts.md#facts.in-place-parameters));
+- the program's bound tests name other traits, or name them in another order ([meta.bound-tests](16-meta.md#meta.bound-tests)).
 
-An edit of a body, the new name of a parameter and a new declaration change no type.
+Any other edit of a body, the new name of a parameter and a new declaration change no type.
 
 Checked by: the toolchain's tests of sessions, which edit the program's files between inputs (`compiler/stilt-cli/tests/repl.rs`).
 

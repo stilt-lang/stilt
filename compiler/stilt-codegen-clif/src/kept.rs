@@ -1,9 +1,13 @@
-//! Closures that keep the code they were made with, in the image of a REPL session
-//! (repl.program-edits). A closure's object holds copies of the variables that the version of its
-//! code that made it captures, so a later version, which may capture others, can't read it. A
-//! changed closure therefore gets a slot of its own: the closures made before reach the code they
-//! were made with through the slot they hold, and the code that makes the closure is compiled
-//! again, so that those it makes from then on reach the new code.
+//! Closures that keep the code they were made with. A closure's object holds copies of the
+//! variables that the version of its code that made it captures, so a later version that relies
+//! on other captures can't read it ([`Function::object`]). A changed closure then gets a slot of
+//! its own: the closures made before reach the code they were made with through the slot they
+//! hold, and the code that makes the closure is compiled again, so that those it makes from then
+//! on reach the new code.
+//!
+//! In the image of a running program, a closure that relies on what it relied on before takes its
+//! new code in its place, as any function does (run.closures-across-edits). In a REPL session's,
+//! every changed closure keeps its code (repl.program-edits).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -13,19 +17,25 @@ use stilt_mir::{FnRef, Guard, referenced};
 
 use crate::module::Registry;
 
-/// The functions of `loaded` that make a closure whose code is among `changed`, which must be
-/// compiled again beside these. The slots of those closures are forgotten in `reg`, and those of
-/// each closure that makes one of them, whose code holds the code of the closure it makes.
+/// The functions of `loaded` that make a closure that keeps its code, though its code is among
+/// `changed`: they must be compiled again beside these. Every changed closure does when `every`
+/// is set, and otherwise one that relies on something else than before. The slots of those
+/// closures are forgotten in `reg`, and when `every` is set, those of each closure that makes one
+/// of them, whose code holds the code of the closure it makes.
 pub(crate) fn makers(
     reg: &mut Registry,
     loaded: &HashMap<FnRef, (Arc<Function>, Option<Guard>)>,
     changed: &[Arc<Function>],
+    every: bool,
 ) -> Vec<Arc<Function>> {
     let is_closure = |f: &FnRef| matches!(f, FnRef::Closure(..));
+    let keeps = |now: &Function| {
+        let before = loaded.get(&now.name);
+        before.is_some_and(|(f, _)| every || f.object.is_none() || f.object != now.object)
+    };
     let mut renewed: HashSet<FnRef> = (changed.iter())
-        .map(|f| &f.name)
-        .filter(|&f| is_closure(f) && loaded.contains_key(f))
-        .cloned()
+        .filter(|f| is_closure(&f.name) && keeps(f))
+        .map(|f| f.name.clone())
         .collect();
     let mut makers = Vec::new();
     if renewed.is_empty() {
@@ -43,7 +53,7 @@ pub(crate) fn makers(
             break;
         }
         for (f, _) in made {
-            if is_closure(&f.name) {
+            if every && is_closure(&f.name) {
                 renewed.insert(f.name.clone());
             }
             makers.push(Arc::clone(f));

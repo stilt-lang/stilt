@@ -51,7 +51,7 @@ The Reference defines Stilt: what a program means, which programs are rejected a
 | # | Chapter | IDs | What it covers |
 | --- | --- | --- | --- |
 | 18 | [Programs with errors](18-errors.md) | `errors.` | Root-cause diagnostics, reading a file in parts, the error type, phases and where diagnostics are reported |
-| 19 | [Properties, edits, the REPL and engines](19-tools.md) | `tests.`, `edits.`, `repl.`, `engines.` | Properties, path-and-hash edits, the REPL, and who an engine answers |
+| 19 | [Properties, edits, the REPL and engines](19-tools.md) | `tests.`, `edits.`, `run.`, `repl.`, `engines.` | Properties, path-and-hash edits, edits of a running program, the REPL, and who an engine answers |
 | 20 | [Builds, C and WebAssembly](20-builds.md) | `builds.`, `c.`, `wasm.` | Release builds, profiles, exporting to C, calling C, `unsafe` and the WebAssembly target |
 | 21 | [Versions and compatibility](21-versions.md) | `versions.` | A package's API, its versions, how versions are selected, and what each release keeps |
 

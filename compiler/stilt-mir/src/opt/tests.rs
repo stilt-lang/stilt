@@ -117,6 +117,7 @@ fn function(params: &[ParamMode], locals: u32, heap: &[u32], blocks: Vec<Block>)
         locals,
         blocks,
         broken: false,
+        object: None,
     }
 }
 

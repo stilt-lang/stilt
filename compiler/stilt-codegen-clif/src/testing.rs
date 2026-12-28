@@ -79,6 +79,7 @@ pub(crate) fn function(params: &[LocalDecl], locals: &[LocalDecl], blocks: Vec<B
         locals: all,
         blocks,
         broken: false,
+        object: None,
     }
 }
 

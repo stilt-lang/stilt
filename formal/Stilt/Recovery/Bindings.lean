@@ -87,7 +87,8 @@ function, while the declarations that the type depends on stay as they are, and 
 everything that code relies on does.
 
 Missing from repl.bindings-across-edits: handlers, lazy values, tasks and iterators, which the
-calculus has no types for. -/
+calculus has no types for, and what an edit of a body can change of the code of its callers: the
+type parameters it reflects on, its in-place parameters and the traits of bound tests. -/
 def Kept (D D' : Decls) (τ : Ty) : Prop :=
   Unchanged D D' τ ∧ (HoldsFn D τ → SameDeclarations D D')
 

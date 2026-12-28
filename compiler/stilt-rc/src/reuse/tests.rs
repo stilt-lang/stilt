@@ -51,6 +51,7 @@ fn function(heap: u32, blocks: Vec<Block>) -> Function {
         locals,
         blocks,
         broken: false,
+        object: None,
     }
 }
 

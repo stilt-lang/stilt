@@ -76,6 +76,7 @@ pub(crate) fn bridge(target: &Function, owned: &[usize]) -> Function {
         locals,
         blocks,
         broken: false,
+        object: None,
     }
 }
 

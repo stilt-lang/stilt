@@ -10,7 +10,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use stilt_db::{Database, Program};
 use stilt_mir::mir::Function;
-use stilt_mir::{CheckErrors, FnRef, Layouts, layouts};
+use stilt_mir::{CheckErrors, FnRef, Interface, interface_of};
 use stilt_rc::{Counted, Reach};
 
 /// What starting a run needs of its program.
@@ -46,12 +46,13 @@ pub(crate) enum Update {
     Errors(String),
     /// The edited program has no `main`, so nothing is patched.
     NoMain,
-    /// The functions whose code the edit changed, and whether it changed the layout of the
-    /// program's values, so that the program starts again, with the paths of its files.
+    /// The functions whose code the edit changed, with the paths of the program's files, and
+    /// what it changed of what the code already running relies on, as a note says it, so that the
+    /// program starts again (run.starting-again).
     Patch {
         functions: Vec<Arc<Function>>,
         guards: stilt_mir::Guards,
-        moved: bool,
+        changes: Vec<String>,
         files: Vec<String>,
     },
     /// Why the program's files can't be read.
@@ -66,8 +67,8 @@ pub(crate) struct Lowering {
     /// What the program's entry reached in the version its image holds, so that an update
     /// walks again only what an edit changed.
     reach: Reach,
-    /// The layouts of the program's values in the version its image holds.
-    layouts: Option<Layouts>,
+    /// What the code of the version its image holds relies on.
+    interface: Arc<Interface>,
     /// The latest version of each function given to the image, so that an update gives it
     /// only the functions an edit changed.
     given: HashMap<FnRef, Arc<Function>>,
@@ -93,12 +94,12 @@ impl Lowering {
             let code = Err("module `main` has no function `main`".to_owned());
             return Start { diagnostics, code };
         }
-        let now = layouts(db, program);
+        let now = interface_of(db, program);
         let files = files(db, program);
         // Nothing reads the database after the walk, which keeps it last, so that an engine's
         // edit, which cancels what reads it, never leaves a version half given.
         let functions = self.reach.update(db, program, roots(), &errors, counted);
-        self.layouts = Some(now);
+        self.interface = now;
         let guards = stilt_mir::guards(db, program, &functions);
         let functions = self.give(functions);
         let code = Ok(Code {
@@ -124,18 +125,18 @@ impl Lowering {
         if stilt_mir::code_of(db, program, main_fn()).is_none() {
             return Update::NoMain;
         }
-        let now = layouts(db, program);
+        let now = interface_of(db, program);
         let files = files(db, program);
         // As in `start`, nothing reads the database after the walk.
         let errors = CheckErrors::default();
         let functions = self.reach.update(db, program, roots(), &errors, counted);
-        let moved = self.layouts.as_ref() != Some(&now);
-        self.layouts = Some(now);
+        let changes = self.interface.changes(&now);
+        self.interface = now;
         let guards = stilt_mir::guards(db, program, &functions);
         Update::Patch {
             functions: self.give(functions),
             guards,
-            moved,
+            changes,
             files,
         }
     }

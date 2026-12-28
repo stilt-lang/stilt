@@ -92,12 +92,12 @@ impl Session {
             Update::Patch {
                 functions,
                 guards,
-                moved,
+                changes,
                 files,
             } => {
                 self.files = files;
                 self.image.set_guards(guards);
-                if let Err(message) = self.patch(&functions, moved) {
+                if let Err(message) = self.patch(&functions, &changes) {
                     eprintln!("stilt: internal error: {message}");
                 }
             }
@@ -105,30 +105,42 @@ impl Session {
     }
 
     /// Compiles the functions that the edit changed into the image, and starts the program
-    /// again if the edit changed the layout of its values. The run is stopped before the new
-    /// code goes in, so that it never runs code of the new layout on values of the old one; a
-    /// run that doesn't stop takes the whole process with it, which starts again.
-    fn patch(&mut self, functions: &[Arc<Function>], moved: bool) -> Result<(), String> {
-        if moved && self.running.ended().is_none() {
+    /// again if the edit made `changes` to what its code relies on (run.starting-again). The run
+    /// is stopped before the new code goes in, so that code compiled before the edit never calls
+    /// it with the old arguments, nor gives it values of the old layout; a run that doesn't stop
+    /// takes the whole process with it, which starts again.
+    fn patch(&mut self, functions: &[Arc<Function>], changes: &[String]) -> Result<(), String> {
+        let again = changes.first().map(|first| {
+            let among = match changes.len() {
+                1 => String::new(),
+                n => format!(", among {n} changes"),
+            };
+            format!("stilt: the edit {first}{among}, so the program starts again")
+        });
+        if let Some(note) = &again
+            && self.running.ended().is_none()
+        {
             let stopped = self.running.stop(STOP_WAIT);
             if !stopped && !matches!(self.running.ended(), Some(Ended::Status(_))) {
+                eprintln!("{note}");
+                self.running.flush();
                 return Err(restart());
             }
         }
         let loaded = self.image.load(functions)?;
-        if !moved {
+        let Some(note) = again else {
             if self.running.ended().is_none() {
                 let n = loaded.compiled.len();
                 let s = if n == 1 { "" } else { "s" };
                 eprintln!("stilt: patched {n} function{s}");
             }
             return Ok(());
-        }
+        };
         if matches!(self.running.ended(), Some(Ended::Status(_))) {
             // It ended on its own before it was stopped, and `run` ends with it.
             return Ok(());
         }
-        eprintln!("stilt: the layout of the program's values changed, so it starts again");
+        eprintln!("{note}");
         // The stopped run keeps its objects, so the new one can't check for leaks.
         let (files, args) = (&self.files, &self.args);
         self.running = launch(&self.image, files, args, false, self.with_errors)?;

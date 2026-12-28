@@ -163,7 +163,10 @@ impl<'a> Lower<'a> {
             len: env.iter().map(|(_, h)| h.words()).sum(),
             packed,
         };
-        let functions = self.closure_function(&code);
+        let mut functions = self.closure_function(&code);
+        if let Some(f) = functions.first_mut() {
+            f.object = Some(self.object_of(&code.captured, fty, packed));
+        }
         self.closures.extend(functions);
         self.alloc(0, env)
     }

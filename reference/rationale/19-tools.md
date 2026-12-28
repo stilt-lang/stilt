@@ -99,6 +99,18 @@ An edit writes only its part ([edits.writing](../19-tools.md#edits.writing)), so
 
 A diagnostic's fixes are edits in the form `--edit` takes ([edits.json-form](../19-tools.md#edits.json-form), [edits.fixes-as-edits](../19-tools.md#edits.fixes-as-edits)). So an agent applies a fix by passing its fields back, and its result is checked in the same answer. A fix carries the whole text of the body or declaration it changes, so a verdict grows with the size of the bodies it fixes. Deeper paths would shrink it, at the cost of the fragility that [Parts and addresses](#parts-and-addresses) describes.
 
+## Edits of a running program
+
+An edit of a body is patched, and the program keeps its state ([run.patches](../19-tools.md#run.patches)). So a game or a server shows a change where it was made, with no way back to that place to find. An edit that leaves errors patches nothing, unlike in the REPL. There the next input reaches the new code whatever it holds, while a program that runs would end on a mistake that its author is still typing.
+
+A change of a declaration starts the program again ([run.starting-again](../19-tools.md#run.starting-again)). Three alternatives are rejected:
+
+- **Patching every edit.** Code already running calls a function as the function was declared when that code was compiled. After `fn f(x: i64)` becomes `fn f(x: str)`, a loop that began before the edit gives the new code a number to read as a string.
+- **Starting again only when running code relies on the declaration.** The rule would keep the program more often. It would depend on which functions have calls under way, so the same edit would keep a program's state at one moment and lose it at the next.
+- **Running the old code on until its calls end.** `main` itself is such a call, so a program's main loop would never see the edit.
+
+A closure takes its new code when it can ([run.closures-across-edits](../19-tools.md#run.closures-across-edits)), since a handler that a program installs at its start is what its author edits most. A closure's object holds copies of the variables that it captures. New code that captures others can't read it, so the closure then keeps its code, and the program its state.
+
 ## The REPL
 
 Lisp's live image and its REPL are the interactivity that compiled languages lose. Stilt keeps no image: `stilt run` patches each edit of a program's files into the running program, every function being called through a slot that holds its latest code. The REPL gives the rest ([repl.sessions](../19-tools.md#repl.sessions), [repl.scope](../19-tools.md#repl.scope)). An input is evaluated in a module's scope and answered in well under the tenth of a second that feels instant. Its state survives edits of the module's files.

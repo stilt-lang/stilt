@@ -8,6 +8,8 @@
               nothing to free"
 )]
 
+use std::collections::BTreeMap;
+
 use stilt_db::{Db, Program, SourceFile};
 use stilt_diag::Diagnostic;
 use stilt_hir::decls::QueriedOnce;
@@ -67,6 +69,16 @@ pub(crate) fn reflections(db: &dyn Db, program: Program) -> super::Reflections {
 #[salsa::tracked(returns(ref))]
 pub fn reflects(db: &dyn Db, program: Program, key: super::Key) -> Vec<super::Fact> {
     reflections(db, program).of(&key).to_vec()
+}
+
+/// The type parameters whose descriptors a debug build passes to each function that takes one,
+/// which the code of its callers gives it (meta.reflects).
+#[must_use]
+pub fn described(db: &dyn Db, program: Program) -> BTreeMap<super::Key, Vec<GenericId>> {
+    let facts = reflections(db, program).all();
+    facts
+        .map(|(key, read)| (key.clone(), read.iter().map(|f| f.param.clone()).collect()))
+        .collect()
 }
 
 /// The traits whose impls a descriptor's table holds, in order: `Eq` and

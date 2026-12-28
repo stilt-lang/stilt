@@ -1,9 +1,10 @@
 //! What an edit changed of a program's [`Interface`].
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
 
 use stilt_hir::hir::Item;
+use stilt_types::promises::Key;
 
 use super::Interface;
 
@@ -33,8 +34,59 @@ impl Interface {
             "the impl of",
             |(t, c)| format!("`{}` for `{}`", t.name, c.name),
         );
+        self.facts(&self.described, now, &now.described, |f| {
+            out.push(format!(
+                "changed the type parameters that {f} reflects on or names"
+            ));
+        });
+        self.facts(&self.in_place, now, &now.in_place, |f| {
+            out.push(format!("changed the parameters that {f} writes in place"));
+        });
+        if self.tested != now.tested {
+            out.push("changed the traits that bound tests name".to_owned());
+        }
         out.sort_unstable();
         out
+    }
+
+    /// Gives `changed` the name of each function that both interfaces declare, of which `before`
+    /// and `after`, this one's facts and those of `now`, say something else.
+    fn facts<V: PartialEq>(
+        &self,
+        before: &BTreeMap<Key, V>,
+        now: &Interface,
+        after: &BTreeMap<Key, V>,
+        mut changed: impl FnMut(String),
+    ) {
+        let new = after.keys().filter(|k| !before.contains_key(k));
+        for key in before.keys().chain(new) {
+            if before.get(key) != after.get(key) && self.declares(key) && now.declares(key) {
+                changed(named(key));
+            }
+        }
+    }
+
+    /// Whether the interface declares the function `key`, or for a trait's method, which every
+    /// method of its impl shares a dictionary with, the impl or the trait.
+    fn declares(&self, key: &Key) -> bool {
+        match key {
+            Key::Function(f) => self.functions.contains_key(f),
+            Key::Member(t, m) => self.members.contains_key(&(None, t.clone(), *m)),
+            Key::ImplMethod(of, t, _) => self.impls.contains_key(&(of.clone(), t.clone())),
+            Key::DefaultMethod(of, _) => self.traits.contains_key(of),
+            Key::BuiltIn(..) => false,
+        }
+    }
+}
+
+/// A function as a message names it.
+fn named(key: &Key) -> String {
+    match key {
+        Key::Function(f) => format!("`{}`", f.name),
+        Key::Member(t, m)
+        | Key::ImplMethod(_, t, m)
+        | Key::DefaultMethod(t, m)
+        | Key::BuiltIn(t, m) => format!("`{}.{m}`", t.name),
     }
 }
 

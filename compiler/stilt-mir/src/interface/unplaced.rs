@@ -2,7 +2,8 @@
 //! declares it among its module's items, and of a member among its block's, which an edit above it
 //! moves. A declaration's generics are its own or its block's, so within one declaration the place
 //! tells nothing: whether a member or its block declares the generic does, with its place in the
-//! list there.
+//! list there. An interface leaves out which declarations are `pub` too: no code relies on who may
+//! name what it names.
 
 use stilt_hir::decls::{
     BoundArgs, Bounds, EffectInfo, FnSig, ImplInfo, MemberInfo, TraitInfo, TypeDefInfo, TypeInfo,
@@ -11,6 +12,7 @@ use stilt_hir::hir::{FnTy, GenericId, Owner, Row, TraitRef, Ty};
 
 pub(super) fn type_info(info: &TypeInfo) -> TypeInfo {
     let mut info = info.clone();
+    info.is_pub = false;
     info.params.iter_mut().for_each(generic);
     info.values.iter_mut().for_each(|(_, t)| ty(t));
     match &mut info.def {
@@ -26,6 +28,7 @@ pub(super) fn type_info(info: &TypeInfo) -> TypeInfo {
 
 pub(super) fn trait_info(info: &TraitInfo) -> TraitInfo {
     let mut info = info.clone();
+    info.is_pub = false;
     info.params.iter_mut().for_each(generic);
     info.methods
         .iter_mut()
@@ -79,6 +82,13 @@ pub(super) fn header(info: &ImplInfo) -> ImplInfo {
     info.trait_args.iter_mut().for_each(ty);
     ty(&mut info.self_ty);
     info
+}
+
+/// Type parameters of one declaration, in their order there.
+pub(super) fn generics(mut all: Vec<GenericId>) -> Vec<GenericId> {
+    all.iter_mut().for_each(generic);
+    all.sort_unstable();
+    all
 }
 
 fn signature(sig: &mut FnSig) {
