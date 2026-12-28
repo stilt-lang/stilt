@@ -102,9 +102,9 @@ Some changes that need only a new minor version can break a dependent:
 - an added method named `shape` or `name` can take the `T.shape()` or `T.name()` of a dependent, which then lacks an argument ([meta.shape-and-name](16-meta.md#meta.shape-and-name));
 - an added item can hide a child module of its name ([program.child-modules](04-programs.md#program.child-modules)).
 
-Every package of a program is checked against the versions selected for it ([packages.dependencies-with-errors](04-programs.md#packages.dependencies-with-errors)). Each of these changes is an error in the dependent that it breaks, and never another meaning of the dependent's code. So the dependent fails at its check, never while it runs.
+Every package of a program is checked against the versions selected for it ([packages.dependencies-with-errors](04-programs.md#packages.dependencies-with-errors)). Each of these changes is an error in the dependent that it breaks. So the dependent fails at its check, never while it runs.
 
-Two additions can change what a dependent's code does without an error, because the code asks what the version selected has. A bound test `if T: Show` is true once an impl is added ([meta.bound-tests](16-meta.md#meta.bound-tests)). And `b.name!`, where `meta use` and `use` bind `b` to two modules, names a procedural macro added to the first before a pattern macro of the second ([macros.meta-use](16-meta.md#macros.meta-use)).
+Three additions can change what a dependent's code does without an error. A bound test `if T: Show` is true once an impl is added ([meta.bound-tests](16-meta.md#meta.bound-tests)). A written impl of `Show`, `Eq`, `Ord` or `Hash` replaces the structural one ([traits.structural-impls](11-traits.md#traits.structural-impls)), so `"{p}"` and `p == q` give what it says. And `b.name!`, where `meta use` and `use` bind `b` to two modules, names a procedural macro added to the first before a pattern macro of the second ([macros.meta-use](16-meta.md#macros.meta-use)).
 
 Checked by: the toolchain's tests of versions, a dependency that a selected version breaks through an added item (`compiler/stilt-cli/tests/versions.rs`), and each of these changes against a dependent (`compiler/stilt-cli/tests/api_names.rs`).
 

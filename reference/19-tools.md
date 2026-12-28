@@ -241,7 +241,7 @@ Checked by: the toolchain's tests of body addresses (`compiler/stilt-cli/tests/e
 <a id="edits.one-part-per-path"></a>
 A path names at most one declaration. Names are unique in each namespace of a module ([declarations.unique-names](10-declarations.md#declarations.unique-names)), across the inherent blocks of a type ([traits.inherent-names](11-traits.md#traits.inherent-names)) and among a module's tests ([program.test-declarations](04-programs.md#program.test-declarations)). A trait has at most one impl per type constructor ([traits.coherence](11-traits.md#traits.coherence)). There are three exceptions:
 
-- a type or a trait and a constant of one name, which live in different namespaces ([declarations.namespaces](10-declarations.md#declarations.namespaces));
+- a type, a trait or an effect and a constant of one name, which live in different namespaces ([declarations.namespaces](10-declarations.md#declarations.namespaces));
 - two impls in one module whose traits have one name and whose type constructors have one name, where the two traits or the two type constructors come from different modules;
 - two declarations that break one of those rules, in a program with that error.
 
