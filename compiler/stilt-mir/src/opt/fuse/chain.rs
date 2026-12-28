@@ -64,7 +64,7 @@ pub(super) fn pair<'l>(
     loops: &'l [Loop],
     consumer: &'l Loop,
 ) -> Option<Pair<'l>> {
-    let reading = reading(f, consumer)?;
+    let reading = reading(f, sites, consumer)?;
     let (list, moved) = appended_to(f, sites, reading.list)?;
     let (slot, append, words) = appended(f, sites, list, &reading.shape)?;
     let producer = loops
@@ -84,7 +84,7 @@ pub(super) fn pair<'l>(
         )
     });
     removed.extend(zeroed);
-    removed.push(sites.only_def(reading.len)?);
+    removed.push(measured(f, sites, &reading)?);
     let start = (sites.defs[reading.counter.0 as usize].iter())
         .copied()
         .find(|at| !consumer.blocks.contains(&at.0))?;
@@ -125,6 +125,19 @@ pub(super) fn pair<'l>(
     })
 }
 
+/// The statement that gives the consumer's bound, if that is the length of the list it reads. A
+/// loop over two lists at once, as `for (x, y) in xs.zip(ys)`, stops at the end of the shorter, so
+/// it may leave elements that the fused loop would read.
+fn measured(f: &Function, sites: &Sites, r: &Reading) -> Option<Site> {
+    let at = sites.only_def(r.len)?;
+    let length = matches!(
+        stmt_at(f, at),
+        Some(Stmt::Assign(_, Rvalue::Runtime(Runtime::ListLen, args)))
+            if args[..] == [Operand::Local(r.list)]
+    );
+    length.then_some(at)
+}
+
 /// A counted loop's counter, bound, first block and exit.
 struct Counting {
     counter: Local,
@@ -134,23 +147,26 @@ struct Counting {
 }
 
 /// Whether the loop `l` ends: it is counted, and in it only its step writes its counter and
-/// nothing writes its bound. It has no inner loop, since fusion takes none, so it runs its body
+/// nothing writes its bound, neither of which a pointer reaches. It has no inner loop, since fusion takes none, so it runs its body
 /// at most as many times as its bound says, and each run ends unless it calls a function, which
 /// makes it no stage that fuses ([`super::stage`]).
 pub(super) fn ends(f: &Function, sites: &Sites, l: &Loop) -> bool {
     let inside = |&(b, _): &Site| l.blocks.binary_search(&b).is_ok();
-    counting(f, l).is_some_and(|c| {
+    counting(f, sites, l).is_some_and(|c| {
         let steps = sites.defs[c.counter.0 as usize]
             .iter()
             .filter(|at| inside(at));
         steps.map(|&(b, _)| b).eq([l.latches[0]])
             && !sites.defs[c.len.0 as usize].iter().any(inside)
+            && [c.counter, c.len]
+                .iter()
+                .all(|c| !f.locals[c.0 as usize].slot)
     })
 }
 
-/// How a loop counts, if its header tests its counter against a bound and its one latch steps
-/// the counter by one, as the lowering of `for` over a range or a list does.
-fn counting(f: &Function, l: &Loop) -> Option<Counting> {
+/// How a loop counts, if its header tests its counter against a bound, for its branch alone, and
+/// its one latch steps the counter by one, as the lowering of `for` over a range or a list does.
+fn counting(f: &Function, sites: &Sites, l: &Loop) -> Option<Counting> {
     let [latch] = l.latches[..] else { return None };
     let header = &f.blocks[l.header];
     let [Stmt::Assign(test, Rvalue::Prim(Prim::Lt(NumKind::I64), args, _))] =
@@ -171,6 +187,7 @@ fn counting(f: &Function, l: &Loop) -> Option<Counting> {
     };
     let (body, exit) = (then.0 as usize, otherwise.0 as usize);
     if c != *test
+        || sites.only_read(c) != Some((l.header, None))
         || body == l.header
         || l.blocks.binary_search(&body).is_err()
         || l.blocks.binary_search(&exit).is_ok()
@@ -224,13 +241,13 @@ fn appended_to(f: &Function, sites: &Sites, read: Local) -> Option<(Local, Vec<L
 /// How a loop reads a list, if it is a loop of `for x in xs` over a list `xs`: it is counted
 /// against the list's length, and its first block reads the words of the element at the counter,
 /// which nothing else reads.
-fn reading(f: &Function, lp: &Loop) -> Option<Reading> {
+fn reading(f: &Function, sites: &Sites, lp: &Loop) -> Option<Reading> {
     let Counting {
         counter,
         len,
         body,
         exit,
-    } = counting(f, lp)?;
+    } = counting(f, sites, lp)?;
     let (mut reads, mut list, mut shape, mut skip) = (Vec::new(), None, None, 0);
     for (position, stmt) in f.blocks[body].stmts.iter().enumerate() {
         match stmt {

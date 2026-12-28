@@ -1,0 +1,47 @@
+//~ rule: builds.fusion
+//~ run-output: "3 3 3 325 32"
+
+// Two loops run as one only when the second reads each element of the list that the first appends
+// to. A loop over that list and another at once stops at the end of the shorter one, so it may leave
+// elements unread, even where nothing of the other list is read, whose elements hold nothing.
+
+type Mark = {}
+
+fn with_marks(xs: List<i64>, marks: List<Mark>) -> i64 {
+  var out = []
+  for x in xs { out.push(x ^ 1) }
+  var s = 0
+  for (y, _) in out.zip(marks) { s = s *% 10 +% y }
+  s
+}
+
+fn marks_first(xs: List<i64>, marks: List<Mark>) -> i64 {
+  var out = []
+  for x in xs { out.push(x ^ 1) }
+  var s = 0
+  for (_, y) in marks.zip(out) { s = s *% 10 +% y }
+  s
+}
+
+fn with_units(xs: List<i64>, units: List<()>) -> i64 {
+  var out = []
+  for x in xs { out.push(x ^ 1) }
+  var s = 0
+  for (y, _) in out.zip(units) { s = s *% 10 +% y }
+  s
+}
+
+// The list made first is the shorter one here.
+fn shorter_first(xs: List<i64>, ys: List<i64>) -> i64 {
+  var out = []
+  for x in xs { out.push(x ^ 1) }
+  var s = 0
+  for (y, _) in out.zip(ys) { s = s *% 10 +% y }
+  s
+}
+
+fn main() / io {
+  let xs = [1, 2, 3, 4]
+  let marks = [Mark {}, Mark {}]
+  print("{with_marks(xs, marks)} {marks_first(xs, marks)} {with_units(xs, [(), ()])} {with_marks(xs, [Mark {}, Mark {}, Mark {}, Mark {}, Mark {}])} {shorter_first([2, 3], xs)}")
+}
