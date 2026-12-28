@@ -36,6 +36,7 @@ import Stilt.Library
 import Stilt.Builds
 import Stilt.Modes.Keeps
 import Stilt.Check
+import Stilt.Counts
 import Stilt.Coverage
 import Stilt.Staging
 
