@@ -32,6 +32,25 @@ type macro = {
   named : (item * loc) list;
 }
 
+(* A constant, by where its value is written: a module's by its item, an
+   inherent impl's by the item [Type.NAME] of its type's module, or one that a
+   type has through a trait it implements, by the trait, the type and the name. *)
+type constant_key = Own of item | Of_trait of item * item * string
+
+type constant_source = {
+  decl : Ast.const_decl;
+  read_in : string;
+  self : item option;
+  public : bool;
+}
+
+type trait_impl = {
+  impl_home : string;
+  of_trait : name list;
+  for_type : name list;
+  given : Ast.const_decl list;
+}
+
 type state = {
   mutable diagnostics : Diagnostic.t list;
   mutable unknown_names : unknown list option;
@@ -50,11 +69,13 @@ type state = {
   mutable named : (item * loc) list option;
   mutable meta : string list;
   mutable systems : string list;
-  constants : (item, Ast.const_decl * string) Hashtbl.t;
-      (* Each constant's declaration and the module whose scope its value is
-         read in, by the constant, or by its type and name for one of an
-         inherent impl, so that a value argument can name it (generics.constant-arguments). *)
-  computed : (item, computed) Hashtbl.t;
+  constants : (constant_key, constant_source) Hashtbl.t;
+      (* Each constant's declaration, so that a value argument can name it
+         (generics.constant-arguments). *)
+  computed : (constant_key, computed) Hashtbl.t;
+  trait_defaults : (item, Ast.const_decl list) Hashtbl.t;
+  mutable trait_impls : trait_impl list;
+  trait_members : (item * string, item * constant_key) Hashtbl.t;
   host : Procs.host;
 }
 
@@ -64,6 +85,7 @@ type state = {
 and computed =
   | Value of string * string
   | Panics of string
+  | Written of string
   | Unknown of string option
 
 let report st ~file code (loc : loc) fmt =

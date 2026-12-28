@@ -28,6 +28,7 @@ mod tests;
 use stilt_db::{Db, Program, SourceFile};
 use stilt_hir::decls::{Lookup, QueriedOnce};
 use stilt_hir::hir::{Item, LocalId, Name};
+use stilt_hir::values::{Constant, literal_value};
 use stilt_syntax::{TextRange, TextSize};
 
 use crate::analyses::implicit::Key;
@@ -253,7 +254,7 @@ pub(crate) fn accepted_in(
     let key = owner.key(module.name);
     let decls = QueriedOnce::new(db, program);
     let literal = |item: &Item, member: Option<Name>| {
-        *stilt_hir::values::literal_value(db, program, item.clone(), member)
+        *literal_value(db, program, Constant::of(item.clone(), member))
     };
     let params = match owner {
         BodyOwner::Fn { signature, .. } => signature

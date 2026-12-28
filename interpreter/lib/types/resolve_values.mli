@@ -1,6 +1,5 @@
 (** Value parameters and value arguments (generics.value-parameters,
-    generics.value-arguments and generics.constant-arguments), and the constants
-    that value arguments name, computed while the program is checked. *)
+    generics.value-arguments and generics.constant-arguments). *)
 
 open Resolve_context
 
@@ -14,10 +13,6 @@ val declare : ctx -> Hir.name -> Hir.ty -> ctx * Hir.var
 (** [declare ctx n t] declares the value parameter [n] of the type [t], an
     integer type or [bool] (E0345), named as no value parameter or row variable
     in scope (E0208). Its module is in the meta tier (generics.meta-tier). *)
-
-val constant_of : ctx -> Hir.name list -> Hir.item option
-(** The constant that a path names where the context is, found quietly: one of a
-    module, or of an inherent impl, as [Type.NAME]. *)
 
 val value_arg : ctx -> size:bool -> string option -> Ast.ty -> Hir.ty_desc
 (** [value_arg ctx ~size expected arg] reads [arg], given for a value parameter

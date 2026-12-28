@@ -1,0 +1,37 @@
+//~ rule: generics.value-arguments, generics.constant-arguments
+
+use std.array
+
+type Point = { x: i64 }
+type Shade = Dark | Light
+
+const RATIO: f64 = 1.0
+const NAME: str = "four"
+const LIST: List<i64> = [4]
+const PAIR: (i64, i64) = (4, 4)
+const ORIGIN: Point = Point { x: 4 }
+const SHADE: Shade = Dark
+const MAYBE: Option<i64> = Some(4)
+const FLAG: bool = true
+const SHORT: i32 = 4
+
+fn of_float() -> array.Array<i64, RATIO> { array.fill(1) } //~ ERROR E0311
+fn of_text() -> array.Array<i64, NAME> { array.fill(1) } //~ ERROR E0311
+fn of_list() -> array.Array<i64, LIST> { array.fill(1) } //~ ERROR E0311
+fn of_pair() -> array.Array<i64, PAIR> { array.fill(1) } //~ ERROR E0311
+fn of_record() -> array.Array<i64, ORIGIN> { array.fill(1) } //~ ERROR E0311
+fn of_shade() -> array.Array<i64, SHADE> { array.fill(1) } //~ ERROR E0311
+fn of_option() -> array.Array<i64, MAYBE> { array.fill(1) } //~ ERROR E0311
+fn of_flag() -> array.Array<i64, FLAG> { array.fill(1) } //~ ERROR E0311
+fn of_short() -> array.Array<i64, SHORT> { array.fill(1) } //~ ERROR E0311
+
+// A constant with an error of its own is no second error where a type names it.
+const LOST: Missing = 4 //~ ERROR E0211
+const CALLED: i64 = [4].len() //~ ERROR E0326
+const FIRST: i64 = SECOND
+const SECOND: i64 = FIRST //~ ERROR E0327
+fn of_lost() -> array.Array<i64, LOST> { array.fill(1) }
+fn of_called() -> array.Array<i64, CALLED> { array.fill(1) }
+fn of_first() -> array.Array<i64, FIRST> { array.fill(1) }
+
+fn main() {}

@@ -287,6 +287,9 @@ let resolve ?(packages = Program.single) ?(unreadable = []) ?(host = Procs.none)
       named = None;
       constants = Hashtbl.create 16;
       computed = Hashtbl.create 16;
+      trait_defaults = Hashtbl.create 8;
+      trait_impls = [];
+      trait_members = Hashtbl.create 8;
       host;
     }
   in

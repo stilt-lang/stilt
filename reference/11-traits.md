@@ -116,7 +116,7 @@ Tests: [editions/added_method_in_scope/](../conformance/editions/added_method_in
 <a id="traits.private-traits"></a>
 A trait that is private to another module can be in scope, since a `use` names its module. No path names it (E0213), but a method call or a `Type.m` that finds `m` nowhere else names a member `m` of it. So a private trait changes no call that has a meaning without it. Its module may remove it or its members in any version, and a call that relied on it is then an error.
 
-Tests: [editions/added_method_private_trait/](../conformance/editions/added_method_private_trait/), [traits/private_trait_method/](../conformance/traits/private_trait_method/), [traits/private_traits_ambiguous/](../conformance/traits/private_traits_ambiguous/).
+Tests: [editions/added_method_private_trait/](../conformance/editions/added_method_private_trait/), [generics/private_constants_passed_over/](../conformance/generics/private_constants_passed_over/), [traits/private_trait_method/](../conformance/traits/private_trait_method/), [traits/private_traits_ambiguous/](../conformance/traits/private_traits_ambiguous/).
 
 <a id="traits.ambiguous-methods"></a>
 When methods of several traits in scope match a call, the call is E0319, *ambiguous method*. The fix is the qualified form, which names the trait ([traits.qualified-calls](#traits.qualified-calls)).
@@ -284,7 +284,7 @@ Tests: [parameters/constructor_members.lt](../conformance/parameters/constructor
 <a id="traits.trait-constants"></a>
 A trait constant's type may name `Self` and the trait's parameters. It has one value for each impl, unlike a constant of a generic block ([declarations.impl-constants](10-declarations.md#declarations.impl-constants)). It is evaluated as the constants of a type are ([declarations.constant-evaluation](10-declarations.md#declarations.constant-evaluation)). Trait constants that refer to one another in a cycle are E0327, *constants in a cycle*.
 
-Tests: [parameters/shared_names.lt](../conformance/parameters/shared_names.lt), [parameters/trait_function_errors.lt](../conformance/parameters/trait_function_errors.lt).
+Tests: [generics/trait_constant_sizes.lt](../conformance/generics/trait_constant_sizes.lt), [parameters/shared_names.lt](../conformance/parameters/shared_names.lt), [parameters/trait_function_errors.lt](../conformance/parameters/trait_function_errors.lt).
 
 <a id="traits.shared-member-names"></a>
 A type may implement two traits that each have a function or a constant of one name. Naming that member on the type, or on a type parameter whose bounds both have it, is E0319, *ambiguous method*, as for a method ([traits.ambiguous-methods](#traits.ambiguous-methods)). No form names it through one of the traits alone. An inherent function with the name of such a function or constant of a trait that the type implements is E0308, *inherent method hides a trait method* ([traits.name-clashes](#traits.name-clashes)).

@@ -1,0 +1,37 @@
+//~ rule: generics.value-arguments, generics.constant-arguments, traits.trait-constants
+//~ stdout:
+//~ | 4 4 8 1
+
+use std.array
+
+trait Sided {
+  const SIDES: i64
+  const CORNERS: i64 = Self.SIDES
+}
+
+type Square = { width: i64 }
+
+impl Square {
+  const EXTRA: i64 = 1
+  const SAME: i64 = Self.EXTRA
+}
+
+impl Sided for Square {
+  const SIDES: i64 = 4
+}
+
+// A trait's constant named on a type has the value of the type's impl, or the trait's default.
+const SIDES: i64 = Square.SIDES
+const CORNERS: i64 = Square.CORNERS
+
+type Sizes = {
+  one: array.Array<i64, SIDES>,
+  two: array.Array<i64, CORNERS>,
+  three: array.Array<i64, 8>,
+  four: array.Array<i64, Square.SAME>,
+}
+
+fn main() / io {
+  let s = Sizes { one: array.fill(0), two: array.fill(0), three: array.fill(0), four: array.fill(0) }
+  print("{s.one.len()} {s.two.len()} {s.three.len()} {s.four.len()}")
+}
