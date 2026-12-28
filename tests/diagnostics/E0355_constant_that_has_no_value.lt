@@ -1,0 +1,2 @@
+const BLOCK: u16 = 256
+const BYTES: u16 = BLOCK * 256

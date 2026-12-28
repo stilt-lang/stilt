@@ -1,0 +1,10 @@
+── CONSTANT THAT HAS NO VALUE ─── E0355_constant_below_its_type.lt:2:18  [E0355]
+
+This is -100, and a `u8` holds at least 0:
+
+  2 │ const FREE: u8 = 100 - USED
+    │                  ^^^^^^^^^^
+
+A constant's integer operators are computed while the program is checked, so
+each result must fit the constant's type. Give the constant a wider type, or
+change its operands.

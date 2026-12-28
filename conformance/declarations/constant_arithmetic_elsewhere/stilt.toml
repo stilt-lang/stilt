@@ -1,0 +1,6 @@
+[package]
+name = "elsewhere"
+edition = "2027"
+
+[dependencies]
+sizes = { path = "deps/sizes" }

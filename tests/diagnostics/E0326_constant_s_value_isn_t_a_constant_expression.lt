@@ -1,1 +1,1 @@
-const TIMEOUT: i64 = 10 * 60
+const TIMEOUT: i64 = "600".len()

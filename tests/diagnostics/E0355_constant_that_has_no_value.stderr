@@ -1,0 +1,10 @@
+── CONSTANT THAT HAS NO VALUE ── E0355_constant_that_has_no_value.lt:2:20  [E0355]
+
+This is 65536, and a `u16` holds at most 65535:
+
+  2 │ const BYTES: u16 = BLOCK * 256
+    │                    ^^^^^^^^^^^
+
+A constant's integer operators are computed while the program is checked, so
+each result must fit the constant's type. Give the constant a wider type, or
+change its operands.

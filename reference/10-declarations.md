@@ -222,29 +222,41 @@ A constant of an inherent block has one value for every type argument of its blo
 
 Tests: [declarations/generic_impl_constant.lt](../conformance/declarations/generic_impl_constant.lt), [declarations/generic_impl_constant_type.lt](../conformance/declarations/generic_impl_constant_type.lt).
 
-<a id="declarations.constant-evaluation"></a>
-A constant is evaluated when the program first uses its value, and only then. Its value can panic only where a unary `-` overflows ([numbers.integer-panics](06-numbers.md#numbers.integer-panics)). That panic happens at the first use and is reported at the `-`, so a constant that the program never uses never panics.
+<a id="declarations.constant-arithmetic"></a>
+The **integer operators** of a constant expression are `+`, `-`, `*`, `/`, `%`, `+%`, `-%`, `*%`, `<<`, `>>`, `&`, `|`, `^` and the bitwise `!`. Each gives what it gives in a body ([Numbers](06-numbers.md)), on operands that have the types they would have there. It is computed while the program is checked, once for each constant, and that computation is no use of the constant's value.
 
-Tests: [declarations/constant_in_loop.lt](../conformance/declarations/constant_in_loop.lt), [declarations/constant_overflow.lt](../conformance/declarations/constant_overflow.lt).
+An operation that would panic there is E0355, *constant that has no value*, at the operation. So `const BYTE: u8 = 200 + 100` is E0355, whether or not the program uses `BYTE`. A constant has at most one E0355, at the first such operation in evaluation order, and none when its value has another error.
+
+A unary `-` inside an operand is one of these operations, so one that overflows there is E0355 at the `-`. A unary `-` in no operand keeps the rule of [declarations.constant-evaluation](#declarations.constant-evaluation). Where such a `-` makes a constant panic, naming that constant in an operand is E0355 at the name. Naming one that has an error of its own is no second error ([errors.error-type](18-errors.md#errors.error-type)).
+
+Tests: [declarations/constant_arithmetic.lt](../conformance/declarations/constant_arithmetic.lt), [declarations/constant_arithmetic_cycles.lt](../conformance/declarations/constant_arithmetic_cycles.lt), [declarations/constant_arithmetic_elsewhere/](../conformance/declarations/constant_arithmetic_elsewhere/), [declarations/constant_arithmetic_of_macros.lt](../conformance/declarations/constant_arithmetic_of_macros.lt), [declarations/constant_operands.lt](../conformance/declarations/constant_operands.lt), [declarations/constant_operands_of_macros.lt](../conformance/declarations/constant_operands_of_macros.lt), [declarations/constant_without_a_value.lt](../conformance/declarations/constant_without_a_value.lt), [generics/computed_size_errors.lt](../conformance/generics/computed_size_errors.lt), [generics/computed_sizes.lt](../conformance/generics/computed_sizes.lt), [generics/private_constant_sizes/](../conformance/generics/private_constant_sizes/), [generics/private_constants_passed_over/](../conformance/generics/private_constants_passed_over/), [generics/trait_constant_sizes.lt](../conformance/generics/trait_constant_sizes.lt).
+
+<a id="declarations.constant-evaluation"></a>
+A constant is evaluated when the program first uses its value, and only then. Its value can panic only where a unary `-` that is in no operand of an integer operator overflows ([numbers.integer-panics](06-numbers.md#numbers.integer-panics)). That panic happens at the first use and is reported at the `-`, so a constant that the program never uses never panics.
+
+Tests: [declarations/constant_in_loop.lt](../conformance/declarations/constant_in_loop.lt), [declarations/constant_overflow.lt](../conformance/declarations/constant_overflow.lt), [declarations/constant_without_a_value.lt](../conformance/declarations/constant_without_a_value.lt).
 
 <a id="declarations.constant-expressions"></a>
 A constant's value is a **constant expression**, built only from these parts:
 
 - literals, with no interpolation in a string literal
 - unary `-`
+- the integer operators, on constant expressions of integer types ([declarations.constant-arithmetic](#declarations.constant-arithmetic))
 - tuples, lists, records and variants whose parts are constant expressions
 - other constants
 
-Arithmetic, a call, a field access, a block, an `if`, a closure, a function named as a value or anything else in it is E0326, *constant's value isn't a constant expression*. The error is at the first part, in evaluation order, that a constant expression can't hold.
+Arithmetic on floats, a comparison, an operator of `bool`, a call, a field access, a block, an `if`, a closure, a function named as a value or anything else in it is E0326, *constant's value isn't a constant expression*. The error is at the first part, in evaluation order, that a constant expression can't hold.
+
+An operand of an integer operator may name a trait's constant on a type, as `Square.SIDES`. On `Self` in the trait, the constant has a value for each impl, so naming it in an operand is E0326 at the name.
 
 Outside `std` ([declarations.native-items](#declarations.native-items)), a hole is no exception, so `const LATER: i64 = ?` is E0326. E0326 is an error of the constant's types, after which its hole gets no warning ([errors.phases](18-errors.md#errors.phases)).
 
-Tests: [declarations/constant_expressions.lt](../conformance/declarations/constant_expressions.lt), [declarations/constants](../conformance/declarations/constants/), [declarations/non_constant_initializers.lt](../conformance/declarations/non_constant_initializers.lt).
+Tests: [declarations/constant_arithmetic.lt](../conformance/declarations/constant_arithmetic.lt), [declarations/constant_expressions.lt](../conformance/declarations/constant_expressions.lt), [declarations/constant_operands.lt](../conformance/declarations/constant_operands.lt), [declarations/constants](../conformance/declarations/constants/), [declarations/non_constant_initializers.lt](../conformance/declarations/non_constant_initializers.lt).
 
 <a id="declarations.constant-cycles"></a>
 Constants must not refer to one another in a cycle, nor a constant to itself. Each cycle is one error, E0327, *constants in a cycle*, at the last of the declarations of its constants.
 
-Tests: [declarations/constant_cycles.lt](../conformance/declarations/constant_cycles.lt), [declarations/duplicate_cycles.lt](../conformance/declarations/duplicate_cycles.lt), [declarations/private_constant_beside_a_cycle/](../conformance/declarations/private_constant_beside_a_cycle/), [declarations/private_constant_beside_a_traits/](../conformance/declarations/private_constant_beside_a_traits/).
+Tests: [declarations/constant_arithmetic_cycles.lt](../conformance/declarations/constant_arithmetic_cycles.lt), [declarations/constant_cycles.lt](../conformance/declarations/constant_cycles.lt), [declarations/duplicate_cycles.lt](../conformance/declarations/duplicate_cycles.lt), [declarations/private_constant_beside_a_cycle/](../conformance/declarations/private_constant_beside_a_cycle/), [declarations/private_constant_beside_a_traits/](../conformance/declarations/private_constant_beside_a_traits/).
 
 <a id="declarations.constants-in-patterns"></a>
 A constant's name is uppercase, so a constant can stand in a pattern, where it matches the values equal to it ([patterns.constants](09-patterns.md#patterns.constants)).

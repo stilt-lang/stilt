@@ -391,7 +391,7 @@ Tests: [verification/counting_loops_held_rejected.lt](../conformance/verificatio
 <a id="facts.known-signs"></a>
 The rules of acceptance know the signs of some integer expressions:
 
-- **Literal constants.** A **literal constant** is a constant item, or a constant of an inherent impl, whose value is written as an integer literal, with or without a `-`. It stands for that number wherever it is named. Its value is part of its declaration ([generics.constant-arguments](07-types.md#generics.constant-arguments)), so an edit of the value is an edit of a declaration. No other constant is a literal constant, not even a trait's constant where its impl is known.
+- **Literal constants.** A **literal constant** is a constant item, or a constant of an inherent impl, whose value is written as an integer literal, with or without a `-`, or by the integer operators from integer literals and literal constants ([declarations.constant-arithmetic](10-declarations.md#declarations.constant-arithmetic)). It stands for that number wherever it is named. Its value is part of its declaration ([generics.constant-arguments](07-types.md#generics.constant-arguments)), so an edit of the value is an edit of a declaration. No other constant is a literal constant: not one whose value only names another, and not a trait's constant, even where its impl is known.
 - **Known non-negative.** An integer expression is **known non-negative** when it is one of these:
   - a non-negative literal or literal constant;
   - a call of `len()`;
@@ -403,7 +403,7 @@ The rules of acceptance know the signs of some integer expressions:
 
 - **Known positive.** An integer expression is **known positive** when it is a positive literal or literal constant, or the variable of a `for` over a range whose start is one.
 
-Tests: [verification/divisors.lt](../conformance/verification/divisors.lt), [verification/guards.lt](../conformance/verification/guards.lt), [verification/guards_in_conditions.lt](../conformance/verification/guards_in_conditions.lt), [verification/guards_rejected.lt](../conformance/verification/guards_rejected.lt), [verification/known_signs.lt](../conformance/verification/known_signs.lt), [verification/known_signs_rejected.lt](../conformance/verification/known_signs_rejected.lt).
+Tests: [verification/computed_constants.lt](../conformance/verification/computed_constants.lt), [verification/divisors.lt](../conformance/verification/divisors.lt), [verification/guards.lt](../conformance/verification/guards.lt), [verification/guards_in_conditions.lt](../conformance/verification/guards_in_conditions.lt), [verification/guards_rejected.lt](../conformance/verification/guards_rejected.lt), [verification/known_signs.lt](../conformance/verification/known_signs.lt), [verification/known_signs_rejected.lt](../conformance/verification/known_signs_rejected.lt).
 
 <a id="facts.guarding-tests"></a>
 The rules of acceptance read tests and what lies between a test and an operation:
@@ -435,7 +435,7 @@ In the body of a `for i in a..b`, outside its closure literals, an access `P[e]`
 
 An access of an array by a literal or a literal constant at least 0 and below its size is proved too, in any code.
 
-Tests: [verification/large.lt](../conformance/verification/large.lt), [verification/range_arrays.lt](../conformance/verification/range_arrays.lt), [verification/range_arrays_rejected.lt](../conformance/verification/range_arrays_rejected.lt), [verification/range_loops.lt](../conformance/verification/range_loops.lt), [verification/range_loops_rejected.lt](../conformance/verification/range_loops_rejected.lt), [verification/range_offsets.lt](../conformance/verification/range_offsets.lt).
+Tests: [verification/computed_constants.lt](../conformance/verification/computed_constants.lt), [verification/large.lt](../conformance/verification/large.lt), [verification/range_arrays.lt](../conformance/verification/range_arrays.lt), [verification/range_arrays_rejected.lt](../conformance/verification/range_arrays_rejected.lt), [verification/range_loops.lt](../conformance/verification/range_loops.lt), [verification/range_loops_rejected.lt](../conformance/verification/range_loops_rejected.lt), [verification/range_offsets.lt](../conformance/verification/range_offsets.lt).
 
 <a id="facts.guards"></a>
 An access `P[e]` of a list or an array is proved when all of these hold:
@@ -447,7 +447,7 @@ An access `P[e]` of a list or an array is proved when all of these hold:
 
 For `e` the literal 0, `!P.is_empty()` gives `0 < P.len()`.
 
-Tests: [generics/array_effects.lt](../conformance/generics/array_effects.lt), [verification/guards.lt](../conformance/verification/guards.lt), [verification/guards_held_rejected.lt](../conformance/verification/guards_held_rejected.lt), [verification/guards_in_conditions.lt](../conformance/verification/guards_in_conditions.lt), [verification/guards_on_fields.lt](../conformance/verification/guards_on_fields.lt), [verification/guards_rejected.lt](../conformance/verification/guards_rejected.lt), [verification/known_signs.lt](../conformance/verification/known_signs.lt), [verification/known_signs_rejected.lt](../conformance/verification/known_signs_rejected.lt), [verification/order_effects_rejected.lt](../conformance/verification/order_effects_rejected.lt), [verification/order_rejected.lt](../conformance/verification/order_rejected.lt), [verification/range_arrays_rejected.lt](../conformance/verification/range_arrays_rejected.lt), [verification/range_offsets.lt](../conformance/verification/range_offsets.lt).
+Tests: [generics/array_effects.lt](../conformance/generics/array_effects.lt), [verification/computed_constants.lt](../conformance/verification/computed_constants.lt), [verification/guards.lt](../conformance/verification/guards.lt), [verification/guards_held_rejected.lt](../conformance/verification/guards_held_rejected.lt), [verification/guards_in_conditions.lt](../conformance/verification/guards_in_conditions.lt), [verification/guards_on_fields.lt](../conformance/verification/guards_on_fields.lt), [verification/guards_rejected.lt](../conformance/verification/guards_rejected.lt), [verification/known_signs.lt](../conformance/verification/known_signs.lt), [verification/known_signs_rejected.lt](../conformance/verification/known_signs_rejected.lt), [verification/order_effects_rejected.lt](../conformance/verification/order_effects_rejected.lt), [verification/order_rejected.lt](../conformance/verification/order_rejected.lt), [verification/range_arrays_rejected.lt](../conformance/verification/range_arrays_rejected.lt), [verification/range_offsets.lt](../conformance/verification/range_offsets.lt).
 
 <a id="facts.divisors"></a>
 An integer `/`, `%`, `/=` or `%=` is proved not to divide by zero when its divisor is one of these:

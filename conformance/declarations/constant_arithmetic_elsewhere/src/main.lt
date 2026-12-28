@@ -1,0 +1,15 @@
+use board
+use sizes.block
+use std.array
+
+// Constants of this module, of another one and of another package compute with one another.
+const CELLS: i64 = board.CELLS * 2
+const BYTES: i64 = CELLS * block.Block.SIZE
+
+type Both = { cells: array.Array<bool, CELLS>, one: array.Array<bool, board.HALF> }
+
+fn main() / io {
+  let both = Both { cells: array.fill(true), one: array.fill(false) }
+  print("{CELLS} {2 * board.CELLS} {BYTES}")
+  print("{both.cells.len()} {both.one.len()}")
+}

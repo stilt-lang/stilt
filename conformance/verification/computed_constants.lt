@@ -1,0 +1,30 @@
+//~ rule: facts.known-signs, facts.range-loops, facts.guards
+//~ stdout:
+//~ | 66 11 3
+
+use std.array
+
+const ROWS: i64 = 3
+const COLS: i64 = 4
+const CELLS: i64 = ROWS * COLS
+const LAST: i64 = CELLS - 1
+const FIRST: i64 = ROWS - 3
+
+// A constant that the integer operators build from literals is a literal constant, and stands for
+// its number.
+fn total(cells: array.Array<i64, CELLS>) -> i64 without panic {
+  var sum = 0
+  for i in FIRST..CELLS { sum += cells[i] }
+  sum
+}
+
+fn last(cells: array.Array<i64, 12>) -> i64 without panic { cells[LAST] }
+
+fn third(xs: List<i64>) -> i64 without panic {
+  if xs.len() > ROWS { xs[ROWS] } else { 0 }
+}
+
+fn main() / io {
+  let cells: array.Array<i64, CELLS> = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  print("{total(cells)} {last(cells)} {third([0, 1, 2, 3])}")
+}

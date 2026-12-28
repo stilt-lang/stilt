@@ -10,9 +10,10 @@ use stilt_syntax::SyntaxKind;
 use stilt_syntax::ast;
 use stilt_syntax::text::number_text;
 
-use super::int_literal;
-use crate::hir::Name;
+use super::{Constant, int_literal};
+use crate::hir::{BinaryOp, Name};
 use crate::items::primitive_name;
+use crate::lower::binary_op;
 
 /// A constant's value, as far as computing it reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,8 +22,12 @@ pub(super) enum Part {
     Int(i128),
     Bool(bool),
     Neg(Box<Part>),
+    Not(Box<Part>),
+    Binary(BinaryOp, Box<(Part, Part)>),
     /// A path, `a.b.C`.
     Path(Vec<Name>),
+    /// A constant, as a resolved value names it.
+    Constant(Constant),
     /// A macro's use, which isn't expanded here.
     Macro,
     /// Anything that no integer and no `bool` is computed from.
@@ -162,7 +167,12 @@ fn part(e: Option<ast::Expr>) -> Part {
         Some(ast::Expr::PrefixExpr(p)) => match (p.op().map(|t| t.kind()), p.expr()) {
             (Some(SyntaxKind::MINUS), Some(ast::Expr::Literal(l))) => literal(&l, true),
             (Some(SyntaxKind::MINUS), x) => Part::Neg(Box::new(part(x))),
+            (Some(SyntaxKind::BANG), x) => Part::Not(Box::new(part(x))),
             _ => Part::Other,
+        },
+        Some(ast::Expr::BinaryExpr(b)) => match b.op().and_then(|t| binary_op(t.kind())) {
+            Some(op) => Part::Binary(op, Box::new((part(b.lhs()), part(b.rhs())))),
+            None => Part::Other,
         },
         Some(
             e @ (ast::Expr::NameRef(_) | ast::Expr::SelfTypeExpr(_) | ast::Expr::FieldExpr(_)),

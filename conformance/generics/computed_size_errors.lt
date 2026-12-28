@@ -1,0 +1,26 @@
+//~ rule: generics.value-arguments, generics.constant-arguments, generics.array-sizes, declarations.constant-arithmetic
+
+use std.array
+
+const ROWS: i64 = 3
+const NONE: i64 = ROWS - 3
+const NEGATIVE: i64 = ROWS - 4
+
+type Empty = { cells: array.Array<i64, NONE> }
+type Negative = { cells: array.Array<i64, NEGATIVE> } //~ ERROR E0347
+
+// A constant with an error is reported where it is declared, and never where a type names it.
+const TOO_BIG: i64 = i64.MAX + 1 //~ ERROR E0355
+type TooBig = { cells: array.Array<i64, TOO_BIG> }
+const CALLED: i64 = ROWS * "ab".len() //~ ERROR E0326
+type Called = { cells: array.Array<i64, CALLED> }
+
+// One that panics at its first use, with no integer operator, has no error of its own.
+const LOWEST: i64 = i64.MIN
+const NEGATED: i64 = -LOWEST
+type Negated = { cells: array.Array<i64, NEGATED> } //~ ERROR E0347
+
+const SMALL: i32 = 2 * 2
+type Small = { cells: array.Array<i64, SMALL> } //~ ERROR E0311
+
+fn main() {}

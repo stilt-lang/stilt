@@ -144,7 +144,7 @@ let constant_of ctx path =
   | One key -> Some key
   | Private _ | Several | None_such -> None
 
-(* Computing (generics.constant-arguments) *)
+(* Computing (generics.constant-arguments and declarations.constant-arithmetic) *)
 
 type outcome =
   | Whole of int64
@@ -169,12 +169,39 @@ let declaration env key =
           ({ ctx with self }, source.decl))
         (Smap.find_opt source.read_in env.scopes))
 
-(* The value of a constant expression of the type [name], read in [ctx]. *)
-let rec value_of ctx name (e : Ast.expr) =
+(* The integer type that an operand of a shift has on its own
+   (numbers.shift-amounts): that of the first constant that its type comes
+   from, or [i64] (numbers.literal-defaults). *)
+let own_type ctx e =
+  let rec found (e : Ast.expr) =
+    match e.desc with
+    | Name _ | Field _ -> (
+        match
+          Option.bind
+            (Option.bind (path_of e) (constant_of ctx))
+            (declaration ctx.env)
+        with
+        | Some (_, { ty = { desc = Ty_named ([ n ], []); _ }; _ }) ->
+            Some n.desc
+        | _ -> None)
+    | Unary (_, x) | Binary ((Shl | Shr), x, _) -> found x
+    | Binary (_, x, y) -> (
+        match found x with Some t -> Some t | None -> found y)
+    | _ -> None
+  in
+  Option.value (found e) ~default:"i64"
+
+(* The value of a constant expression of the type [name], read in [ctx].
+   [operand] tells whether it is in an operand of an integer operator, where
+   whatever panics is an error (declarations.constant-arithmetic). *)
+let rec value_of ctx ~operand name (e : Ast.expr) =
   let whole text =
     match Option.bind (Ints.of_name name) (fun k -> literal k text) with
     | Some v -> Whole v
     | None -> No_value
+  in
+  let computed f =
+    match f () with v -> Whole v | exception Fault.Panic _ -> No_value
   in
   match (e.desc, Ints.of_name name) with
   | Int text, _ -> whole text
@@ -184,22 +211,44 @@ let rec value_of ctx name (e : Ast.expr) =
     when loc.line = e.loc.line && loc.col = e.loc.col + 1 ->
       whole ("-" ^ text)
   | Unary (Neg, x), Some k -> (
-      match value_of ctx name x with
+      match value_of ctx ~operand name x with
       | Whole v -> (
           match Ints.neg k v with
           | n -> Whole n
-          | exception Fault.Panic _ -> Panic)
+          | exception Fault.Panic _ -> if operand then No_value else Panic)
       | o -> o)
+  | Unary (Not, x), Some k -> (
+      match value_of ctx ~operand:true name x with
+      | Whole v -> Whole (Ints.lognot k v)
+      | o -> o)
+  | Binary (op, a, b), Some k -> (
+      match (Int_operators.same_type op, Int_operators.shift op) with
+      | Some apply, _ ->
+          both ctx (name, a) (name, b) (fun x y ->
+              computed (fun () -> apply k x y))
+      | None, Some shift ->
+          let by = own_type ctx b in
+          both ctx (name, a) (by, b) (fun x y ->
+              match Ints.of_name by with
+              | Some by -> computed (fun () -> shift k ~by x y)
+              | None -> No_value)
+      | None, None -> No_value)
   | (Name _ | Field _), kind -> (
       match
         Option.map (compute ctx.env) (Option.bind (path_of e) (constant_of ctx))
       with
       | Some (Value (t, v)) when t = name -> (
           match kind with Some _ -> whole v | None -> Truth (v = "true"))
-      | Some (Panics t) when t = name -> Panic
+      | Some (Panics t) when t = name -> if operand then No_value else Panic
       | Some (Written t) when t = name -> By_macro
       | Some _ | None -> No_value)
   | Macro_use _, _ -> By_macro
+  | _ -> No_value
+
+and both ctx (ta, a) (tb, b) apply =
+  match (value_of ctx ~operand:true ta a, value_of ctx ~operand:true tb b) with
+  | Whole x, Whole y -> apply x y
+  | By_macro, (Whole _ | By_macro) | Whole _, By_macro -> By_macro
   | _ -> No_value
 
 (* generics.constant-arguments: a constant, computed once. One that a cycle
@@ -227,7 +276,10 @@ and compute_decl ctx (c : Ast.const_decl) =
   match c.ty.desc with
   | _ when c.value = None -> Unknown None
   | Ty_named ([ n ], []) when List.mem n.desc value_type_names -> (
-      match (Option.map (value_of ctx n.desc) c.value, Ints.of_name n.desc) with
+      match
+        ( Option.map (value_of ctx ~operand:false n.desc) c.value,
+          Ints.of_name n.desc )
+      with
       | Some (Whole v), Some k -> Value (n.desc, Ints.to_string k v)
       | Some (Truth b), None -> Value (n.desc, string_of_bool b)
       | Some Panic, _ -> Panics n.desc

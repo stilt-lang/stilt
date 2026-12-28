@@ -1,6 +1,6 @@
-//~ rule: program.visibility, traits.private-traits, generics.value-arguments
+//~ rule: program.visibility, traits.private-traits, generics.value-arguments, declarations.constant-arithmetic
 //~ stdout:
-//~ | 5 6 3
+//~ | 5 6 3 8
 
 use geo
 use std.array
@@ -21,9 +21,12 @@ type Sizes = {
   sides: array.Array<i64, geo.Square.SIDES>,
   corners: array.Array<i64, geo.Square.CORNERS>,
   parts: array.Array<i64, geo.Square.PARTS>,
+  sum: array.Array<i64, SUM>,
 }
 
+const SUM: i64 = geo.Square.SIDES + geo.Square.PARTS
+
 fn main() / io {
-  let s = Sizes { sides: array.fill(0), corners: array.fill(0), parts: array.fill(0) }
-  print("{s.sides.len()} {s.corners.len()} {s.parts.len()}")
+  let s = Sizes { sides: array.fill(0), corners: array.fill(0), parts: array.fill(0), sum: array.fill(0) }
+  print("{s.sides.len()} {s.corners.len()} {s.parts.len()} {s.sum.len()}")
 }

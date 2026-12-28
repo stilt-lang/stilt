@@ -17,7 +17,7 @@ const KEYWORDS: [Entry; 51] = [
     (
         "const",
         "const NAME: Type = value",
-        "Declares a constant. Its name is uppercase, its type is required, and its value is a constant expression, built only from literals, unary `-`, other constants, and tuples, lists, records and variants of those (declarations.constant-declarations and declarations.constant-expressions).",
+        "Declares a constant. Its name is uppercase, its type is required, and its value is a constant expression, built only from literals, unary `-`, the integer operators, other constants, and tuples, lists, records and variants of those (declarations.constant-declarations and declarations.constant-expressions).",
     ),
     (
         "fn",

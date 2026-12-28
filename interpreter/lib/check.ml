@@ -13,6 +13,7 @@ module A = Tast
 open Check_state
 open Check_bodies
 open Check_constants
+module C = Constant_arithmetic
 
 (* What checking the program has found so far, latest first. *)
 type found = {
@@ -33,6 +34,8 @@ type found = {
   mutable properties : A.property list;
   mutable valued : (constant * Hir.module_ * Ast.loc * constant list) list;
       (* The constants that have values, for [constant_cycles]. *)
+  mutable computed : C.entry list;
+      (* The constants, for their integer operators. *)
 }
 
 (* Records the errors of the body known by [at]. A function's has the E0502 of
@@ -61,6 +64,11 @@ let function_body ?(bounds = []) ?self ?owner env found (m : Hir.module_) s
 let constant ?bounds ?self env found m (c : Hir.const_decl) value key =
   let value, named, es = check_constant ?bounds ?self env m c value in
   collect found m ~at:c.name.loc es;
+  Option.iter
+    (fun key ->
+      let entry = { C.key = C.Named key; module_ = m; value } in
+      found.computed <- entry :: found.computed)
+    key;
   (match (value, key) with
   | (Code _ | Broken), Some key ->
       found.valued <- (key, m, c.name.loc, named) :: found.valued
@@ -106,6 +114,9 @@ let default_members env found m trait members =
                 ((trait, f.name.desc), def) :: found.default_methods
           | Const ({ value = Some value; _ } as c) ->
               let def = constant ~bounds ~self env found m c value None in
+              let key = C.Default (trait, c.name.desc) in
+              found.computed <-
+                { key; module_ = m; value = def } :: found.computed;
               found.default_constants <-
                 ((trait, c.name.desc), def) :: found.default_constants
           | Fn { body = None; _ }
@@ -198,35 +209,48 @@ let check_impl env found (m : Hir.module_) (impl : Hir.impl_decl Hir.node) =
       | Type _ | Trait _ | Test _ | Effect _ -> ())
     i.members
 
+let nothing_found kept =
+  {
+    kept;
+    bodies = [];
+    std_errors = [];
+    functions = [];
+    members = [];
+    impl_methods = [];
+    default_methods = [];
+    default_constants = [];
+    constants = [];
+    member_constants = [];
+    impl_constants = [];
+    tests = [];
+    examples = [];
+    properties = [];
+    valued = [];
+    computed = [];
+  }
+
+(* The constants of [defs], one of [faults] as broken: its value is computed no more. *)
+let sound faults key defs =
+  List.rev_map
+    (fun (name, def) ->
+      let faulty = List.exists (fun (k, _, _) -> k = key name) faults in
+      (name, if faulty then A.Broken else def))
+    defs
+
 let check ?(kept = fun ~file:_ _ -> None) env (program : Hir.program) =
-  let found =
-    {
-      kept;
-      bodies = [];
-      std_errors = [];
-      functions = [];
-      members = [];
-      impl_methods = [];
-      default_methods = [];
-      default_constants = [];
-      constants = [];
-      member_constants = [];
-      impl_constants = [];
-      tests = [];
-      examples = [];
-      properties = [];
-      valued = [];
-    }
-  in
+  let found = nothing_found kept in
   List.iter
     (fun (m : Hir.module_) ->
       List.iter (check_decl env found m) m.decls;
       List.iter (check_impl env found m) m.impls)
     program;
+  let faults = C.faults (List.rev found.computed) in
+  let sound key = sound faults key in
   let std_cycles, cycles =
     List.partition
       (fun ((m : Hir.module_), _) -> m.std)
-      (constant_cycles (List.rev found.valued))
+      (constant_cycles (List.rev found.valued)
+      @ List.map (fun (_, m, d) -> (m, d)) faults)
   in
   found.std_errors <- List.map snd std_cycles @ found.std_errors;
   if found.std_errors <> [] then
@@ -238,10 +262,17 @@ let check ?(kept = fun ~file:_ _ -> None) env (program : Hir.program) =
       members = List.rev found.members;
       impl_methods = List.rev found.impl_methods;
       default_methods = List.rev found.default_methods;
-      default_constants = List.rev found.default_constants;
-      constants = List.rev found.constants;
-      member_constants = List.rev found.member_constants;
-      impl_constants = List.rev found.impl_constants;
+      default_constants =
+        sound (fun (t, name) -> C.Default (t, name)) found.default_constants;
+      constants = sound (fun c -> C.Named (Global c)) found.constants;
+      member_constants =
+        sound
+          (fun (t, name) -> C.Named (Assoc (t, name)))
+          found.member_constants;
+      impl_constants =
+        sound
+          (fun (t, owner, name) -> C.Named (Of_impl (t, owner, name)))
+          found.impl_constants;
       tests = List.rev found.tests;
       examples = List.rev found.examples;
       properties = List.rev found.properties;

@@ -1,0 +1,11 @@
+── CONSTANT THAT HAS NO VALUE ── E0355_operand_whose_constant_panics.lt:3:18  [E0355]
+
+Computing this constant panics, as a unary `-` that overflows does, so this
+operand has no value:
+
+  3 │ const NEXT: i8 = HIGHEST - 1
+    │                  ^^^^^^^
+
+A constant's integer operators are computed while the program is checked, so
+each result must fit the constant's type. Give the constant a wider type, or
+change its operands.

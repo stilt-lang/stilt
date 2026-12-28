@@ -1,8 +1,8 @@
-const SIDES: i64 = 4
+const SIDES: i64 = 2 + 2
 
 pub type Square = { width: i64 }
 
 impl Square {
   const CORNERS: i64 = 4
-  pub const EDGES: i64 = SIDES
+  pub const EDGES: i64 = SIDES * 1
 }

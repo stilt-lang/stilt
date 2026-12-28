@@ -1,0 +1,57 @@
+//~ rule: declarations.constant-arithmetic, declarations.constant-evaluation
+
+// The program uses none of these constants, and each operation that would panic is an error.
+const SUM: u8 = 200 + 100 //~ ERROR E0355
+const DIFFERENCE: u8 = 3 - 4 //~ ERROR E0355
+const PRODUCT: i64 = 9223372036854775807 * 2 //~ ERROR E0355
+const QUOTIENT: i64 = 1 / 0 //~ ERROR E0355
+const REMAINDER: i64 = 1 % 0 //~ ERROR E0355
+const NO_QUOTIENT: i8 = -128 / -1 //~ ERROR E0355
+const NO_REMAINDER: i8 = -128 % -1 //~ ERROR E0355
+const TOO_FAR: i32 = 1 << 32 //~ ERROR E0355
+const BACKWARDS: i32 = 1 >> -1 //~ ERROR E0355
+
+const AMOUNT: i8 = -1
+const BY_AMOUNT: i64 = 1 << AMOUNT //~ ERROR E0355
+
+// A unary `-` that is in no operand panics where the program first uses its constant, and so is
+// no error here. In an operand, it is one.
+const LOWEST: i8 = -128
+const NEGATED: i8 = -LOWEST
+const IN_OPERAND: i8 = 0 + -LOWEST //~ ERROR E0355
+const DEEPER: i8 = !(-LOWEST) //~ ERROR E0355
+
+// So is an operand that names a constant whose first use panics.
+const OF_NEGATED: i8 = NEGATED + 1 //~ ERROR E0355
+const OF_NOTHING: i8 = -NEGATED
+
+// Only the first operation that panics, in evaluation order, is an error.
+const SEVERAL: List<i64> = [
+  1 + 1,
+  2 * (3 / 0), //~ ERROR E0355
+  4 / 0,
+]
+const INNER_FIRST: u8 = (250 + 10) + //~ ERROR E0355
+  (1 / 0)
+
+const PARTS: (u8, Option<u8>) = (1, Some(255 + 1)) //~ ERROR E0355
+
+// A constant with an error gives no second one where another names it.
+const OF_ERROR: u8 = SUM + 1
+const OF_BROKEN: i64 = MISSING + 1 //~ ERROR E0211
+
+type Page = { at: i64 }
+
+impl Page {
+  const SIZE: i32 = 1 << 31 + 1 //~ ERROR E0355
+}
+
+trait Sized {
+  const BITS: u8 = 128 * 2 //~ ERROR E0355
+}
+
+impl Sized for Page {
+  const BITS: u8 = 0 - 1 //~ ERROR E0355
+}
+
+fn main() {}

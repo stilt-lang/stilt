@@ -1,6 +1,6 @@
-//~ rule: generics.value-arguments, generics.constant-arguments, traits.trait-constants
+//~ rule: generics.value-arguments, generics.constant-arguments, traits.trait-constants, declarations.constant-arithmetic
 //~ stdout:
-//~ | 4 4 8 1
+//~ | 4 8 8 5
 
 use std.array
 
@@ -13,7 +13,7 @@ type Square = { width: i64 }
 
 impl Square {
   const EXTRA: i64 = 1
-  const SAME: i64 = Self.EXTRA
+  const SIDES_AND_ONE: i64 = Self.EXTRA + Square.SIDES
 }
 
 impl Sided for Square {
@@ -22,13 +22,13 @@ impl Sided for Square {
 
 // A trait's constant named on a type has the value of the type's impl, or the trait's default.
 const SIDES: i64 = Square.SIDES
-const CORNERS: i64 = Square.CORNERS
+const DOUBLE: i64 = Square.CORNERS * 2
 
 type Sizes = {
   one: array.Array<i64, SIDES>,
-  two: array.Array<i64, CORNERS>,
+  two: array.Array<i64, DOUBLE>,
   three: array.Array<i64, 8>,
-  four: array.Array<i64, Square.SAME>,
+  four: array.Array<i64, Square.SIDES_AND_ONE>,
 }
 
 fn main() / io {

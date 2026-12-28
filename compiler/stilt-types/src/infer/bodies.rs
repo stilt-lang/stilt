@@ -125,31 +125,6 @@ fn is_hole(body: &hir::Body) -> bool {
     matches!(&body.value, BodyValue::Expr(e) if e.kind == ExprKind::Hole)
 }
 
-/// declarations.constant-expressions: the first part of a constant's value, in evaluation order,
-/// that a constant expression can't hold. A trait's constant, which `constant` tells, is read as a
-/// constant is (traits.trait-constants), though a use of it calls the impl's member.
-fn non_constant<'e>(
-    e: &'e tast::Expr,
-    constant: &dyn Fn(&tast::Callee) -> bool,
-) -> Option<&'e tast::Expr> {
-    use tast::ExprKind as E;
-    let each = |es: &'e [tast::Expr]| es.iter().find_map(|e| non_constant(e, constant));
-    match &e.kind {
-        E::Int(_)
-        | E::Float(_)
-        | E::Str(_)
-        | E::Bool(_)
-        | E::Constant(_)
-        | E::MemberConstant(..)
-        | E::Error => None,
-        E::Call(callee, _, args, _) if args.is_empty() && constant(callee) => None,
-        E::Unary(hir::UnaryOp::Neg, operand) => non_constant(operand, constant),
-        E::Tuple(es) | E::List(es) | E::Construct(_, _, es) => each(es),
-        E::Record(_, _, fields) => fields.iter().find_map(|(_, e)| non_constant(e, constant)),
-        _ => Some(e),
-    }
-}
-
 impl State<'_> {
     /// The elaboration of a body of this kind, of a module of the standard library if `std`,
     /// and what it performs if it is a test's or a doc example.
@@ -356,21 +331,5 @@ impl State<'_> {
             ..tested
         };
         (code, tested)
-    }
-
-    fn constant(&mut self, body: &hir::Body, ty: &hir::Ty, value: &hir::Expr) -> Definition<Code> {
-        let ty = Ty::from_hir(ty, None);
-        let mut cx = Cx::new(ty.clone());
-        let mut v = self.check(&mut cx, &ty, value);
-        self.finish();
-        if let Some(part) = non_constant(&v, &|c| self.is_trait_constant(c)) {
-            let message = "a constant's value is built only from literals, constants, tuples, \
-                           lists, records and variants";
-            self.error(codes::E0326, part.at, message.to_owned());
-        }
-        self.outcome(body, |f| {
-            f.expr(&mut v);
-            Code::Expr(Box::new(v))
-        })
     }
 }

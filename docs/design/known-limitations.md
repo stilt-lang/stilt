@@ -25,7 +25,7 @@ This page lists what this release of Stilt doesn't do yet, or does only within a
 
 ## The language
 
-- **Value arguments** are never computed: `Array<T, n>` is a type, and `Array<T, n + 1>` is a syntax error ([generics.value-arguments](../../reference/07-types.md#generics.value-arguments)). A function that grows an array returns a `List`, or takes the larger size as a value parameter of its own.
+- **Value arguments** are never computed: `Array<T, n>` is a type, and `Array<T, n + 1>` is a syntax error ([generics.value-arguments](../../reference/07-types.md#generics.value-arguments)). A size that depends on constants alone is a constant of its own, as `const CELLS: i64 = ROWS * COLS`. A function that grows an array returns a `List`, or takes the larger size as a value parameter of its own.
 - **Libraries.** Each Stilt library holds a runtime of its own, so two libraries in one C program share no heap, no tasks and no values but those C carries ([c.library-names](../../reference/20-builds.md#c.library-names)). Stilt libraries share no stable calling convention but their exported C functions.
 
 ## Tools

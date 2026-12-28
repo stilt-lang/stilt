@@ -52,6 +52,8 @@ In the standard library's sources, the same `?` marks the native items that each
 
 ## Constants
 
-A constant's value is a constant expression ([declarations.constant-expressions](../10-declarations.md#declarations.constant-expressions)), built from literals, structures and other constants. It is computed at its first use ([declarations.constant-evaluation](../10-declarations.md#declarations.constant-evaluation)). The one way it can fail, a unary `-` that overflows, then fails where the program first needs it, and a constant that the program never uses never fails.
+A constant's value is a constant expression ([declarations.constant-expressions](../10-declarations.md#declarations.constant-expressions)), built from literals, structures, other constants and the integer operators. It is computed at its first use ([declarations.constant-evaluation](../10-declarations.md#declarations.constant-evaluation)). The one way it can fail, a unary `-` that overflows, then fails where the program first needs it, and a constant that the program never uses never fails.
+
+The integer operators are computed in the check ([declarations.constant-arithmetic](../10-declarations.md#declarations.constant-arithmetic)). Without them, a program writes the product of two constants as a number, which nobody updates when one of the two changes. An operation that would panic is an error there, used or not, since its operands are all known. A unary `-` outside them keeps its rule, because programs that never use such a constant already run. Floats stay out, since no value argument is one. So do calls: what a function computes would then be part of every type that names the constant.
 
 A constant's type is written, as a function's signature is, so a body that uses it never depends on the inference of its value.

@@ -10,13 +10,21 @@ open Check_bodies
 
 (* declarations.constant-expressions: the first part of a constant's value, in evaluation
    order, that a constant expression can't hold. *)
-let rec non_constant (e : A.expr) =
-  let first = List.find_map non_constant in
+let rec non_constant ?(operand = false) (e : A.expr) =
+  let first = List.find_map (non_constant ~operand) in
   match e.desc with
+  (* declarations.constant-arithmetic: a trait's constant has a value for each
+     impl, so an operand names it on a type that is known. *)
+  | Trait_constant (_, _, ty) when operand -> (
+      match T.resolve ty with Con _ | Error -> None | _ -> Some e)
+  | _ when Constant_arithmetic.is_operation e ->
+      List.find_map
+        (non_constant ~operand:true)
+        (Constant_arithmetic.operands e)
   | Int _ | Float _ | Str _ | Bool _ | Constant _ | Member_constant _
   | Trait_constant _ | Error ->
       None
-  | Unary (Neg, operand) -> non_constant operand
+  | Unary (Neg, x) -> non_constant ~operand x
   | Tuple es | List es | Construct (_, _, es) -> first es
   | Record (_, _, fields) -> first (List.map snd fields)
   | _ -> Some e
@@ -51,7 +59,7 @@ let check_constant ?(bounds = []) ?self env m (c : Hir.const_decl)
         | Some part ->
             error st Code.e0326 part.loc
               "a constant's value is built only from literals, constants, \
-               tuples, lists, records and variants");
+               integer operators, tuples, lists, records and variants");
         outcome st ~at:c.name.loc (fun () -> zonk_expr v)
   in
   (value, st.constants, st.errors)

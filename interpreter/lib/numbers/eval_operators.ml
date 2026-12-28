@@ -6,20 +6,10 @@ open Eval_types
 
 let truth = function Bool b -> b | _ -> invalid_arg "Eval_operators.truth"
 
-let int_operator : Ast.binary -> Ints.kind -> int64 -> int64 -> int64 = function
-  | Add -> Ints.add
-  | Sub -> Ints.sub
-  | Mul -> Ints.mul
-  | Div -> Ints.div
-  | Rem -> Ints.rem
-  | Add_wrap -> Ints.add_wrap
-  | Sub_wrap -> Ints.sub_wrap
-  | Mul_wrap -> Ints.mul_wrap
-  | Bit_and -> fun _ -> Ints.logand
-  | Bit_or -> fun _ -> Ints.logor
-  | Bit_xor -> fun _ -> Ints.logxor
-  | Shl | Shr | Eq | Ne | Lt | Le | Gt | Ge | And | Or ->
-      invalid_arg "Eval_operators.int_operator"
+let int_operator op k x y =
+  match Int_operators.same_type op with
+  | Some apply -> apply k x y
+  | None -> invalid_arg "Eval_operators.int_operator"
 
 let float_operator : Ast.binary -> float -> float -> float = function
   | Add -> ( +. )
@@ -44,11 +34,9 @@ let shift fr loc (op : Ast.binary) ty ~amount a b =
     | Integer by -> by
     | _ -> invalid_arg "Eval_operators.shift"
   in
-  match (numeric ty, op, a, b) with
-  | Integer k, Shl, Int x, Int n ->
-      guard fr loc (fun () -> Int (Ints.shift_left k ~by x n))
-  | Integer k, Shr, Int x, Int n ->
-      guard fr loc (fun () -> Int (Ints.shift_right k ~by x n))
+  match (numeric ty, Int_operators.shift op, a, b) with
+  | Integer k, Some apply, Int x, Int n ->
+      guard fr loc (fun () -> Int (apply k ~by x n))
   | _ -> invalid_arg "Eval_operators.shift"
 
 let unary fr loc (op : Ast.unary) ty v =

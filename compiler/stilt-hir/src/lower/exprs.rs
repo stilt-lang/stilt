@@ -360,7 +360,7 @@ fn literal(l: &ast::Literal) -> ExprKind {
     }
 }
 
-fn binary_op(kind: K) -> Option<BinaryOp> {
+pub(crate) fn binary_op(kind: K) -> Option<BinaryOp> {
     use BinaryOp as B;
     Some(match kind {
         K::PLUS => B::Add,

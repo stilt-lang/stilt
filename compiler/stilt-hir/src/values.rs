@@ -6,7 +6,9 @@
 //! computed from its syntax, through the scopes of the modules whose constants it names, and never
 //! from their resolved bodies: the resolution of a module that names another's constant in a type
 //! then depends only on that constant's text. The computation is no use of the constant's value, so
-//! a run still evaluates it at its first use (declarations.constant-evaluation).
+//! a run still evaluates it at its first use (declarations.constant-evaluation). Type checking
+//! reads the values of the constants that an integer operator's operands name in the same way
+//! (declarations.constant-arithmetic).
 
 #![expect(
     clippy::drop_non_drop,
@@ -14,13 +16,17 @@
               nothing to free"
 )]
 
+mod arithmetic;
+mod expanded;
 mod find;
 mod parts;
 
 use stilt_db::{Db, Program};
 
-use crate::hir::{Item, Name, Value};
+use crate::hir::{BinaryOp, Item, Name, Value};
 
+pub use arithmetic::{Fault, IntType, is_integer_operator};
+pub use expanded::expanded_value;
 pub use find::{Named, member_constant};
 use find::{Source, named, names_type, source};
 use parts::Part;
@@ -82,20 +88,16 @@ pub fn const_value(db: &dyn Db, program: Program, constant: Constant) -> ConstVa
         return ConstValue::Unknown;
     };
     let ty = source.declared.ty;
-    if int_range(&ty).is_none() && &*ty != "bool" {
+    if IntType::of(&ty).is_none() && &*ty != "bool" {
         return other_type(db, program, &source);
     }
     let eval = Eval {
         db,
         program,
         source,
+        expanded: false,
     };
-    match eval.value(ty, &eval.source.declared.value) {
-        Computed::Value(v) => ConstValue::Value(ty, v),
-        Computed::Panics => ConstValue::Panics(ty),
-        Computed::Written => ConstValue::Written(ty),
-        Computed::Unknown => ConstValue::Unknown,
-    }
+    eval.computed(ty, &eval.source.declared.value)
 }
 
 /// A constant whose type isn't one of a value parameter, or one whose type has an error.
@@ -120,14 +122,21 @@ fn no_value(_: &dyn Db, _: salsa::Id, _: Program, _: Constant) -> ConstValue {
 }
 
 /// The value of a literal constant, the number it stands for wherever it is named
-/// (facts.known-signs): a constant written as an integer literal, with or without a `-` directly
-/// before it.
+/// (facts.known-signs): a constant of a module or of an inherent impl, written as an integer
+/// literal, with or without a `-`, or by the integer operators from those and from other literal
+/// constants.
 // Salsa takes a query's key by value.
 #[allow(clippy::needless_pass_by_value)]
 #[salsa::tracked(cycle_result = no_literal)]
 pub fn literal_value(db: &dyn Db, program: Program, constant: Constant) -> Option<i128> {
     let source = source(db, program, constant.clone())?;
-    if !matches!(source.declared.value, Part::Int(_)) {
+    let eval = Eval {
+        db,
+        program,
+        source,
+        expanded: false,
+    };
+    if !eval.is_literal(&eval.source.declared.value, false) {
         return None;
     }
     match const_value(db, program, constant) {
@@ -151,41 +160,135 @@ enum Computed {
     Unknown,
 }
 
+impl Computed {
+    fn int(n: Result<i128, Fault>) -> Self {
+        n.map_or(Self::Unknown, |n| Self::Value(Value::Int(n)))
+    }
+}
+
 /// The computation of a constant's value, where it is declared.
 struct Eval<'a> {
     db: &'a dyn Db,
     program: Program,
     source: Source,
+    /// Whether macros' uses are expanded, in the constants that the value names too.
+    expanded: bool,
 }
 
 impl Eval<'_> {
-    /// The value of `part`, of the type named `ty`.
-    fn value(&self, ty: Name, part: &Part) -> Computed {
-        match (part, int_range(&ty)) {
-            (Part::Int(n), Some((low, high))) if low <= *n && *n <= high => {
+    /// What computing `part`, the value of a constant of the type named `ty`, gives.
+    fn computed(&self, ty: Name, part: &Part) -> ConstValue {
+        match self.value(ty, part, false) {
+            Computed::Value(v) => ConstValue::Value(ty, v),
+            Computed::Panics => ConstValue::Panics(ty),
+            Computed::Written => ConstValue::Written(ty),
+            Computed::Unknown => ConstValue::Unknown,
+        }
+    }
+
+    /// The value of `part`, of the type named `ty`. `operand` tells whether it is in an operand
+    /// of an integer operator, where whatever panics is an error
+    /// (declarations.constant-arithmetic).
+    fn value(&self, ty: Name, part: &Part, operand: bool) -> Computed {
+        match (part, IntType::of(&ty)) {
+            (Part::Int(n), Some(t)) if (t.range().0..=t.range().1).contains(n) => {
                 Computed::Value(Value::Int(*n))
             }
             (Part::Bool(b), None) if &*ty == "bool" => Computed::Value(Value::Bool(*b)),
-            (Part::Neg(x), Some((low, high))) => match self.value(ty, x) {
-                Computed::Value(Value::Int(n)) if low <= -n && -n <= high => {
-                    Computed::Value(Value::Int(-n))
-                }
-                Computed::Value(_) => Computed::Panics,
+            (Part::Neg(x), Some(t)) => match self.value(ty, x, operand) {
+                Computed::Value(Value::Int(n)) => match t.negated(n) {
+                    Err(_) if !operand => Computed::Panics,
+                    negated => Computed::int(negated),
+                },
                 other => other,
             },
-            (Part::Path(path), _) => {
-                let Some(constant) = self.named(path) else {
+            (Part::Not(x), Some(t)) => match self.value(ty, x, true) {
+                Computed::Value(Value::Int(n)) => Computed::int(Ok(t.complement(n))),
+                Computed::Written => Computed::Written,
+                _ => Computed::Unknown,
+            },
+            (Part::Binary(op, operands), Some(t)) => {
+                let (x, y) = &**operands;
+                let amount = matches!(op, BinaryOp::Shl | BinaryOp::Shr);
+                let by = if amount { self.own_type(y) } else { ty };
+                match (self.value(ty, x, true), self.value(by, y, true)) {
+                    (Computed::Value(Value::Int(left)), Computed::Value(Value::Int(right))) => t
+                        .operate(*op, left, right)
+                        .map_or(Computed::Unknown, Computed::int),
+                    (Computed::Written, Computed::Value(_) | Computed::Written)
+                    | (Computed::Value(_), Computed::Written) => Computed::Written,
+                    _ => Computed::Unknown,
+                }
+            }
+            (Part::Path(_) | Part::Constant(_), _) => {
+                let Some(constant) = self.constant(part) else {
                     return Computed::Unknown;
                 };
-                match const_value(self.db, self.program, constant) {
+                let found = if self.expanded {
+                    expanded_value(self.db, self.program, constant)
+                } else {
+                    const_value(self.db, self.program, constant)
+                };
+                match found {
                     ConstValue::Value(t, v) if *t == ty => Computed::Value(*v),
-                    ConstValue::Panics(t) if *t == ty => Computed::Panics,
+                    ConstValue::Panics(t) if *t == ty && !operand => Computed::Panics,
                     ConstValue::Written(t) if *t == ty => Computed::Written,
                     _ => Computed::Unknown,
                 }
             }
             (Part::Macro, _) => Computed::Written,
             _ => Computed::Unknown,
+        }
+    }
+
+    /// The integer type that a shift's amount has on its own (numbers.shift-amounts): that of
+    /// the first constant it is computed from, or `i64` (numbers.literal-defaults).
+    fn own_type(&self, amount: &Part) -> Name {
+        self.written_type(amount)
+            .unwrap_or_else(|| Name::from("i64"))
+    }
+
+    fn written_type(&self, part: &Part) -> Option<Name> {
+        match part {
+            Part::Path(_) | Part::Constant(_) => {
+                let constant = self.constant(part)?;
+                source(self.db, self.program, constant).map(|s| s.declared.ty)
+            }
+            Part::Neg(x) | Part::Not(x) => self.written_type(x),
+            Part::Binary(BinaryOp::Shl | BinaryOp::Shr, operands) => self.written_type(&operands.0),
+            Part::Binary(_, operands) => self
+                .written_type(&operands.0)
+                .or_else(|| self.written_type(&operands.1)),
+            Part::Int(_) | Part::Bool(_) | Part::Macro | Part::Other => None,
+        }
+    }
+
+    /// Whether `part` is written as a literal constant's value is. `operand` tells whether it is
+    /// in an operand of an integer operator, where it may name another literal constant.
+    fn is_literal(&self, part: &Part, operand: bool) -> bool {
+        match part {
+            Part::Int(_) => true,
+            Part::Neg(x) => matches!(**x, Part::Int(_)) || operand && self.is_literal(x, true),
+            Part::Not(x) => self.is_literal(x, true),
+            Part::Binary(op, operands) => {
+                is_integer_operator(*op)
+                    && self.is_literal(&operands.0, true)
+                    && self.is_literal(&operands.1, true)
+            }
+            Part::Path(path) if operand => self.named(path).is_some_and(|c| {
+                !matches!(c, Constant::OfImpl { .. })
+                    && literal_value(self.db, self.program, c).is_some()
+            }),
+            Part::Path(_) | Part::Constant(_) | Part::Bool(_) | Part::Macro | Part::Other => false,
+        }
+    }
+
+    /// The constant that `part` names.
+    fn constant(&self, part: &Part) -> Option<Constant> {
+        match part {
+            Part::Path(path) => self.named(path),
+            Part::Constant(constant) => Some(constant.clone()),
+            _ => None,
         }
     }
 
@@ -198,18 +301,7 @@ impl Eval<'_> {
 /// The integer types' ranges, by their names.
 #[must_use]
 pub fn int_range(ty: &str) -> Option<(i128, i128)> {
-    let bits = match ty {
-        "i8" | "u8" => 8,
-        "i16" | "u16" => 16,
-        "i32" | "u32" => 32,
-        "i64" | "u64" => 64,
-        _ => return None,
-    };
-    Some(if ty.starts_with('u') {
-        (0, (1i128 << bits) - 1)
-    } else {
-        (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1)
-    })
+    IntType::of(ty).map(IntType::range)
 }
 
 /// The value of an integer literal's text, `_` separators removed, negated if `negative`, or

@@ -27,6 +27,7 @@ use stilt_hir::{body_starts, def_map, module_body, module_hir};
 
 use crate::analyses::implicit::in_place::{self, InPlace};
 use crate::analyses::implicit::{self, Key};
+use crate::constants;
 use crate::infer::{Env, Raised, check_body};
 use crate::owners::{BodyOwner, Place, generic_name as declared_name, owner_of};
 use crate::tast::{Definition, TypedBody};
@@ -170,7 +171,10 @@ fn infer_against(
         renames: &renames,
         kept,
     };
-    let (body, raised, diagnostics) = check_body(env, body, body_kind(owner), module.std);
+    let (mut body, raised, mut diagnostics) = check_body(env, body, body_kind(owner), module.std);
+    if matches!(owner, BodyOwner::Const(..)) {
+        constants::compute(db, program, &mut body, &mut diagnostics);
+    }
     debug_assert!(
         !module.std || diagnostics.is_empty(),
         "the standard library has errors: {diagnostics:?}"

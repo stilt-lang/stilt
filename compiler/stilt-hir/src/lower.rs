@@ -52,6 +52,7 @@ use crate::hir::{
 };
 use crate::scope::{DefMap, Entry, Kind, Module, Scope, module_scope, modules_of};
 
+pub(crate) use exprs::binary_op;
 pub use input::{Input, resolve_input};
 
 /// The resolution of a module: its declarations and bodies, its diagnostics, and where it names
