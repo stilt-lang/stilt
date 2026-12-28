@@ -2,6 +2,15 @@ conformance/builds/fused_counted_panics.lt
 conformance/builds/fused_early_stop.lt
 conformance/builds/fused_first_step_panics.lt
 conformance/builds/fused_second_step_panics.lt
+conformance/builds/kept_check_difference.lt
+conformance/builds/kept_check_divisor_zero.lt
+conformance/builds/kept_check_index_at_length.lt
+conformance/builds/kept_check_index_wraps.lt
+conformance/builds/kept_check_list_assigned.lt
+conformance/builds/kept_check_list_passed.lt
+conformance/builds/kept_check_list_replaced.lt
+conformance/builds/kept_check_negative_index.lt
+conformance/builds/kept_check_remainder_by_zero.lt
 conformance/builds/list_in_an_array_written.lt
 conformance/builds/unfused_both_panic.lt
 conformance/builds/unfused_constant_panics.lt

@@ -1,0 +1,49 @@
+//~ rule: builds.fusion
+//~ run-output: "100 100 100"
+
+// The first loop writes a sum through what the function was lent, or in a record, and the second
+// reads it, so the second must run after the whole of the first, whose sum is 10. As one loop, it
+// would read 1, 3, 6 and 10, and each function would give 65.
+
+type Kept = { count: i64, last: i64 }
+
+fn lent(inout s: i64, xs: List<i64>) -> i64 {
+  var out = []
+  for x in xs {
+    s = s +% x
+    out.push(x)
+  }
+  var t = 0
+  for y in out { t = t +% y *% s }
+  t
+}
+
+fn in_a_record(xs: List<i64>) -> i64 {
+  var kept = Kept { count: 0, last: 0 }
+  var out = []
+  for x in xs {
+    kept.count = kept.count +% x
+    out.push(x)
+  }
+  var t = 0
+  for y in out { t = t +% y *% kept.count }
+  t
+}
+
+fn in_a_lent_record(inout kept: Kept, xs: List<i64>) -> i64 {
+  var out = []
+  for x in xs {
+    kept.count = kept.count +% x
+    out.push(x)
+  }
+  var t = 0
+  for y in out { t = t +% y *% kept.count }
+  t
+}
+
+fn main() / io {
+  let xs = [1, 2, 3, 4]
+  var s = 0
+  var kept = Kept { count: 0, last: 0 }
+  print("{lent(inout s, xs)} {in_a_record(xs)} {in_a_lent_record(inout kept, xs)}")
+}

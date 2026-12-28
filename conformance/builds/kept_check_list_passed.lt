@@ -1,0 +1,26 @@
+//~ rule: builds.dropped-checks
+//~ args: 2
+//~ stdout:
+//~ | start
+//~ panic: bounds
+//~ panic-at: kept_check_list_passed.lt:19:3
+
+// `i` is in bounds of `xs` until the call, which leaves an empty list there, so the test above
+// proves nothing of `xs[i]`.
+
+use std.cli
+
+fn empty(inout xs: List<i64>, n: i64) { if n > 0 { empty(inout xs, n - 1) } else { xs = [] } }
+
+fn picks(ys: List<i64>, i: i64) -> i64 {
+  var xs = ys
+  if i < 0 || i >= xs.len() { return 0 }
+  empty(inout xs, 2)
+  xs[i]
+}
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 0
+  print("start")
+  print("{picks([1, 2, 3], k)}")
+}

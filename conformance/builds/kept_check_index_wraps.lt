@@ -1,0 +1,23 @@
+//~ rule: builds.dropped-checks
+//~ args: 9223372036854775807
+//~ stdout:
+//~ | start
+//~ panic: bounds
+//~ panic-at: kept_check_index_wraps.lt:16:21
+
+// `i` is at least 0, and `i +% 1` isn't for the greatest `i64`, which is below the length too, so
+// the tests above prove nothing of `xs[j]`.
+
+use std.cli
+
+fn picks(xs: List<i64>, i: i64) -> i64 {
+  if i < 0 { return 0 }
+  let j = i +% 1
+  if j < xs.len() { xs[j] } else { 0 }
+}
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 0
+  print("start")
+  print("{picks([1, 2, 3], k)}")
+}

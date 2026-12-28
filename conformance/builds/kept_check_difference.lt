@@ -1,0 +1,18 @@
+//~ rule: builds.dropped-checks
+//~ args: -9223372036854775808
+//~ stdout:
+//~ | start
+//~ panic: overflow
+//~ panic-at: kept_check_difference.lt:12:39
+
+// The least `i64` is below 0 too, and 1 less doesn't fit, so the test proves nothing of `i - 1`.
+
+use std.cli
+
+fn before(i: i64) -> i64 { if i < 0 { i - 1 } else { 0 } }
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 0
+  print("start")
+  print("{before(k)}")
+}
