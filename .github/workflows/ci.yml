@@ -1,8 +1,16 @@
 # What a pull request must pass. Every job calls the recipes of the justfile, which `just ci` runs
-# on one machine: the shards below are the same recipes divided between runners, so the two can't
-# drift. Hosted runners have far fewer cores than a developer's machine, hence the shards. The
-# timing recipes, `latency` and `bench`, run in performance.yml; the recipes that need Docker on
-# a Mac, `cross` and `debuggers`, and the long runs run in nightly.yml.
+# on one machine, so the two can't drift. The timing recipes, `latency` and `bench`, run in
+# performance.yml; the recipes that need Docker on a Mac, `cross` and `debuggers`, and the long
+# runs run in nightly.yml.
+#
+# Three things keep it quick. A tree that passed isn't tested again: the merge queue tests the
+# tree that the pull request tested unless main moved, and main gets the tree that the queue
+# tested. Each system is built once, and the jobs that test it take that build. What the
+# reference interpreter answers is kept from one run to the next, for as long as its binary and
+# the program are the same (tools/runner/src/cache.rs).
+#
+# Not macOS: a hosted Mac takes hours to come, or never does, and a pull request would wait for
+# it. `just ci` on a developer's Mac tests macOS, before a release at least (RELEASING.md).
 
 name: CI
 
@@ -22,20 +30,51 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: '0'
+  # Enough for a panic's backtrace, and quicker to build and to hand to the other jobs.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
-  static:
-    name: Formatting and lints
+  known:
+    name: Tested already?
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tree: ${{ steps.look.outputs.tree }}
+      # The run that passed on this tree, or nothing.
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Look for a run that passed on this tree
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # `passed` leaves an artifact named after the tree. One that a fork's run left counts for
+        # nothing, since a fork may change what this workflow does.
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-$tree&per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not) | .workflow_run
+                   | select(.head_repository_id == .repository_id) | .id] | first // empty') || run=
+          if [ -n "$run" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .path)" \
+            != .github/workflows/ci.yml ]; then run=; fi
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ -n "$run" ]; then said="passed in run $run, so nothing runs again"; else said="is new"; fi
+          echo "The tree $tree $said." | tee -a "$GITHUB_STEP_SUMMARY"
+
+  static:
+    name: Formatting and lints
+    needs: known
+    if: needs.known.outputs.run == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-        with:
-          clang: 'false'
-          cache-key: static
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
           tool: cargo-deny@0.19.1
@@ -43,104 +82,188 @@ jobs:
       - name: Check the dependencies against the RustSec advisories
         run: cargo deny --log-level error check advisories
 
-  shard:
-    name: ${{ matrix.shard.name }} (${{ matrix.os }})
-    if: ${{ !github.event.repository.private }}
+  build:
+    name: build ${{ matrix.what }} (${{ matrix.os }})
+    needs: known
+    if: needs.known.outputs.run == ''
     runs-on: ${{ matrix.os }}
-    # A run with no cache builds everything before the first recipe; it must still finish, since
-    # only a finished run on main saves the caches.
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        what: [debug, release]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          save-tools: ${{ matrix.what == 'debug' }}
+      - uses: ./.github/actions/build
+        with:
+          what: ${{ matrix.what }}
+          # The system last: `build-*-ubuntu-24.04` then names no build of `ubuntu-24.04-arm`.
+          artifact: build-${{ matrix.what }}-${{ matrix.os }}
+
+  # The recipes whose answer may depend on the processor run on both, as the compiler makes code
+  # for each. The others compare what the two implementations say of a program, or test tools:
+  # they run on arm64, whose runners are the quicker, and each night on x86-64 (nightly.yml).
+  recipes:
+    name: ${{ matrix.name }} (${{ matrix.os }})
+    needs: [known, build]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # Not macOS: a hosted Mac takes hours to come, or never does, and a pull request would wait
-        # for it. `just ci` on a developer's Mac tests macOS, before a release at least (RELEASING.md).
         os: [ubuntu-24.04, ubuntu-24.04-arm]
-        shard:
-          - name: unit tests
-            recipes: test formatter facts holes alternatives diagnostics diagnostics-tokens
-            release: false
-          - name: conformance
-            recipes: conformance guide examples coverage site
-            release: false
-          - name: compiler agrees
-            recipes: parse check grammar ports
-            release: false
+        name: [runs, built programs, differential 1, differential 2, differential 3]
+        include:
           - name: runs
-            recipes: run
-            release: false
-          - name: differential
-            recipes: differential
-            release: true
-          - name: generated programs
-            recipes: generated mutated stress
-            release: false
-          - name: scale and memory
-            recipes: scale memory
-            release: true
+            recipes: just run-in-memory && just ports
+          - name: built programs
+            recipes: just run-built
+          # The 5,000 programs of `just differential`, a third to each.
+          - name: differential 1
+            recipes: just differential 1700 1 25
+          - name: differential 2
+            recipes: just differential 1700 1701 25
+          - name: differential 3
+            recipes: just differential 1600 3401 25
+          - name: suite agrees
+            os: ubuntu-24.04-arm
+            recipes: just parse && just check-suite && just coverage && just examples && just scale
+          - name: generated agree
+            os: ubuntu-24.04-arm
+            recipes: just check-generated && just mutated && just stress
+          - name: conformance
+            os: ubuntu-24.04-arm
+            recipes: just conformance && just guide && just generated
+          - name: grammar and memory
+            os: ubuntu-24.04-arm
+            recipes: just grammar && just memory
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          cargo: 'false'
+      - uses: ./.github/actions/built
+        with:
+          artifacts: build-*-${{ matrix.os }}
+      - name: Restore the interpreter's answers
+        id: answers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/interpreter-cache
+          key: answers-${{ matrix.os }}-${{ hashFiles('interpreter/**', 'std/**') }}-${{ matrix.name }}-${{ github.run_id }}
+          restore-keys: |
+            answers-${{ matrix.os }}-${{ hashFiles('interpreter/**', 'std/**') }}-${{ matrix.name }}-
+            answers-${{ matrix.os }}-${{ hashFiles('interpreter/**', 'std/**') }}-all-
+      - name: Run the recipes
+        env:
+          RECIPES: ${{ matrix.recipes }}
+        run: bash -euo pipefail -c "$RECIPES"
+      - name: Keep the interpreter's answers for this pull request
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/interpreter-cache
+          key: ${{ steps.answers.outputs.cache-primary-key }}
+      - name: Pack them for main
+        run: |
+          mkdir -p target/interpreter-cache
+          tar --zstd -cf "$RUNNER_TEMP/answers.tar.zst" target/interpreter-cache
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: answers-${{ matrix.name }}-${{ matrix.os }}
+          path: ${{ runner.temp }}/answers.tar.zst
+          compression-level: 0
+          retention-days: 7
+      - name: Keep the logs of a failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ matrix.name }}-${{ matrix.os }}
+          path: target/*-logs
+          if-no-files-found: ignore
+
+  tests:
+    name: unit tests (${{ matrix.os }})
+    needs: known
+    if: needs.known.outputs.run == ''
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The unit tests compare what only a January release changes with the last release's
           # tag (versions.unicode-kept, versions.formatting-kept), which a checkout of one
           # commit doesn't have.
-          fetch-depth: ${{ matrix.shard.name == 'unit tests' && '0' || '1' }}
+          fetch-depth: 0
       - uses: ./.github/actions/setup
         with:
-          cache-key: ${{ matrix.os }}-${{ matrix.shard.release }}
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
+          debugger: 'true'
+      - uses: ./.github/actions/build
+        with:
+          what: tests
+      # `diagnostics` isn't here: its snapshots are among the tests of `test`.
+      - run: just test formatter facts holes alternatives diagnostics-tokens
+        env:
+          STILT_BUILT: '1'
+
+  site:
+    name: website
+    needs: [known, build]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/built
+        with:
+          artifacts: build-debug-ubuntu-24.04-arm
       # The website builds with Astro, which needs a newer Node than the runners hold.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: ${{ contains(matrix.shard.recipes, 'site') }}
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: site/package-lock.json
-      - name: Build everything once
-        run: |
-          just build
-          if [ "${{ matrix.shard.release }}" = true ]; then cargo build --release --workspace; fi
-      - name: Run the recipes
-        env:
-          # The build above is the only one, as in `just ci`.
-          STILT_BUILT: '1'
-        # One recipe at a time, as `just ci` runs them: given at once, the words after a recipe
-        # with parameters, such as `generated`, would be its arguments.
-        run: for recipe in ${{ matrix.shard.recipes }}; do just "$recipe"; done
-      - name: Keep the logs of a failure
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: logs-${{ matrix.shard.recipes }}-${{ matrix.os }}
-          path: target/*-logs
-          if-no-files-found: ignore
+      - run: just site
 
   formal:
     name: Lean model
-    if: ${{ !github.event.repository.private }}
+    needs: known
+    if: needs.known.outputs.run == ''
     runs-on: ubuntu-24.04
-    # With no Lake cache the whole model builds, 458 modules on four cores; once saved, only
-    # what changed.
+    # With no build of the model to start from, all of its modules build on four cores.
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # `just formal` builds first, and the build assembles the toolchain, which links the pinned clang.
       - uses: ./.github/actions/setup
+        id: setup
         with:
           lean: 'true'
-          cache-key: formal
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
-      - run: just build
+      - uses: ./.github/actions/build
+        with:
+          what: interpreter
       - name: Build the model
         run: cd formal && lake build --wfail Stilt stilt-model stilt-syntax
-      - name: Keep the model's build for the next run
+      # As soon as it is built, so that a run that fails later leaves it to the next one.
+      - name: Keep the model's build for this pull request
+        if: github.event_name == 'pull_request' && steps.setup.outputs.lean-cached != 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.elan
             formal/.lake
-          key: lake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('formal/lean-toolchain', 'formal/lake-manifest.json') }}-${{ github.sha }}
+          key: ${{ steps.setup.outputs.lean-key }}
       - run: just formal
+        env:
+          STILT_BUILT: '1'
 
   change-file:
     name: Change file
@@ -170,19 +293,93 @@ jobs:
     name: CI passed
     # The one check that branch protection and the merge queue require.
     if: ${{ always() && !github.event.repository.private }}
-    needs: [static, shard, formal, change-file]
+    needs: [known, static, build, recipes, tests, site, formal, change-file]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Fail unless every job passed or was skipped
+      - name: Fail unless every job passed, or its tree had passed before
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          KNOWN: ${{ needs.known.result }}
+          RUN: ${{ needs.known.outputs.run }}
+          CHANGE_FILE: ${{ needs.change-file.result }}
+          RESULTS: ${{ needs.static.result }} ${{ needs.build.result }} ${{ needs.recipes.result }} ${{ needs.tests.result }} ${{ needs.site.result }} ${{ needs.formal.result }}
         run: |
-          echo "$RESULTS"
-          # A job that no machine took is `abandoned`, so only the words that are fine pass.
-          for result in $RESULTS; do
-            case $result in
-              success | skipped) ;;
-              *) exit 1 ;;
-            esac
-          done
+          echo "known: $KNOWN $RUN; change file: $CHANGE_FILE; the others: $RESULTS"
+          [ "$KNOWN" = success ] || exit 1
+          case $CHANGE_FILE in success | skipped) ;; *) exit 1 ;; esac
+          # A job is skipped only when the tree is known, or when one that it needs failed.
+          if [ -n "$RUN" ]; then wanted=skipped; else wanted=success; fi
+          for result in $RESULTS; do [ "$result" = "$wanted" ] || exit 1; done
+      - name: Leave the tree's name, for `known`
+        if: needs.known.outputs.run == ''
+        run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/passed"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.known.outputs.run == ''
+        with:
+          name: passed-${{ needs.known.outputs.tree }}
+          path: ${{ runner.temp }}/passed
+          overwrite: true
+
+  # A run sees only the caches of its own branch and of main, so main keeps those that every pull
+  # request starts from. Each is made again only when what it holds changed.
+  caches:
+    name: caches (${{ matrix.os }})
+    needs: known
+    if: github.event_name == 'push'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        id: setup
+        with:
+          save-tools: 'true'
+          save-cargo: 'true'
+          lean: ${{ matrix.os == 'ubuntu-24.04' }}
+      - name: Take the interpreter's answers from the run that tested this tree
+        if: needs.known.outputs.run != ''
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ needs.known.outputs.run }}
+          github-token: ${{ github.token }}
+          pattern: answers-*-${{ matrix.os }}
+          path: ${{ runner.temp }}/answers
+      - name: Put them together
+        id: answers
+        run: |
+          mkdir -p "$RUNNER_TEMP/answers"
+          find "$RUNNER_TEMP/answers" -name '*.tar.zst' -print0 | xargs -0 -r -n 1 tar --zstd -xf
+          if [ -d target/interpreter-cache ]; then echo "some=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Keep the interpreter's answers
+        if: steps.answers.outputs.some == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/interpreter-cache
+          key: answers-${{ matrix.os }}-${{ hashFiles('interpreter/**', 'std/**') }}-all-${{ github.run_id }}
+      - name: Build the model
+        if: matrix.os == 'ubuntu-24.04' && steps.setup.outputs.lean-cached != 'true'
+        run: cd formal && lake build --wfail Stilt stilt-model stilt-syntax
+      - name: Keep the model's build
+        if: matrix.os == 'ubuntu-24.04' && steps.setup.outputs.lean-cached != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.elan
+            formal/.lake
+          key: ${{ steps.setup.outputs.lean-key }}
+      - name: Build every dependency, for the setup to keep
+        if: steps.setup.outputs.cargo-cached != 'true'
+        run: |
+          just build
+          cargo test --workspace --tests --no-run
+          cargo clippy --workspace --all-targets
+          cargo build --release --workspace
+          STILT_BUILT=1 just _playground

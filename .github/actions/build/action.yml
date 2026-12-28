@@ -1,0 +1,64 @@
+name: Build once
+description: >-
+  Builds what the recipes run, on a runner that .github/actions/setup set up: the interpreter,
+  the compiler and the toolchain of `stilt build`, as `just build` does, but at the same time.
+  Given a name, it keeps them as an artifact, which .github/actions/built gives to other jobs.
+
+inputs:
+  what:
+    description: >-
+      `debug` for what `just build` builds, `tests` for that and cargo's tests, `release` for the
+      optimized binaries alone, `interpreter` for the interpreter and the test runner alone.
+    default: debug
+  artifact:
+    description: The name of the artifact, or nothing to keep none.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Build everything once
+      shell: bash
+      env:
+        WHAT: ${{ inputs.what }}
+      run: |
+        if [ "$WHAT" = release ]; then exec cargo build --release --workspace; fi
+        if [ "$WHAT" = interpreter ]; then
+          just _dune build
+          cargo build -p stilt-test
+          mkdir -p target/bin
+          exec cp target/debug/stilt-test target/bin/
+        fi
+        # The three write to directories of their own, and cargo's build is a long chain of crates
+        # that leaves cores idle.
+        logs=$RUNNER_TEMP/build-logs
+        mkdir -p "$logs"
+        just _dune build > "$logs/dune" 2>&1 & dune=$!
+        just toolchain > "$logs/toolchain" 2>&1 & toolchain=$!
+        if [ "$WHAT" = tests ]; then cargo test --workspace --tests --no-run; fi
+        cargo build --workspace
+        wait "$dune" || { cat "$logs/dune"; exit 1; }
+        wait "$toolchain" || { cat "$logs/toolchain"; exit 1; }
+        just build
+    - name: Pack it
+      if: inputs.artifact != ''
+      shell: bash
+      env:
+        WHAT: ${{ inputs.what }}
+      run: |
+        if [ "$WHAT" = release ]; then
+          mapfile -t files < <(find target/release -maxdepth 1 -type f -perm -u+x)
+        else
+          files=(target/bin target/stilt-toolchain target/wasm-tools target/release/stilt-toolchain _build)
+        fi
+        tar --zstd -cf "$RUNNER_TEMP/build.tar.zst" --exclude _build/.sandbox --exclude _build/log \
+          "${files[@]}"
+        ls -lh "$RUNNER_TEMP/build.tar.zst"
+    - name: Keep it for the jobs that test it
+      if: inputs.artifact != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/build.tar.zst
+        compression-level: 0
+        retention-days: 1

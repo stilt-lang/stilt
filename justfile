@@ -758,9 +758,10 @@ grammar: build
         fi
     done
     TREE_SITTER_LIBDIR="$ts/lib" "$cli" parse --quiet --stat --paths "$ts/programs.txt"
-    for query in queries/highlights.scm "$root"/editors/zed/languages/stilt/*.scm; do
-        TREE_SITTER_LIBDIR="$ts/lib" "$cli" query "$query" --paths "$ts/programs.txt" > /dev/null
-    done
+    # Each query reads every program, on one core.
+    printf '%s\0' queries/highlights.scm "$root"/editors/zed/languages/stilt/*.scm \
+        | TREE_SITTER_LIBDIR="$ts/lib" xargs -0 -P 4 -I '{}' \
+            bash -c '"$0" query "$1" --paths "$2" > /dev/null' "$cli" '{}' "$ts/programs.txt"
 
 # Write the published grammars, reference/grammar/stilt.gbnf and stilt.lark, from reference/03-syntax.md,
 # and the files that restate the words and tokens of reference/02-lexical.md, the tree-sitter grammar
@@ -847,13 +848,23 @@ _playground: build
 # mistake, and edits of programs that plant syntax errors (goal compiler-checks-like-interpreter).
 [doc("Check that the compiler reports the reference interpreter's diagnostics.")]
 [group('differential')]
-check: build
+check: check-suite check-generated
+
+# The half of `check` on the conformance suite and the error index's examples, which CI runs on
+# a runner of its own.
+[private]
+check-suite: build
     {{ runner }} --impl {{ compiler }} --check {{ interpreter }} --cache target/interpreter-cache --logs target/check-logs \
         conformance
-    {{ runner }} --impl {{ compiler }} --check {{ interpreter }} --cache target/interpreter-cache --examples target/check-examples \
-        --logs target/check-logs docs/guide
     {{ runner }} --impl {{ compiler }} --check {{ interpreter }} --cache target/interpreter-cache --examples target/check-errors \
         --logs target/check-logs docs/errors
+
+# The other half: the guide's examples, and the programs that the generators make, some of them
+# from those examples.
+[private]
+check-generated: build
+    {{ runner }} --impl {{ compiler }} --check {{ interpreter }} --cache target/interpreter-cache --examples target/check-examples \
+        --logs target/check-logs docs/guide
     rm -rf target/check-generated target/check-stress target/check-mutated target/check-broken
     {{ generator }} csmith --seed 2 --count 1000 --out target/check-generated
     {{ generator }} stress --seed 2 --count 200 --out target/check-stress
@@ -875,23 +886,31 @@ check: build
 # programs that plant syntax errors, which the compiler must run as the reference interpreter does (program.programs-with-errors). Extra arguments go to the runner's runs of the suite.
 [doc('Check that the compiler runs, tests and builds programs as the reference interpreter does.')]
 [group('differential')]
-run *args: build
+run *args: (run-in-memory args) (run-built args)
+
+# The half of `run` that builds no executable, which CI runs on a runner of its own.
+[private]
+run-in-memory *args: build
     {{ runner }} --impl {{ compiler }} --kinds run,check,test {{ suite-budget }} --logs target/run-logs \
         {{ args }}
     {{ runner }} --impl {{ compiler }} --kinds run,check,test --examples target/run-examples \
         --logs target/run-logs docs/guide
-    {{ runner }} --impl tools/runner/built.sh --kinds run,check {{ static-skips }} --logs target/run-logs \
-        {{ args }}
-    {{ runner }} --impl tools/runner/release.sh --kinds run --fast --sample-key release \
-        {{ static-skips }} --logs target/run-logs {{ args }}
-    {{ runner }} --impl tools/runner/release.sh --kinds run --logs target/run-logs \
-        {{ specialized }}
     rm -rf target/run-mutated target/run-broken
     {{ generator }} mutation --seed 3 --count 300 --out target/run-mutated
     {{ generator }} syntax --seed 3 --count 300 --from conformance \
         --from target/run-examples --out target/run-broken
     {{ runner }} --impl {{ compiler }} --runs {{ interpreter }} --cache target/interpreter-cache --logs target/run-logs \
         target/run-mutated target/run-broken
+
+# The other half: the suite's programs as executables, of `stilt build` and of release builds.
+[private]
+run-built *args: build
+    {{ runner }} --impl tools/runner/built.sh --kinds run,check {{ static-skips }} --logs target/run-logs \
+        {{ args }}
+    {{ runner }} --impl tools/runner/release.sh --kinds run --fast --sample-key release \
+        {{ static-skips }} --logs target/run-logs {{ args }}
+    {{ runner }} --impl tools/runner/release.sh --kinds run --logs target/run-logs \
+        {{ specialized }}
 
 # Check the facts suite (goal shown-facts): `stilt show --json` must give each function of
 # each program in tests/facts/ exactly the facts that its annotations derive from the Reference,
@@ -1451,9 +1470,14 @@ formal: build
     if [ "$axioms" != "'Stilt.soundness' depends on axioms: [propext, Classical.choice, Quot.sound]" ]; then \
         echo "ERROR $axioms"; exit 1; \
     fi
+    # The map takes one core and minutes, so it is drawn while the suite runs.
+    just proof-map --check > target/proof-map.log 2>&1 & map=$!; \
+    suite=0; \
     {{ runner }} --impl tools/runner/model.sh --declines 77 --locations absent --time-limit 90 \
-        --known-declines tools/runner/model-declines.txt --kinds run --logs target/model-logs
-    just proof-map --check
+        --known-declines tools/runner/model-declines.txt --kinds run --logs target/model-logs || suite=$?; \
+    drawn=0; wait "$map" || drawn=$?; \
+    cat target/proof-map.log; \
+    [ "$suite" = 0 ] && [ "$drawn" = 0 ]
 
 # Check the Lean model of the syntax against the Reference and the compiler: that the productions
 # of formal/Stilt/Grammar/Productions.lean generate what those of reference/03-syntax.md do
