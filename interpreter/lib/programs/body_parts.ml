@@ -5,64 +5,58 @@ type part = { module_ : Hir.module_; names : string list Lazy.t }
 
 module Names = Set.Make (String)
 
+(* The expressions and the blocks that an expression holds. *)
+let held_by (e : Hir.expr) =
+  let of_arms =
+    List.concat_map (fun (a : Hir.arm) -> Option.to_list a.guard @ [ a.body ])
+  in
+  match e.desc with
+  | Interpolated segments ->
+      let spliced = function Hir.Splice (e, _) -> Some e | Text _ -> None in
+      (List.filter_map spliced segments, [])
+  | Tuple es | List es -> (es, [])
+  | Call (callee, args) ->
+      (callee :: List.map (fun (a : Hir.arg) -> a.value) args, [])
+  | Index (a, b) | Binary (_, a, b) | Else (a, b) -> ([ a; b ], [])
+  | Struct (_, base, fields) | Record_literal (base, fields) ->
+      let values = List.map (fun (f : Hir.field_init) -> f.value) fields in
+      (Option.to_list base @ values, [])
+  | Field (e, _)
+  | Spread e
+  | Unary (_, e)
+  | Raise e
+  | Comptime e
+  | Closure (_, e) ->
+      ([ e ], [])
+  | Return e | Resume e -> (Option.to_list e, [])
+  | Try (e, arms) -> (e :: of_arms (Option.value ~default:[] arms), [])
+  | Match (e, arms) -> (e :: of_arms arms, [])
+  | Block b | Loop b | Unsafe b -> ([], [ b ])
+  | If (e, b, alt) | If_let (_, e, b, alt) -> (e :: Option.to_list alt, [ b ])
+  | While (e, b) | For (_, Iter e, b) -> ([ e ], [ b ])
+  | For (_, Range (first, last, _), b) -> ([ first; last ], [ b ])
+  | Handler h -> ([], List.map (fun (o : Hir.handler_op) -> o.op_body) h.ops)
+  | With (handlers, b) -> (handlers, [ b ])
+  | When (held, b) -> (List.map fst held, [ b ])
+  | Quote q -> (List.map (fun (s : Hir.splice) -> s.value) q.splices, [])
+  | Func _ | Member _ | Int _ | Float _ | Str _ | Bool _ | Local _
+  | Value_param _ | Const _ | Variant _ | Key_root | Hole | Break | Continue
+  | Perform _ | Bound_test _ | Error ->
+      ([], [])
+
 (* The names of the functions, members and fields that [code] writes, where
    [code] visits its expressions and blocks. *)
 let names_of code =
   let found = ref Names.empty in
   let add name = found := Names.add name !found in
   let rec expr (e : Hir.expr) =
-    match e.desc with
+    (match e.desc with
     | Func item -> add item.name
-    | Member (_, name) -> add name.desc
-    | Field (e, name) ->
-        add name.desc;
-        expr e
-    | Interpolated segments ->
-        List.iter
-          (function Hir.Splice (e, _) -> expr e | Text _ -> ())
-          segments
-    | Tuple es | List es -> List.iter expr es
-    | Call (callee, args) ->
-        expr callee;
-        List.iter (fun (a : Hir.arg) -> expr a.value) args
-    | Index (a, b) | Binary (_, a, b) | Else (a, b) -> List.iter expr [ a; b ]
-    | Struct (_, base, fields) | Record_literal (base, fields) ->
-        Option.iter expr base;
-        List.iter (fun (f : Hir.field_init) -> expr f.value) fields
-    | Spread e | Unary (_, e) | Raise e | Comptime e | Closure (_, e) -> expr e
-    | Return e | Resume e -> Option.iter expr e
-    | Try (e, arms) ->
-        expr e;
-        Option.iter (List.iter arm) arms
-    | Match (e, arms) ->
-        expr e;
-        List.iter arm arms
-    | Block b | Loop b | Unsafe b -> block b
-    | If (e, b, alt) | If_let (_, e, b, alt) ->
-        expr e;
-        block b;
-        Option.iter expr alt
-    | While (e, b) | For (_, Iter e, b) ->
-        expr e;
-        block b
-    | For (_, Range (first, last, _), b) ->
-        List.iter expr [ first; last ];
-        block b
-    | Handler h -> List.iter (fun (o : Hir.handler_op) -> block o.op_body) h.ops
-    | With (handlers, b) ->
-        List.iter expr handlers;
-        block b
-    | When (held, b) ->
-        List.iter (fun (e, _) -> expr e) held;
-        block b
-    | Quote q -> List.iter (fun (s : Hir.splice) -> expr s.value) q.splices
-    | Int _ | Float _ | Str _ | Bool _ | Local _ | Value_param _ | Const _
-    | Variant _ | Key_root | Hole | Break | Continue | Perform _ | Bound_test _
-    | Error ->
-        ()
-  and arm (a : Hir.arm) =
-    Option.iter expr a.guard;
-    expr a.body
+    | Member (_, name) | Field (_, name) -> add name.desc
+    | _ -> ());
+    let exprs, blocks = held_by e in
+    List.iter expr exprs;
+    List.iter block blocks
   and block b = List.iter stmt b
   and stmt (s : Hir.stmt) =
     match s.desc with
