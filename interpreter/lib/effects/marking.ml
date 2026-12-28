@@ -55,11 +55,14 @@ let same_label a b =
   | Raise_label _, Effect_label _ | Effect_label _, Raise_label _ -> false
 
 let paired ~pairs (v : Hir.var) label =
-  (match label with
+  let broken = function
     | Raise_label e -> T.zonk e = T.Error
-    | Effect_label _ -> false)
+    | Effect_label _ -> false
+  in
+  broken label
   || List.exists
-       (fun ((w : Hir.var), l) -> w.id = v.id && same_label l label)
+       (fun ((w : Hir.var), l) ->
+         w.id = v.id && (same_label l label || broken l))
        pairs
 
 let show_label = function

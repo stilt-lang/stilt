@@ -91,7 +91,8 @@ fn visit(e: &Expr, marked: bool, found: &mut Vec<Diagnostic>) {
 /// errors.error-type-raises, errors.unknown-names, errors.phases, errors.phase-by-form and
 /// errors.warnings-with-errors).
 pub(super) fn paired(pairs: &[(RowParam, Label)], v: &RowParam, l: &Label) -> bool {
-    matches!(l, Label::Raise(Ty::Error)) || pairs.iter().any(|(w, m)| w == v && m == l)
+    let broken = |l: &Label| matches!(l, Label::Raise(Ty::Error));
+    broken(l) || pairs.iter().any(|(w, m)| w == v && (m == l || broken(m)))
 }
 
 /// The row variable through which a call may raise an error type that the arms of a `catch`

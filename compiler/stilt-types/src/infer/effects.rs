@@ -1,7 +1,7 @@
 //! Effects: the rows that code performs, fitted into the rows that must hold them
 //! (effects.inference and effects.missing-effects).
 
-use stilt_diag::{Alternative, AlternativeKind, Code, Fix, codes};
+use stilt_diag::{Alternative, AlternativeKind, Code, Diagnostic, Fix, codes};
 use stilt_syntax::TextRange;
 
 use super::{Cx, State};
@@ -33,10 +33,17 @@ fn is_meta_error(t: &Ty) -> bool {
     matches!(t, Ty::Con(item, _) if &*item.home == "std.meta" && &*item.name == "Error")
 }
 
+/// The kind of problem that a raise which the row doesn't declare is.
+const RAISE: &str = "raise";
+
 /// The kinds of problem a row has reported, so that each is reported once
 /// (effects.missing-effects). Each row that effects are fitted into has its own.
 #[derive(Default)]
-pub(super) struct Reported(Vec<String>);
+pub(super) struct Reported {
+    kinds: Vec<String>,
+    /// The place among the errors of the E0502 for raising.
+    raise: Option<usize>,
+}
 
 impl Cx {
     pub(super) fn perform(&mut self, row: Row, at: TextRange) {
@@ -115,9 +122,12 @@ impl State<'_> {
                     continue;
                 }
             };
-            if !reported.0.contains(&key) {
+            if !reported.kinds.contains(&key) {
                 let help = help.filter(|_| code == codes::E0502);
-                reported.0.push(key);
+                if key == RAISE {
+                    reported.raise = Some(self.errors.len());
+                }
+                reported.kinds.push(key);
                 self.error_fixed(code, at, message, fix.into_iter().collect());
                 if let Some(help) = help {
                     let d = self.errors.pop().map(|d| d.with_help(help));
@@ -149,7 +159,7 @@ impl State<'_> {
             "this raises `{}`, which the row doesn't declare",
             self.show(t)
         );
-        (("raise".to_owned(), codes::E0502, message), help, fix)
+        ((RAISE.to_owned(), codes::E0502, message), help, fix)
     }
 
     /// E0311 at a raise of a value whose type would contain itself.
@@ -210,19 +220,25 @@ impl State<'_> {
     /// Fits the effects performed so far, in order, into a row (effects.missing-effects): the
     /// function's own if `own`. Each missing effect is reported where it first occurs, with
     /// what the row allows as its alternatives (goal admissible-alternatives).
-    pub(super) fn settle(&mut self, effects: &[(Row, TextRange)], row: &Row, own: bool) {
-        self.settle_handled(effects, row, (own, false), &Handled::Nothing);
+    pub(super) fn settle(
+        &mut self,
+        effects: &[(Row, TextRange)],
+        row: &Row,
+        own: bool,
+    ) -> Option<Diagnostic> {
+        self.settle_handled(effects, row, (own, false), &Handled::Nothing)
     }
 
     /// [`State::settle`], handling `handled` on the way, with E0512 for a user-defined effect
-    /// if `unhandled` (handlers.no-effect-reaches-main; tasks.sequential-run).
+    /// if `unhandled` (handlers.no-effect-reaches-main; tasks.sequential-run). It gives the E0502
+    /// for raising, if it reports one.
     pub(super) fn settle_handled(
         &mut self,
         effects: &[(Row, TextRange)],
         row: &Row,
         (own, unhandled): (bool, bool),
         handled: &Handled,
-    ) {
+    ) -> Option<Diagnostic> {
         let mut reported = Reported::default();
         let first = self.errors.len();
         for (r, at) in effects {
@@ -240,5 +256,6 @@ impl State<'_> {
                 *d = d.clone().with_alternatives(allows.iter().cloned());
             }
         }
+        reported.raise.map(|i| self.errors[i].clone())
     }
 }

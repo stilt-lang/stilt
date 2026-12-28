@@ -160,9 +160,12 @@ let unknown_types st =
 (* Decides the rules that wait for every type of the body. *)
 let finish st =
   (* effects.catch: a [catch] whose operand raises nothing catches
-     [Never]. *)
+     [Never], and one whose operand raises the error type catches that. *)
   List.iter
-    (fun t -> if Option.is_some (T.unsolved t) then T.solve t T.never)
+    (fun t ->
+      match T.unsolved t with
+      | Some v -> T.solve t (if v.tainted then T.Error else T.never)
+      | None -> ())
     st.catch_errors;
   (* numbers.literal-defaults *)
   List.iter

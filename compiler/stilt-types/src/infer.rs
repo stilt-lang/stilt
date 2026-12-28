@@ -60,7 +60,7 @@ use crate::tast;
 use crate::ty::{Kind, Row, Table, Ty, VarId};
 use refutable::Named;
 
-pub(crate) use bodies::{BodyKind, check_body};
+pub(crate) use bodies::{BodyKind, Raised, check_body};
 pub(crate) use input::check_input;
 
 /// The types that an operator applies to (numbers.no-implicit-conversions,
@@ -145,6 +145,9 @@ pub(crate) struct Env<'a> {
     /// The renames of `std`'s methods in force in the body's package, each with the edition
     /// that made it (editions.renames).
     pub(crate) renames: &'a [(Rename, &'static str)],
+    /// The E0502 for raising of the function's own row that an earlier check of the body found,
+    /// which this one reports if it finds none (errors.rows-that-lack-a-raise).
+    pub(crate) kept: Option<&'a Diagnostic>,
 }
 
 /// What checking one body has found so far.
@@ -223,6 +226,8 @@ pub(crate) struct State<'a> {
     /// The types that C must hold, each with the call that reads, writes or lends them, checked
     /// once the body's types are known (c.element-types and c.lending-buffer).
     c_elements: Vec<(Ty, TextRange)>,
+    /// What the function's body raises into its own row, once checked.
+    raised: Raised,
 }
 
 /// Where in a body an expression is.
@@ -297,6 +302,7 @@ impl<'a> State<'a> {
             unmarked: Vec::new(),
             modifiable: Vec::new(),
             c_elements: Vec::new(),
+            raised: Raised::default(),
         }
     }
 

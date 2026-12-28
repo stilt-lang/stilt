@@ -10,7 +10,7 @@ use stilt_diag::{Diagnostic, File, codes};
 use stilt_hir::FileDiagnostic;
 use stilt_syntax::TextSize;
 
-use crate::queries::{body_count, body_diagnostics};
+use crate::queries::{body_count, reported};
 
 /// The E0607 of each fetched package with an error.
 pub(super) fn errors(db: &dyn Db, program: Program) -> Vec<FileDiagnostic> {
@@ -107,7 +107,7 @@ fn first_error(db: &dyn Db, program: Program, package: usize) -> Option<(String,
         for index in 0..body_count(db, program, file) {
             let start = starts[index as usize];
             errors.extend(
-                body_diagnostics(db, program, file, index)
+                reported(db, program, file, index)
                     .iter()
                     .filter(|d| d.is_error())
                     .map(|d| (d.range.start() + start, d.clone())),

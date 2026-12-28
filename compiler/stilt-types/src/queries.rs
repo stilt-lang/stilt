@@ -11,21 +11,25 @@
               to free"
 )]
 
+mod diagnostics;
 mod owned;
+mod raising;
 mod text;
+
+pub use diagnostics::{body_diagnostics, check};
+pub(crate) use raising::reported;
 
 use stilt_db::{Db, Program, SourceFile};
 use stilt_diag::Diagnostic;
 use stilt_hir::decls::{Lookup, QueriedOnce};
 use stilt_hir::hir::{BodyIndex, GenericId, Item, Limits, Name};
-use stilt_hir::{FileDiagnostic, body_starts, def_map, header_limits, module_body, module_hir};
+use stilt_hir::{body_starts, def_map, module_body, module_hir};
 
 use crate::analyses::implicit::in_place::{self, InPlace};
 use crate::analyses::implicit::{self, Key};
-use crate::analyses::{self, SigInfo, unsafe_limit};
-use crate::infer::{Env, check_body};
+use crate::infer::{Env, Raised, check_body};
 use crate::owners::{BodyOwner, Place, generic_name as declared_name, owner_of};
-use crate::tast::{Code, Definition, TypedBody};
+use crate::tast::{Definition, TypedBody};
 use crate::ty::Ty;
 use owned::{body_kind, is_main, is_procedural, owns_signature};
 
@@ -37,6 +41,8 @@ pub struct Inference {
     pub body: TypedBody,
     /// Its type errors, in the order found.
     pub diagnostics: Vec<Diagnostic>,
+    /// What it raises into its function's own row (errors.rows-that-lack-a-raise).
+    pub(crate) raised: Raised,
 }
 
 /// What checking a module's bodies needs of its header and `use` declarations.
@@ -104,10 +110,22 @@ pub(crate) fn visible_traits(decls: &dyn Lookup, module: &ModuleInfo) -> Vec<Ite
 /// An engine forgets it once a build has lowered what it needs ([`keep_typed`]).
 #[salsa::tracked(returns(ref), lru = 0)]
 pub fn infer_body(db: &dyn Db, program: Program, file: SourceFile, index: u32) -> Inference {
+    let decls = QueriedOnce::new(db, program);
+    infer_against(db, program, (file, index), (&decls, None))
+}
+
+/// Type checks the body `index` of a file's module against the declarations `decls`. `kept` is
+/// the E0502 of its function's own row for raising that an earlier check found, which this one
+/// reports if it finds none (errors.rows-that-lack-a-raise).
+fn infer_against(
+    db: &dyn Db,
+    program: Program,
+    (file, index): (SourceFile, u32),
+    (decls, kept): (&dyn Lookup, Option<&Diagnostic>),
+) -> Inference {
     let body = module_body(db, program, file, index);
     let module = module_info(db, program, file);
     let owner = body_owner(db, program, file, index);
-    let decls = QueriedOnce::new(db, program);
     let names = |id: &GenericId| *generic_name(db, program, id.clone());
     let renames = stilt_pkg::edition::renames(module.edition);
     let (bounds, self_ty) = match owner {
@@ -136,10 +154,10 @@ pub fn infer_body(db: &dyn Db, program: Program, file: SourceFile, index: u32) -
         })
         .collect();
     let env = Env {
-        decls: &decls,
+        decls,
         module: module.name,
         std: module.std,
-        traits: visible_traits(&decls, module),
+        traits: visible_traits(decls, module),
         bounds,
         bound_args,
         self_ty,
@@ -150,13 +168,18 @@ pub fn infer_body(db: &dyn Db, program: Program, file: SourceFile, index: u32) -
         procedural: is_procedural(owner),
         edition: module.edition,
         renames: &renames,
+        kept,
     };
-    let (body, diagnostics) = check_body(env, body, body_kind(owner), module.std);
+    let (body, raised, diagnostics) = check_body(env, body, body_kind(owner), module.std);
     debug_assert!(
         !module.std || diagnostics.is_empty(),
         "the standard library has errors: {diagnostics:?}"
     );
-    Inference { body, diagnostics }
+    Inference {
+        body,
+        diagnostics,
+        raised,
+    }
 }
 
 /// Keeps the typed bodies of only the `n` bodies read last, from the next revision on, or every
@@ -334,158 +357,4 @@ pub(crate) fn alloc_guards(db: &dyn Db, program: Program) -> crate::promises::Al
         limited,
         allocating,
     }
-}
-
-/// The diagnostics of the body `index` of a program's file: its type errors, and then those of
-/// the later phases (errors.phases). Their positions are relative to the body's start, but
-/// for the notes that show a macro's template.
-#[salsa::tracked(returns(ref))]
-pub fn body_diagnostics(
-    db: &dyn Db,
-    program: Program,
-    file: SourceFile,
-    index: u32,
-) -> Vec<Diagnostic> {
-    let inference = infer_body(db, program, file, index);
-    let mut found = inference.diagnostics.clone();
-    let module = module_info(db, program, file);
-    let owner = body_owner(db, program, file, index);
-    // The later phases check functions, tests and doc examples, not constants' values.
-    let checked = match owner {
-        BodyOwner::Fn { .. } => owner.key(module.name).is_some(),
-        BodyOwner::Test | BodyOwner::Example => true,
-        BodyOwner::Const(..) => false,
-    };
-    if let (true, Definition::Code(Code::Block(block))) = (checked, &inference.body.code) {
-        let body: &TypedBody = &inference.body;
-        let names = |id: &GenericId| *generic_name(db, program, id.clone());
-        let decls = QueriedOnce::new(db, program);
-        let hir = module_body(db, program, file, index);
-        let text = || text::body_text(db, program, file, index);
-        let line = |at| text::line_of(db, program, file, index, at);
-        let sig = SigInfo {
-            names: &names,
-            params: hir
-                .params
-                .iter()
-                .map(|v| {
-                    let local = &hir.locals[v.0 as usize];
-                    (local.name, local.at)
-                })
-                .collect(),
-            spans: hir.signature.as_ref().filter(|_| owns_signature(owner)),
-            module: &module.name,
-            imports: &module.imports,
-            raise_broken: matches!(owner, BodyOwner::Fn { signature, .. }
-                if matches!(signature.row.raise.as_deref(), Some(stilt_hir::hir::Ty::Error))),
-            text: &text,
-            line: &line,
-            block_end: hir.signature.as_ref().map(|s| s.end),
-            projection: matches!(owner, BodyOwner::Fn { signature, .. } if signature.projection),
-            analysed: &hir.analysed,
-        };
-        let key = owner.key(module.name);
-        let limited = limited(db, program, (file, index), key.as_ref());
-        // The sites, and the proofs they read (facts.verification), only where a limit, a `when` or
-        // a call of `Lazy.new` checks them.
-        // A value of a function type with limits is checked where it is made too.
-        let when = implicit::locks::checks(block) || implicit::makes_limited_values(body);
-        let scope =
-            (limited.is_some() || when).then(|| scope(db, program, file, index, key.as_ref()));
-        let limits = limited.as_ref().zip(scope.as_ref());
-        let effects = when.then(|| implicit_effects(db, program));
-        let held = effects.zip(scope.as_ref());
-        let reflected = crate::reflects::queries::reflect_errors(db, program, file, index);
-        let later = analyses::check(&decls, &sig, body, block, limits, held, reflected);
-        let header = header_limits(db, program, file);
-        found.extend(unsafe_limit::with_errors(later, owner, header, hir));
-    }
-    // An error at a macro's use that its template's own tokens put there names the macro and
-    // shows the template (macros.errors-in-expansions).
-    let expansions = &module_body(db, program, file, index).expansions;
-    if expansions.is_empty() {
-        return found;
-    }
-    found
-        .into_iter()
-        .map(|d| stilt_hir::hir::noted(expansions, d))
-        .collect()
-}
-
-/// What limits the body `index`, if a `without` limits its function, whose item is `key`.
-fn limited<'a>(
-    db: &'a dyn Db,
-    program: Program,
-    (file, index): (SourceFile, u32),
-    key: Option<&'a Key>,
-) -> Option<implicit::Limited<'a>> {
-    let module = module_info(db, program, file);
-    let owner = body_owner(db, program, file, index);
-    let BodyOwner::Fn {
-        name, signature, ..
-    } = owner
-    else {
-        return None;
-    };
-    body_limits(module, owner).any().then(|| implicit::Limited {
-        module: &module.name,
-        function: name,
-        key,
-        header: header_limits(db, program, file),
-        own: &module_body(db, program, file, index).limits,
-        raises_str: signature
-            .row
-            .raise
-            .as_deref()
-            .is_some_and(|e| Ty::from_hir(e, None) == Ty::str()),
-        effects: implicit_effects(db, program),
-    })
-}
-
-/// The diagnostics of a program: the syntax errors of its parts, those of its manifests, of its
-/// names and declarations, of type checking and of the later phases, and its warnings, its
-/// duplicate bodies among them (docs.duplicate-bodies), but for those that a part with a syntax
-/// error holds back (errors.part-reports) and those of its fetched packages
-/// (packages.dependencies-with-errors). They are sorted by file, position and code, and their fixes
-/// are tidied against their files.
-#[salsa::tracked(returns(ref))]
-pub fn check(db: &dyn Db, program: Program) -> Vec<FileDiagnostic> {
-    let mut all = stilt_hir::check(db, program).clone();
-    let files = stilt_db::reported_files(db, program);
-    all.extend(crate::packages::diagnostics(db, program).iter().cloned());
-    for &file in files {
-        let syntax = stilt_db::syntax_errors(db, file);
-        let starts = body_starts(db, program, file);
-        for index in 0..body_count(db, program, file) {
-            let start = starts[index as usize];
-            all.extend(
-                body_diagnostics(db, program, file, index)
-                    .iter()
-                    .map(|d| d.clone().shifted(start))
-                    .filter(|d| !syntax.holds_back(d))
-                    .map(|diagnostic| FileDiagnostic { file, diagnostic }),
-            );
-        }
-    }
-    all.extend(
-        crate::copies::warnings(db, program, files)
-            .into_iter()
-            .filter(|d| !stilt_db::syntax_errors(db, d.file).holds_back(&d.diagnostic)),
-    );
-    all.sort_by(|a, b| {
-        let key = |d: &FileDiagnostic| {
-            (
-                d.file.path(db),
-                d.diagnostic.range.start(),
-                d.diagnostic.code,
-            )
-        };
-        key(a).cmp(&key(b))
-    });
-    for d in all.iter_mut().filter(|d| !d.diagnostic.fixes.is_empty()) {
-        if let Ok(text) = std::str::from_utf8(d.file.bytes(db)) {
-            d.diagnostic = d.diagnostic.clone().tidied(text);
-        }
-    }
-    all
 }

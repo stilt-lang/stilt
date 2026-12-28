@@ -164,6 +164,17 @@ val record_fields : t -> Types.ty -> (string * Types.ty) list option
 val is_pack : t -> Hir.var -> bool
 (** Whether a type parameter is a pack (variadics.packs). *)
 
+(** Whose row a row is: a function's, an inherent member's, by its type
+    constructor and name, or a trait's method's, by its trait and name. *)
+type row_owner = Env_tables.row_owner =
+  | Function_row of Hir.item
+  | Member_row of Hir.item * string
+  | Trait_row of Hir.item * string
+
+val raising_error : t -> row_owner -> t
+(** The environment where a row also raises the error type
+    (errors.rows-that-lack-a-raise). *)
+
 val synthetic : ?loc:Ast.loc -> string -> Hir.var
 (** A new variable that no declaration has, such as the [Self] parameter of a
     trait or the parameter of a key path's closure. *)

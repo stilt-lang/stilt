@@ -1,0 +1,48 @@
+//~ rule: errors.rows-that-lack-a-raise, errors.root-causes
+
+type Problem = | Odd | Huge
+
+fn half(n: i64) -> i64 {
+  if n % 2 != 0 { raise Odd } //~ ERROR E0502
+  n / 2
+}
+
+fn double(n: i64) -> i64 { n * 2 }
+
+// Each mistake of a caller is reported beside the missing `raise`, and nothing that comes from it.
+fn wrong_type(n: i64) -> str {
+  let m = try half(n) catch _ because "odd numbers count as zero" => 0
+  m //~ ERROR E0311
+}
+
+fn wrong_name(n: i64) -> i64 { try half(m) catch Odd => 0 } //~ ERROR E0211
+
+fn nothing_to_mark(n: i64) -> i64 {
+  let m = try double(n) //~ WARN W0500
+  try half(m) catch _ because "odd numbers count as zero" => 0
+}
+
+fn undecided(n: i64) -> i64 {
+  let none = [] //~ ERROR E0312
+  try half(n) catch _ because "odd numbers count as zero" => 0
+}
+
+fn unmarked(n: i64) -> i64 / raise<Problem> {
+  let m = try half(n)
+  checked(m) //~ ERROR E0505
+}
+
+fn checked(n: i64) -> i64 / raise<Problem> { if n > 1000 { raise Huge } else { n } }
+
+fn also_prints(n: i64) -> i64 {
+  print("{n}") //~ ERROR E0502
+  try half(n)
+}
+
+fn raises_too(n: i64) -> i64 {
+  let m = Result.of(|| try half(n))
+  if m == Ok(0) { raise "zero" } //~ ERROR E0502
+  n
+}
+
+fn main() {}

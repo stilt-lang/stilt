@@ -85,8 +85,67 @@ let std =
 let by_position (a : Diagnostic.t) (b : Diagnostic.t) =
   compare (a.file, a.line, a.col, a.code) (b.file, b.line, b.col, b.code)
 
-(* Resolves and checks the modules that were read, giving their diagnostics
-   and the program that the evaluator runs. *)
+(* What checking a program finds: the diagnostics it reports, its errors with
+   every row read as it is written, which decide how it runs
+   (errors.rows-that-lack-a-raise), and the program that the evaluator runs. *)
+type found = {
+  reported : Diagnostic.t list;
+  errors : Diagnostic.t list;
+  checked : Env.t * Hir.program * Tast.program;
+}
+
+(* The package of each module of the program, by its name. *)
+let package_of_module sources (hir : Hir.program) =
+  let by_file = Hashtbl.create 16 in
+  List.iter
+    (fun (src : Program.source) -> Hashtbl.replace by_file src.file src.package)
+    sources;
+  let by_name = Hashtbl.create 16 in
+  List.iter
+    (fun (m : Hir.module_) ->
+      if not m.std then
+        Option.iter
+          (Hashtbl.replace by_name m.name)
+          (Hashtbl.find_opt by_file m.file))
+    hir;
+  Hashtbl.find_opt by_name
+
+(* Checks the bodies of a program: what each reports, what each has against the
+   rows as they are written, the diagnostics that involve several bodies, and
+   the program that the evaluator runs. *)
+let check_bodies ~std ~text sources env (program : Hir.program) =
+  let elaborated, bodies, cycles = Check.check env program in
+  let facts = Phases.facts env program elaborated in
+  let check_later ~std env hir elaborated bodies =
+    let later, copies = Phases.check ~std ~text facts env hir elaborated in
+    let of_body (b : Raising_rows.body) =
+      {
+        b with
+        later = Option.value (List.assoc_opt (b.file, b.at) later) ~default:[];
+      }
+    in
+    (List.map of_body bodies, copies)
+  in
+  let written, copies = check_later ~std env program elaborated bodies in
+  let own = List.filter (fun (m : Hir.module_) -> not m.std) program in
+  let recheck rows kept =
+    let env = List.fold_left Env.raising_error env rows in
+    let elaborated, bodies, _ = Check.check ~kept env own in
+    fst (check_later ~std:false env own elaborated bodies)
+  in
+  let package = package_of_module sources program in
+  let owned (b : Raising_rows.body) = function
+    | Env.Trait_row (trait, _) ->
+        List.exists
+          (fun (m : Hir.module_) ->
+            m.file = b.file && package m.name = package trait.home)
+          own
+    | Function_row _ | Member_row _ -> true
+  in
+  let reported = Raising_rows.settle ~recheck ~owned written in
+  (reported, written, cycles @ copies, elaborated)
+
+(* Resolves and checks the modules that were read. *)
 let pipeline ?(std = Lazy.force std) ?(host = Procs.none) packages reads =
   let unreadable =
     List.filter_map
@@ -103,26 +162,32 @@ let pipeline ?(std = Lazy.force std) ?(host = Procs.none) packages reads =
   let program = Views_types.erase program in
   let env, declarations = Env.build program in
   let declarations = declarations @ views in
-  let elaborated, bodies = Check.check env program in
   let texts = List.map (fun r -> (r.source.file, r.source.text)) reads in
   let text file = Option.value (List.assoc_opt file texts) ~default:"" in
-  let later =
-    Phases.check ~std:(not std.checked) ~text env program elaborated
+  let sources = List.map (fun r -> r.source) reads in
+  let reported, written, several, elaborated =
+    check_bodies ~std:(not std.checked) ~text sources env program
   in
   let trees = List.map (fun r -> (r.source, r.tree)) reads in
   let exports =
     Check_exports.check packages trees @ Check_foreign_decls.check trees program
   in
-  ( resolution @ declarations @ bodies @ exports @ later,
-    (env, program, elaborated) )
+  let with_bodies bodies =
+    let of_body (b : Raising_rows.body) = b.errors @ b.later in
+    resolution @ declarations @ exports @ several
+    @ List.concat_map of_body bodies
+  in
+  {
+    reported = with_bodies reported;
+    errors = List.filter Diagnostic.is_error (with_bodies written);
+    checked = (env, program, elaborated);
+  }
 
 (* The library's trees, once a program of no module of its own has checked
    all their bodies without an error. *)
 let std_snapshot () =
   let std = { modules = parse_std (); checked = false } in
-  match
-    List.filter Diagnostic.is_error (fst (pipeline ~std Program.single []))
-  with
+  match (pipeline ~std Program.single []).errors with
   | [] -> Marshal.to_string std.modules []
   | errors ->
       failwith
@@ -143,22 +208,6 @@ let held_back reads (d : Diagnostic.t) =
   && List.exists
        (fun r -> r.source.file = d.file && List.exists within r.reports)
        reads
-
-(* The package of each module of the program, by its name. *)
-let package_of_module sources (hir : Hir.program) =
-  let by_file = Hashtbl.create 16 in
-  List.iter
-    (fun (src : Program.source) -> Hashtbl.replace by_file src.file src.package)
-    sources;
-  let by_name = Hashtbl.create 16 in
-  List.iter
-    (fun (m : Hir.module_) ->
-      if not m.std then
-        Option.iter
-          (Hashtbl.replace by_name m.name)
-          (Hashtbl.find_opt by_file m.file))
-    hir;
-  Hashtbl.find_opt by_name
 
 (* The program with every body that has an error [Broken], as program.bodies-with-errors decides it. [errors] are all of the program's errors, reported or held
    back. *)
@@ -208,8 +257,7 @@ let closure ~find reads home =
   go [] [ home ]
 
 let checked_module host packages reads home =
-  let found, checked = pipeline ~host packages reads in
-  let errors = List.filter Diagnostic.is_error found in
+  let { errors; checked; _ } = pipeline ~host packages reads in
   let ill r =
     module_of r = home
     && (r.reports <> []
@@ -273,14 +321,15 @@ let host packages reads =
    with what was read and checked. *)
 let analysed packages sources =
   let reads = List.map read sources in
-  let found, checked = pipeline ~host:(host packages reads) packages reads in
-  let errors = List.filter Diagnostic.is_error found in
+  let { reported; errors; checked } =
+    pipeline ~host:(host packages reads) packages reads
+  in
   let _, granted = grants reads errors checked in
   let manifests = packages.problems @ Grants.diagnostics granted packages in
   let kept =
     List.filter
       (fun d -> not (held_back reads d))
-      (found @ List.concat_map (fun r -> r.comments) reads)
+      (reported @ List.concat_map (fun r -> r.comments) reads)
   in
   ( List.sort by_position (syntax_errors reads @ kept @ manifests),
     errors,

@@ -16,7 +16,7 @@ use stilt_hir::hir::{GenericId, Item};
 use super::Key;
 
 use crate::queries::{body_count, body_owner, generic_name, infer_body, module_info};
-use crate::tast::{Code, Definition};
+use crate::tast::{Code, Definition, TypedBody};
 
 /// What the facts of reflection read of the body `index`, if it is a function's (meta.reflects and
 /// meta.types-without-shape).
@@ -27,10 +27,20 @@ pub(crate) fn reflect_summary(
     file: SourceFile,
     index: u32,
 ) -> Option<super::Summary> {
+    let body = &infer_body(db, program, file, index).body;
+    summary_in(db, program, (file, index), body)
+}
+
+/// [`reflect_summary`] of `body`, a typed body of the body `index`.
+pub(crate) fn summary_in(
+    db: &dyn Db,
+    program: Program,
+    (file, index): (SourceFile, u32),
+    body: &TypedBody,
+) -> Option<super::Summary> {
     let module = module_info(db, program, file);
     let key = body_owner(db, program, file, index).key(module.name)?;
-    let Definition::Code(Code::Block(block)) = &infer_body(db, program, file, index).body.code
-    else {
+    let Definition::Code(Code::Block(block)) = &body.code else {
         return None;
     };
     let decls = QueriedOnce::new(db, program);
@@ -101,14 +111,15 @@ pub fn tested_traits(db: &dyn Db, program: Program) -> Vec<Item> {
     traits
 }
 
-/// E0350 in the body `index` (meta.types-without-shape), from the facts of the functions it uses.
+/// E0350 in a body of `file` (meta.types-without-shape), given its summary, from the facts of the
+/// functions it uses.
 pub(crate) fn reflect_errors(
     db: &dyn Db,
     program: Program,
     file: SourceFile,
-    index: u32,
+    summary: Option<&super::Summary>,
 ) -> Vec<Diagnostic> {
-    let Some(s) = reflect_summary(db, program, file, index) else {
+    let Some(s) = summary else {
         return Vec::new();
     };
     if s.uses.is_empty() && s.shapes.is_empty() {

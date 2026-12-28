@@ -1,0 +1,24 @@
+//~ rule: errors.rows-that-lack-a-raise, errors.error-type
+
+use numbers
+
+// `Odd` and `Huge` are variants of `numbers.Problem`, which these patterns name bare. The error
+// type stands for it, and has every variant.
+fn or_zero(n: i64) -> i64 {
+  try numbers.half(n) catch {
+    Odd => 0
+    Huge => 1
+  }
+}
+
+fn kept(n: i64) -> i64 {
+  match Result.of(|| try numbers.half(n)) {
+    Ok(m) => m
+    Err(Odd) => 0
+    Err(Huge) => 1
+  }
+}
+
+test "half" { assert Result.of(|| try numbers.half(4)) == Ok(2) }
+
+fn main() {}

@@ -34,15 +34,25 @@ pub(crate) enum BodyKind<'s> {
     Const(&'s hir::Ty),
 }
 
-/// Checks a body, of a module of the standard library if `std`, and returns its elaboration
-/// and its type errors. A function's body is checked where its signature's type parameters
+/// What a function's body raises into the function's own row, the error type included
+/// (errors.rows-that-lack-a-raise).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Raised {
+    /// Whether it raises.
+    pub(crate) raises: bool,
+    /// Its E0502, if the row lacks that raise.
+    pub(crate) error: Option<Box<Diagnostic>>,
+}
+
+/// Checks a body, of a module of the standard library if `std`, and returns its elaboration,
+/// what it raises and its type errors. A function's body is checked where its signature's type parameters
 /// have their bounds, after those of `env`.
 pub(crate) fn check_body(
     mut env: Env<'_>,
     body: &hir::Body,
     kind: BodyKind<'_>,
     std: bool,
-) -> (TypedBody, Vec<Diagnostic>) {
+) -> (TypedBody, Raised, Vec<Diagnostic>) {
     let sig = match kind {
         BodyKind::Fn(s) | BodyKind::Hole(s) => Some(Sig::of(s, None)),
         BodyKind::Test | BodyKind::Example | BodyKind::Const(_) => None,
@@ -98,7 +108,7 @@ pub(crate) fn check_body(
         renamed: std::mem::take(&mut st.renamed),
         code,
     };
-    (typed, st.errors)
+    (typed, st.raised, st.errors)
 }
 
 /// A function's parameters that pass their arguments' effects through
@@ -256,12 +266,21 @@ impl State<'_> {
         let (mut b, _) = self.block_expr(&mut cx, body.at, Some(&ret), block);
         // handlers.no-effect-reaches-main, and tasks.sequential-run: no user-defined effect reaches
         // `main`, which runs under `task.sequential()`.
-        if self.env.main {
-            self.settle_handled(&cx.effects, &s.row, (true, true), &sequential());
+        let mut error = if self.env.main {
+            self.settle_handled(&cx.effects, &s.row, (true, true), &sequential())
         } else {
-            self.settle(&cx.effects, &s.row, true);
+            self.settle(&cx.effects, &s.row, true)
+        };
+        if error.is_none() {
+            error = self.env.kept.cloned();
+            self.errors.extend(error.clone());
         }
         self.finish();
+        let raises = |(row, _): &(Row, _)| self.table.row_contents(row).raise.is_some();
+        self.raised = Raised {
+            raises: cx.effects.iter().any(raises),
+            error: error.map(Box::new),
+        };
         self.outcome(body, |f| {
             f.block(&mut b);
             Code::Block(b)

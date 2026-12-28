@@ -1,0 +1,43 @@
+//~ rule: effects.error-type-raises, errors.error-type, errors.error-type-raises
+
+fn parse(s: str) -> i64 / raise<ParseEror> { 0 } //~ ERROR E0211
+
+// The closure's row holds the raise, so `E` is the error type, and nothing is left undecided.
+fn kept(s: str) -> bool { Result.of(|| try parse(s)).is_ok() }
+
+fn compared(s: str) -> bool { Result.of(|| try parse(s)) == Err("empty") }
+
+// The error type has every variant and every field.
+fn matched(s: str) -> str {
+  match Result.of(|| try parse(s)) {
+    Ok(n) => "{n}"
+    Err(Empty) => "empty"
+    Err(Wrong(Digit(d))) => d
+    Err(e) => e.message
+  }
+}
+
+fn caught(s: str) -> i64 {
+  try parse(s) catch {
+    Empty => 0
+    Wrong(n) => n
+  }
+}
+
+// A `catch` around a function value whose row is known only later handles the error type too.
+fn through_a_closure(ss: List<str>) -> i64 {
+  let read = |s| parse(s)
+  try read("1") catch Empty => ss.map(read).len()
+}
+
+fn mapped(ss: List<str>) -> List<i64> { try ss.map(|s| parse(s)) catch Empty => [] }
+
+// An error of the body's own is reported all the same.
+fn unknown(s: str) -> i64 {
+  match s {
+    Empty => 0 //~ ERROR E0211
+    _ => 1
+  }
+}
+
+fn main() {}

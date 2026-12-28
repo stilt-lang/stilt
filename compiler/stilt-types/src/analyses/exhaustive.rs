@@ -22,7 +22,7 @@ use crate::tast::{self, Arm, Block, ExprKind, walk};
 use crate::ty::Ty;
 
 use ctors::{all_ctors, arity};
-use patterns::{holds_constant, of_pattern, touches_error};
+use patterns::{holds_constant, holds_error, of_pattern, touches_error};
 use usefulness::useful;
 
 /// The constructors of patterns.algorithm. Lists have one constructor per length, and `AtLeast(n)`
@@ -90,7 +90,8 @@ pub(crate) fn check(decls: &dyn Lookup, block: &Block) -> (Vec<Diagnostic>, Vec<
 /// scrutinee's type, holds no constant and isn't matched against the error type.
 fn always_matches(decls: &dyn Lookup, ty: &Ty, pattern: &tast::Pat) -> Option<Diagnostic> {
     let p = of_pattern(decls, pattern);
-    let skipped = *ty == Ty::Error || holds_constant(pattern) || touches_error(decls, ty, &p);
+    let unsure = holds_error(pattern) || touches_error(decls, ty, &p);
+    let skipped = *ty == Ty::Error || holds_constant(pattern) || unsure;
     let tys = std::slice::from_ref(ty);
     if skipped || useful(decls, tys, &[vec![p]], &[Pat::Wild]).is_some() {
         return None;
@@ -193,7 +194,7 @@ fn check_arms(
     let mut unreachable = Vec::new();
     for a in arms {
         let p = of_pattern(decls, &a.pattern);
-        let unsure = touches_error(decls, ty, &p);
+        let unsure = holds_error(&a.pattern) || touches_error(decls, ty, &p);
         let reachable = || {
             flat.useful(&p)
                 .unwrap_or_else(|| useful(decls, tys, &certain, std::slice::from_ref(&p)).is_some())

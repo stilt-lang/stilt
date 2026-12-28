@@ -141,6 +141,31 @@ let in_broken_impl env owner name =
 let traits_of env module_ =
   Option.value (Smap.find_opt module_ env.module_traits) ~default:[]
 
+type row_owner =
+  | Function_row of Hir.item
+  | Member_row of Hir.item * string
+  | Trait_row of Hir.item * string
+
+let raising_error env owner =
+  let raising s = { s with row = { s.row with raise = Some T.Error } } in
+  let update item f map = Imap.update item (Option.map f) map in
+  match owner with
+  | Function_row item ->
+      { env with functions = update item raising env.functions }
+  | Member_row (item, name) ->
+      let member (m : member) =
+        if m.name = name then { m with signature = raising m.signature } else m
+      in
+      { env with inherent = update item (List.map member) env.inherent }
+  | Trait_row (item, name) ->
+      let own m =
+        if m.method_name = name then
+          { m with method_sig = raising m.method_sig }
+        else m
+      in
+      let trait info = { info with methods = List.map own info.methods } in
+      { env with traits = update item trait env.traits }
+
 let trait_bounds = List.map T.prelude_item [ "Eq"; "Ord"; "Hash"; "Show" ]
 let record_bound env (v : Hir.var) = Idmap.find_opt v.id env.record_bounds
 let is_pack env (v : Hir.var) = Idset.mem v.id env.packs

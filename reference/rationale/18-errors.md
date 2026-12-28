@@ -28,6 +28,22 @@ A function written `extern` that breaks is declared as a function with an error,
 
 A name or an expression with an error gets the error type ([errors.error-type](../18-errors.md#errors.error-type)), which fits everywhere and causes nothing. Compilers such as rustc use an error type internally to stop cascades. Stilt makes it part of the language, so every implementation stops the same cascades. A `try` around it, a `catch` of it and a match on it are all accepted ([errors.error-type-raises](../18-errors.md#errors.error-type-raises)). A binding that can't be named as written gets it too ([errors.primitive-type-bindings](../18-errors.md#errors.primitive-type-bindings)), so its declaration is the only diagnostic.
 
+## Rows that lack a raise
+
+A function that raises and whose row doesn't say so is one of the most common mistakes, and one that its callers suffer most from. They mark its calls with `try`, catch its error by its variants and compare its `Result`. Against the row as it is written, each of these is an error or a warning. One missing `raise` in a program of two files gave 16 diagnostics, the cause last. The E0502 in the function's body already says what is missing, so the callers report nothing that comes from it ([errors.rows-that-lack-a-raise](../18-errors.md#errors.rows-that-lack-a-raise)).
+
+The callers are checked again as if the row raised the error type, rather than having some of their diagnostics left out. Leaving out a W0500, and an E0312 for the error's type, was considered. It misses the patterns of a `catch`, the fields of its error, and each other form that the consequence takes. It also hides what the consequence hid: an E0312 is reported only when a body has no other error. The error type already stops cascades, so one rule covers every form.
+
+Nothing real is lost. Once the row names its `raise`, each caller is checked against it as usual. If the author removes the `raise` from the body instead, the row lacks nothing, and a `try` that marks nothing is a W0500 again.
+
+Three alternatives are rejected:
+
+- **Inferring the row from the body.** The callers would be checked against what the function really raises. But then the check of one body depends on another's, an edit of a body checks its callers again, and two functions that call each other need a fixed point over types.
+- **Reading the raise's type from the E0502.** The callers would be checked against `raise<Problem>` instead of the error type, and more of their mistakes would show. But a body can raise two types, and which one its author meant isn't known.
+- **The same rule for a wrong type in a signature.** When a result type doesn't fit the body, the signature may be right and the body wrong, so each caller that disagrees with the signature is a fact worth reporting. A body that raises against a row without `raise` leaves no such doubt about its callers: whatever is wrong, it isn't they.
+
+An impl of a trait from another package can't change the trait's row, so there the body is the mistake, and callers are checked as usual.
+
 ## Unknown names
 
 A body reports each unknown name once ([errors.unknown-names](../18-errors.md#errors.unknown-names)). Reporting every place where it is used is rejected: a misspelled name used three times is one mistake, and three diagnostics for it hide which other mistakes there are. Outside bodies every place is reported. Each signature or declaration is read on its own, and a name in one is a mistake of that declaration.

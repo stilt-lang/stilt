@@ -66,6 +66,7 @@ let new_state env (m : Hir.module_) ~bounds ~self =
     self;
     locals = Hashtbl.create 16;
     errors = [];
+    own_raise = None;
     broken = false;
     vars = [];
     unknown = [];
@@ -95,8 +96,13 @@ let new_state env (m : Hir.module_) ~bounds ~self =
    [with] installs another handler, which handles their [async]. *)
 let sequential = T.Effect_of (T.async_effect, [])
 
-(* A function's written body, checked against its signature. *)
-let fn_body st (m : Hir.module_) (s : Env.fn_sig) (f : Hir.fn_decl) block =
+type raising = { raises : bool; reported : Diagnostic.t option }
+
+(* A function's written body, checked against its signature, and what it raises
+   into its row. [kept] is an E0502 for raising that an earlier check found,
+   which this one reports if it finds none (errors.rows-that-lack-a-raise). *)
+let fn_body st ~kept (m : Hir.module_) (s : Env.fn_sig) (f : Hir.fn_decl) block
+    =
   (* A projection's body has type [()], and yields its result type (projections.yield). *)
   let ret, yields =
     if s.projection then (T.unit, Some s.ret) else (s.ret, None)
@@ -118,15 +124,20 @@ let fn_body st (m : Hir.module_) (s : Env.fn_sig) (f : Hir.fn_decl) block =
      [main], which runs under [task.sequential()]. *)
   let main = m.name = "main" && (not m.std) && f.name.desc = "main" in
   if main then
-    settle ~unhandled:true ~handled:sequential st !(ctx.effects) s.row
-  else settle st !(ctx.effects) s.row;
+    settle ~unhandled:true ~own:true ~handled:sequential st !(ctx.effects) s.row
+  else settle ~own:true st !(ctx.effects) s.row;
+  if st.own_raise = None then (
+    st.own_raise <- kept;
+    st.errors <- Option.to_list kept @ st.errors);
   finish st;
-  outcome st ~at:f.name.loc (fun () -> zonk_block b)
+  let body = outcome st ~at:f.name.loc (fun () -> zonk_block b) in
+  let raising (row, _) = Option.is_some (T.row_contents row).raise in
+  (body, List.exists raising !(ctx.effects))
 
 (* A function's body, checked against its signature. In the standard
    library, a hole body marks a native function (declarations.native-items); anywhere else it is
    a hole of the function's return type (declarations.typed-holes). *)
-let check_fn env m ~bounds ~self (s : Env.fn_sig) (f : Hir.fn_decl) body =
+let check_fn env m ~kept ~bounds ~self (s : Env.fn_sig) (f : Hir.fn_decl) body =
   (* traits.where: the body assumes its [where] clause's bounds on its
      impl block's member types. *)
   let assumed =
@@ -147,11 +158,12 @@ let check_fn env m ~bounds ~self (s : Env.fn_sig) (f : Hir.fn_decl) body =
   let close =
     match body with Hir.Body (_, close) -> Some close | Body_hole _ -> None
   in
-  let body : A.block A.definition =
+  let (body : A.block A.definition), raises =
     match body with
-    | Hir.Body_hole _ when m.std -> Native
-    | Body_hole loc -> Code [ { stmt = Expr (node Hole s.ret loc); at = loc } ]
-    | Body (block, _) -> fn_body st m s f block
+    | Hir.Body_hole _ when m.std -> (Native, false)
+    | Body_hole loc ->
+        (Code [ { stmt = Expr (node Hole s.ret loc); at = loc } ], false)
+    | Body (block, _) -> fn_body st ~kept m s f block
   in
   let limits = List.map (fun (l : Hir.limit Hir.node) -> l.desc) f.limits in
   let through =
@@ -173,6 +185,7 @@ let check_fn env m ~bounds ~self (s : Env.fn_sig) (f : Hir.fn_decl) body =
       unsafe_blocks = List.rev st.unsafe_blocks;
       body;
     },
+    { raises; reported = st.own_raise },
     st.errors )
 
 (* c.foreign-functions: a foreign function, which C gives, and which has no body

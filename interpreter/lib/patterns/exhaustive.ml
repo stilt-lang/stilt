@@ -213,14 +213,22 @@ let rec of_pattern env (p : pattern) =
       in
       if complete || List.mem Wild alts then Wild else Or alts
 
-let rec holds_constant (p : pattern) =
+(* Whether [found] holds for a pattern or for one inside it. *)
+let rec holds found (p : pattern) =
+  found p.pat
+  ||
   match p.pat with
-  | P_const _ -> true
   | P_tuple ps | P_variant (_, ps) | P_list (ps, _) | P_or ps ->
-      List.exists holds_constant ps
-  | P_record fields -> List.exists (fun (_, q) -> holds_constant q) fields
-  | P_wild | P_bind _ | P_int _ | P_str _ | P_bool _ | P_error -> false
+      List.exists (holds found) ps
+  | P_record fields -> List.exists (fun (_, q) -> holds found q) fields
+  | P_wild | P_bind _ | P_int _ | P_str _ | P_bool _ | P_const _ | P_error ->
+      false
 
+let holds_constant = holds (function P_const _ -> true | _ -> false)
+
+(* A pattern with an error, as a variant of the error type is, tells nothing of
+   the values it matches. *)
+let holds_error = holds (function P_error -> true | _ -> false)
 let is_list ty = is_prelude ty "List"
 
 (* Whether a pattern, matched against a value of type [ty], looks inside a
@@ -380,7 +388,7 @@ let check_arms env ~file ~at ~reachability ty (arms : arm list) =
   List.iter
     (fun (a : arm) ->
       let p = of_pattern env a.pattern in
-      let unsure = touches_error env ty p in
+      let unsure = holds_error a.pattern || touches_error env ty p in
       if
         reachability && (not unsure)
         && Option.is_none (useful env [ ty ] (List.rev !certain) [ p ])
@@ -408,7 +416,8 @@ let check_arms env ~file ~at ~reachability ty (arms : arm list) =
 let always_matches env ~file ty (pattern : pattern) =
   let p = of_pattern env pattern in
   if
-    is_error ty || holds_constant pattern || touches_error env ty p
+    is_error ty || holds_constant pattern || holds_error pattern
+    || touches_error env ty p
     || Option.is_some (useful env [ ty ] [ [ p ] ] [ Wild ])
   then []
   else

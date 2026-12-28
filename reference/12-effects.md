@@ -51,9 +51,9 @@ A row that a body's effects don't fit gets one E0502 for each of these, at the f
 - each effect;
 - each row variable.
 
-Later ones that don't fit the same row aren't reported. So `fn f() { raise "y"; raise 1 }` gets one E0502, at the first `raise`. A closure in that body whose own row lacks an effect gets an E0502 of its own.
+Later ones that don't fit the same row aren't reported. So `fn f() { raise "y"; raise 1 }` gets one E0502, at the first `raise`. A closure in that body whose own row lacks an effect gets an E0502 of its own. The callers of a function whose row lacks a raise report nothing that comes from it ([errors.rows-that-lack-a-raise](18-errors.md#errors.rows-that-lack-a-raise)).
 
-Tests: [effects/closure_rows.lt](../conformance/effects/closure_rows.lt), [effects/effects_fit_row.lt](../conformance/effects/effects_fit_row.lt), [effects/missing_effects.lt](../conformance/effects/missing_effects.lt), [effects/missing_effects_per_label.lt](../conformance/effects/missing_effects_per_label.lt), [effects/two_raises_without_row.lt](../conformance/effects/two_raises_without_row.lt).
+Tests: [checking/raise_missing_from_a_chain.lt](../conformance/checking/raise_missing_from_a_chain.lt), [checking/raise_missing_from_a_method.lt](../conformance/checking/raise_missing_from_a_method.lt), [checking/raise_missing_from_a_row.lt](../conformance/checking/raise_missing_from_a_row.lt), [checking/raise_missing_from_a_trait.lt](../conformance/checking/raise_missing_from_a_trait.lt), [effects/closure_rows.lt](../conformance/effects/closure_rows.lt), [effects/effects_fit_row.lt](../conformance/effects/effects_fit_row.lt), [effects/missing_effects.lt](../conformance/effects/missing_effects.lt), [effects/missing_effects_per_label.lt](../conformance/effects/missing_effects_per_label.lt), [effects/two_raises_without_row.lt](../conformance/effects/two_raises_without_row.lt).
 
 <a id="effects.one-error-type"></a>
 A body raises at most one error type. A body that raises a type other than the one its row declares is E0503, *two error types*, at the first `raise` or call that does. A closure's body and the operand of a `try … catch` declare no row. In them, the first `raise` or raising call in evaluation order fixes the error type. A later one that raises another type is E0503. A row gets one E0503, at the first `raise` or call that raises a second error type.
@@ -130,9 +130,9 @@ Tests: [effects/closure_rows.lt](../conformance/effects/closure_rows.lt), [effec
 Tests: [effects/effects_fit_row.lt](../conformance/effects/effects_fit_row.lt), [effects/missing_effects.lt](../conformance/effects/missing_effects.lt), [effects/raise_and_catch.lt](../conformance/effects/raise_and_catch.lt), [ported/roman_numerals.lt](../conformance/ported/roman_numerals.lt).
 
 <a id="effects.error-type-raises"></a>
-A raise of the error type fits every row, needs no `try`, and is handled by every `catch`. A call to a function whose row is `raise<ParseEror>` raises the error type when `ParseEror` names no type (E0211). Such a raise causes no diagnostic ([errors.error-type](18-errors.md#errors.error-type)).
+A raise of the error type fits every row, needs no `try`, and is handled by every `catch`. A call to a function whose row is `raise<ParseEror>` raises the error type when `ParseEror` names no type (E0211). Such a raise causes no diagnostic ([errors.error-type](18-errors.md#errors.error-type)). A closure's row that isn't written holds it as it holds any raise. So where that raise alone would decide a type parameter, as `Result.of(|| try parse(s))` decides its `E`, the parameter is the error type.
 
-Tests: [effects/raise_of_error_type.lt](../conformance/effects/raise_of_error_type.lt).
+Tests: [checking/raise_missing_from_a_chain.lt](../conformance/checking/raise_missing_from_a_chain.lt), [checking/raise_missing_from_a_row.lt](../conformance/checking/raise_missing_from_a_row.lt), [effects/raise_of_error_type.lt](../conformance/effects/raise_of_error_type.lt), [effects/raise_of_error_type_kept.lt](../conformance/effects/raise_of_error_type_kept.lt).
 
 <a id="effects.marking"></a>
 `try e` has the type and the effects of `e`, and changes nothing else: it marks the calls in `e` that can raise. Every call whose callee's row, as instantiated at the call, holds a `raise` label must sit inside the operand of some `try`. The `try` may be outside the closure literal that holds the call, so `try xs.map(|l| parse(l))` marks both `map` and `parse`. The arms of a `catch` are not part of its operand, so a raising call inside an arm needs a `try` of its own. A raising call with no `try` is E0505, *raising call without `try`*, which offers a fix that inserts one.

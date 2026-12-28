@@ -16,16 +16,24 @@ val outcome :
     checking it found an error, so that the later phases skip it
     (errors.phases). *)
 
+(** What a function's body raises into its own row: whether it raises, the
+    error type included, and its E0502 if the row lacks that raise. *)
+type raising = { raises : bool; reported : Diagnostic.t option }
+
 val check_fn :
   Env.t ->
   Hir.module_ ->
+  kept:Diagnostic.t option ->
   bounds:Env.bounds ->
   self:Types.ty option ->
   Env.fn_sig ->
   Hir.fn_decl ->
   Hir.fn_body ->
-  Tast.fn_def * Diagnostic.t list
-(** A function's body, checked against its signature, and its errors. In the
+  Tast.fn_def * raising * Diagnostic.t list
+(** A function's body, checked against its signature, what it raises, and its
+    errors. [kept] is an E0502 for raising that an earlier check of the body
+    found, which this one reports if it finds none
+    (errors.rows-that-lack-a-raise). In the
     standard library, a hole body marks a native function
     (declarations.native-items); anywhere else it is a hole of the function's
     return type (declarations.typed-holes). *)

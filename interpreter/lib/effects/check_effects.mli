@@ -6,6 +6,7 @@ val perform : Check_state.ctx -> Types.row -> Ast.loc -> unit
 
 val reporter :
   ?unhandled:bool ->
+  ?own:bool ->
   Check_state.state ->
   Ast.loc ->
   Check_unify.problem list ->
@@ -14,10 +15,12 @@ val reporter :
     once. Each row that effects are fitted into has its own reporter. With
     [unhandled], for the body of [main], a test or a doc example, a user-defined
     effect that the row lacks is E0512 rather than E0502
-    (handlers.no-effect-reaches-main). *)
+    (handlers.no-effect-reaches-main). With [own], the row is the function's own,
+    whose E0502 for raising the state keeps (errors.rows-that-lack-a-raise). *)
 
 val settle :
   ?unhandled:bool ->
+  ?own:bool ->
   ?handled:Types.handled ->
   Check_state.state ->
   (Types.row * Ast.loc) list ->

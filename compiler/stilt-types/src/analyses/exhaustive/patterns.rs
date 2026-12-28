@@ -86,19 +86,31 @@ fn of_or(decls: &dyn Lookup, ty: &Ty, ps: &[tast::Pat]) -> Pat {
 /// Whether a pattern holds a constant, whose arm then leaves every value to later arms
 /// (patterns.unreachable-arms).
 pub(super) fn holds_constant(p: &tast::Pat) -> bool {
-    match &p.kind {
-        PatKind::Const(_) => true,
+    holds(p, &|k| matches!(k, PatKind::Const(_)))
+}
+
+/// Whether a pattern holds one that has an error, as a variant of the error type is, which
+/// tells nothing of the values it matches.
+pub(super) fn holds_error(p: &tast::Pat) -> bool {
+    holds(p, &|k| matches!(k, PatKind::Error))
+}
+
+/// Whether `found` holds for a pattern or for one inside it.
+fn holds(p: &tast::Pat, found: &dyn Fn(&PatKind) -> bool) -> bool {
+    let inside = match &p.kind {
         PatKind::Tuple(ps) | PatKind::Variant(_, ps) | PatKind::List(ps, _) | PatKind::Or(ps) => {
-            ps.iter().any(holds_constant)
+            ps.iter().any(|q| holds(q, found))
         }
-        PatKind::Record(fields) => fields.iter().any(|(_, q)| holds_constant(q)),
+        PatKind::Record(fields) => fields.iter().any(|(_, q)| holds(q, found)),
         PatKind::Wild
         | PatKind::Bind(_)
         | PatKind::Int(_)
         | PatKind::Str(_)
         | PatKind::Bool(_)
+        | PatKind::Const(_)
         | PatKind::Error => false,
-    }
+    };
+    inside || found(&p.kind)
 }
 
 /// Whether a pattern, matched against a value of type `ty`, looks inside a part of the value

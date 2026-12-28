@@ -52,6 +52,7 @@ pub fn check_input(
         procedural: false,
         edition: module.edition,
         renames: &stilt_pkg::edition::renames(module.edition),
+        kept: None,
     };
     let (typed, ty, mut diagnostics) = crate::infer::check_input(env, body, params);
     if let Definition::Code(Code::Block(block)) = &typed.code {

@@ -16,10 +16,12 @@ use crate::ty::{FLOAT_TYPES, Kind, Ty};
 impl State<'_> {
     /// Decides the rules that wait for every type of the body.
     pub(super) fn finish(&mut self) {
-        // effects.catch: a `catch` whose operand raises nothing catches `Never`.
+        // effects.catch: a `catch` whose operand raises nothing catches `Never`, and one whose
+        // operand raises the error type catches that.
         for t in std::mem::take(&mut self.catch_errors) {
-            if self.table.unsolved(&t).is_some() {
-                self.table.solve(&t, Ty::never());
+            if let Some(v) = self.table.unsolved(&t) {
+                let caught = if v.tainted { Ty::Error } else { Ty::never() };
+                self.table.solve(&t, caught);
             }
         }
         self.settle_args();

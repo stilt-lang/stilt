@@ -1,0 +1,6 @@
+pub type Problem = | Odd | Huge
+
+pub fn half(n: i64) -> i64 {
+  if n % 2 != 0 { raise Odd } //~ ERROR E0502
+  n / 2
+}
