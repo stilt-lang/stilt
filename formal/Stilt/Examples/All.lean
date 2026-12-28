@@ -41,6 +41,12 @@ import Stilt.Arrays.Examples
 import Stilt.Examples.Unreachable
 import Stilt.Examples.Anonymous
 import Stilt.Examples.Capabilities
+import Stilt.Declarations.RecursiveExamples
+import Stilt.Declarations.Cycles
+import Stilt.Declarations.Constructors
+import Stilt.Poly.Examples
+import Stilt.Poly.PackInference
+import Stilt.Generics.BoundedUpdate
 
 /-!
 # The examples
