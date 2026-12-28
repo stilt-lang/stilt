@@ -6,7 +6,7 @@ use super::{Sexp, atom, list, name, path, quote, string, tagged};
 use crate::SyntaxKind::*;
 use crate::SyntaxToken;
 use crate::ast::{self, AstNode};
-use crate::text::{member_name, number_text};
+use crate::text::number_text;
 
 pub(super) fn block(b: Option<ast::Block>) -> Sexp {
     tagged(
@@ -41,8 +41,12 @@ fn token_text(token: Option<SyntaxToken>) -> String {
     token.map(|t| t.text().to_owned()).unwrap_or_default()
 }
 
+/// The member after a `.`: a field's name, or the literal of a tuple's field, as any other number's.
 fn member(token: Option<SyntaxToken>) -> String {
-    token.map(|t| member_name(&t)).unwrap_or_default()
+    match token {
+        Some(t) if t.kind() == INT => number_text(&t),
+        t => token_text(t),
+    }
 }
 
 pub(super) fn expr(e: &ast::Expr) -> Sexp {
