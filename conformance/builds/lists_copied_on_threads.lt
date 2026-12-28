@@ -1,0 +1,33 @@
+//~ rule: builds.same-meaning
+//~ stdout:
+//~ | [1249975000, 4999950000, 11249925000, 19999900000]
+//~ | [0, 1, 2]
+
+// Threads that run at once each copy the same list on each turn to write it. What each counts of
+// the list is right whatever the others do, so it is freed once, after the last of them.
+
+use std.par
+
+fn made(n: i64) -> List<i64> {
+  var out = []
+  for i in 0..n { out.push(i) }
+  out
+}
+
+fn copies(from: List<i64>, turns: i64) -> i64 {
+  var xs = from
+  var ys = [0]
+  var sum = 0
+  for t in 0..turns {
+    ys = xs
+    ys[0] = t
+    sum += ys[0]
+  }
+  sum
+}
+
+fn main() / io {
+  let xs = made(3)
+  print("{par.map([1, 2, 3, 4], |n| copies(xs, 50000 * n))}")
+  print("{xs}")
+}

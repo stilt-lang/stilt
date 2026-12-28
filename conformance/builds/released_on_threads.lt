@@ -1,11 +1,12 @@
 //~ rule: builds.same-meaning
 //~ stdout:
 //~ | 1188000
-//~ | 4999950000 4999950000 4999950000 19900
+//~ | [1249975000, 4999950000, 11249925000, 19999900000] 19900
 
-// Tasks that run at once each make and release their own chains, and copies of one that they
-// all hold, while the main task does so too: each thread frees into memory of its own.
+// Tasks that run at once each make and release their own chains, and the threads of a parallel
+// map each make and release values that hold the same one. Each thread frees into its own memory.
 
+use std.par
 use std.task
 
 type Chain =
@@ -38,14 +39,10 @@ fn first(c: Chain) -> i64 {
   }
 }
 
-// Each turn holds the shared chain once more, and lets go of what the last turn held.
+// Each turn makes a value that holds the shared chain once more, and releases it.
 fn hold(c: Chain, turns: i64) -> i64 {
-  var mine = End
   var sum = 0
-  for t in 0..turns {
-    mine = Link(t, c)
-    sum += first(mine)
-  }
+  for t in 0..turns { sum += first(Link(t, c)) }
   sum
 }
 
@@ -56,10 +53,7 @@ fn main() / io {
     let three = task.spawn(|| work(60))
     let own = work(60)
     print("{one.await() + two.await() + three.await() + own}")
-    let c = chain(200)
-    let four = task.spawn(|| hold(c, 100000))
-    let five = task.spawn(|| hold(c, 100000))
-    let six = hold(c, 100000)
-    print("{six} {four.await()} {five.await()} {total(c)}")
   }
+  let c = chain(200)
+  print("{par.map([1, 2, 3, 4], |n| hold(c, 50000 * n))} {total(c)}")
 }
