@@ -37,6 +37,7 @@ import Stilt.Examples.SharedReaders
 import Stilt.Examples.Kinds
 import Stilt.Examples.ValueParams
 import Stilt.Examples.Constants
+import Stilt.Arrays.Examples
 import Stilt.Examples.Unreachable
 import Stilt.Examples.Anonymous
 import Stilt.Examples.Capabilities

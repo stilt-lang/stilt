@@ -1,3 +1,4 @@
+import Stilt.Natives.Kinds
 import Stilt.Panics.Overflow
 
 /-!
@@ -84,9 +85,6 @@ theorem contains_small {n : Int} (h0 : 0 ≤ n) (h : n ≤ 64) : IntTy.i64.Conta
 
 theorem contains_count {n : Nat} (h : n ≤ 64) : IntTy.i64.Contains n :=
   contains_small (by omega) (by omega)
-
-theorem bits_le (k : IntTy) : k.bits ≤ 64 := by
-  cases k <;> decide
 
 end IntTy
 

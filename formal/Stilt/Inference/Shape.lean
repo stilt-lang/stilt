@@ -3,12 +3,12 @@ import Stilt.Generics.Commute
 /-!
 # Types by constructor and parts
 
-A type is its outermost constructor and the types it is applied to. `Ty.shape` is the first,
+A type is its outermost constructor and the types it is applied to. `Ty.outer` is the first,
 the type with `()` for each of its parts, and `Ty.kids` the second, in order. Unification
 compares types this way, so its proofs need the cases of `Ty` once each, here: an instantiation
 keeps the shape of every type that isn't a type parameter and instantiates its parts
-(`Ty.shape_subst`, `Ty.kids_subst`), and two types of one shape with the same parts are one
-(`Ty.eq_of_shape`).
+(`Ty.outer_subst`, `Ty.kids_subst`), and two types of one shape with the same parts are one
+(`Ty.eq_of_outer`).
 
 An effect row belongs to the shape. No row of a well-formed type names a type parameter, and an
 instantiation leaves rows as they are.
@@ -20,7 +20,7 @@ namespace Stilt
 def Ty.Built (τ : Ty) : Prop := ∀ T, τ ≠ .param T
 
 /-- A type's outermost constructor: the type with `()` for each of its parts. -/
-def Ty.shape : Ty → Ty
+def Ty.outer : Ty → Ty
   | .record R τs => .record R (τs.map fun _ => .unit)
   | .variant V τs => .variant V (τs.map fun _ => .unit)
   | .list _ => .list .unit
@@ -41,10 +41,10 @@ def Ty.kids : Ty → List Ty
   | .fn ps r _ => ps.map Prod.snd ++ [r]
   | _ => []
 
-theorem Ty.shape_subst {τ : Ty} (h : τ.Built) (s : TySubst) : (τ.substTys s).shape = τ.shape := by
+theorem Ty.outer_subst {τ : Ty} (h : τ.Built) (s : TySubst) : (τ.substTys s).outer = τ.outer := by
   cases τ <;> first
     | exact absurd rfl (h _)
-    | simp [Ty.shape, Ty.substTys, substTyList_eq_map, substParamTys_eq_map, Function.comp_def]
+    | simp [Ty.outer, Ty.substTys, substTyList_eq_map, substParamTys_eq_map, Function.comp_def]
 
 theorem Ty.kids_subst {τ : Ty} (h : τ.Built) (s : TySubst) :
     (τ.substTys s).kids = τ.kids.map (Ty.substTys s) := by
@@ -70,8 +70,8 @@ private theorem params_eq {ps qs : List (Mode × Ty)}
       rw [ih h₁.2 h₂.2, Prod.ext h₁.1 h₂.1]
 
 /-- Two types with the same constructor and the same parts are one type. -/
-theorem Ty.eq_of_shape {a b : Ty} (h₁ : a.shape = b.shape) (h₂ : a.kids = b.kids) : a = b := by
-  cases a <;> cases b <;> simp only [Ty.shape, Ty.kids, reduceCtorEq, Ty.record.injEq,
+theorem Ty.eq_of_outer {a b : Ty} (h₁ : a.outer = b.outer) (h₂ : a.kids = b.kids) : a = b := by
+  cases a <;> cases b <;> simp only [Ty.outer, Ty.kids, reduceCtorEq, Ty.record.injEq,
     Ty.variant.injEq, Ty.fn.injEq, Ty.tuple.injEq, List.cons.injEq, and_true] at h₁ h₂ <;>
     first
     | rfl
@@ -86,8 +86,8 @@ theorem Ty.eq_of_shape {a b : Ty} (h₁ : a.shape = b.shape) (h₂ : a.kids = b.
   rw [params_eq h₁.1 h₃, h₁.2.2, (List.cons.inj h₄).1]
 
 /-- Types of one shape have as many parts. -/
-theorem Ty.kids_length {a b : Ty} (h : a.shape = b.shape) : a.kids.length = b.kids.length := by
-  cases a <;> cases b <;> simp only [Ty.shape, reduceCtorEq, Ty.record.injEq, Ty.variant.injEq,
+theorem Ty.kids_length {a b : Ty} (h : a.outer = b.outer) : a.kids.length = b.kids.length := by
+  cases a <;> cases b <;> simp only [Ty.outer, reduceCtorEq, Ty.record.injEq, Ty.variant.injEq,
     Ty.fn.injEq, Ty.tuple.injEq] at h <;> first
     | rfl
     | simpa [Ty.kids] using congrArg List.length h
@@ -95,8 +95,8 @@ theorem Ty.kids_length {a b : Ty} (h : a.shape = b.shape) : a.kids.length = b.ki
     | simpa [Ty.kids] using congrArg List.length h.2
 
 /-- A type parameter's shape is its own alone. -/
-theorem Ty.shape_param {τ : Ty} {T : Name} (h : τ.shape = .param T) : τ = .param T := by
-  cases τ <;> simp_all [Ty.shape]
+theorem Ty.outer_param {τ : Ty} {T : Name} (h : τ.outer = .param T) : τ = .param T := by
+  cases τ <;> simp_all [Ty.outer]
 
 /-- The type parameters a type names are those of its parts. -/
 theorem Ty.params_kids {τ : Ty} (h : τ.Built) : τ.params = τ.kids.flatMap Ty.params := by
@@ -176,8 +176,8 @@ theorem Ty.subst_subst {s s' t : TySubst} (τ : Ty)
   induction τ using Ty.byKids with
   | param T => exact h T (by simp [Ty.params])
   | built τ hb ih =>
-    refine Ty.eq_of_shape ?_ ?_
-    · rw [Ty.shape_subst (hb.subst s), Ty.shape_subst hb, Ty.shape_subst hb]
+    refine Ty.eq_of_outer ?_ ?_
+    · rw [Ty.outer_subst (hb.subst s), Ty.outer_subst hb, Ty.outer_subst hb]
     · rw [Ty.kids_subst (hb.subst s), Ty.kids_subst hb, Ty.kids_subst hb, List.map_map]
       refine List.map_congr_left fun κ hκ => ih κ hκ fun T hT => h T ?_
       rw [Ty.params_kids hb]

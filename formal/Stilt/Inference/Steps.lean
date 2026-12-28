@@ -215,7 +215,7 @@ theorem fits (hs : Sol D S ρ) (t : Term) {e f τ' : Ty} (he : Is S ρ e τ') (h
 
 /-- A type that isn't open is known by its constructor. -/
 theorem known (hs : Sol D S ρ) (t : Term) {τ τ' : Ty} (h : Is S ρ τ τ') :
-    Complete D (known true t τ) S ρ fun S' ρ' σ => Is S' ρ' σ τ' ∧ τ'.shape = σ.shape := by
+    Complete D (known true t τ) S ρ fun S' ρ' σ => Is S' ρ' σ τ' ∧ τ'.outer = σ.outer := by
   refine bind (resolve hs h) fun σ S₁ ρ₁ hs₁ _ hσ => ?_
   refine bind (kindOf hs₁ σ) fun k S₂ ρ₂ hs₂ _ hk => ?_
   obtain ⟨rfl, rfl, rfl⟩ := hk
@@ -223,7 +223,7 @@ theorem known (hs : Sol D S ρ) (t : Term) {τ τ' : Ty} (h : Is S ρ τ τ') :
   · rename_i ho
     refine pure hs₂ ⟨hσ.1, ?_⟩
     rw [← hσ.1.2]
-    exact shape_subst hs₂.covers hσ.2 (by simpa using ho)
+    exact outer_subst hs₂.covers hσ.2 (by simpa using ho)
   · trivial
   · trivial
   · trivial

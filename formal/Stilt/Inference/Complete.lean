@@ -89,24 +89,24 @@ theorem Are.length {τs τs' : List Ty} (h : Are S ρ τs τs') : τs.length = �
   rw [← h.2, List.length_map]
 
 /-- A type that is known to be a list, by its constructor. -/
-theorem Is.list {σ τ' : Ty} (h : Is S ρ σ (.list τ') ∧ (Ty.list τ').shape = σ.shape) :
+theorem Is.list {σ τ' : Ty} (h : Is S ρ σ (.list τ') ∧ (Ty.list τ').outer = σ.outer) :
     ∃ τ, σ = .list τ ∧ Is S ρ τ τ' := by
   obtain ⟨h, hs⟩ := h
-  cases σ <;> simp only [Ty.shape, reduceCtorEq] at hs
+  cases σ <;> simp only [Ty.outer, reduceCtorEq] at hs
   exact ⟨_, rfl, h.1, Ty.list.inj h.2⟩
 
-theorem Is.tuple {σ : Ty} {τs' : List Ty} (h : Is S ρ σ (.tuple τs') ∧ (Ty.tuple τs').shape = σ.shape) :
+theorem Is.tuple {σ : Ty} {τs' : List Ty} (h : Is S ρ σ (.tuple τs') ∧ (Ty.tuple τs').outer = σ.outer) :
     ∃ τs, σ = .tuple τs ∧ Are S ρ τs τs' := by
   obtain ⟨h, hs⟩ := h
-  cases σ <;> simp only [Ty.shape, reduceCtorEq] at hs
+  cases σ <;> simp only [Ty.outer, reduceCtorEq] at hs
   refine ⟨_, rfl, fun τ hτ x hx => h.1 x (mem_tysParams.2 ⟨τ, hτ, hx⟩), ?_⟩
   have := h.2; rw [Ty.substTys, substTyList_eq_map] at this; exact Ty.tuple.inj this
 
 theorem Is.record {σ : Ty} {R : Name} {τs' : List Ty}
-    (h : Is S ρ σ (.record R τs') ∧ (Ty.record R τs').shape = σ.shape) :
+    (h : Is S ρ σ (.record R τs') ∧ (Ty.record R τs').outer = σ.outer) :
     ∃ τs, σ = .record R τs ∧ Are S ρ τs τs' := by
   obtain ⟨h, hs⟩ := h
-  cases σ <;> simp only [Ty.shape, reduceCtorEq, Ty.record.injEq] at hs
+  cases σ <;> simp only [Ty.outer, reduceCtorEq, Ty.record.injEq] at hs
   obtain ⟨rfl, -⟩ := hs
   refine ⟨_, rfl, fun τ hτ x hx => h.1 x (mem_tysParams.2 ⟨τ, hτ, hx⟩), ?_⟩
   have := h.2; rw [Ty.substTys, substTyList_eq_map] at this; exact (Ty.record.inj this).2
@@ -181,9 +181,9 @@ theorem Complete.callee (hs : Sol D S ρ) (t : Term) {row : Row} {τ r' : Ty} {�
       cases k <;> simp only [Kind.takes, reduceCtorEq] at hk
       exact hne₂ x rfl (by simp [ho])
     | none =>
-      have hsh := shape_subst hs₂.covers hf ho
+      have hsh := outer_subst hs₂.covers hf ho
       rw [hσ.2] at hsh
-      cases σ <;> simp only [Ty.shape, reduceCtorEq] at hsh
+      cases σ <;> simp only [Ty.outer, reduceCtorEq] at hsh
       exact hne₁ _ _ _ rfl
 
 /-- The hints for expressions in a row, as far as they go. -/

@@ -46,7 +46,7 @@ instance : DecidableEq Row := fun a b =>
 
 /-- The pairs of parts that must be one for two types to be, when their constructors are one. -/
 def parts (a b : Ty) : Option Eqs :=
-  if a.shape = b.shape then some (a.kids.zip b.kids) else none
+  if a.outer = b.outer then some (a.kids.zip b.kids) else none
 
 /-- The pairs with `x` replaced by `t`. -/
 def Eqs.replace (W : Eqs) (x : Name) (t : Ty) : Eqs :=
@@ -90,14 +90,14 @@ def Answers (S : Store) (W : Eqs) : Option Store → Prop
   | none => ∀ ρ, S.Covers ρ → S.Sat ρ → ¬ W.Hold ρ
 
 /-- A type that is no open unknown keeps its constructor in an instance of the store's unknowns. -/
-theorem shape_subst {S : Store} {a : Ty} {ρ : TySubst} (hS : S.Covers ρ) (ha : S.Fresh a)
-    (ho : S.openAt a = none) : (a.substTys ρ).shape = a.shape := by
+theorem outer_subst {S : Store} {a : Ty} {ρ : TySubst} (hS : S.Covers ρ) (ha : S.Fresh a)
+    (ho : S.openAt a = none) : (a.substTys ρ).outer = a.outer := by
   by_cases h : ∃ T, a = .param T
   · obtain ⟨T, rfl⟩ := h
     have h₁ : T ∉ S.opened.map Prod.fst := lookup_none (by simpa [Store.openAt] using ho)
     have h₂ : T ∉ S.decided := ha T (by simp [Ty.params])
     simp [Ty.substTys, hS T (by simp [Store.names, h₁, h₂])]
-  · exact Ty.shape_subst (fun T hT => h ⟨T, hT⟩) ρ
+  · exact Ty.outer_subst (fun T hT => h ⟨T, hT⟩) ρ
 
 theorem hold_zip {ρ : TySubst} : ∀ {as bs : List Ty}, as.length = bs.length →
     (Eqs.Hold (as.zip bs) ρ ↔ as.map (Ty.substTys ρ) = bs.map (Ty.substTys ρ))
@@ -119,13 +119,13 @@ theorem parts_hold {a b : Ty} {Q : Eqs} (h : parts a b = some Q) (ρ : TySubst) 
   rw [hold_zip (Ty.kids_length hs)]
   by_cases ha : ∃ T, a = .param T
   · obtain ⟨T, rfl⟩ := ha
-    obtain rfl := Ty.shape_param hs.symm
+    obtain rfl := Ty.outer_param hs.symm
     simp
   · have ha : a.Built := fun T hT => ha ⟨T, hT⟩
-    have hb : b.Built := fun T hT => by subst hT; exact ha T (Ty.shape_param hs)
+    have hb : b.Built := fun T hT => by subst hT; exact ha T (Ty.outer_param hs)
     rw [← Ty.kids_subst ha, ← Ty.kids_subst hb]
     exact ⟨fun e => by rw [e], fun e =>
-      Ty.eq_of_shape (by rw [Ty.shape_subst ha, Ty.shape_subst hb, hs]) e⟩
+      Ty.eq_of_outer (by rw [Ty.outer_subst ha, Ty.outer_subst hb, hs]) e⟩
 
 theorem weigh_append (W V : Eqs) : (W ++ V : Eqs).weigh = W.weigh + V.weigh := by
   induction W with
@@ -385,8 +385,8 @@ theorem run_spec {S : Store} (hS : S.Ok) {next : Eqs → Store → Option Store}
             · exact h p (.tail _ hp)
         · rename_i hQ
           intro ρ hρ _ h
-          have he := congrArg Ty.shape ((hcons W ρ).1 h).1
-          rw [shape_subst hρ hab.1 ho₁, shape_subst hρ hab.2 ho₂] at he
+          have he := congrArg Ty.outer ((hcons W ρ).1 h).1
+          rw [outer_subst hρ hab.1 ho₁, outer_subst hρ hab.2 ho₂] at he
           simp [parts, he] at hQ
 
 theorem solve_spec : ∀ (u : Nat) {S : Store}, S.Ok → S.opened.length ≤ u → ∀ W : Eqs,

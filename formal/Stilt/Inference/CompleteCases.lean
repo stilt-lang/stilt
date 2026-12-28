@@ -73,9 +73,9 @@ theorem Sigs.hasOption_of (h : D.IsOption optionName) : (sigs D).hasOption = tru
   simp [Sigs.hasOption, ht, hp, hc]
 
 /-- A type known by its constructor is an `Option` when its instance is one. -/
-theorem Is.option {S : St} {ρ : TySubst} {σ τ' : Ty} (h : Is S ρ σ τ'.option) (hs : τ'.option.shape = σ.shape) :
+theorem Is.option {S : St} {ρ : TySubst} {σ τ' : Ty} (h : Is S ρ σ τ'.option) (hs : τ'.option.outer = σ.outer) :
     ∃ τ, σ = τ.option ∧ Is S ρ τ τ' := by
-  cases σ <;> simp only [Ty.shape, reduceCtorEq, Ty.variant.injEq] at hs
+  cases σ <;> simp only [Ty.outer, reduceCtorEq, Ty.variant.injEq] at hs
   obtain ⟨rfl, hs⟩ := hs
   rename_i τs
   match τs, hs with
@@ -87,7 +87,7 @@ theorem Is.option {S : St} {ρ : TySubst} {σ τ' : Ty} (h : Is S ρ σ τ'.opti
 theorem option?_option (τ : Ty) : Ty.option? τ.option = some τ := by simp [Ty.option?]
 
 /-- What a read through an `Option` puts in an `Option`, at an instance. -/
-theorem Is.inOption {S : St} {ρ : TySubst} {σ τ' : Ty} (h : Is S ρ σ τ') (hs : τ'.shape = σ.shape) :
+theorem Is.inOption {S : St} {ρ : TySubst} {σ τ' : Ty} (h : Is S ρ σ τ') (hs : τ'.outer = σ.outer) :
     Is S ρ (Ty.inOption σ) (Ty.inOption τ') := by
   unfold Ty.inOption
   cases ho : Ty.option? τ' with
@@ -112,7 +112,7 @@ theorem Is.mkOption {S : St} {ρ : TySubst} {τ τ' : Ty} (h : Is S ρ τ τ') :
 
 /-- A field's type, at an instance of the operand's type. -/
 theorem fieldOf_is (hD : D.WellFormed) {S : St} {ρ : TySubst} {f : Name} {σ σ' τ' : Ty}
-    (h : Is S ρ σ σ' ∧ σ'.shape = σ.shape) (hf : (sigs D).fieldOf f σ' = some τ') :
+    (h : Is S ρ σ σ' ∧ σ'.outer = σ.outer) (hf : (sigs D).fieldOf f σ' = some τ') :
     ∃ τ, (sigs D).fieldOf f σ = some τ ∧ Is S ρ τ τ' := by
   unfold Sigs.fieldOf at hf
   split at hf
@@ -168,7 +168,7 @@ theorem Complete.lift {S : St} {ρ : TySubst} (hs : Sol D S ρ) (t : Term) (f : 
 /-- Where the type must be known and names no decided unknown, it is known as it is. -/
 theorem Complete.known_fresh {S : St} {ρ : TySubst} (hs : Sol D S ρ) (t : Term) {τ τ' : Ty} (h : Is S ρ τ τ')
     (hf : S.store.Fresh τ) : Complete D (Inference.known true t τ) S ρ fun S' ρ' σ =>
-      σ = τ ∧ Is S' ρ' σ τ' ∧ τ'.shape = σ.shape := by
+      σ = τ ∧ Is S' ρ' σ τ' ∧ τ'.outer = σ.outer := by
   have hr : Complete D (Inference.resolve τ) S ρ fun S' ρ' σ => σ = τ ∧ Is S' ρ' σ τ' ∧ S'.store.Fresh σ := by
     have e : τ.substTys S.store.solved = τ := by
       have := Ty.subst_congr (s := S.store.solved) (t := []) τ fun x hx => by
@@ -182,7 +182,7 @@ theorem Complete.known_fresh {S : St} {ρ : TySubst} (hs : Sol D S ρ) (t : Term
   · rename_i ho
     refine .pure hs₂ ⟨hσ.1, hσ.2.1, ?_⟩
     rw [← hσ.2.1.2]
-    exact shape_subst hs₂.covers hσ.2.2 (by simpa using ho)
+    exact outer_subst hs₂.covers hσ.2.2 (by simpa using ho)
   · trivial
   · trivial
   · trivial
@@ -192,7 +192,7 @@ theorem Complete.reads (hD : D.WellFormed) (e : Term) {f : Name} {σ' τ' : Ty} 
     ∀ {S : St} {ρ : TySubst} {σ : Ty}, Sol D S ρ → Is S ρ σ σ' → S.store.Fresh σ →
       Complete D (Inference.reads (sigs D) scope true e f σ) S ρ fun S' ρ' r => Is S' ρ' r.type τ' := by
   have leaf : ∀ {S : St} {ρ : TySubst} {σ σ' τ' : Ty}, Sol D S ρ → Is S ρ σ σ' → S.store.Fresh σ →
-      (∀ V τ, σ = .variant V [τ] → False) → (σ'.shape = σ.shape → (sigs D).fieldOf f σ' = some τ') →
+      (∀ V τ, σ = .variant V [τ] → False) → (σ'.outer = σ.outer → (sigs D).fieldOf f σ' = some τ') →
       Complete D (Inference.reads (sigs D) scope true e f σ) S ρ fun S' ρ' r => Is S' ρ' r.type τ' := by
     intro S ρ σ σ' τ' hs h hf hσ hl
     rw [Inference.reads.eq_2 _ _ _ _ _ _ hσ]
