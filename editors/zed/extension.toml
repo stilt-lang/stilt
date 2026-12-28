@@ -1,6 +1,6 @@
 id = "stilt"
 name = "Stilt"
-version = "2027.1.0"
+version = "2027.1.1"
 schema_version = 1
 authors = ["The Stilt Project Contributors"]
 description = "Stilt: highlighting, and a language server that shows each function's inferred facts with the lines that cause them and runs tests and programs from their lines"
@@ -10,7 +10,7 @@ repository = "https://github.com/stilt-lang/stilt"
 # to the tagged commit (RELEASING.md).
 [grammars.stilt]
 repository = "https://github.com/stilt-lang/stilt"
-rev = "bef482a9fbd87658b076bc82f5df09e0b13649e3"
+rev = "13826522ced0baa984bd0fa12aa61304838a5843"
 path = "editors/tree-sitter"
 
 [language_servers.stilt]
