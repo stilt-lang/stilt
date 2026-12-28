@@ -1,4 +1,4 @@
-import Stilt.Declarations
+import Stilt.Ops
 
 /-!
 # Constants
@@ -9,11 +9,29 @@ pattern that matches the values equal to it (patterns.constants).
 
 namespace Stilt
 
+/-- The integer operators of a constant expression, but for the unary `-`: `+`, `-`, `*`, `/`, `%`,
+`+%`, `-%`, `*%`, `<<`, `>>`, `&`, `|`, `^` and the bitwise `!` (declarations.constant-arithmetic).
+Arithmetic on floats, a comparison and an operator of `bool` aren't among them. -/
+def Op.isIntegerOperator : Op → Bool
+  | .arith .. | .wrapping .. | .shift .. | .bitwise .. | .complement _ => true
+  | _ => false
+
+/-- The integer that a pattern matches alone, if it is one. -/
+def Pattern.int? : Pattern → Option Int
+  | .int n => some n
+  | _ => none
+
+/-- What an integer operator computes from the integers that its operands' patterns match. -/
+def Op.ofPatterns (o : Op) (ps : List Pattern) : Option Pattern :=
+  match (ps.mapM Pattern.int?).map fun ns => o.compute (ns.map Scalar.int) with
+  | some (.ok (.int n)) => some (.int n)
+  | _ => none
+
 mutual
 
 /-- A constant expression as the pattern that matches the values equal to its value, the
-constants it names read through `env`: literals, a unary `-` on an integer, tuples, lists,
-records and variants (declarations.constant-expressions and patterns.constants). A float,
+constants it names read through `env`: literals, a unary `-` on an integer, the integer
+operators, tuples, lists, records and variants (declarations.constant-expressions and patterns.constants). A float,
 itself or in a part, has none: no pattern matches a float (patterns.floats). -/
 def Expr.constPattern (env : Name → Option Pattern) : Expr → Option Pattern
   | .int n => some (.int n)
@@ -29,6 +47,12 @@ def Expr.constPattern (env : Name → Option Pattern) : Expr → Option Pattern
   | .record R _ fields => (fieldsConstPatterns env fields).map (.record R)
   | .variant T _ C es => (exprsConstPatterns env es).map (.variant T C)
   | .var x => env x
+  | .op o es =>
+    if o.isIntegerOperator then
+      match exprsConstPatterns env es with
+      | some ps => o.ofPatterns ps
+      | none => none
+    else none
   | _ => none
 
 def exprsConstPatterns (env : Name → Option Pattern) : List Expr → Option (List Pattern)
@@ -51,13 +75,13 @@ end
 mutual
 
 /-- A constant expression (declarations.constant-expressions): a literal, a string's
-without interpolation, a unary `-`, a tuple, a list, a record or a variant of constant
-expressions, or another constant, which a constant's value names as a variable. A call, a
-field access, a block, an `if`, a closure, a function named as a value, a hole and anything
-else is E0326.
+without interpolation, a unary `-`, an integer operator, a tuple, a list, a record or a variant
+of constant expressions, or another constant, which a constant's value names as a variable.
+Arithmetic on floats, a comparison, an operator of `bool`, a call, a field access, a block, an
+`if`, a closure, a function named as a value, a hole and anything else is E0326.
 
-Missing from declarations.constant-expressions: the integer operators
-(declarations.constant-arithmetic). A program whose constants use them isn't well typed here. -/
+Missing from declarations.constant-expressions: E0326 at a trait's constant on `Self` that an
+operand names in the trait. -/
 inductive Expr.IsConstant : Expr → Prop
   | int {n : Int} : Expr.IsConstant (.int n)
   | bool {b : Bool} : Expr.IsConstant (.bool b)
@@ -67,6 +91,8 @@ inductive Expr.IsConstant : Expr → Prop
       Expr.IsConstant (.op (.float k m neg e) [])
   | neg {k : IntTy} {e : Expr} : Expr.IsConstant e → Expr.IsConstant (.op (.neg k) [e])
   | fneg {k : FloatTy} {e : Expr} : Expr.IsConstant e → Expr.IsConstant (.op (.fneg k) [e])
+  | operator {o : Op} {es : List Expr} :
+      o.isIntegerOperator = true → ExprsConstant es → Expr.IsConstant (.op o es)
   | tuple {es : List Expr} : ExprsConstant es → Expr.IsConstant (.op .tuple es)
   | list {τ : Ty} {es : List Expr} : ExprsConstant es → Expr.IsConstant (.list τ es)
   | record {R : Name} {args : List Ty} {fields : List (Name × Expr)} :

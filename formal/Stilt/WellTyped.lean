@@ -1,3 +1,4 @@
+import Stilt.Declarations.ConstantArithmetic
 import Stilt.Lenient.Strict
 import Stilt.Weakening
 
@@ -342,6 +343,9 @@ structure Decls.WellFormed (D : Decls) : Prop where
   constNames : (D.consts.map (·.name)).Nodup
   constTypes : ∀ c ∈ D.consts, c.type.params = []
   consts : D.ConstsTyped
+  /-- Each constant has a value: an integer operator that panics in one is E0355, whether or not
+  the program uses the constant (declarations.constant-arithmetic). -/
+  constValues : D.ConstsHaveValues
   /-- No inherent function hides a function of a trait that its type implements (E0308,
   traits.name-clashes). -/
   nameClashes : D.NoNameClashes

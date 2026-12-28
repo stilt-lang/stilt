@@ -166,18 +166,24 @@ structure Program.ValueParamsKept (p : Program) : Prop where
   equal : ∀ ps ∈ p.decls.generics, ∀ τ σ : Ty,
     (∀ f, Chooses ps f → τ.substTys (.choice ps f) = σ.substTys (.choice ps f)) → τ = σ
   /-- generics.constant-arguments: the value argument that the checker computes for a constant of
-  an integer type or `bool` is one of its type and in its range, and the value that its expression
-  runs to, from frames that hold the constants it names; and where the checker computes none, which
-  makes the constant E0347 as an argument, the run panics with `overflow`
+  an integer type or `bool` is one of its type and in its range, and the value that a read of the
+  constant runs to, from every state, which it leaves as it was; and where the checker computes
+  none, which makes the constant E0347 as an argument, the run panics with `overflow`
   (`Decls.WellFormed.constArg`). -/
-  constants : ∀ pre c post, p.decls.consts = pre ++ c :: post → c.type.isValueType = true →
-    ∀ {α : Type} {F : Frames α} {fr : α}, F.HoldsConsts fr (constArgIn pre.reverse) →
-      (∀ x, c.value.free x = true → (constArgIn pre.reverse x).isSome = true) → ∀ w : World,
-      (∀ v, p.decls.constArg? c.name = some v → v.type = c.type ∧ v.fits = true) ∧
-      ∃ N, ∀ n, N ≤ n → eval p.decls F.withWorld n c.value (fr, w) =
-        match p.decls.constArg? c.name with
-        | some v => .done v.value (fr, w)
-        | none => .panicked .overflow (fr, w)
+  constants : ∀ c ∈ p.decls.consts, c.type.isValueType = true →
+    (∀ v, p.decls.constArg? c.name = some v → v.type = c.type ∧ v.fits = true) ∧
+    ∃ e, p.decls.constExpr? c.name = some e ∧ ∀ {α : Type} (F : Frames α) (s : α × World),
+      ∃ N, ∀ n, N ≤ n → eval p.decls F.withWorld n e s = match p.decls.constArg? c.name with
+        | some v => .done v.value s
+        | none => .panicked .overflow s
+  /-- declarations.constant-arithmetic and declarations.constant-evaluation: a read of any constant
+  runs, from every state, to what the checker computes for it, its value or a panic, and a panic is
+  the overflow of a unary `-` that is in no operand of an integer operator
+  (`Decls.WellFormed.const_eval`). -/
+  constReads : ∀ c ∈ p.decls.consts, ∃ e, p.decls.constExpr? c.name = some e ∧
+    (∀ {α : Type} (F : Frames α) (s : α × World), ∃ N, ∀ n, N ≤ n →
+      eval p.decls F.withWorld n e s = Eval.ofExcept (p.decls.constRun c.name) s) ∧
+    ∀ k, p.decls.constRun c.name = .error (.panic k) → k = .overflow
 
 section
 
@@ -358,7 +364,10 @@ theorem Program.ValueParams.kept (h : p.ValueParams) (hD : p.decls.WellFormed) :
   equal ps hps _ _ he := Ty.eq_of_values (h.distinct ps hps) (fun q hq υ hυ => by
     have := h.valueTypes ps hps q hq
     simpa [TypeParam.valueTyped, hυ] using this) _ _ he
-  constants _ _ _ hc hυ _ _ _ hfr hx w := hD.constArg hc hυ hfr hx w
+  constants _ hc hυ := hD.constArg hc hυ
+  constReads _ hc :=
+    have ⟨e, he, _, hr, ho⟩ := hD.const_eval hc
+    ⟨e, he, hr, ho⟩
 
 end
 

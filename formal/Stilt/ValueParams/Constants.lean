@@ -1,16 +1,15 @@
-import Stilt.WellTyped
-import Stilt.Semantics
-import Stilt.Free
+import Stilt.Declarations.ConstantValues
+import Stilt.Soundness.Ops
 
 /-!
 # Constants as value arguments
 
 A constant given as a value argument, as `Mod<PRIME>`, is computed while the program is checked
-(generics.constant-arguments): `Decls.constArg?` computes it, with the check of a unary `-`, and
-gives nothing where the computation would panic. What it gives is the value that the constant's
-expression runs to, in every model of memory, and where it gives nothing the run panics with
-`overflow` (`Decls.WellFormed.constArg`). So the argument that the types of a program hold is the
-value its runs read, and E0347 for a constant whose computation would panic rejects no other.
+(generics.constant-arguments): `Decls.constArg?` is the argument that its value is, and none where the
+computation would panic. What it gives is the value that a read of the constant runs to, in every
+model of memory, and where it gives nothing the run panics with `overflow`
+(`Decls.WellFormed.constArg`). So the argument that the types of a program hold is the value its runs
+read, and E0347 for a constant whose computation would panic rejects no other.
 -/
 
 namespace Stilt
@@ -20,39 +19,40 @@ def ValueArg.value : ValueArg → Value
   | .int _ n => .int n
   | .bool b => .bool b
 
-/-- The value argument that a constant expression of the type `υ` is, the constants it names read
-through `env`; none where its computation would panic, as a unary `-` that overflows does
-(generics.constant-arguments). -/
-def Expr.argOf (env : Name → Option ValueArg) (υ : Ty) : Expr → Option ValueArg
+/-- The value argument of the type `υ` that a value is, for an integer type or `bool`. -/
+def Value.toArg? (υ : Ty) : Value → Option ValueArg
   | .int n =>
     match υ with
     | .int k => some (.int k n)
     | _ => none
-  | .bool b => some (.bool b)
-  | .op (.neg k) [e] =>
-    match e.argOf env υ with
-    | some (.int _ n) => if k.Contains (-n) then some (.int k (-n)) else none
-    | _ => none
-  | .var x => env x
+  | .bool b => if υ = .bool then some (.bool b) else none
   | _ => none
 
-/-- The value argument that the constant `C` is, among constants listed the latest first, each
-naming only those after it. -/
-def constArgIn : List ConstDecl → Name → Option ValueArg
-  | [], _ => none
-  | c :: cs, C => if c.name = C then c.value.argOf (constArgIn cs) c.type else constArgIn cs C
+/-- The value argument that the constant `C` of a program is, from what it computes to; none where
+that is a panic (generics.constant-arguments). -/
+def Decls.constArg? (D : Decls) (C : Name) : Option ValueArg :=
+  match D.const? C, D.constRun C with
+  | some c, .ok v => v.toArg? c.type
+  | _, _ => none
 
-/-- The value argument that the constant `C` of a program is (generics.constant-arguments). -/
-def Decls.constArg? (D : Decls) (C : Name) : Option ValueArg := constArgIn D.consts.reverse C
+/-- A computation that gives a value argument of the type `υ`, in its range, or panics. -/
+def GivesArg (υ : Ty) (x : Except Fault Value) : Prop :=
+  (∃ a : ValueArg, x = .ok a.value ∧ a.type = υ ∧ a.fits = true) ∨ ∃ k, x = .error (.panic k)
+
+theorem ValueArg.toArg? {υ : Ty} (a : ValueArg) (h : a.type = υ) : a.value.toArg? υ = some a := by
+  subst h
+  cases a with
+  | int => rfl
+  | bool => simp [ValueArg.value, ValueArg.type, Value.toArg?]
 
 section
 
-variable {D : Decls} {Γ : Ctx} {fx : Effects} {env : Name → Option ValueArg} {υ : Ty}
+variable {D : Decls} {Γ : Ctx} {fx : Effects} {env : Name → Except Fault Value} {υ : Ty}
 
-/-- The constants in scope: none of the type `Never`, and each value argument of its type. -/
-def ConstEnv (Γ : Ctx) (env : Name → Option ValueArg) : Prop :=
-  ∀ x τ m, Γ.lookup x = some ⟨τ, m⟩ → τ ≠ .never ∧
-    ∀ v, τ.isValueType = true → env x = some v → v.type = τ ∧ v.fits = true
+/-- The constants in scope: none of the type `Never`, and each that is an integer or a `bool` gives a
+value argument of its type, or panics. -/
+def ConstEnv (Γ : Ctx) (env : Name → Except Fault Value) : Prop :=
+  ∀ x τ m, Γ.lookup x = some ⟨τ, m⟩ → τ ≠ .never ∧ (τ.isValueType = true → GivesArg τ (env x))
 
 private theorem fits_value {σ : Ty} (hυ : υ.isValueType = true) (h : Fits σ υ) : σ = υ ∨ σ = .never := by
   cases h with
@@ -65,218 +65,180 @@ theorem Expr.IsConstant.ne_never (henv : ConstEnv Γ env) {e : Expr} (hc : e.IsC
     (h : HasType D .closed Γ fx e σ) : σ ≠ .never := by
   cases hc with
   | const => cases h with | var hl => exact (henv _ _ _ hl).1
+  | operator ho _ =>
+    cases h with | op hs _ => cases hs <;> first | (cases ho; done) | (intro h; cases h)
   | str | float | neg _ | fneg _ | tuple _ =>
     cases h with | op hs _ => cases hs <;> exact fun h => nomatch h
   | _ => cases h; exact fun h => nomatch h
 
-/-- The operand of a unary `-` in a constant expression, and the types it is checked at. -/
-private theorem neg_inv {k : IntTy} {e : Expr} {σ : Ty}
-    (h : HasType D .closed Γ fx (.op (.neg k) [e]) σ) :
-    σ = .int k ∧ ∃ σ', HasType D .closed Γ fx e σ' ∧ Fits σ' (.int k) := by
-  cases h with
-  | op hs hes =>
-    cases hs
-    cases hes with
-    | cons he hf _ => exact ⟨rfl, _, he, hf⟩
-
-/-- A value argument that a constant expression computes to is one of the expression's type, in
-its range. -/
-theorem Expr.IsConstant.argOf_fits (hυ : υ.isValueType = true) (henv : ConstEnv Γ env) {e : Expr}
-    (hc : e.IsConstant) {σ : Ty} {v : ValueArg} (h : HasType D .closed Γ fx e σ) (hf : Fits σ υ)
-    (hv : e.argOf env υ = some v) : v.type = υ ∧ v.fits = true := by
-  have hσ : σ = υ := (fits_value hυ hf).resolve_right (hc.ne_never henv h)
-  subst hσ
+/-- An operation of an integer constant expression: an integer operator or a unary `-`. -/
+private theorem integer_op {o : Op} {es : List Expr} {τs : List Ty} (hc : Expr.IsConstant (.op o es))
+    (hs : Op.Sig o τs υ) (hυ : υ.isValueType = true) :
+    ExprsConstant es ∧ (∀ τ ∈ τs, ∃ k, τ = .int k) ∧ (∀ κ, κ ∉ o.keyTypes τs υ) ∧
+      o.valueArg? = none ∧ (∀ k, o ≠ .world k) ∧ ∃ k, υ = .int k := by
   cases hc with
-  | int =>
-    cases h with
-    | int hn =>
-      simp only [Expr.argOf, Option.some.injEq] at hv
-      subst hv
-      exact ⟨rfl, decide_eq_true hn⟩
-  | bool =>
-    cases h
-    simp only [Expr.argOf, Option.some.injEq] at hv
-    subst hv
-    exact ⟨rfl, rfl⟩
-  | neg =>
-    obtain ⟨rfl, -⟩ := neg_inv h
-    unfold Expr.argOf at hv
-    split at hv
-    · split at hv
-      · rename_i hn
-        simp only [Option.some.injEq] at hv
-        subst hv
-        exact ⟨rfl, decide_eq_true hn⟩
-      · cases hv
-    · cases hv
-  | const =>
-    cases h with
-    | var hl => exact (henv _ _ _ hl).2 v hυ (by simpa only [Expr.argOf] using hv)
-  | _ => simp [Expr.argOf] at hv
+  | operator ho hes =>
+    cases hs <;> first
+      | (cases ho; done)
+      | exact ⟨hes, by simp, fun _ h => (nomatch h), rfl, fun _ h => (nomatch h), _, rfl⟩
+  | neg he =>
+    cases hs
+    exact ⟨.cons he .nil, by simp, fun _ h => (nomatch h), rfl, fun _ h => (nomatch h), _, rfl⟩
+  | str | float | fneg | tuple => cases hs <;> simp [Ty.isValueType] at hυ
 
-variable {α : Type} {F : Frames α} {fr : α} {w : World}
+private theorem GivesArg.typed {k : IntTy} {v : Value} (h : GivesArg (.int k) (.ok v)) :
+    Value.Typed D v ((Ty.int k).close fun _ => []) := by
+  rcases h with ⟨a, he, ht, hf⟩ | ⟨_, h⟩
+  · cases he
+    cases a with
+    | bool => cases ht
+    | int => cases ht; exact .int (of_decide_eq_true hf)
+  · cases h
 
-/-- The frames give each constant that a value argument is its value. -/
-def Frames.HoldsConsts (F : Frames α) (fr : α) (env : Name → Option ValueArg) : Prop :=
-  ∀ x v, env x = some v → F.read fr x [] = .ok v.value
+private theorem Applied.givesArg {k : IntTy} {x : Except Fault Value} (h : Applied D x ((Ty.int k).close fun _ => [])) :
+    GivesArg (.int k) x := by
+  rcases h with ⟨v, rfl, ht⟩ | h
+  · obtain ⟨n, rfl, hn⟩ := ht.int_inv
+    exact .inl ⟨.int k n, rfl, rfl, decide_eq_true hn⟩
+  · exact .inr h
 
-private theorem neg_run (k : IntTy) (m : Int) (w : World) : (Op.neg k).run [.int m] w =
-    if k.Contains (-m) then .ok (.int (-m), w) else .error (.panic .overflow) := by
-  show (·, w) <$> (Scalar.value <$> (Scalar.int <$> k.check (-m))) = _
-  unfold IntTy.check
-  split <;> rfl
+mutual
 
-private theorem eval_neg_done {n : Nat} {k : IntTy} {e : Expr} {m : Int}
-    (h : eval D F.withWorld n e (fr, w) = .done (.int m) (fr, w)) :
-    eval D F.withWorld (n + 1) (.op (.neg k) [e]) (fr, w) =
-      if k.Contains (-m) then .done (.int (-m)) (fr, w) else .panicked .overflow (fr, w) := by
-  show ((eval D F.withWorld n e (fr, w)).bind fun v s => Outcome.done [v] s).bind
-    (fun vs s => Eval.world F.withWorld ((Op.neg k).run vs) s) = _
-  rw [h]
-  show Eval.world F.withWorld ((Op.neg k).run [.int m]) (fr, w) = _
-  by_cases hn : k.Contains (-m) <;>
-    simp [Eval.world, Frames.withWorld, neg_run, hn, Outcome.fault]
-
-private theorem eval_neg_panicked {n : Nat} {k : IntTy} {e : Expr}
-    (h : eval D F.withWorld n e (fr, w) = .panicked .overflow (fr, w)) :
-    eval D F.withWorld (n + 1) (.op (.neg k) [e]) (fr, w) = .panicked .overflow (fr, w) := by
-  show ((eval D F.withWorld n e (fr, w)).bind fun v s => Outcome.done [v] s).bind
-    (fun vs s => Eval.world F.withWorld ((Op.neg k).run vs) s) = _
-  rw [h]
-  rfl
-
-/-- A constant expression of the type of a value parameter, from frames that hold the constants it
-names, runs to the value argument it computes to, with enough fuel, and panics with `overflow`
-where it computes to none. -/
-theorem Expr.argOf_eval (henv : ConstEnv Γ env) (hfr : F.HoldsConsts fr env) :
-    ∀ (e : Expr) {υ : Ty}, υ.isValueType = true → e.IsConstant → ∀ {σ : Ty},
-      HasType D .closed Γ fx e σ → Fits σ υ →
-      (∀ x, e.free x = true → (env x).isSome = true) →
-      ∃ N, ∀ n, N ≤ n → eval D F.withWorld n e (fr, w) = match e.argOf env υ with
-        | some v => .done v.value (fr, w)
-        | none => .panicked .overflow (fr, w)
-  | .int m, υ, hυ, hc, σ, h, hf, _ => by
+/-- A constant expression of an integer type, or of `bool`, computes to a value argument of that
+type, in its range, or panics. -/
+theorem Expr.IsConstant.givesArg (henv : ConstEnv Γ env) : ∀ {e : Expr} {υ σ : Ty}, υ.isValueType = true →
+    e.IsConstant → HasType D .closed Γ fx e σ → Fits σ υ → GivesArg υ (e.constRun D env)
+  | .int n, υ, σ, hυ, hc, h, hf => by
     have hσ : σ = υ := (fits_value hυ hf).resolve_right (hc.ne_never henv h)
     subst hσ
     cases h with
-    | int _ => exact ⟨1, fun n hn => by obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn; rfl⟩
-  | .bool _, _, _, _, _, _, _, _ =>
-    ⟨1, fun n hn => by obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn; rfl⟩
-  | .var x, _, _, _, _, _, _, hx => by
-    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.1 (hx x (by simp [Expr.free]))
-    refine ⟨1, fun n hn => ?_⟩
-    obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hn
-    show Eval.ofExcept (F.read fr x []) (fr, w) = _
-    rw [hfr x v hv]
-    simp only [Expr.argOf, hv, Eval.ofExcept]
-  | .op o es, υ, hυ, hc, σ, h, hf, hx => by
+    | int hn => exact .inl ⟨.int _ n, rfl, rfl, decide_eq_true hn⟩
+  | .bool b, υ, σ, hυ, hc, h, hf => by
     have hσ : σ = υ := (fits_value hυ hf).resolve_right (hc.ne_never henv h)
     subst hσ
-    cases hc with
-    | @neg k e hc =>
-      obtain ⟨rfl, σ', he, hf'⟩ := neg_inv h
-      have hfree : ∀ x, e.free x = true → (env x).isSome = true := fun x hx' =>
-        hx x (by simp [Expr.free, exprsFree, hx'])
-      obtain ⟨N, hN⟩ := Expr.argOf_eval henv hfr e (υ := .int k) rfl hc he hf' hfree
-      refine ⟨N + 1, fun n hn => ?_⟩
-      obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' (Nat.le_trans (Nat.le_add_left 1 N) hn)
-      have hr := hN n (Nat.le_of_succ_le_succ hn)
-      unfold Expr.argOf
-      cases ha : e.argOf env (.int k) with
-      | none =>
-        rw [ha] at hr
-        exact eval_neg_panicked hr
-      | some v =>
-        rw [ha] at hr
-        have ht := (hc.argOf_fits rfl henv he hf' ha).1
-        cases v with
-        | bool b => simp [ValueArg.type] at ht
-        | int k' m =>
-          rw [eval_neg_done hr]
-          split <;> simp_all [ValueArg.value]
-    | str | float => cases h with | op hs _ => cases hs <;> simp [Ty.isValueType] at hυ
-    | fneg _ => cases h with | op hs _ => cases hs <;> simp [Ty.isValueType] at hυ
-    | tuple _ => cases h with | op hs _ => cases hs <;> simp [Ty.isValueType] at hυ
-  | .unit, _, hυ, _, _, h, hf, _ => by
+    cases h
+    exact .inl ⟨.bool b, rfl, rfl, rfl⟩
+  | .var x, υ, σ, hυ, hc, h, hf => by
+    have hσ : σ = υ := (fits_value hυ hf).resolve_right (hc.ne_never henv h)
+    subst hσ
+    cases h with
+    | var hl => exact (henv _ _ _ hl).2 hυ
+  | .op o es, υ, σ, hυ, hc, h, hf => by
+    have hσ : σ = υ := (fits_value hυ hf).resolve_right (hc.ne_never henv h)
+    subst hσ
+    cases h with
+    | op hs hes =>
+      obtain ⟨hcs, hτs, hkeys, hval, hio, k, rfl⟩ := integer_op hc hs hυ
+      unfold Expr.constRun
+      rcases hcs.givesArgs henv hτs hes with ⟨vs, hr, hvs⟩ | ⟨p, hr⟩
+      · rw [hr]
+        exact (hs.apply hio hvs (fun κ _ hκ => absurd hκ (hkeys κ)) (by simp [hval])).givesArg
+      · rw [hr]
+        exact .inr ⟨p, rfl⟩
+  | .unit, _, _, hυ, _, h, hf => by
     cases h
     rcases fits_value hυ hf with h | h <;> cases h
     simp [Ty.isValueType] at hυ
-  | .list _ _, _, hυ, _, _, h, hf, _ | .record _ _ _, _, hυ, _, _, h, hf, _
-  | .variant _ _ _ _, _, hυ, _, _, h, hf, _ => by
+  | .list _ _, _, _, hυ, _, h, hf | .record _ _ _, _, _, hυ, _, h, hf
+  | .variant _ _ _ _, _, _, hυ, _, h, hf => by
     cases h
     rcases fits_value hυ hf with h | h <;> cases h
     simp [Ty.isValueType] at hυ
+
+private theorem ExprsConstant.givesArgs (henv : ConstEnv Γ env) : ∀ {es : List Expr} {τs : List Ty},
+    ExprsConstant es → (∀ τ ∈ τs, ∃ k, τ = .int k) → ExprsFit D .closed Γ fx es τs →
+    (∃ vs, exprsConstRun D env es = .ok vs ∧ ValuesAt D (fun _ => []) vs τs) ∨
+      ∃ k, exprsConstRun D env es = .error (.panic k)
+  | [], _, _, _, h => by cases h; exact .inl ⟨[], rfl, .nil⟩
+  | e :: es, _, hc, hτs, h => by
+    have ⟨he, hes⟩ : e.IsConstant ∧ ExprsConstant es := by cases hc; exact ⟨‹_›, ‹_›⟩
+    cases h with
+    | cons ht hf hts =>
+      obtain ⟨k, rfl⟩ := hτs _ List.mem_cons_self
+      unfold exprsConstRun
+      have hv := he.givesArg henv (υ := .int k) rfl ht hf
+      rcases hr : e.constRun D env with p | v
+      · rw [hr] at hv
+        rcases hv with ⟨_, h, _⟩ | ⟨p, h⟩ <;> cases h
+        exact .inr ⟨p, rfl⟩
+      · rw [hr] at hv
+        rcases hes.givesArgs henv (fun τ hτ => hτs τ (List.mem_cons_of_mem _ hτ)) hts with ⟨vs, hrs, hvs⟩ | ⟨p, hrs⟩
+        · exact .inl ⟨v :: vs, by rw [hrs]; rfl, .cons hv.typed hvs⟩
+        · exact .inr ⟨p, by rw [hrs]; rfl⟩
+
+end
 
 end
 
 /-! ## The constants of a program -/
 
-private theorem constCtx_eq (cs : List ConstDecl) :
-    constCtx cs.reverse = cs.map fun c => (c.name, ⟨c.type, false⟩) := by
-  simp [constCtx]
-
 /-- The constants of a program, each typed with only those before it in scope, are none of the type
-`Never` and, of those a value parameter may take, each a value argument of its type. -/
-theorem constEnv_of_typed {D : Decls} : ∀ {cs : List ConstDecl},
-    (∀ pre c post, cs.reverse = pre ++ c :: post → c.value.IsConstant ∧ c.type.WellFormed .closed ∧
-      ∃ σ, HasType D .closed (constCtx pre) (Effects.body Row.pure .never) c.value σ ∧
-        Fits σ c.type) → ConstEnv (constCtx cs.reverse) (constArgIn cs)
-  | [], _ => fun _ _ _ h => by simp [constCtx, Ctx.lookup] at h
-  | c :: cs, h => by
-    have ih : ConstEnv (constCtx cs.reverse) (constArgIn cs) :=
-      constEnv_of_typed fun pre c' post he => h pre c' (post ++ [c]) (by simp [he])
-    obtain ⟨hc, -, σ, hty, hf⟩ := h cs.reverse c [] (by simp)
+`Never`, and those of an integer type or of `bool` each compute to a value argument of that type, or
+panic. -/
+theorem constEnv_of_typed {D : Decls} : ∀ {cs : List ConstDecl}, ConstsTypedIn D cs →
+    constsWithoutValue D cs = [] → ConstEnv (constCtx cs.reverse) (constRunIn D cs)
+  | [], _, _ => fun _ _ _ h => by simp [constCtx, Ctx.lookup] at h
+  | c :: cs, h, hv => by
+    obtain ⟨hw, hv⟩ := constsWithoutValue_cons hv
+    have ih : ConstEnv (constCtx cs.reverse) (constRunIn D cs) := constEnv_of_typed h.tail hv
+    obtain ⟨hc, σ, hty, hf⟩ := h.head
     intro x τ m hl
-    rw [constCtx_eq, List.map_cons, Ctx.lookup, List.lookup_cons] at hl
+    rw [show constCtx (c :: cs).reverse = (c.name, ⟨c.type, false⟩) :: constCtx cs.reverse by
+      simp [constCtx], Ctx.lookup, List.lookup_cons] at hl
     by_cases hx : x = c.name
     · subst hx
       simp only [beq_self_eq_true, Option.some.injEq, Binding.mk.injEq] at hl
       obtain ⟨rfl, -⟩ := hl
-      refine ⟨fun hn => ?_, fun v hυ hv => ?_⟩
+      refine ⟨fun hn => ?_, fun hυ => ?_⟩
       · rw [hn] at hf
         cases hf <;> exact hc.ne_never ih hty rfl
-      · rw [constArgIn, ite_eq_left rfl] at hv
-        exact hc.argOf_fits hυ ih hty hf hv
+      · rw [constRunIn, ite_eq_left rfl, hw]
+        exact hc.givesArg ih hυ hty hf
     · rw [beq_false_of_ne hx] at hl
-      have := ih x τ m (by rw [constCtx_eq]; exact hl)
-      refine ⟨this.1, fun v hυ hv => this.2 v hυ ?_⟩
-      rwa [constArgIn, ite_eq_right (Ne.symm hx)] at hv
+      rw [constRunIn, ite_eq_right (Ne.symm hx)]
+      exact ih x τ m hl
 
-theorem constArgIn_append {C : Name} : ∀ {cs ds : List ConstDecl}, (∀ c ∈ cs, c.name ≠ C) →
-    constArgIn (cs ++ ds) C = constArgIn ds C
-  | [], _, _ => rfl
-  | c :: cs, ds, h => by
-    rw [List.cons_append, constArgIn, ite_eq_right (h c List.mem_cons_self)]
-    exact constArgIn_append fun c' hc => h c' (List.mem_cons_of_mem _ hc)
-
-/-- **A constant as a value argument** (generics.constant-arguments): each constant of a program, of
-an integer type or `bool`, declared after `pre`, runs, from frames that hold the constants before
-it and with enough fuel, to the value argument that the checker computes for it, which is one of
-its type and in its range, and leaves the state as it was; and where the checker computes none,
-which makes the constant E0347 as an argument, it panics with `overflow`. -/
-theorem Decls.WellFormed.constArg {D : Decls} (hD : D.WellFormed) {pre post : List ConstDecl}
-    {c : ConstDecl} (hc : D.consts = pre ++ c :: post) (hυ : c.type.isValueType = true) {α : Type}
-    {F : Frames α} {fr : α} (hfr : F.HoldsConsts fr (constArgIn pre.reverse))
-    (hx : ∀ x, c.value.free x = true → (constArgIn pre.reverse x).isSome = true) (w : World) :
+/-- **A constant as a value argument** (generics.constant-arguments): a read of each constant of a
+program, of an integer type or `bool`, runs, from every state and with enough fuel, to the value
+argument that the checker computes for it, which is one of its type and in its range, and leaves the
+state as it was; and where the checker computes none, which makes the constant E0347 as an argument,
+it panics with `overflow`. The operators of the constant's value are computed in both
+(declarations.constant-arithmetic), so `Mod<ROWS * COLS>` can't be written, and a constant of that
+value names the same type. -/
+theorem Decls.WellFormed.constArg {D : Decls} (hD : D.WellFormed) {c : ConstDecl}
+    (hc : c ∈ D.consts) (hυ : c.type.isValueType = true) :
     (∀ v, D.constArg? c.name = some v → v.type = c.type ∧ v.fits = true) ∧
-    ∃ N, ∀ n, N ≤ n → eval D F.withWorld n c.value (fr, w) = match D.constArg? c.name with
-      | some v => .done v.value (fr, w)
-      | none => .panicked .overflow (fr, w) := by
-  obtain ⟨hcst, -, σ, hty, hf⟩ := hD.consts pre c post hc
-  have hnd := hD.constNames
-  rw [hc, List.map_append, List.map_cons] at hnd
-  have hpost : ∀ c' ∈ post.reverse, c'.name ≠ c.name := fun c' hc' he =>
-    (List.nodup_cons.1 (List.nodup_append.1 hnd).2.1).1
-      (he ▸ List.mem_map_of_mem (List.mem_reverse.1 hc'))
-  have henv : ConstEnv (constCtx pre) (constArgIn pre.reverse) := by
-    have := constEnv_of_typed (D := D) (cs := pre.reverse) fun pre' c' post' he =>
-      hD.consts pre' c' (post' ++ c :: post) (by rw [hc, ← List.reverse_reverse pre, he]; simp)
-    rwa [List.reverse_reverse] at this
-  have heq : D.constArg? c.name = c.value.argOf (constArgIn pre.reverse) c.type := by
-    rw [Decls.constArg?, hc, List.reverse_append, List.reverse_cons, List.append_assoc,
-      constArgIn_append hpost, List.singleton_append, constArgIn, ite_eq_left rfl]
-  rw [heq]
-  exact ⟨fun v hv => hcst.argOf_fits hυ henv hty hf hv,
-    Expr.argOf_eval henv hfr c.value hυ hcst hty hf hx⟩
+    ∃ e, D.constExpr? c.name = some e ∧ ∀ {α : Type} (F : Frames α) (s : α × World),
+      ∃ N, ∀ n, N ≤ n → eval D F.withWorld n e s = match D.constArg? c.name with
+        | some v => .done v.value s
+        | none => .panicked .overflow s := by
+  have hfind : D.const? c.name = some c := by
+    obtain ⟨pre, post, he⟩ := List.append_of_mem hc
+    have hnd := hD.constNames
+    rw [he, List.map_append, List.map_cons] at hnd
+    unfold Decls.const?
+    rw [he, List.find?_append, List.find?_eq_none.2 fun c' hc' => by
+      simpa using fun h => (List.nodup_append.1 hnd).2.2 _ (List.mem_map_of_mem hc') _ List.mem_cons_self h]
+    simp
+  have harg := (constEnv_of_typed hD.consts.typedIn hD.constValues c.name c.type false (by
+    rw [List.reverse_reverse]
+    refine lookup_of_mem_nodup (by
+      simpa [constCtx, Function.comp_def] using List.nodup_iff_pairwise_ne.2 (List.pairwise_reverse.2
+        ((List.nodup_iff_pairwise_ne.1 hD.constNames).imp Ne.symm))) ?_
+    exact List.mem_map.2 ⟨c, List.mem_reverse.2 hc, rfl⟩)).2 hυ
+  obtain ⟨e, he, -, hrun, hover⟩ := hD.const_eval hc
+  change GivesArg c.type (D.constRun c.name) at harg
+  refine ⟨fun v h => ?_, e, he, fun F s => ?_⟩
+  · rcases harg with ⟨a, hr, ht, hf⟩ | ⟨k, hr⟩
+    · simp only [Decls.constArg?, hfind, hr, a.toArg? ht, Option.some.injEq] at h
+      subst h
+      exact ⟨ht, hf⟩
+    · simp [Decls.constArg?, hfind, hr] at h
+  · obtain ⟨N, hN⟩ := hrun F s
+    refine ⟨N, fun n hn => ?_⟩
+    rw [hN n hn]
+    rcases harg with ⟨a, hr, ht, hf⟩ | ⟨k, hr⟩
+    · simp only [Decls.constArg?, hfind, hr, a.toArg? ht]; rfl
+    · simp only [Decls.constArg?, hfind, hr, hover k hr]; rfl
 
 end Stilt

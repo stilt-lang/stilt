@@ -137,16 +137,12 @@ private def consts : Decls :=
       ⟨"SAME", .i64, .var "LOW"⟩, ⟨"HIGH", .i64, .op (.neg .i64) [.var "LOW"]⟩] }
 
 /-- So `Mod<PRIME>` is `Mod<7>`. -/
-example : (consts.constArg? "PRIME").map .value = some (lit 7) := by
-  simp [consts, Decls.constArg?, constArgIn, Expr.argOf, lit, u64]
+example : (consts.constArg? "PRIME").map .value = some (lit 7) := by decide +kernel
 
 /-- A constant that names another is its value. -/
-example : consts.constArg? "SAME" = some (.int .i64 (-9223372036854775808)) := by
-  simp [consts, Decls.constArg?, constArgIn, Expr.argOf]
+example : consts.constArg? "SAME" = some (.int .i64 (-9223372036854775808)) := by decide +kernel
 
 /-- The computation of `HIGH` overflows, so it is no argument: E0347 (generics.constant-arguments). -/
-example : consts.constArg? "HIGH" = none := by
-  simp [consts, Decls.constArg?, constArgIn, Expr.argOf]
-  decide
+example : consts.constArg? "HIGH" = none := by decide +kernel
 
 end Stilt.Examples.ValueParams

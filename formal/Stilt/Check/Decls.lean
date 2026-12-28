@@ -14,14 +14,33 @@ namespace Stilt.Check
 
 /-! ## Constants -/
 
+/-- Whether an operation with `n` operands is one of a constant expression. -/
+private def constantOp : Op → Nat → Bool
+  | .str _, 0 | .float .., 0 | .neg _, 1 | .fneg _, 1 | .tuple, _ => true
+  | o, _ => o.isIntegerOperator
+
+private theorem constantOp_sound {o : Op} {es : List Expr} (ho : constantOp o es.length = true)
+    (hes : ExprsConstant es) : (Expr.op o es).IsConstant := by
+  by_cases hi : o.isIntegerOperator = true
+  · exact .operator hi hes
+  · unfold constantOp at ho
+    split at ho
+    · obtain rfl := List.length_eq_zero_iff.1 ‹_›; exact .str
+    · obtain rfl := List.length_eq_zero_iff.1 ‹_›; exact .float
+    · obtain ⟨e, rfl⟩ := List.length_eq_one_iff.1 ‹_›
+      cases hes with | cons h _ => exact .neg h
+    · obtain ⟨e, rfl⟩ := List.length_eq_one_iff.1 ‹_›
+      cases hes with | cons h _ => exact .fneg h
+    · exact .tuple hes
+    · exact absurd ho hi
+
 mutual
 
 /-- Whether an expression is a constant one (`Expr.IsConstant`). -/
 private def isConstant : Expr → Bool
   | .int _ | .bool _ | .unit | .var _ => true
-  | .op (.str _) [] | .op (.float ..) [] => true
-  | .op (.neg _) [e] | .op (.fneg _) [e] => isConstant e
-  | .op .tuple es | .list _ es | .variant _ _ _ es => areConstant es
+  | .op o es => constantOp o es.length && areConstant es
+  | .list _ es | .variant _ _ _ es => areConstant es
   | .record _ _ fields => fieldsConstant fields
   | _ => false
 
@@ -42,11 +61,9 @@ private theorem isConstant_sound : ∀ {e : Expr}, isConstant e = true → e.IsC
   | .bool _, _ => .bool
   | .unit, _ => .unit
   | .var _, _ => .const
-  | .op (.str _) [], _ => .str
-  | .op (.float ..) [], _ => .float
-  | .op (.neg _) [e], h => .neg (isConstant_sound (by simpa [isConstant] using h))
-  | .op (.fneg _) [e], h => .fneg (isConstant_sound (by simpa [isConstant] using h))
-  | .op .tuple es, h => .tuple (areConstant_sound (by simpa [isConstant] using h))
+  | .op o es, h => by
+    simp only [isConstant, Bool.and_eq_true] at h
+    exact constantOp_sound h.1 (areConstant_sound h.2)
   | .list _ es, h => .list (areConstant_sound (by simpa [isConstant] using h))
   | .variant _ _ _ es, h => .variant (areConstant_sound (by simpa [isConstant] using h))
   | .record _ _ fields, h => .record (fieldsConstant_sound (by simpa [isConstant] using h))
@@ -223,6 +240,8 @@ def wellFormed {D : Decls} (check : BodyChecker D) : Checked D.WellFormed := do
   let ⟨constTypes⟩ ← Checked.each (fun c : ConstDecl => c.type.params = [])
     (fun c => s!"the type of {c.name} names a type parameter") D.consts
   let ⟨consts⟩ ← constsTyped check
+  let ⟨constValues⟩ ← Checked.of D.ConstsHaveValues fun _ =>
+    s!"the constant {((constsWithoutValue D D.consts.reverse).map Prod.fst).getLast?.getD ""} has no value"
   let ⟨clashes⟩ ← nameClashes D
   let ⟨bounds⟩ ← boundArgs D
   let ⟨members⟩ ← memberTypes D
@@ -236,6 +255,6 @@ def wellFormed {D : Decls} (check : BodyChecker D) : Checked D.WellFormed := do
     implFields := t.fields, typeNames := types
     effectOps := fun e he => ⟨fun h => by have := (ops e he).1; simp [h] at this, (ops e he).2⟩
     effectsDeclared := effects, constNames := constNames, constTypes := constTypes, consts := consts
-    nameClashes := clashes, boundArgs := bounds, memberTypes := members }⟩
+    constValues := constValues, nameClashes := clashes, boundArgs := bounds, memberTypes := members }⟩
 
 end Stilt.Check
