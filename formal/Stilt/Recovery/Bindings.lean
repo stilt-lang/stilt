@@ -86,10 +86,12 @@ structure SameDeclarations (D D' : Decls) : Prop where
 function, while the declarations that the type depends on stay as they are, and any other while
 everything that code relies on does.
 
+`ValueHasType` doesn't look into the body of a closure. `Stilt.Edits.Keeps` proves of a smaller
+language that it has its type in the edited program too (`Edits.Live.ValTy.mono`).
+
 Missing from repl.bindings-across-edits: handlers, lazy values, tasks and iterators, which the
-calculus has no types for; what an edit of a body can change of the code of its callers: the type
-parameters it reflects on, its in-place parameters and the traits of bound tests; and that the body
-of a closure, which `ValueHasType` doesn't look into, has its type in the edited program too. -/
+calculus has no types for; and what an edit of a body can change of the code of its callers: the
+type parameters it reflects on, its in-place parameters and the traits of bound tests. -/
 def Kept (D D' : Decls) (τ : Ty) : Prop :=
   Unchanged D D' τ ∧ (HoldsFn D τ → SameDeclarations D D')
 
