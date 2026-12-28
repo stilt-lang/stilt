@@ -21,6 +21,10 @@ pub(crate) struct Tok {
     pub(crate) user: bool,
     /// The expansion whose template wrote it, or 0 for the user's code (macros.hygiene).
     pub(crate) mark: u32,
+    /// Which token of that template, or of the quote, it is ([`Source::token`]).
+    ///
+    /// [`Source::token`]: crate::hir::Source::token
+    pub(crate) nth: u32,
 }
 
 /// What a fragment matched: the tokens of one form, or one binding for each match of the
@@ -159,6 +163,7 @@ fn write_placeholders(
                     at: *at,
                     user: true,
                     mark: 0,
+                    nth: 0,
                 }));
             }
             TItem::Rep(rep) => write_placeholders(&rep.items, kinds, own, out),

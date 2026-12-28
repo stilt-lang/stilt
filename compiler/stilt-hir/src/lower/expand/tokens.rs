@@ -69,12 +69,14 @@ impl Resolver<'_> {
     /// A token of the code being resolved, at `range` there.
     pub(super) fn made(&self, kind: SyntaxKind, text: &str, range: TextRange) -> Tok {
         let (at, user) = self.placed(range);
+        let (mark, nth) = self.wrote(range);
         Tok {
             kind,
             text: Name::from(text),
             at,
             user,
-            mark: self.mark_of(range),
+            mark,
+            nth,
         }
     }
 }

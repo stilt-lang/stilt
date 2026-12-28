@@ -35,6 +35,7 @@ mod types;
 mod values;
 mod views;
 mod wheres;
+mod written;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -52,6 +53,7 @@ use crate::hir::{
 use crate::scope::{DefMap, Entry, Kind, Module, Scope, module_scope, modules_of};
 
 pub use input::{Input, resolve_input};
+pub use written::{WrittenName, written_names};
 
 /// The resolution of a module: its declarations and bodies, its diagnostics, and where it names
 /// other modules.
@@ -443,6 +445,7 @@ impl<'a> Resolver<'a> {
         let at = self.at_token(token);
         Ident {
             edition: self.edition_at(at),
+            source: self.source_at(at, token.text()),
             ..Ident::new(Name::from(token.text()), at)
         }
     }

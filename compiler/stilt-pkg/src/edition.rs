@@ -114,6 +114,23 @@ pub fn yields(edition: &str, owner: Owner<'_>, name: &str) -> bool {
     added_in(owner, name).is_some_and(|first| edition < first)
 }
 
+/// Whether an edition after `edition` takes `name` from a method of a type of `std`
+/// (editions.renames). No use of any other name is one that `stilt migrate` renames.
+#[must_use]
+pub fn takes(edition: &str, name: &str) -> bool {
+    let mut later = EDITIONS.iter().filter(|e| e.name > edition);
+    later.any(|e| e.renames.iter().any(|r| r.from == name))
+}
+
+/// Whether an edition takes `name` from a method of a type of `std` or gives it to one
+/// (editions.renames and editions.added-methods), so that a use of it can mean something else in a
+/// later edition.
+#[must_use]
+pub fn changes(name: &str) -> bool {
+    let renames = |e: &Edition| e.renames.iter().any(|r| r.from == name || r.to == name);
+    EDITIONS.iter().any(renames) || ADDED.iter().any(|a| a.name == name)
+}
+
 /// The other name of the method that `std` declares as `declared` on the type `owner`, in a package
 /// of `edition`, which a later one takes away (editions.renames).
 #[must_use]

@@ -8,16 +8,28 @@
 //! moved to the tokens the user wrote: a span inside a fragment's tokens to them, and any other
 //! to the use.
 
+use std::sync::Arc;
+
 use rustc_hash::FxHashSet;
 use stilt_syntax::{TextRange, TextSize};
 
 use super::super::Resolver;
-use crate::hir::{Ident, Name};
+use crate::hir::{Ident, Name, Source, Writer};
 use crate::macros::substitute::Tok;
 use crate::scope::Scope;
 
 /// Where expansions' regions start: past the end of every file.
 pub(super) const VIRTUAL: u32 = 1 << 31;
+
+/// The mark of names that an expansion's own tokens write (macros.hygiene).
+pub(crate) struct Mark {
+    pub(super) number: u32,
+    /// The module where the names resolve: the macro's for a template's, and the module of the
+    /// quote that wrote them for a procedural macro's (macros.quote-hygiene).
+    pub(super) home: Name,
+    /// The template or the quote that wrote them, but for a fresh name's.
+    pub(super) by: Option<Writer>,
+}
 
 /// An expansion being resolved.
 pub(crate) struct Region {
@@ -26,10 +38,8 @@ pub(crate) struct Region {
     /// Where each of its tokens starts and ends in its text.
     pub(super) spans: Vec<TextRange>,
     pub(super) tokens: Vec<Tok>,
-    /// The marks of the names its own tokens write, each with the module where they resolve:
-    /// the macro's for a template's, and the module of the quote that wrote them for a
-    /// procedural macro's (macros.quote-hygiene).
-    pub(super) marks: Vec<(u32, Name)>,
+    /// The marks of the names its own tokens write.
+    pub(super) marks: Vec<Mark>,
     /// The macro, as its use names it.
     pub(super) name: Name,
     /// The index of the expansion among the body's.
@@ -46,10 +56,9 @@ impl Region {
         self.spans.last().map_or(TextSize::default(), |s| s.end())
     }
 
-    /// The mark `mark` of its own tokens, with the module where its names resolve. Its marks
-    /// are made in increasing order.
-    fn mark(&self, mark: u32) -> Option<&(u32, Name)> {
-        let i = self.marks.binary_search_by_key(&mark, |(m, _)| *m).ok()?;
+    /// The mark `mark` of its own tokens. Its marks are made in increasing order.
+    fn mark(&self, mark: u32) -> Option<&Mark> {
+        let i = self.marks.binary_search_by_key(&mark, |m| m.number).ok()?;
         self.marks.get(i)
     }
 
@@ -108,10 +117,31 @@ impl<'a> Resolver<'a> {
     /// The mark of the name written at `at`: 0 for the user's, and its expansion's for one a
     /// template wrote (macros.hygiene).
     pub(in crate::lower) fn mark_of(&self, at: TextRange) -> u32 {
-        self.region_at(at.start()).map_or(0, |r| {
+        self.wrote(at).0
+    }
+
+    /// The mark of the name written at `at`, with which token of its template or of its quote it
+    /// is.
+    pub(super) fn wrote(&self, at: TextRange) -> (u32, u32) {
+        self.region_at(at.start()).map_or((0, 0), |r| {
             let i = r.covered(at).start;
-            r.tokens.get(i).map_or(0, |t| t.mark)
+            r.tokens.get(i).map_or((0, 0), |t| (t.mark, t.nth))
         })
+    }
+
+    /// Where a template or a quote writes the name `name` at `at`, if an edition changes what the
+    /// name can mean, so that `stilt migrate` rewrites it there (editions.migrate).
+    pub(in crate::lower) fn source_at(&self, at: TextRange, name: &str) -> Option<Arc<Source>> {
+        if u32::from(at.start()) < VIRTUAL || !stilt_pkg::edition::changes(name) {
+            return None;
+        }
+        let (mark, token) = self.wrote(at);
+        let mark = self.regions.iter().find_map(|r| r.mark(mark))?;
+        Some(Arc::new(Source {
+            module: mark.home,
+            by: mark.by?,
+            token,
+        }))
     }
 
     /// The name a variable is bound under in scope: its own for the user's, and with its mark
@@ -137,8 +167,8 @@ impl<'a> Resolver<'a> {
         }
         let found = self.regions.iter().find_map(|r| r.mark(mark));
         match found {
-            Some((_, home)) if *home == self.module.name => own,
-            Some((_, home)) => self.scope_of(home).map_or(own, |scope| (*home, scope)),
+            Some(m) if m.home == self.module.name => own,
+            Some(m) => self.scope_of(&m.home).map_or(own, |scope| (m.home, scope)),
             None => own,
         }
     }
@@ -171,5 +201,19 @@ impl<'a> Resolver<'a> {
             Some(r) => r.place(at),
             None => (at, true),
         }
+    }
+}
+
+/// A position moved out of a region to where it is reported, or left as it is when the region
+/// doesn't hold it.
+pub(super) fn place_in(region: &Region, r: TextRange) -> TextRange {
+    place_and_user(region, r).0
+}
+
+pub(super) fn place_and_user(region: &Region, r: TextRange) -> (TextRange, bool) {
+    if region.holds_at(r.start()) {
+        region.place(r)
+    } else {
+        (r, true)
     }
 }

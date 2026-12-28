@@ -1,16 +1,15 @@
 //! `stilt migrate`: moves a package to the newest edition (editions.migrate). It checks the
-//! package as it is, writes each use of a renamed method by its new name and the edition into the
-//! manifest, and checks it again.
+//! package as it is, rewrites what the newest edition would read otherwise ([`plan`]), writes the
+//! edition into the manifest, and checks it again.
+
+mod plan;
 
 use std::fmt::Write as _;
 use std::path::Path;
 
 use salsa::Setter as _;
-use stilt_db::{Database, Program, SourceFile};
-use stilt_diag::LineIndex;
-use stilt_hir::hir::Name;
+use stilt_db::{Database, Program};
 use stilt_pkg::edition;
-use stilt_syntax::TextRange;
 
 use crate::report::{self, Report};
 
@@ -39,23 +38,13 @@ fn migrate(db: &mut Database, program: Program) -> Report {
     if root.edition == newest {
         return printed(format!("{name}: edition {newest}, the newest\n"));
     }
-    let mut out = String::new();
-    let mut rewritten = 0;
-    for (file, sites) in renamed(db, program, &root.files) {
-        let text = file.bytes(db).clone();
-        let shown = String::from_utf8_lossy(&text);
-        let lines = LineIndex::new(&shown);
-        for (at, to) in &sites {
-            let line = lines.position(&shown, at.start()).line;
-            let from = &shown[usize::from(at.start())..usize::from(at.end())];
-            let _ = writeln!(out, "{}:{line}: {to}, for {from}", file.path(db));
-        }
-        let new = rewrite(&text, &sites);
+    let plan = plan::of(db, program, &root);
+    for (file, edits) in &plan.edits {
+        let new = plan::edited(file.bytes(db), edits);
         if let Err(e) = std::fs::write(dir.join(file.path(db)), &new) {
             return Report::refuse(&format!("cannot write {}: {e}", file.path(db)));
         }
         file.set_bytes(db).to(new);
-        rewritten += 1;
     }
     let bytes = manifest.bytes(db).clone();
     let written = stilt_pkg::manifest::with_edition(&bytes, newest);
@@ -64,7 +53,9 @@ fn migrate(db: &mut Database, program: Program) -> Report {
     }
     manifest.set_bytes(db).to(written);
     set_edition(db, program, newest);
+    let rewritten = plan.edits.len();
     let files = if rewritten == 1 { "file" } else { "files" };
+    let mut out = plan.report;
     let _ = writeln!(
         out,
         "{name}: edition {} → {newest}, {rewritten} {files} rewritten",
@@ -83,43 +74,6 @@ fn set_edition(db: &mut Database, program: Program, name: &'static str) {
     let mut packages = program.packages(db).clone();
     packages.list[0].edition = name;
     program.set_packages(db).to(packages);
-}
-
-/// The uses of renamed methods in `files`, each file's in the order of its text, with the
-/// name each is written by now.
-fn renamed(
-    db: &Database,
-    program: Program,
-    files: &[SourceFile],
-) -> Vec<(SourceFile, Vec<(TextRange, Name)>)> {
-    let mut found = Vec::new();
-    for &file in files {
-        let starts = stilt_hir::body_starts(db, program, file);
-        let mut sites: Vec<(TextRange, Name)> = (0..starts.len())
-            .flat_map(|i| {
-                let index = u32::try_from(i).expect("under 4G bodies");
-                let body = &stilt_types::infer_body(db, program, file, index).body;
-                body.renamed
-                    .iter()
-                    .map(move |(at, to)| (*at + starts[i], *to))
-            })
-            .collect();
-        sites.sort_by_key(|(at, _)| at.start());
-        sites.dedup();
-        if !sites.is_empty() {
-            found.push((file, sites));
-        }
-    }
-    found
-}
-
-/// `text` with each site written by its new name, the later first so that offsets hold.
-fn rewrite(text: &[u8], sites: &[(TextRange, Name)]) -> Vec<u8> {
-    let mut out = text.to_vec();
-    for (at, to) in sites.iter().rev() {
-        out.splice(usize::from(at.start())..usize::from(at.end()), to.bytes());
-    }
-    out
 }
 
 fn printed(stdout: String) -> Report {

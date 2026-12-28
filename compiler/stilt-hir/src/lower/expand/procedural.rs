@@ -12,8 +12,8 @@ use stilt_syntax::forms::{Form, FormParse};
 use stilt_syntax::{SyntaxKind, TextRange, TextSize};
 
 use super::parts::UseTok;
-use super::{MAX_DEPTH, Made, path_span};
-use crate::hir::{CodeForm, Ident, Name, Template};
+use super::{MAX_DEPTH, Made, Mark, path_span};
+use crate::hir::{CodeForm, Ident, Name, Template, Writer};
 use crate::lower::Resolver;
 use crate::macros::bracket_text;
 use crate::macros::substitute::Tok;
@@ -48,6 +48,31 @@ fn form_name(form: Form) -> &'static str {
         Form::Pattern => "a pattern",
         Form::Type => "a type",
         Form::Expr | Form::Block => "an expression",
+    }
+}
+
+/// The marks of an expansion's names, one for each evaluation of a quote and for each fresh name
+/// (macros.quote-hygiene and macros.tokens-and-code).
+#[derive(Default)]
+struct Marks {
+    /// The number of each mark, by whether it is a fresh name's and by its number in the run.
+    numbers: FxHashMap<(bool, u32), u32>,
+    made: Vec<Mark>,
+}
+
+impl Marks {
+    /// The number of the mark `key`, of names that resolve in the module `home` and that `by`
+    /// wrote. A new one takes the number after `last`.
+    fn of(&mut self, key: (bool, u32), (home, by): (Name, Option<Writer>), last: &mut u32) -> u32 {
+        *self.numbers.entry(key).or_insert_with(|| {
+            *last += 1;
+            self.made.push(Mark {
+                number: *last,
+                home,
+                by,
+            });
+            *last
+        })
     }
 }
 
@@ -151,8 +176,8 @@ impl Resolver<'_> {
             Outcome::Expanded {
                 tokens: made,
                 parsed,
-                quote,
-            } => self.placed_expansion((name, home), given, (made, parsed, quote), use_at, form),
+                quotes: texts,
+            } => self.placed_expansion((name, home), given, (made, parsed, texts), use_at, form),
             Outcome::Raised { at, message, notes } => {
                 self.raised(name, use_at.start(), (at, message, notes), path_at);
                 Found::Failed
@@ -272,47 +297,40 @@ impl Resolver<'_> {
         &mut self,
         (name, home): (Name, Name),
         given: &[UseTok],
-        (made, parsed, quote): (&[OutTok], &FormParse, &str),
+        (made, parsed, texts): (&[OutTok], &FormParse, &[Name]),
         use_at: TextRange,
         form: Form,
     ) -> Found {
         let start = use_at.start();
-        let mut marks: Vec<(u32, Name)> = Vec::new();
-        let mut quotes: FxHashMap<u32, u32> = FxHashMap::default();
-        let mut fresh: FxHashMap<u32, u32> = FxHashMap::default();
+        let mut marks = Marks::default();
         let mut tokens = Vec::with_capacity(made.len());
         for t in made {
-            let own = |mark| Tok {
+            let own = |mark, nth| Tok {
                 kind: t.kind,
                 text: t.text,
                 at: use_at,
                 user: false,
                 mark,
+                nth,
             };
             let tok = match t.origin {
                 Origin::Given(i) => given[i as usize].tok.clone(),
-                Origin::Quote { home: module, id } => {
-                    let mark = *quotes.entry(id).or_insert_with(|| {
-                        self.marks += 1;
-                        marks.push((self.marks, module));
-                        self.marks
-                    });
-                    own(mark)
+                Origin::Quote {
+                    home: module,
+                    id,
+                    token,
+                } => {
+                    let by = texts.get(id as usize).map(|t| Writer::Quote(*t));
+                    own(marks.of((false, id), (module, by), &mut self.marks), token)
                 }
-                Origin::Fresh(id) => {
-                    let mark = *fresh.entry(id).or_insert_with(|| {
-                        self.marks += 1;
-                        marks.push((self.marks, home));
-                        self.marks
-                    });
-                    own(mark)
-                }
+                Origin::Fresh(id) => own(marks.of((true, id), (home, None), &mut self.marks), 0),
                 Origin::Placed { at, user } => Tok {
                     kind: t.kind,
                     text: t.text,
                     at: absolute(start, at),
                     user,
                     mark: 0,
+                    nth: 0,
                 },
             };
             tokens.push(tok);
@@ -325,10 +343,10 @@ impl Resolver<'_> {
         Found::Made(Box::new(Made {
             parsed: parsed.clone(),
             tokens,
-            marks,
+            marks: marks.made,
             name,
             at: use_at,
-            template: Template::Elsewhere(quote.to_owned()),
+            template: Template::Elsewhere(texts.last().map(Name::to_string).unwrap_or_default()),
             form,
             procedural: true,
         }))

@@ -43,8 +43,8 @@ pub use crate::decls::{Declarations, declarations};
 pub use crate::diagnostics::{FileDiagnostic, check, file_diagnostics};
 pub use crate::items::{DeclSummary, ItemSummary, ItemTree, ValueParams, item_tree};
 pub use crate::lower::{
-    Input, ModuleResolution, body_at, body_starts, header_limits, module_body, module_hir,
-    resolve_input, resolve_module,
+    Input, ModuleResolution, WrittenName, body_at, body_starts, header_limits, module_body,
+    module_hir, resolve_input, resolve_module, written_names,
 };
 pub use crate::scope::{DefMap, ModuleScope, def_map, module_scope};
 

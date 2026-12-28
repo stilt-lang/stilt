@@ -25,6 +25,7 @@ mod quotes;
 mod rebase;
 mod records;
 pub mod walk;
+mod written;
 
 pub(crate) use rebase::{rebase, remap_diagnostic, remap_expr, remap_pat};
 
@@ -37,6 +38,7 @@ pub use patterns::*;
 pub use quotes::*;
 pub use records::*;
 pub use stilt_syntax::ast::{Limit, Mode};
+pub use written::*;
 
 /// Gives a vector no more room than it holds, in a block of its own: the database keeps every
 /// body's tree, and a vector grown by pushes, or collected from an iterator of unknown length,

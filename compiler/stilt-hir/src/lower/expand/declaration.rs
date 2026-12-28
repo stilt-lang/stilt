@@ -11,7 +11,7 @@ use stilt_syntax::forms::Form;
 
 use super::super::patterns::Binder;
 use super::super::{Ctx, Resolver};
-use super::regions::Region;
+use super::regions::{Mark, Region};
 use super::{parse, place_and_user};
 use crate::hir::walk::{Visitor, walk_expr};
 use crate::hir::{Expr, ExprKind, Item, MacroDecl, Name, Pat, remap_diagnostic};
@@ -120,6 +120,7 @@ impl Resolver<'_> {
             at,
             user: false,
             mark,
+            nth: 0,
         };
         let kinds: HashMap<Name, FragKind> = arm.kinds().into_iter().collect();
         let tokens = placeholders(&arm.template, &kinds, &own);
@@ -139,7 +140,11 @@ impl Resolver<'_> {
             base,
             spans,
             tokens,
-            marks: vec![(mark, self.module.name)],
+            marks: vec![Mark {
+                number: mark,
+                home: self.module.name,
+                by: None,
+            }],
             name: def.name,
             index: usize::MAX,
             fresh: rustc_hash::FxHashSet::default(),

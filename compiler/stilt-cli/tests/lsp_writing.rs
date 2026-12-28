@@ -245,3 +245,20 @@ fn completion_offers_changing_methods_only_on_what_can_be_modified() {
     assert!(!offered("given"), "a parameter");
     assert!(!offered("[1]"), "no place at all");
 }
+
+/// editions.renames: a method that an edition renames is offered by the name that `std` declares,
+/// which a package of either edition may write, and not by its old one.
+#[test]
+fn completion_offers_renamed_methods_by_their_new_names() {
+    let source = "fn main() / io {\n  let line = \"a=b\"\n  print(line)\n}\n";
+    let mut editor = Editor::open("complete_renamed", source);
+    editor.change(source, true);
+    let typing = source.replace("print(line)", "line.");
+    let items = completions(&mut editor, &typing, 2, 7);
+    for name in ["index_of", "last_index_of", "count_of"] {
+        assert!(item(&items, name).is_some(), "{name}: {items:?}");
+    }
+    for name in ["find", "rfind", "count"] {
+        assert!(item(&items, name).is_none(), "{name}: {items:?}");
+    }
+}

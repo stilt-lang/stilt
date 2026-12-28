@@ -21,7 +21,7 @@ use super::patterns::Binder;
 use super::poly::Spot;
 use super::{Ctx, Meaning, Resolver, dotted};
 use crate::hir::{
-    Expansion, Expr, ExprKind, Ident, Item, Name, Pat, PatKind, ShownTok, Template, Ty,
+    Expansion, Expr, ExprKind, Ident, Item, Name, Pat, PatKind, ShownTok, Template, Ty, Writer,
     remap_diagnostic, remap_expr, remap_pat,
 };
 use crate::macros::matching::match_arms;
@@ -31,6 +31,7 @@ use crate::scope::{Kind, Namespace};
 
 pub(crate) use budget::Budget;
 pub(crate) use regions::Region;
+use regions::{Mark, place_and_user, place_in};
 
 /// The most expansions that nest (macros.nested-expansions).
 const MAX_DEPTH: usize = 128;
@@ -46,8 +47,8 @@ enum Unmade {
 struct Made {
     parsed: FormParse,
     tokens: Vec<Tok>,
-    /// The marks of its own tokens' names, each with the module where they resolve.
-    marks: Vec<(u32, Name)>,
+    /// The marks of its own tokens' names.
+    marks: Vec<Mark>,
     /// The macro as the use names it, and where the use is reported.
     name: Name,
     at: TextRange,
@@ -192,7 +193,7 @@ impl Resolver<'_> {
             self.too_deep(name, use_at);
             return Err(Unmade::Error);
         }
-        let substituted = self.substituted(&def, name, groups, use_at, form);
+        let substituted = self.substituted((&item, &def), name, groups, use_at, form);
         let (arm, tokens, parsed, mark) = substituted.ok_or(Unmade::Error)?;
         if !self.spend(tokens.len(), name, use_at) {
             return Err(Unmade::Error);
@@ -201,7 +202,7 @@ impl Resolver<'_> {
         Ok(Made {
             parsed,
             tokens,
-            marks: vec![(mark, item.home)],
+            marks: vec![mark],
             name,
             at: use_at,
             template,
@@ -214,12 +215,12 @@ impl Resolver<'_> {
     /// parsed as `form`, with the arm's index and the mark of the template's names.
     fn substituted(
         &mut self,
-        def: &MacroDef,
+        (item, def): (&Item, &MacroDef),
         name: Name,
         groups: &[ast::MacroGroup],
         use_at: TextRange,
         form: Form,
-    ) -> Option<(usize, Vec<Tok>, FormParse, u32)> {
+    ) -> Option<(usize, Vec<Tok>, FormParse, Mark)> {
         let use_tokens = self.use_tokens(groups);
         if use_tokens.tokens.is_empty() {
             return None;
@@ -237,13 +238,22 @@ impl Resolver<'_> {
             }
         };
         self.marks += 1;
-        let mark = self.marks;
-        let own = |kind, text: &Name, _| Tok {
+        let mark = Mark {
+            number: self.marks,
+            home: item.home,
+            by: Some(Writer::Template(
+                item.name,
+                u32::try_from(arm).unwrap_or(u32::MAX),
+            )),
+        };
+        let template = def.arms[arm].at.start();
+        let own = |kind, text: &Name, at: TextRange| Tok {
             kind,
             text: *text,
             at: use_at,
             user: false,
-            mark,
+            mark: mark.number,
+            nth: u32::from(at.start() - template),
         };
         let mut tokens = Vec::new();
         let expander = Expander {
@@ -428,20 +438,6 @@ struct Start {
     diagnostics: usize,
     references: usize,
     analysed: usize,
-}
-
-/// A position moved out of a region to where it is reported, or left as it is when the region
-/// doesn't hold it.
-fn place_in(region: &Region, r: TextRange) -> TextRange {
-    place_and_user(region, r).0
-}
-
-fn place_and_user(region: &Region, r: TextRange) -> (TextRange, bool) {
-    if region.holds_at(r.start()) {
-        region.place(r)
-    } else {
-        (r, true)
-    }
 }
 
 /// The span of a path, from its first name to its last.

@@ -67,6 +67,7 @@ impl State<'_> {
         if ty.shared().is_some() {
             return self.shared_member(at, &b, ty, field);
         }
+        self.dated_other(field);
         let found = match field.name.parse::<usize>() {
             Ok(_) if self.pack_tuple(ty) => {
                 self.unknown_arity(at, "no element of it can be named");

@@ -43,7 +43,7 @@ impl State<'_> {
             form: q.form,
             tokens: q.tokens.clone(),
             splices,
-            written: q.written.clone(),
+            written: q.written,
         };
         node(
             tast::ExprKind::Quote(Box::new(quote)),

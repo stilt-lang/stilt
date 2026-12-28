@@ -528,6 +528,8 @@ src/main.lt:14: index_of, for find
 arena: edition 2027 → 2028, 1 file rewritten
 ```
 
+It rewrites the names that your macros write too. Where the edition would give a call of a trait's method to the library, `migrate` writes it in the qualified form, `Trait.m(x, …)`, so the call keeps its meaning. It lists each name that it can't rewrite, with the reason ([editions.migrate](../../reference/04-programs.md#editions.migrate)).
+
 A release may add a method to a type of `std`, as `List.pop_at`. If a trait of yours gives the type a method of that name, your calls keep naming the trait's until the package moves to the method's first edition ([editions.added-methods](../../reference/04-programs.md#editions.added-methods)).
 
 ## Release builds
