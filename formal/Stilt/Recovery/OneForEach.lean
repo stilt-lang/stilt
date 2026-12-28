@@ -138,7 +138,7 @@ theorem swallows {e : Written} {es : List Written} (h : Good last (e :: es)) {k 
       omega
   cases hdoc : e.doc with
   | none =>
-    refine ⟨⟨.begins, e.line, true⟩, (cut k false (e.body ++ es.flatMap Written.tokens)).1, ?_,
+    refine ⟨⟨.begins, e.line, true, ()⟩, (cut k false (e.body ++ es.flatMap Written.tokens)).1, ?_,
       rfl, by simp [Written.start, hdoc], ?_⟩
     · simp only [List.flatMap_cons, Written.tokens, hdoc, Option.elim_none, List.nil_append,
         List.cons_append, cut, Token.depth, hk, Bool.true_and, decide_false, Bool.false_and,
@@ -148,7 +148,7 @@ theorem swallows {e : Written} {es : List Written} (h : Good last (e :: es)) {k 
         Bool.false_eq_true, ite_false, reduceCtorEq]
       exact hlater _
   | some l =>
-    refine ⟨⟨.doc, l, true⟩, ⟨.begins, e.line, true⟩ ::
+    refine ⟨⟨.doc, l, true, ()⟩, ⟨.begins, e.line, true, ()⟩ ::
       (cut k false (e.body ++ es.flatMap Written.tokens)).1, ?_, rfl,
       by simp [Written.start, hdoc], ?_⟩
     · simp only [List.flatMap_cons, Written.tokens, hdoc, Option.elim_some, List.nil_append,
@@ -393,9 +393,9 @@ theorem one_for_each {ds : List Written} (h : Good last ds) (hds : ds ≠ []) :
 
 /-- `fn a() {`, whose `}` is left out, `/// doc` and `fn b() { }`, and `fn c() }`. -/
 def leftOut : List Written :=
-  [ ⟨none, 1, [⟨.opens, 1, false⟩, ⟨.other, 2, false⟩, ⟨.sep, 2, false⟩]⟩,
-    ⟨some 3, 4, [⟨.opens, 4, false⟩, ⟨.closes, 5, false⟩, ⟨.sep, 5, false⟩]⟩,
-    ⟨none, 6, [⟨.closes, 6, false⟩, ⟨.sep, 6, false⟩]⟩ ]
+  [ ⟨none, 1, [⟨.opens, 1, false, ()⟩, ⟨.other, 2, false, ()⟩, ⟨.sep, 2, false, ()⟩]⟩,
+    ⟨some 3, 4, [⟨.opens, 4, false, ()⟩, ⟨.closes, 5, false, ()⟩, ⟨.sep, 5, false, ()⟩]⟩,
+    ⟨none, 6, [⟨.closes, 6, false, ()⟩, ⟨.sep, 6, false, ()⟩]⟩ ]
 
 theorem leftOut_good : Good 6 leftOut := by
   refine ⟨⟨?_, ?_, ?_, ⟨[_, _], _, rfl, rfl⟩, ?_⟩, ⟨?_, ?_, ?_, ⟨[_, _], _, rfl, rfl⟩, ?_⟩,

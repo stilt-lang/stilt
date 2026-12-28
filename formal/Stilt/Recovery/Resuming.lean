@@ -23,7 +23,7 @@ structure Written where
 
 /-- The tokens of a declaration. -/
 def Written.tokens (d : Written) : List Token :=
-  (d.doc.elim [] fun l => [⟨.doc, l, true⟩]) ++ ⟨.begins, d.line, true⟩ :: d.body
+  (d.doc.elim [] fun l => [⟨.doc, l, true, ()⟩]) ++ ⟨.begins, d.line, true, ()⟩ :: d.body
 
 /-- The line on which a declaration starts, that of its doc comment included. -/
 def Written.start (d : Written) : Nat := d.doc.getD d.line
@@ -118,9 +118,9 @@ theorem scan_plain (rest : List Token) : ∀ (ts : List Token) n l, (∀ t ∈ t
 theorem Written.tokens_cons (d : Written) : ∃ t ts, d.tokens = t :: ts ∧ t.cuts = true ∧
     t.line = d.start := by
   cases h : d.doc with
-  | none => exact ⟨⟨.begins, d.line, true⟩, d.body, by simp [Written.tokens, h], rfl,
+  | none => exact ⟨⟨.begins, d.line, true, ()⟩, d.body, by simp [Written.tokens, h], rfl,
       by simp [Written.start, h]⟩
-  | some l => exact ⟨⟨.doc, l, true⟩, ⟨.begins, d.line, true⟩ :: d.body,
+  | some l => exact ⟨⟨.doc, l, true, ()⟩, ⟨.begins, d.line, true, ()⟩ :: d.body,
       by simp [Written.tokens, h], rfl, by simp [Written.start, h]⟩
 
 /-- Cutting from the start of a declaration: its first part holds the declaration, and what

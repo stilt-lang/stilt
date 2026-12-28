@@ -95,10 +95,10 @@ theorem members_read {last : Nat} : ∀ {ds : List Written}, Good last ds → ds
 /-- `fn area(self) -> i64 { …`, with its `}` or without it, and `fn name(self) -> str { … }` after
 it. -/
 example :
-    let nl (l : Nat) : Token := ⟨.sep, l, false⟩
-    let name : Written := ⟨none, 7, [⟨.opens, 7, false⟩, ⟨.closes, 7, false⟩, nl 7]⟩
-    let whole : Written := ⟨none, 4, [⟨.opens, 4, false⟩, nl 5, ⟨.closes, 6, false⟩, nl 6]⟩
-    let broken : Written := ⟨none, 4, [⟨.opens, 4, false⟩, nl 5]⟩
+    let nl (l : Nat) : Token := ⟨.sep, l, false, ()⟩
+    let name : Written := ⟨none, 7, [⟨.opens, 7, false, ()⟩, ⟨.closes, 7, false, ()⟩, nl 7]⟩
+    let whole : Written := ⟨none, 4, [⟨.opens, 4, false, ()⟩, nl 5, ⟨.closes, 6, false, ()⟩, nl 6]⟩
+    let broken : Written := ⟨none, 4, [⟨.opens, 4, false, ()⟩, nl 5]⟩
     (parts ([whole, name].flatMap Written.tokens)).length = 2 ∧
       (parts ([broken, name].flatMap Written.tokens)).length = 1 := by
   decide
