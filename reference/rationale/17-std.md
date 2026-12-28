@@ -130,7 +130,7 @@ A draw changes the generator, so its methods take it `inout`. A closure can't ch
 
 ## Collections
 
-`Deque` and `Heap` are written in Stilt on lists ([std.deque](../17-std.md#std.deque), [std.heap](../17-std.md#std.heap)), so they need no native code. Their impls work on `to_list()`, so two collections with the same elements compare, hash and show the same however they were built.
+`Deque` and `Heap` are written in Stilt on lists ([std.deque](../17-std.md#std.deque), [std.heap](../17-std.md#std.heap)), so they need no native code. Their impls work on `to_list()`, so two collections with the same elements compare and show the same however they were built. A deque's `hash` works on it too. A heap's can't: a heap has only its elements' `Ord` to compare them by, and an `Ord` may take two elements for equal that `Hash` tells apart.
 
 ## Encodings and hashes
 

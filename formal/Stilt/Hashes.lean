@@ -11,9 +11,10 @@ for each way that `std` builds a hash from the hashes of parts:
   the law whatever the combination is (`parts_law`);
 - a set adds the hashes of its elements, and keeps the law because a sum has no order
   (`set_law`); a combination that has one breaks it (`ordered_breaks`);
-- a heap compares by `compare` and hashes by `hash`, so it keeps the law only where `compare`
-  gives `Equal` for no two elements of different hashes (`heap_law`). An `Ord` that compares one
-  field of a record breaks it (`one_field_breaks`): a map with a heap for a key loses it.
+- a heap has only its elements' `compare` to be equal by, and hashes its number of elements, which
+  keeps the law whatever `compare` is (`heap_law`). A hash of the elements would keep it only where
+  `compare` gives `Equal` for no two of different hashes (`elements_law`): an `Ord` that compares
+  one field of a record breaks it (`one_field_breaks`), and a map with a heap for a key loses it.
 -/
 
 namespace Stilt.Hashes
@@ -110,10 +111,32 @@ theorem ordered_breaks :
 def compareEq (compare : α → α → Ordering) : List α → List α → Bool :=
   partsEq fun x y => compare x y == .eq
 
-/-- A heap, which compares as the list of its elements in ascending order by `compare`, and
-hashes as that list, keeps the law where `compare` gives `Equal` only for elements of one hash.
-`sorted` is any function of the elements. -/
-theorem heap_law {compare : α → α → Ordering} {hash : α → UInt64}
+/-- Lists that are equal part by part have one length, whatever compares the parts. -/
+theorem partsEq_length {eq : α → α → Bool} :
+    ∀ {xs ys : List α}, partsEq eq xs ys = true → xs.length = ys.length
+  | [], [], _ => rfl
+  | [], _ :: _, h => by simp [partsEq] at h
+  | _ :: _, [], h => by simp [partsEq] at h
+  | _ :: _, _ :: _, h => by
+      simp only [partsEq, Bool.and_eq_true] at h
+      simp [partsEq_length h.2]
+
+/-- A heap, which compares as the list of its elements in ascending order by `compare`, and whose
+hash depends on how many it has, keeps the law under any `compare` at all (std.heap,
+traits.prelude-traits).
+
+Missing from std.heap: its functions, their costs, and its `Ord` and `Show`. -/
+theorem heap_law {compare : α → α → Ordering} (hash : Nat → UInt64) {sorted : List α → List α}
+    (keeps : ∀ xs, (sorted xs).length = xs.length) :
+    Law (fun xs ys => compareEq compare (sorted xs) (sorted ys)) fun xs => hash xs.length := by
+  intro xs ys h
+  have := partsEq_length h
+  rw [keeps, keeps] at this
+  exact congrArg hash this
+
+/-- A hash of the elements keeps it only where `compare` gives `Equal` for no two elements of
+different hashes. -/
+theorem elements_law {compare : α → α → Ordering} {hash : α → UInt64}
     (law : Law (fun x y => compare x y == .eq) hash) (combine : List UInt64 → UInt64)
     (sorted : List α → List α) :
     Law (fun xs ys => compareEq compare (sorted xs) (sorted ys))
@@ -121,8 +144,7 @@ theorem heap_law {compare : α → α → Ordering} {hash : α → UInt64}
   fun xs ys h => parts_law law combine (sorted xs) (sorted ys) h
 
 /-- Tasks with a priority and a name, ordered by priority alone, with the structural `Hash`: two
-heaps of one task are `==`, and hash apart. Both implementations give `true` and then `false`
-for `a == b` and `a.hash() == b.hash()`. -/
+heaps of one task are `==`, and their elements hash apart. -/
 theorem one_field_breaks :
     let compare (x y : UInt64 × UInt64) : Ordering := Ord.compare x.1 y.1
     let hash (x : UInt64 × UInt64) : UInt64 := x.1 * 31 + x.2

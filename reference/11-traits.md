@@ -157,7 +157,7 @@ pub trait Show {
 
 The value that `hash` returns is unspecified, except that equal values have equal hashes within one run. Programs can't observe it through maps, which iterate in insertion order ([std.maps](17-std.md#std.maps)).
 
-Tests: [traits/structural_eq_ord_hash.lt](../conformance/traits/structural_eq_ord_hash.lt), [traits/user_impls_override.lt](../conformance/traits/user_impls_override.lt).
+Tests: [std/heap_hash_follows_equality.lt](../conformance/std/heap_hash_follows_equality.lt), [traits/structural_eq_ord_hash.lt](../conformance/traits/structural_eq_ord_hash.lt), [traits/user_impls_override.lt](../conformance/traits/user_impls_override.lt).
 
 <a id="traits.operators"></a>
 `a == b` means `Eq.eq(a, b)`, and `a != b` means its negation. On every type but the numeric types, `a < b` means `Ord.compare(a, b) == Less`, and `<=`, `>` and `>=` are defined the same way. On the numeric types, the operators are primitive ([numbers.comparisons](06-numbers.md#numbers.comparisons)). A type parameter isn't a numeric type, even where a float instantiates it, so generic code orders floats with `compare` ([traits.floats](#traits.floats)). An operator defined through a trait calls the impl's method, and has its implicit effects ([facts.inference](15-facts.md#facts.inference)).
@@ -200,7 +200,7 @@ Tests: [std/lists.lt](../conformance/std/lists.lt), [std/option_and_result.lt](.
 <a id="traits.map-equality"></a>
 Two maps are equal when they hold the same entries, in any order. Maps of different lengths are unequal. Otherwise equality finds each key of the first map, in insertion order, in the second ([std.finding-keys](17-std.md#std.finding-keys)), and compares the two values with `eq`, stopping at the first difference. Finding a key needs the `Hash` of its type, so `Map<K, V>` implements `Eq` only when `K` implements `Hash` too. A map's default takes no part in its equality or in its `Show`.
 
-Tests: [std/map_defaults.lt](../conformance/std/map_defaults.lt), [std/map_float_key_equality.lt](../conformance/std/map_float_key_equality.lt), [std/maps.lt](../conformance/std/maps.lt), [traits/map_equality.lt](../conformance/traits/map_equality.lt).
+Tests: [std/heap_hash_follows_equality.lt](../conformance/std/heap_hash_follows_equality.lt), [std/map_defaults.lt](../conformance/std/map_defaults.lt), [std/map_float_key_equality.lt](../conformance/std/map_float_key_equality.lt), [std/maps.lt](../conformance/std/maps.lt), [traits/map_equality.lt](../conformance/traits/map_equality.lt).
 
 <a id="traits.hash-follows-written-eq"></a>
 A type whose `Eq` impl the program writes gets no structural `Hash`. It implements `Hash` only once the program writes that impl too, and until then it can't be a map key (E0318, *unsatisfied bound*). Keeping the hashes of equal values equal is then the program's task.
