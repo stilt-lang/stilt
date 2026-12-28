@@ -5,4 +5,5 @@ main.counted: line 27: 1 operation, 0 copies; fused: lines 26, 27
 main.spinning: line 32: 1 operation, 0 copies; line 38: 2 operations, 0 copies
 main.stops_early: line 43: 5 operations, 0 copies
 main.stops_early_safely: line 48: 1 operation, 0 copies; fused: lines 48, 48
-main.main: line 53: 1 operation, 0 copies; line 54: 1 operation, 0 copies; line 55: 3 operations, 0 copies
+main.holds_a_loop: line 54: 1 operation, 0 copies; line 60: 2 operations, 0 copies
+main.main: line 65: 1 operation, 0 copies; line 66: 1 operation, 0 copies; line 68: 3 operations, 0 copies
