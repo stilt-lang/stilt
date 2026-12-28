@@ -42,8 +42,18 @@ fn pending() -> MutexGuard<'static, Vec<u8>> {
 static CLOSED: AtomicBool = AtomicBool::new(false);
 
 /// The exit status of a program whose standard output is closed (program.exit-statuses): the
-/// one a shell reports for a process that the signal of a broken pipe ends, 128 + 13.
-const CLOSED_STATUS: i32 = 141;
+/// one a shell reports for a process that the signal of a broken pipe ends, 128 + 13. WebAssembly's
+/// `proc_exit` takes no status from 126 up: the runtime that runs the module would report 141 on
+/// standard error and end with 1 (wasm.exit-statuses), so the module ends with 1, unreported.
+const CLOSED_STATUS: i32 = if cfg!(target_family = "wasm") { 1 } else { 141 };
+
+/// Whether `error`, of a write to standard output, says that the output is closed. On WebAssembly
+/// `EIO` says it: wasmtime gives it where a native write gives `EPIPE`. It gives a full disk its
+/// own error, `ENOSPC`, and `EIO` only to a device's failure and to what WASI has no error for.
+fn says_closed(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::BrokenPipe
+        || cfg!(target_family = "wasm") && error.raw_os_error() == Some(libc::EIO)
+}
 
 /// Writes the first `end` bytes of `pending` to standard output, which Rust's own buffer
 /// passes on at once, and keeps the rest. Tells whether this write found the output closed,
@@ -54,8 +64,7 @@ fn write_out(pending: &mut Vec<u8>, end: usize) -> bool {
     } else {
         let mut out = std::io::stdout().lock();
         let written = out.write_all(&pending[..end]).and_then(|()| out.flush());
-        matches!(written, Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe)
-            && !CLOSED.swap(true, Ordering::Relaxed)
+        matches!(written, Err(e) if says_closed(&e)) && !CLOSED.swap(true, Ordering::Relaxed)
     };
     pending.drain(..end);
     if pending.is_empty() && pending.capacity() > HELD {

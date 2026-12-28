@@ -6,6 +6,7 @@
 //! (wasm.conformance-runs).
 
 use std::fs;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -41,14 +42,21 @@ fn build(path: &Path, module: &Path, release: bool) -> Output {
     built
 }
 
-/// Runs `module` in `dir` under wasmtime, with the stack of wasm.limits, a time limit, and
-/// `options` before the module and `args` after it, its standard input from `stdin`.
-fn run(module: &Path, dir: &Path, options: &[&str], (args, stdin): (&[&str], Stdio)) -> Output {
-    Command::new(wasmtime())
+/// The run of `module` in `dir` under wasmtime, with the stack of wasm.limits, a time limit, which
+/// ends it with 134, and `options` before the module.
+fn wasmtime_run(module: &Path, dir: &Path, options: &[&str]) -> Command {
+    let mut command = Command::new(wasmtime());
+    command
         .current_dir(dir)
         .args(["run", "-W", "max-wasm-stack=4194304", "-W", "timeout=30s"])
         .args(options)
-        .arg(module)
+        .arg(module);
+    command
+}
+
+/// Runs `module` as [`wasmtime_run`] says, with `args` after it, its standard input from `stdin`.
+fn run(module: &Path, dir: &Path, options: &[&str], (args, stdin): (&[&str], Stdio)) -> Output {
+    wasmtime_run(module, dir, options)
         .args(args)
         .stdin(stdin)
         .output()
@@ -158,6 +166,37 @@ fn an_exit_status_from_126_up_ends_with_1_but_134() {
         let ran = run(&module, dir, &[], (&[code], Stdio::null()));
         assert_eq!(ran.status.code(), Some(status), "{ran:?}");
         assert_eq!(common::stdout(&ran), format!("ending with {code}\n"));
+    }
+}
+
+/// A program that writes forever ends once its standard output is closed (program.exit-statuses),
+/// with status 1, since `proc_exit` doesn't take the 141 of a native build (wasm.exit-statuses),
+/// and with nothing on standard error.
+#[test]
+fn a_module_whose_output_is_closed_ends_with_1() {
+    for (name, head, write) in [
+        ("closed_print", "", "print(\"x\")"),
+        ("closed_write", "use std.io\n\n", "io.write(\"x\\n\")"),
+    ] {
+        let source = format!("{head}fn main() / io {{\n  loop {{ {write} }}\n}}\n");
+        let path = common::file("wasm", name, &source);
+        let dir = path.parent().expect("a directory");
+        let module = dir.join("closed.wasm");
+        build(&path, &module, true);
+        let mut child = wasmtime_run(&module, dir, &[])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("wasmtime runs");
+        let mut stdout = child.stdout.take().expect("stdout is piped");
+        let mut first = [0; 2];
+        stdout.read_exact(&mut first).expect("the module prints");
+        drop(stdout);
+        let ran = child.wait_with_output().expect("the module ends");
+        assert_eq!(&first, b"x\n");
+        assert_eq!(ran.status.code(), Some(1), "{name}: {ran:?}");
+        assert_eq!(common::stderr(&ran), "", "{name}");
     }
 }
 
