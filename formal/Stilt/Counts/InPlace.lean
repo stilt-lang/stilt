@@ -148,10 +148,10 @@ theorem setRegs_made : ∀ (ds : List Var) {m m' : Mem} {rs rs' ws : List Word},
 /-! ## Instructions that make no object -/
 
 /-- Whether an instruction makes no object, when the registers of `O` hold storage of their own: it
-isn't a list literal, a new handle or an append, and what it writes to is one of `O`, whose object
-it doesn't put in itself. -/
+isn't a list literal, a new handle, an append or an operation that may give a string, and what it
+writes to is one of `O`, whose object it doesn't put in itself. -/
 def Instr.quiet (O : List Var) : Instr → Bool
-  | .node .. | .share .. | .push .. => false
+  | .node .. | .share .. | .push .. | .compute .. => false
   | .rebuild _ x xs => decide (x ∈ O ∧ x ∉ xs)
   | .set x _ y => decide (x ∈ O ∧ x ≠ y)
   | .own x => decide (x ∈ O)
@@ -203,7 +203,7 @@ theorem exec_quiet (s : Sound m σ (g.regs ++ holds gs)) (hq : i.quiet O = true)
     obtain ⟨⟨m₂, rs₂⟩, h₁, h₂⟩ := bind_ok.1 h
     cases h₂; exact setReg_made h₁
   cases i with
-  | node | share | push => cases hq
+  | node | share | push | compute => cases hq
   | num d n => exact sets h
   | op d f xs =>
     obtain ⟨ns, _, h⟩ := bind_ok.1 h

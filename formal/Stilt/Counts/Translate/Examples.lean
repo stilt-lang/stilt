@@ -6,7 +6,7 @@ import Stilt.Counts.Translate.Program
 
 A program that writes to a list which another variable holds, a sort in place through an `inout`
 parameter, and a recursive function: each run over the heap prints what the calculus says. The sort
-makes one list.
+makes one list, and the string of each integer that it prints.
 -/
 
 namespace Stilt
@@ -82,16 +82,18 @@ def fact : FnDecl where
 def factorial : Program := program [fact]
   (print (.call (.fnRef "fact" [] []) [.value (.int 5)] i64))
 
-/-- What the translation of a program shows over the heap after `n` steps, and how many objects it
-has made and left. -/
+/-- What the translation of a program has shown over the heap after `n` steps, why it stopped,
+whether it has ended, and how many objects it has made and left. -/
 def ran (p : Program) (sched : Nat → Bool) (n : Nat) :
-    Option ((Option Stop × Bool × World) × Nat × Nat) :=
-  (compile p).map fun P => (shown (runs P sched n []), objects (runs P sched n []).2.mem)
+    Option (String × Option Stop × Bool × Nat × Nat) :=
+  (compile p).map fun P =>
+    let r := runs P sched n []
+    (text (shown r).2.2.out, (shown r).1, (shown r).2.1, objects r.2.mem)
 
-example : ran aliased never 60 = some ((none, true, ⟨[1, 5], []⟩), 2, 0) := by decide +kernel
-example : ran sorting never 600 = some ((none, true, ⟨[1, 2, 3], []⟩), 1, 0) := by decide +kernel
-example : ran sorting always 600 = some ((none, true, ⟨[1, 2, 3], []⟩), 1, 0) := by decide +kernel
-example : ran factorial never 120 = some ((none, true, ⟨[120], []⟩), 0, 0) := by decide +kernel
+example : ran aliased never 60 = some ("1\n5\n", none, true, 4, 0) := by decide +kernel
+example : ran sorting never 600 = some ("1\n2\n3\n", none, true, 4, 0) := by decide +kernel
+example : ran sorting always 600 = some ("1\n2\n3\n", none, true, 4, 0) := by decide +kernel
+example : ran factorial never 120 = some ("120\n", none, true, 1, 0) := by decide +kernel
 
 /-- `var xs = [1, 2]`, `var ys = xs`, `xs[0] = 5`, `print(xs[0])`, then `xs[2] = 7`, past the end,
 with a `print` after it. -/
@@ -117,16 +119,13 @@ def halved (n : Int) : Program :=
   program [half] (print (.call (.fnRef "half" [] []) [.value (.int n)] i64))
 
 -- The panic comes after what was printed, and the two lists are still there.
-example : ran past never 60 = some ((some (.panic .bounds), false, ⟨[5], []⟩), 2, 2) := by
+example : ran past never 60 = some ("5\n", some (.panic .bounds), false, 3, 2) := by
   decide +kernel
-example : ran (halved 0) never 60 = some ((some (.panic .assert), false, ⟨[], []⟩), 0, 0) := by
+example : ran (halved 0) never 60 = some ("", some (.panic .assert), false, 0, 0) := by
   decide +kernel
 example : ran (halved 1) never 60 =
-    some ((some (.panic .divideByZero), false, ⟨[], []⟩), 0, 0) := by decide +kernel
-example : ran (halved 5) never 60 = some ((none, true, ⟨[25], []⟩), 0, 0) := by decide +kernel
-
--- A program with a string of its own is outside the fragment.
-example : compile (program [] (.op (.world (.write false true)) [.op (.str "hi") []])) = none := rfl
+    some ("", some (.panic .divideByZero), false, 0, 0) := by decide +kernel
+example : ran (halved 5) never 60 = some ("25\n", none, true, 1, 0) := by decide +kernel
 
 end Examples
 

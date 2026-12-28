@@ -69,7 +69,7 @@ inductive Passes (D : Decls) (Γ : Slots) (R : List Val) :
       (t : Passes D Γ R params (r + 1) as xs ios) :
       Passes D Γ R (p :: params) r (.place y [] :: as) (s.reg :: xs) (s.reg :: ios)
 
-variable {P : Prog} {D : Decls} {K : Site} {outs : List Nat} {l : Option (Nat × Nat)} {Γ : Slots}
+variable {P : Prog} {D : Decls} {K : Site} {outs : List Nat} {l : Exits} {Γ : Slots}
   {r pc k : Nat} {R A : List Val} {wd : World} {ρ : List (Name × Value)} {w : Stilt.World}
   {ps : List Passed} {xs ios : List Nat} {params : List Param} {bound : List (Name × Passed)}
 

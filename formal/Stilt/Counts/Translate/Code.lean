@@ -1,14 +1,14 @@
-import Stilt.Counts.Translate.Types
+import Stilt.Counts.Translate.Read
 
 /-!
 # From the calculus to the machine
 
 `compile` translates a program of the calculus (`Stilt.Syntax`) to one of registers, jumps and
-calls, or gives nothing for a program outside the fragment it knows: `i64`, `bool`, `()`, tuples,
-records, variants and lists; `let`, `var` and assignments of a variable or of a part of one, at any
-depth; `if`, `match` without guards, loops, `break`, `continue` and `return`; calls of functions
-without type parameters, whose arguments are values or whole `inout` variables; `print` of an
-integer; and panics.
+calls, or gives nothing for a program outside the fragment it knows: integers of every type,
+`bool`, `()`, strings, tuples, records, variants and lists; `let`, `var` and assignments of a
+variable or of a part of one, at any depth; `if`, `match` without guards, loops, `break`,
+`continue` and `return`; calls of functions without type parameters, whose arguments are values or
+whole `inout` variables; `print`; and panics.
 
 An expression at the register `r` leaves its value there. An element or the length of a variable's
 list is read from the variable's own register, when the index is made of variables and numbers.
@@ -18,7 +18,10 @@ puts them back. An `inout` argument moves to the callee, which gives it back whe
 last use of a variable copies the reference, as any other read does.
 
 A tuple, a record and a variant are objects here, a variant's with its position in its type first.
-In a build they are values of several words, and make no object.
+In a build they are values of several words, and make no object. An operation of strings, a
+comparison of values that aren't numbers, and `show` are one instruction each, which reads its
+operands whole and gives a new object. A string literal makes an object each time that it runs; in a
+build it is one constant, which no count holds.
 
 Missing from builds.same-meaning: what `compile` refuses, which its documentation lists, and a
 program that doesn't end, of which nothing is said.
@@ -35,40 +38,37 @@ namespace Translate
 /-- What an operation does with its operands, in registers from `r` on. -/
 inductive OpCode where
   | node
+  /-- An operation that reads and gives numbers. -/
   | nums (g : List Int64 → Except PanicKind Int64)
-  /-- The operand as it is: an integer that is shown stays the integer until it is printed. -/
-  | same
-  | print
+  /-- An operation that reads its operands whole, and gives a new value. -/
+  | whole (g : List Tree → Except PanicKind Tree)
+  | print (newline : Bool)
   | len
   | push
   | fail (kind : PanicKind)
 
+/-- The types that the operands of an operation may have when it gives a value of the type `τ`. The
+bounds of a range have the type of its elements, which nothing else says of two literals. -/
+def hinted (o : Op) (gs : List Ty) (τ : Ty) : List Ty :=
+  match o, τ with
+  | .list (.range _), .list (.int k) => [.int k, .int k]
+  | _, _ => gs
+
 /-- The code of an operation of the fragment that gives a value of the type `τ`, with the types of
 its operands. `gs` are the types that they may have. -/
-def opSig (o : Op) (gs : List Ty) (τ : Ty) : Option (List Ty × OpCode) :=
+def opSig (D : Decls) (o : Op) (gs : List Ty) (τ : Ty) : Option (List Ty × OpCode) :=
   match o, τ with
   | .tuple, .tuple τs => some (τs, .node)
-  | .arith o .i64, .int .i64 => some ([.i64, .i64], .nums fun
-    | [a, b] => match IntTy.i64.arith o a.toInt b.toInt with
-      | .ok n => .ok (.ofInt n)
-      | .error (.panic k) => .error k
-      | .error .stuck => .ok 0
-    | _ => .ok 0)
-  | .compare c _, .bool => some ([.i64, .i64], .nums fun
-    | [a, b] => .ok (if c.ints a.toInt b.toInt then 1 else 0)
-    | _ => .ok 0)
-  | .not, .bool => some ([.bool], .nums fun
-    | [a] => .ok (if a = 0 then 1 else 0)
-    | _ => .ok 0)
-  | .showInt _, .str => some ([.i64], .same)
-  | .concat, .str => some ([.str], .same)
-  | .world (.write false true), .unit => some ([.str], .print)
+  | .world (.write false newline), .unit => some ([.str], .print newline)
   | .list .len, .int .i64 => match gs with
     | [.list σ] => some ([.list σ], .len)
     | _ => none
   | .list .push, .list σ => some ([.list σ, σ], .push)
-  | .panic k, _ => some ([], .fail k)
-  | _, _ => none
+  | .panic k, _ => some (gs, .fail k)
+  | o, τ => do
+    let (τs, σ) ← wholeSig (hinted o gs τ) o
+    ensure (σ = τ) (some (τs, if (τ :: τs).all number then .nums (counting D o τs)
+      else .whole (applied D o τs)))
 
 /-- Empties the `n` registers after `r`. -/
 def clears (r n : Nat) : List Instr := (List.range' (r + 1) n).map fun x => .num x 0
@@ -78,26 +78,25 @@ def clears (r n : Nat) : List Instr := (List.range' (r + 1) n).map fun x => .num
 def OpCode.instrs (r n : Nat) : OpCode → List Instr
   | .node => .node r (List.range' r n) :: clears r n
   | .nums g => [.op r g (List.range' r n)]
-  | .same => []
-  | .print => [.print r, .num r 0]
+  | .whole g => [.compute r g (List.range' r n)]
+  | .print newline => .print r :: ((if newline then [.num r 10, .print r] else []) ++ [.num r 0])
   | .len => [.len r r]
   | .push => [.push r (r + 1), .num (r + 1) 0]
   | .fail k => [.op r (fun _ => .error k) []]
 
 /-! ## Reads of a variable where it is -/
 
-/-- Whether an operation reads and gives numbers. -/
-def numeric : Op → Bool
-  | .arith _ .i64 | .compare _ _ | .not => true
-  | _ => false
+/-- Whether an operation reads and changes nothing but its operands. -/
+def silent : Op → Bool
+  | .world _ => false
+  | _ => true
 
 mutual
 
-/-- Whether an expression is made of variables, literals and operations on numbers, so that it
-changes no variable. -/
+/-- Whether an expression is made of variables, integers and operations that change nothing. -/
 def still : Expr → Bool
   | .var _ | .move _ | .int _ => true
-  | .op o es => numeric o && stills es
+  | .op o es => silent o && stills es
   | _ => false
 
 def stills : List Expr → Bool
@@ -129,6 +128,16 @@ def differs (k : Int64) : List Int64 → Except PanicKind Int64
   | [n] => .ok (if n = k then 0 else 1)
   | _ => .ok 1
 
+/-- 0 for the string `s`, and 1 for any other. -/
+def another (s : String) : List Tree → Except PanicKind Tree
+  | [t] => .ok (if t = .node (bytes s) then 0 else 1)
+  | _ => .ok 1
+
+/-- Whether an integer is one of a type of integers. -/
+def fits : Ty → Int → Bool
+  | .int k, n => decide (k.Contains n)
+  | _, _ => false
+
 variable (D : Decls)
 
 mutual
@@ -139,8 +148,10 @@ code ends; otherwise it jumps to `fail`. It uses the registers from `t` on. -/
 def pat : Pattern → Ty → Nat → Nat → Nat → Nat → Nat → Option (List Instr × List Ty)
   | .wild, _, _, _, _, _, _ => some ([], [])
   | .bind _, σ, q, b, _, _, _ => some ([.copy b q], [σ])
-  | .int n, σ, q, _, t, _, fail => ensure (σ = .i64 ∧ IntTy.i64.Contains n)
+  | .int n, σ, q, _, t, _, fail => ensure (fits σ n = true)
     (some ([.op t (differs (.ofInt n)) [q], .branch t fail], []))
+  | .str s, σ, q, _, t, _, fail => ensure (σ = .str)
+    (some ([.compute t (another s) [q], .branch t fail], []))
   | .bool b, σ, q, _, t, _, fail => ensure (σ = .bool)
     (some ([.op t (differs (if b then 1 else 0)) [q], .branch t fail], []))
   | .unit, σ, _, _, _, _, _ => ensure (σ = .unit) (some ([], []))
@@ -193,6 +204,24 @@ def binds : List Name → List Ty → Nat → Slots → Slots
 
 /-! ## Expressions -/
 
+/-- The number after another. -/
+def after : List Int64 → Except PanicKind Int64
+  | [n] => .ok (.ofInt (n.toInt + 1))
+  | _ => .ok 0
+
+/-- 1 when the first number is under the second. -/
+def under : List Int64 → Except PanicKind Int64
+  | [n, m] => .ok (if n.toInt < m.toInt then 1 else 0)
+  | _ => .ok 0
+
+/-- The head of a turn of a `for`, at the place `q`, which goes to `en` after the last element. The
+list is in `r`, the position of its next element in `r + 1` and its length in `r + 2`, and the
+element goes to `r + 3`. A `continue` goes to the first instruction, and a `break` to the
+second. -/
+def turnHead (q en r : Nat) : List Instr :=
+  [.jump (q + 2), .jump en, .op (r + 1) after [r + 1], .op (r + 3) under [r + 1, r + 2],
+    .branch (r + 3) (q + 6), .jump en, .part (r + 3) r (r + 1)]
+
 /-- Writes the register `v` to the part of `q` whose `n` positions are in the registers from `r`
 on. It uses the registers from `t` on. -/
 def store : Nat → Nat → Nat → Nat → Nat → List Instr
@@ -230,10 +259,10 @@ mutual
 
 /-- The code of an expression of the type `τ` at the place `pc`, which leaves its value in the
 register `r`. `l` are the places where a `break` and a `continue` go. -/
-def comp : Expr → Ty → Slots → Nat → Option (Nat × Nat) → Nat → Option (List Instr)
+def comp : Expr → Ty → Slots → Nat → Exits → Nat → Option (List Instr)
   | .var x, τ, Γ, r, _, _ => (direct (.var x) τ Γ).map fun p => [.copy r p]
   | .move x, τ, Γ, r, _, _ => (direct (.move x) τ Γ).map fun p => [.copy r p]
-  | .int k, τ, _, r, _, _ => ensure (τ = .i64 ∧ IntTy.i64.Contains k) (some [.num r (.ofInt k)])
+  | .int k, τ, _, r, _, _ => ensure (fits τ k = true) (some [.num r (.ofInt k)])
   | .bool b, τ, _, r, _, _ => ensure (τ = .bool) (some [.num r (if b then 1 else 0)])
   | .unit, τ, _, r, _, _ => ensure (τ = .unit) (some [.num r 0])
   | .record R args es, τ, Γ, r, l, pc => do
@@ -254,7 +283,7 @@ def comp : Expr → Ty → Slots → Nat → Option (Nat × Nat) → Nat → Opt
     match lenAt D o es Γ with
     | some p => ensure (τ = .i64) (some [.len r p])
     | none => do
-      let (τs, i) ← opSig o (guesses D es Γ) τ
+      let (τs, i) ← opSig D o (guesses D es Γ) τ
       let c ← comps es τs Γ r l pc
       some (c ++ i.instrs r es.length)
   | .index e i, τ, Γ, r, l, pc =>
@@ -299,19 +328,26 @@ def comp : Expr → Ty → Slots → Nat → Option (Nat × Nat) → Nat → Opt
     let a ← comp e (guess D e Γ) Γ r l pc
     let b ← compArms arms (guess D e Γ) τ Γ r l (pc + a.length)
     some (a ++ b)
-  -- A `continue` goes to the first instruction, and a `break` to the second.
+  -- A `continue` goes to the first instruction, and a `break` to the second. A `loop` that gives
+  -- another type than `()` has no `break`.
   | .while c b, τ, Γ, r, l, pc => do
     let cc ← comp c .bool Γ r l (pc + 2)
-    let cb ← comp b (guess D b Γ) Γ r (some (pc + 1, pc)) (pc + 2 + cc.length + 2)
+    let cb ← comp b (guess D b Γ) Γ r (some (pc + 1), some pc) (pc + 2 + cc.length + 2)
     let e := pc + 2 + cc.length + 2 + cb.length + 1
     ensure (τ = .unit) (some ([.jump (pc + 2), .jump e] ++ cc ++
       [.branch r (pc + 2 + cc.length + 2), .jump e] ++ cb ++ [.jump pc] ++ [.num r 0]))
   | .loop b, τ, Γ, r, _, pc => do
-    let cb ← comp b (guess D b Γ) Γ r (some (pc + 1, pc)) (pc + 2)
-    ensure (τ = .unit) (some ([.jump (pc + 2), .jump (pc + 2 + cb.length + 1)] ++ cb ++
-      [.jump pc] ++ [.num r 0]))
-  | .break, _, _, _, l, _ => l.map fun q => [.jump q.1]
-  | .continue, _, _, _, l, _ => l.map fun q => [.jump q.2]
+    let cb ← comp b (guess D b Γ) Γ r (ensure (τ = .unit) (some (pc + 1)), some pc) (pc + 2)
+    some ([.jump (pc + 2), .jump (pc + 2 + cb.length + 1)] ++ cb ++ [.jump pc] ++ [.num r 0])
+  | .for x σ e b, τ, Γ, r, l, pc => do
+    let a ← comp e (.list σ) Γ r l pc
+    let q := pc + a.length + 2
+    let cb ← comp b (guess D b ((x, ⟨r + 3, σ⟩) :: Γ)) ((x, ⟨r + 3, σ⟩) :: Γ) (r + 4)
+      (some (q + 1), some q) (q + 7)
+    ensure (τ = .unit) (some (a ++ [.len (r + 2) r, .num (r + 1) (.ofInt (-1))] ++
+      (turnHead q (q + 7 + cb.length + 1) r ++ cb ++ [.jump q]) ++ .num r 0 :: clears r 3))
+  | .break, _, _, _, l, _ => l.1.map fun q => [.jump q]
+  | .continue, _, _, _, l, _ => l.2.map fun q => [.jump q]
   | .return e, _, Γ, r, l, pc => do
     let a ← comp e F.ret Γ r l pc
     some (a ++ [.ret (r :: F.outs)])
@@ -320,11 +356,11 @@ def comp : Expr → Ty → Slots → Nat → Option (Nat × Nat) → Nat → Opt
   | .call (.fnRef f _ _) args _, τ, Γ, r, l, pc => do
     let (k, d) ← fnAt D f
     let (a, xs, ios) ← compArgs args d.params Γ r l pc
-    ensure (d.result = τ ∧ ios.Nodup) (some (a ++ [.call k xs (r :: ios)]))
+    ensure ((d.result = τ ∨ d.result = .never) ∧ ios.Nodup) (some (a ++ [.call k xs (r :: ios)]))
   | _, _, _, _, _, _ => none
 
 /-- The code of expressions, whose values are left in the registers from `r` on. -/
-def comps : List Expr → List Ty → Slots → Nat → Option (Nat × Nat) → Nat → Option (List Instr)
+def comps : List Expr → List Ty → Slots → Nat → Exits → Nat → Option (List Instr)
   | [], [], _, _, _, _ => some []
   | e :: es, τ :: τs, Γ, r, l, pc => do
     let a ← comp e τ Γ r l pc
@@ -334,7 +370,7 @@ def comps : List Expr → List Ty → Slots → Nat → Option (Nat × Nat) → 
 
 /-- The code of a record literal's fields, in the order they are written, whose types `fs`
 gives. -/
-def compFields : List (Name × Expr) → List (Name × Ty) → Slots → Nat → Option (Nat × Nat) → Nat →
+def compFields : List (Name × Expr) → List (Name × Ty) → Slots → Nat → Exits → Nat →
     Option (List Instr)
   | [], _, _, _, _, _ => some []
   | (f, e) :: es, fs, Γ, r, l, pc => do
@@ -345,7 +381,7 @@ def compFields : List (Name × Expr) → List (Name × Ty) → Slots → Nat →
 
 /-- The code of the positions on the way to a part of a value of the type `σ`, which are left in the
 registers from `r` on, with the part's type. -/
-def compPath : List Projection → Ty → Slots → Nat → Option (Nat × Nat) → Nat →
+def compPath : List Projection → Ty → Slots → Nat → Exits → Nat →
     Option (List Instr × Ty)
   | [], σ, _, _, _, _ => some ([], σ)
   | .field f :: path, σ, Γ, r, l, pc => do
@@ -360,7 +396,7 @@ def compPath : List Projection → Ty → Slots → Nat → Option (Nat × Nat) 
 
 /-- The code of the arms of a `match` on the value of the type `σ` in the register `r`. An arm whose
 pattern doesn't match goes to the second instruction, which goes to the next arm. -/
-def compArms : List Arm → Ty → Ty → Slots → Nat → Option (Nat × Nat) → Nat → Option (List Instr)
+def compArms : List Arm → Ty → Ty → Slots → Nat → Exits → Nat → Option (List Instr)
   | [], _, _, _, _, _, _ => some []
   | ⟨p, xs, none, body⟩ :: arms, σ, τ, Γ, r, l, pc => do
     let (c, ts) ← pat D p σ r (r + 1) (r + 1 + xs.length) (pc + 2) (pc + 1)
@@ -373,7 +409,7 @@ def compArms : List Arm → Ty → Ty → Slots → Nat → Option (Nat × Nat) 
 
 /-- The code of a call's arguments, the registers that it passes, and those of its `inout` ones. A
 value is left in the register of its position, from `r` on. -/
-def compArgs : List Arg → List Param → Slots → Nat → Option (Nat × Nat) → Nat →
+def compArgs : List Arg → List Param → Slots → Nat → Exits → Nat →
     Option (List Instr × List Nat × List Nat)
   | [], [], _, _, _, _ => some ([], [], [])
   | .value e :: as, p :: ps, Γ, r, l, pc => do
@@ -392,28 +428,25 @@ end
 what its `inout` parameters hold. -/
 def compFn (d : FnDecl) : Option (List Instr) := do
   let c ← comp D ⟨outsOf d.params 0, d.result⟩ d.body d.result (slotsOf d.params 0 [])
-    d.params.length none 0
+    d.params.length (none, none) 0
   ensure (d.params.map (·.name)).Nodup (some (c ++ [.ret (d.params.length :: outsOf d.params 0)]))
 
 /-- The machine's program for a program of the calculus: `main`, then each of its functions.
 
 It refuses these programs, which `Program.check` may accept:
-* those that raise, handle an effect or perform one, with `print` of an integer apart;
+* those that raise, handle an effect or perform one, with `print` apart, or write to the standard
+  error;
 * those with closures, functions used as values, or methods called through a trait;
 * those that call a function with type parameters or row parameters;
-* those with integers of another type than `i64`, floats, maps, sets, `Shared` or views, and those
-  with strings, but for an integer shown and printed at once;
-* those with a `for`, since the machine's `len` panics for a list of 2^63 elements and the calculus
-  goes on;
-* those with a `match` that has a guard, or a pattern of a list or of a string;
-* those that pass a part of a variable to an `inout` parameter;
-* those with a call whose type is `Never`, or a `loop` that no `break` ends, where a value of
-  another type is expected.
+* those with floats, maps, sets, `Shared` or views, or that read a value parameter;
+* those that slice or sort a list, or insert to one or remove from one elsewhere than at its end;
+* those with a `match` that has a guard, or a pattern of a list;
+* those that pass a part of a variable to an `inout` parameter.
 
 It refuses them even in a function that nothing calls. It also refuses a program that doesn't have
 its types, as far as `comp` checks them, since the machine doesn't tell `()` from 0. -/
 def compile (p : Program) : Option Prog := do
-  let m ← comp p.decls ⟨[], .unit⟩ p.main .unit [] 0 none 0
+  let m ← comp p.decls ⟨[], .unit⟩ p.main .unit [] 0 (none, none) 0
   let fs ← p.decls.fns.mapM (compFn p.decls)
   some ((m ++ [.ret [0]]) :: fs)
 

@@ -1,4 +1,5 @@
 import Stilt.Counts.Steps
+import Stilt.Counts.Whole
 
 /-!
 # A run over the counted heap gives what the run over values gives
@@ -62,15 +63,20 @@ theorem exec_same (i : Instr) (s : Sound m σ (g.regs ++ holds gs)) (wd : World)
         (setReg byValue σ (vals rs) d v >>= fun r => pure
           ⟨r.1, ⟨g.fn, g.pc + 1, r.2, g.rets⟩ :: gs.map (Frame.map (·.2)), wd⟩) :=
     fun d wd s => (setReg_same s d).bind fun _ _ h => h.agree ..
-  have hnum : ∀ {m σ ps} (n : Int64), Sound m σ ps → Sound m σ ((.num n, .num n) :: ps) :=
-    fun n s => s.of_count (fun q hq => (List.mem_cons.1 hq).elim (fun h => h ▸ .num n)
-      (s.stands q)) fun b => by simp
   cases i with
-  | num d n => exact goes d wd (hnum n s)
+  | num d n => exact goes d wd (s.num n)
   | op d f xs =>
     refine (nums_same s xs).bind fun a b hab => ?_
     subst hab
-    exact (panics_same (f a)).bind fun a b hab => by subst hab; exact goes d wd (hnum _ s)
+    exact (panics_same (f a)).bind fun a b hab => by subst hab; exact goes d wd (s.num _)
+  | compute d f xs =>
+    refine (reads_same s xs).bind fun a b hab => ?_
+    subst hab
+    refine (panics_same (f a)).bind fun a b hab => ?_
+    subst hab
+    have := goes d wd (build_sound a s)
+    simp only [build_value]
+    exact this
   | copy d x =>
     refine (copy_same s hin x).bind ?_
     rintro ⟨m₁, w⟩ ⟨σ₁, v⟩ s₁
@@ -117,7 +123,7 @@ theorem exec_same (i : Instr) (s : Sound m σ (g.regs ++ holds gs)) (wd : World)
     rw [show look (List.map (·.1) g.regs) x = _ from look_words g.regs x,
       show look (List.map (·.2) g.regs) x = _ from look_vals g.regs x]
     refine (len_same (s.stands_look hin x)).bind fun a b hab => ?_
-    subst hab; exact goes d wd (hnum _ s)
+    subst hab; exact goes d wd (s.num _)
   | set x i y =>
     simp only [exec]
     refine Same.bind (R := fun n n' => n = n') ?_ fun a b hab => ?_
@@ -185,10 +191,10 @@ theorem exec_same (i : Instr) (s : Sound m σ (g.regs ++ holds gs)) (wd : World)
     simp only [exec, Frame.map]
     rw [show look (List.map (·.1) g.regs) x = _ from look_words g.regs x,
       show look (List.map (·.2) g.regs) x = _ from look_vals g.regs x]
-    refine (toNum_same (s.stands_look hin x)).bind fun a b hab => ?_
+    refine (whole_same (σ := σ) s.nodup (s.stands_look hin x)).bind fun a b hab => ?_
     subst hab
     exact Regs.agree (r := (m, words g.regs)) (r' := (σ, vals g.regs)) ⟨g.regs, rfl, rfl, s⟩ ..
-  | input d => exact goes d _ (hnum _ s)
+  | input d => exact goes d _ (s.num _)
   | jump l =>
     exact Regs.agree (r := (m, words g.regs)) (r' := (σ, vals g.regs)) ⟨g.regs, rfl, rfl, s⟩ ..
   | branch x l =>

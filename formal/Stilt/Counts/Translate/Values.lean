@@ -15,7 +15,7 @@ namespace Translate
 
 open Builds (look put slot?)
 
-variable {P : Prog} {D : Decls} {n : Nat} {F : Fn} {l : Option (Nat × Nat)} {K : Site}
+variable {P : Prog} {D : Decls} {n : Nat} {F : Fn} {l : Exits} {K : Site}
   {Γ : Slots} {r pc : Nat} {code : List Instr} {ρ : List (Name × Value)} {w : Stilt.World}
   {R : List Val} {wd : World} {τ : Ty}
 
@@ -81,7 +81,7 @@ theorem record_post (h : Sim P D n) {N : Name} {args : List Ty} {es : List (Name
   rw [hdr]
   dsimp only
   cases hm : d.fields.mapM fun (f, _) => (vs.lookup f).map (f, ·) with
-  | none => trivial
+  | none => exact .inr trivial
   | some us =>
     obtain ⟨hl₁, hg₁⟩ := mapM_get hm
     obtain ⟨hl₂, hg₂⟩ := mapM_get hxs
@@ -166,7 +166,7 @@ theorem arms_post (h : Sim P D n) : ∀ (arms : List Arm) {σ : Ty} {pc : Nat} {
         w.out = text wd.out →
           Post P D K F l Γ r (pc + code.length) R (InReg D τ r) (K.at pc R wd)
             (Eval.select Copy.memory (eval D Copy.memory n) arms v (ρ, w))
-  | [], _, _, _, _, _, _, _, _, _, _, _ => trivial
+  | [], _, _, _, _, _, _, _, _, _, _, _ => .inr trivial
   | ⟨_, _, some _, _⟩ :: _, _, _, _, _, _, hc, _, _, _, _, _ => by
     simp only [compArms, reduceCtorEq] at hc
   | ⟨p, xs, none, body⟩ :: arms, σ, pc, code, v, R, hc, ha, hv, e, hb, hw => by

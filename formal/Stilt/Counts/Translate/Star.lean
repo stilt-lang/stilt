@@ -1,4 +1,5 @@
-import Stilt.Counts.Translate.Parts
+import Stilt.Counts.Translate.Decode
+import Stilt.Counts.Whole
 
 /-!
 # Running a piece of code
@@ -136,10 +137,10 @@ theorem Star.branch {x l : Nat} {n : Int64} (h : instr? P K.fn pc = some (.branc
     Star P (K.at pc R wd) (K.at (if n = 0 then pc + 1 else l) R wd) :=
   .one h (by simp only [exec, hx, byValue]; rfl)
 
-theorem Star.print {x : Nat} {n : Int64} (h : instr? P K.fn pc = some (.print x))
-    (hx : look R x = .num n) :
-    Star P (K.at pc R wd) (K.at (pc + 1) R { wd with out := wd.out ++ [n] }) :=
-  .one h (by simp only [exec, hx, byValue]; rfl)
+theorem Star.print {x : Nat} {t : Tree} (h : instr? P K.fn pc = some (.print x))
+    (hx : look R x = t.val) :
+    Star P (K.at pc R wd) (K.at (pc + 1) R { wd with out := wd.out ++ [t] }) :=
+  .one h (by simp only [exec, hx, byValue, t.whole_val]; rfl)
 
 theorem Star.len {x : Nat} {vs : List Val} (h : instr? P K.fn pc = some (.len d x))
     (hx : look R x = .node vs) (hn : vs.length < 2 ^ 63) :
@@ -255,6 +256,28 @@ theorem Panics.op {xs : List Nat} {g : List Int64 → Except PanicKind Int64} {n
     change (do let n ← panics (g ns); _) = _
     rw [hn]; rfl)
 
+theorem Star.compute {xs : List Nat} {g : List Tree → Except PanicKind Tree} {ts : List Tree}
+    {t : Tree} (h : instr? P K.fn pc = some (.compute d g xs))
+    (hx : reads byValue K.store R xs = .ok ts) (ht : g ts = .ok t) :
+    Star P (K.at pc R wd) (K.at (pc + 1) (put R d t.val) wd) :=
+  .one h (by
+    simp only [exec, hx]
+    change (do let r ← panics (g ts); _) = _
+    rw [ht]
+    change (do
+      let r ← setReg byValue (build byValue K.store t).1 R d (build byValue K.store t).2
+      _) = _
+    rw [build_value]; rfl)
+
+theorem Panics.compute {xs : List Nat} {g : List Tree → Except PanicKind Tree} {ts : List Tree}
+    {k : PanicKind} (h : instr? P K.fn pc = some (.compute d g xs))
+    (hx : reads byValue K.store R xs = .ok ts) (ht : g ts = .error k) :
+    Panics P (K.at pc R wd) k wd :=
+  .one h (by
+    simp only [exec, hx]
+    change (do let r ← panics (g ts); _) = _
+    rw [ht]; rfl)
+
 /-- Emptying registers from `r + 1` on changes nothing at or under `r`. -/
 theorem Star.clears : ∀ (n a : Nat) {pc : Nat} {R : List Val},
     CodeAt P K.fn pc ((List.range' a n).map fun x => .num x 0) →
@@ -270,13 +293,34 @@ theorem Star.clears : ∀ (n a : Nat) {pc : Nat} {R : List Val},
 
 /-! ## What the code of an expression does -/
 
-/-- The text that printed integers make. -/
-def text (ns : List Int64) : String :=
-  ns.foldl (fun s n => s ++ toString n.toInt ++ "\n") ""
+/-- From the state `s`, the program stops at the length of a list of 2^63 elements or more. The
+calculus goes through such a list, and no machine holds one. -/
+def Vast (P : Prog) (s : State (List Val) Val) : Prop :=
+  ∃ s', Star P s s' ∧ step byValue P s' = .error (.panic .overflow) ∧
+    ∃ f ∈ s'.frames, ∃ vs, .node vs ∈ f.regs ∧ 2 ^ 63 ≤ vs.length
 
-theorem text_append (ns : List Int64) (n : Int64) :
-    text (ns ++ [n]) = text ns ++ toString n.toInt ++ "\n" := by
-  simp [text, List.foldl_append]
+theorem Vast.from {s s' : State (List Val) Val} (h : Vast P s') (hs : Star P s s') : Vast P s := by
+  obtain ⟨t, h₁, h₂⟩ := h; exact ⟨t, hs.trans h₁, h₂⟩
+
+theorem look_mem {vs : List Val} : ∀ {R : List Val} {x : Nat}, look R x = .node vs → .node vs ∈ R
+  | [], _, h => by simp only [look] at h; cases h
+  | _ :: _, 0, h => h ▸ List.mem_cons_self
+  | _ :: R, x + 1, h => List.mem_cons_of_mem _ (look_mem (R := R) (x := x) h)
+
+theorem Vast.len {x : Nat} {vs : List Val} (h : instr? P K.fn pc = some (.len d x))
+    (hx : look R x = .node vs) (hn : ¬ vs.length < 2 ^ 63) : Vast P (K.at pc R wd) := by
+  obtain ⟨s', hs, he, _⟩ := Panics.len (wd := wd) h hx hn
+  -- The step that stops is the first.
+  cases hs with
+  | refl => exact ⟨_, .refl _, he, _, List.mem_cons_self, vs, look_mem hx, Nat.le_of_not_lt hn⟩
+  | head h₁ _ =>
+    have h₂ : step byValue P (K.at pc R wd) = .error (.panic .overflow) := by
+      have h' : P[K.fn]? >>= (·[pc]?) = some (.len d x) := h
+      have h₃ : byValue.len K.store (.node vs) = .error (.panic .overflow) := by
+        show lenOf vs.length = _
+        rw [lenOf, ite_eq_right hn]
+      simp only [step, Site.at, h', exec, hx, h₃]; rfl
+    rw [h₂] at h₁; cases h₁
 
 /-- What the code from the state `S`, whose registers are `R`, has done once the calculus has an
 outcome. With a value, it is at `fin`, its registers hold what `V` says of the value, those under
@@ -285,14 +329,14 @@ where the jump goes, and with a `return`, at an instruction that returns the val
 parameters. With a panic, it comes to an instruction that panics alike, when the variables had
 their values in some registers. No code of the fragment raises or performs, and of a run without
 fuel, or stuck, nothing is said. -/
-def Post (P : Prog) (D : Decls) (K : Site) (F : Fn) (l : Option (Nat × Nat)) (Γ : Slots)
+def Does (P : Prog) (D : Decls) (K : Site) (F : Fn) (l : Exits) (Γ : Slots)
     (r fin : Nat) (R : List Val) {α : Type} (V : α → List Val → Prop) (S : State (List Val) Val) :
     Outcome Copy.State α → Prop
   | .done v (ρ, w) => ∃ R' wd', Star P S (K.at fin R' wd') ∧ V v R' ∧ Env D R' ρ Γ ∧
       Keeps Γ r R R' ∧ w.out = text wd'.out
-  | .jumped .brk (ρ, w) => ∃ q R' wd', l = some q ∧ Star P S (K.at q.1 R' wd') ∧ Env D R' ρ Γ ∧
+  | .jumped .brk (ρ, w) => ∃ q R' wd', l.1 = some q ∧ Star P S (K.at q R' wd') ∧ Env D R' ρ Γ ∧
       Keeps Γ r R R' ∧ w.out = text wd'.out
-  | .jumped .cont (ρ, w) => ∃ q R' wd', l = some q ∧ Star P S (K.at q.2 R' wd') ∧ Env D R' ρ Γ ∧
+  | .jumped .cont (ρ, w) => ∃ q R' wd', l.2 = some q ∧ Star P S (K.at q R' wd') ∧ Env D R' ρ Γ ∧
       Keeps Γ r R R' ∧ w.out = text wd'.out
   | .jumped (.ret v) (ρ, w) => ∃ pc q R' wd', Star P S (K.at pc R' wd') ∧
       instr? P K.fn pc = some (.ret (q :: F.outs)) ∧ q ∉ F.outs ∧ Rep D F.ret v (look R' q) ∧
@@ -301,13 +345,20 @@ def Post (P : Prog) (D : Decls) (K : Site) (F : Fn) (l : Option (Nat × Nat)) (�
   | .raised .. | .ended .raisedAfterResume _ | .performed .. => False
   | .outOfFuel | .stuck => True
 
-variable {D : Decls} {F : Fn} {l : Option (Nat × Nat)} {Γ : Slots} {r' mid fin : Nat}
+/-- The code does what the calculus does, unless it comes to a list that no machine holds. -/
+def Post (P : Prog) (D : Decls) (K : Site) (F : Fn) (l : Exits) (Γ : Slots)
+    (r fin : Nat) (R : List Val) {α : Type} (V : α → List Val → Prop) (S : State (List Val) Val)
+    (o : Outcome Copy.State α) : Prop :=
+  Vast P S ∨ Does P D K F l Γ r fin R V S o
+
+variable {D : Decls} {F : Fn} {l : Exits} {Γ : Slots} {r' mid fin : Nat}
   {R' : List Val} {α β : Type} {V : α → List Val → Prop} {W : β → List Val → Prop}
   {S S' : State (List Val) Val}
 
 /-- Code that starts later does what it does from there on. -/
 theorem Post.from {o : Outcome Copy.State α} (h : Post P D K F l Γ r' fin R' V S' o)
     (hs : Star P S S') (hk : Keeps Γ r R R') (hr : r ≤ r') : Post P D K F l Γ r fin R V S o := by
+  refine h.imp (·.from hs) fun h => ?_
   match o, h with
   | .done v (ρ, w), ⟨R₁, wd₁, s, hv, e, k, hw⟩ =>
     exact ⟨R₁, wd₁, hs.trans s, hv, e, hk.trans k hr, hw⟩
@@ -327,15 +378,17 @@ theorem Post.bind {m : Outcome Copy.State α} {g : α → Copy.State → Outcome
     (hg : ∀ a ρ w R₁ wd₁, V a R₁ → Env D R₁ ρ Γ → Keeps Γ r R R₁ → w.out = text wd₁.out →
       Post P D K F l Γ r' fin R₁ W (K.at mid R₁ wd₁) (g a (ρ, w))) :
     Post P D K F l Γ r fin R W S (m.bind g) := by
+  rcases h with h | h
+  · exact .inl h
   match m, h with
   | .done v (ρ, w), ⟨R₁, wd₁, s, hv, e, k, hw⟩ =>
     exact (hg v ρ w R₁ wd₁ hv e k hw).from s k hr
-  | .jumped .brk (ρ, w), h => exact h
-  | .jumped .cont (ρ, w), h => exact h
-  | .jumped (.ret v) (ρ, w), h => exact h
-  | .panicked k (ρ, w), h => exact h
+  | .jumped .brk (ρ, w), h => exact .inr h
+  | .jumped .cont (ρ, w), h => exact .inr h
+  | .jumped (.ret v) (ρ, w), h => exact .inr h
+  | .panicked k (ρ, w), h => exact .inr h
   | .raised .., h | .ended .raisedAfterResume _, h | .performed .., h => exact h.elim
-  | .outOfFuel, _ | .stuck, _ => trivial
+  | .outOfFuel, _ | .stuck, _ => exact .inr trivial
 
 end Translate
 

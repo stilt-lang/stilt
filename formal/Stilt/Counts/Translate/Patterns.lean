@@ -41,24 +41,57 @@ theorem Matched.from {S' : State (List Val) Val} {t' : Nat}
   | none, ⟨R', s, hk⟩ =>
     exact ⟨R', hs.trans s, fun y hy ho => (hk y (Nat.lt_of_lt_of_le hy ht) ho).trans (hR y hy ho)⟩
 
-/-- A pattern that binds nothing, whose code tests a number. -/
-theorem test_star {k n : Int64} {c : Prop} [Decidable c]
-    (hc : CodeAt P K.fn pc [.op t (differs k) [q], .branch t fail]) (hq : look R q = .num n)
-    (hk : n = k ↔ c) (hf : fin = pc + 2) :
+/-- A pattern that binds nothing, whose code puts 0 in the register `t` when it matches, and 1 when
+it doesn't. -/
+theorem test_from {c : Prop} [Decidable c] {i : Instr}
+    (hc : CodeAt P K.fn pc [i, .branch t fail])
+    (hop : Star P (K.at pc R wd) (K.at (pc + 1) (put R t (.num (if c then 0 else 1))) wd))
+    (hf : fin = pc + 2) :
     Matched P D K b t fail fin [] R wd (K.at pc R wd) (if c then some [] else none) := by
   subst hf
-  have hop := Star.op (wd := wd) (R := R) (ns := [n]) hc.head (by simp [hq]) rfl
-  have hbr := Star.branch (wd := wd) (R := put R t (.num (if n = k then 0 else 1))) hc.tail.head
+  have hbr := Star.branch (wd := wd) (R := put R t (.num (if c then 0 else 1))) hc.tail.head
     (Builds.look_put_same ..)
   have keep : ∀ u : Val, ∀ y < t, look (put R t u) y = look R y := fun u y hy =>
     Builds.look_put_ne _ _ (Nat.ne_of_lt hy)
   by_cases h : c
-  · rw [ite_eq_left h]
-    rw [ite_eq_left (hk.2 h)] at hop hbr
+  · rw [ite_eq_left h] at hop hbr ⊢
     exact ⟨_, hop.trans hbr, .nil, fun y hy _ => keep _ y hy⟩
-  · rw [ite_eq_right h]
-    rw [ite_eq_right fun he => h (hk.1 he)] at hop hbr
+  · rw [ite_eq_right h] at hop hbr ⊢
     exact ⟨_, hop.trans hbr, fun y hy _ => keep _ y hy⟩
+
+/-- A pattern whose code tests a number. -/
+theorem test_star {k n : Int64} {c : Prop} [Decidable c]
+    (hc : CodeAt P K.fn pc [.op t (differs k) [q], .branch t fail]) (hq : look R q = .num n)
+    (hk : n = k ↔ c) (hf : fin = pc + 2) :
+    Matched P D K b t fail fin [] R wd (K.at pc R wd) (if c then some [] else none) := by
+  refine test_from hc ?_ hf
+  have hop := Star.op (wd := wd) (R := R) (ns := [n]) hc.head (by simp [hq]) rfl
+  by_cases h : c
+  · rw [ite_eq_left (hk.2 h)] at hop
+    rw [ite_eq_left h]; exact hop
+  · rw [ite_eq_right fun he => h (hk.1 he)] at hop
+    rw [ite_eq_right h]; exact hop
+
+/-- A pattern whose code tests a string. -/
+theorem string_star {s s' : String}
+    (hc : CodeAt P K.fn pc [.compute t (another s) [q], .branch t fail])
+    (hq : look R q = (Tree.node (bytes s')).val) (hf : fin = pc + 2) :
+    Matched P D K b t fail fin [] R wd (K.at pc R wd) (if s = s' then some [] else none) := by
+  refine test_from hc ?_ hf
+  have hx : reads byValue K.store R [q] = .ok [.node (bytes s')] := by
+    have : byValue.whole K.store (look R q) = .ok (.node (bytes s')) := by
+      rw [hq]; exact Tree.whole_val _
+    simp only [reads, this]; rfl
+  have hop := Star.compute (wd := wd) hc.head hx rfl
+  by_cases h : s = s'
+  · rw [ite_eq_left (by rw [h])] at hop
+    rw [ite_eq_left h]; exact hop
+  · rw [ite_eq_right fun he => h (bytes_inj (by injection he with he; exact he.symm))] at hop
+    rw [ite_eq_right h]; exact hop
+
+theorem fits_inv {n : Int} (h : fits σ n = true) : ∃ k, σ = .int k ∧ k.Contains n := by
+  cases σ <;> simp only [fits, Bool.false_eq_true, decide_eq_true_eq] at h
+  exact ⟨_, rfl, h⟩
 
 /-- A part of a node, taken to the register `t`. -/
 theorem take_star {u : Val} (hc : CodeAt P K.fn pc [.num t (.ofNat i), .part t q t])
@@ -166,12 +199,11 @@ theorem pat_star : ∀ (p : Pattern) {σ : Ty} {q b t pc fail : Nat} {code : Lis
     exact Builds.look_put_ne _ _ (by omega : y ≠ b)
   | .int n, σ, q, b, t, pc, fail, code, ts, v, R, hp, hc, hv, _, _, _ => by
     simp only [pat, ensure_some, Option.some.injEq, Prod.mk.injEq] at hp
-    obtain ⟨⟨rfl, hn⟩, rfl, rfl⟩ := hp
-    obtain ⟨m, rfl, hm⟩ := hv.int_inv
+    obtain ⟨hf, rfl, rfl⟩ := hp
+    obtain ⟨k, rfl, hn⟩ := fits_inv hf
+    obtain ⟨m, hm, rfl, hu⟩ := hv.ints_inv
     simp only [Pattern.matchOn]
-    refine test_star hc hm ⟨fun h => ?_, fun h => ?_⟩ rfl
-    · rw [h, ofInt_toInt hn]
-    · rw [h, Int64.ofInt_toInt]
+    exact test_star hc hu ((ofInt_inj hm hn).trans eq_comm) rfl
   | .bool c, σ, q, b, t, pc, fail, code, ts, v, R, hp, hc, hv, _, _, _ => by
     simp only [pat, ensure_some, Option.some.injEq, Prod.mk.injEq] at hp
     obtain ⟨rfl, rfl, rfl⟩ := hp
@@ -184,8 +216,12 @@ theorem pat_star : ∀ (p : Pattern) {σ : Ty} {q b t pc fail : Nat} {code : Lis
     obtain ⟨rfl, _⟩ := hv.unit_inv
     simp only [Pattern.matchOn]
     exact ⟨R, .refl _, .nil, fun _ _ _ => rfl⟩
-  | .str _, σ, q, b, t, pc, fail, code, ts, v, R, hp, _, _, _, _, _ => by
-    simp only [pat, reduceCtorEq] at hp
+  | .str s, σ, q, b, t, pc, fail, code, ts, v, R, hp, hc, hv, _, _, _ => by
+    simp only [pat, ensure_some, Option.some.injEq, Prod.mk.injEq] at hp
+    obtain ⟨rfl, rfl, rfl⟩ := hp
+    obtain ⟨s', rfl, hu⟩ := hv.str_inv
+    simp only [Pattern.matchOn]
+    exact string_star hc hu rfl
   | .list _ _, σ, q, b, t, pc, fail, code, ts, v, R, hp, _, _, _, _, _ => by
     simp only [pat, reduceCtorEq] at hp
   | .tuple ps, σ, q, b, t, pc, fail, code, ts, v, R, hp, hc, hv, hq, hqb, hbt => by

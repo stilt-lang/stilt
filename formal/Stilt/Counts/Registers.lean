@@ -37,7 +37,7 @@ theorem Same.stuck {A B : Type} {R : A → B → Prop} : Same R (.error .stuck) 
 theorem Same.panic {A B : Type} {R : A → B → Prop} {k : PanicKind} :
     Same R (.error (.panic k)) (.error (.panic k)) := ⟨rfl, nofun⟩
 
-theorem panics_same (x : Except PanicKind Int64) :
+theorem panics_same {β : Type} (x : Except PanicKind β) :
     Same (fun n n' => n = n') (panics x) (panics x) := by
   cases x with
   | ok n => exact rfl

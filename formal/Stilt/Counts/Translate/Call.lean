@@ -16,7 +16,7 @@ open Builds (look put)
 
 /-- What the code of every expression does, with the fuel `n`. -/
 def Sim (P : Prog) (D : Decls) (n : Nat) : Prop :=
-  ∀ (K : Site) (F : Fn) (l : Option (Nat × Nat)) (e : Expr) (τ : Ty) (Γ : Slots) (r pc : Nat)
+  ∀ (K : Site) (F : Fn) (l : Exits) (e : Expr) (τ : Ty) (Γ : Slots) (r pc : Nat)
     (code : List Instr) (ρ : List (Name × Value)) (w : Stilt.World) (R : List Val) (wd : World),
     comp D F e τ Γ r l pc = some code → CodeAt P K.fn pc code → Env D R ρ Γ → Below F.outs Γ r →
       w.out = text wd.out →
@@ -39,7 +39,7 @@ theorem find?_findIdx? {α : Type} {p : α → Bool} : ∀ {l : List α} {k : Na
       obtain ⟨k, hk, rfl⟩ := h
       simp [ha, find?_findIdx? hk]
 
-variable {P : Prog} {D : Decls} {K : Site} {F : Fn} {l : Option (Nat × Nat)} {Γ : Slots}
+variable {P : Prog} {D : Decls} {K : Site} {F : Fn} {l : Exits} {Γ : Slots}
   {r pc n fin : Nat} {R A : List Val} {wd : World} {ρ : List (Name × Value)} {w : Stilt.World}
   {ps : List Passed} {xs ios : List Nat} {α : Type} {V : α → List Val → Prop}
   {S : State (List Val) Val} {s : Copy.State}
@@ -66,13 +66,13 @@ theorem call_post (hsim : Sim P D n) (ht : Table P D) {f : Name} {tys : List Ty}
   obtain ⟨k, rfl, hd, hf, htp, hrp⟩ := fnAt_inv hg
   unfold Eval.callAs
   split
-  · trivial
+  · exact .inr trivial
   have hbody : (d.body.substTys (d.typeArgs tys)).substRows (d.rowParams.zip rows) = d.body := by
     simp only [FnDecl.typeArgs, htp, hrp, List.map_nil, List.zip_nil_left, Expr.substTys_nil,
       Expr.substRows_nil]
   simp only [Eval.call, hf, hbody, Eval.invoke]
   cases hbd : bindArgs d.params ps with
-  | none => trivial
+  | none => exact .inr trivial
   | some bound =>
     -- The callee's registers are what the call passes.
     have hxs := hp.nodup hb.lt hn
@@ -102,7 +102,7 @@ theorem call_post (hsim : Sim P D n) (ht : Table P D) {f : Name} {tys : List Ty}
       ⟨hslots.1, fun q hq => by have := hslots.2 q hq; omega,
         fun q hq => by have := houts.2 q hq; omega⟩
     have hsp : Star P (K.at pc R wd) (K'.at 0 (takeAll R xs).1 wd) := .one hi rfl
-    have hpost := hsim K' ⟨outsOf d.params 0, d.result⟩ none d.body d.result
+    have hpost := hsim K' ⟨outsOf d.params 0, d.result⟩ (none, none) d.body d.result
       (slotsOf d.params 0 []) d.params.length 0
       code fr w (takeAll R xs).1 wd hcode hat.left ec hbc hw
     have hr₀ : r ∉ ios := fun hm => by
@@ -147,13 +147,15 @@ theorem call_post (hsim : Sim P D n) (ht : Table P D) {f : Name} {tys : List Ty}
         simp only [exec, hv₁]
         change (do let (m, rs) ← setRegs byValue K.store (takeAll R xs).2 (r :: ios) _; _) = _
         rw [List.map_cons, h₁]; rfl)
-      refine ⟨_, hleave, R₃, wd', hsp.trans (hs.trans hret), ?_, e',
-        fun y hy hny => hsame y hy fun hm => ?_, hw'⟩
+      refine ⟨_, hleave, .inr ⟨R₃, wd', hsp.trans (hs.trans hret), ?_, e',
+        fun y hy hny => hsame y hy fun hm => ?_, hw'⟩⟩
       · show Rep D d.result v (look R₃ r)
         rw [h₂]; exact hv
       · obtain ⟨z, s, hz, he⟩ := hp.slots y hm
         exact hny _ (mem_of_lookup' hz) he
     generalize eval D Copy.memory n d.body (fr, w) = o at hpost
+    rcases hpost with hpost | hpost
+    · exact .inl (hpost.from hsp)
     match o, hpost with
     | .done v (fr', w'), ⟨Rc, wd', s, hv, ec', _, hw'⟩ =>
       obtain ⟨s', hl, h⟩ :=
@@ -162,11 +164,11 @@ theorem call_post (hsim : Sim P D n) (ht : Table P D) {f : Name} {tys : List Ty}
     | .jumped (.ret v) (fr', w'), ⟨pc', q, Rc, wd', s, hr, hq, hv, ec', hw'⟩ =>
       obtain ⟨s', hl, h⟩ := ret s hr hq hv ec' hw'
       simp only [Outcome.leaveCall, hl]; exact h
-    | .jumped .brk _, _ | .jumped .cont _, _ | .outOfFuel, _ | .stuck, _ => trivial
+    | .jumped .brk _, _ | .jumped .cont _, _ | .outOfFuel, _ | .stuck, _ => exact .inr trivial
     | .panicked k (fr', w'), ⟨Rc, wd', s, ec', hw'⟩ =>
       obtain ⟨R₃, ρ', _, _, _, hleave, e'⟩ := back default w' ec'
       simp only [Outcome.leaveCall, hleave]
-      exact ⟨R₃, wd', s.from hsp, e', hw'⟩
+      exact .inr ⟨R₃, wd', s.from hsp, e', hw'⟩
     | .raised .., h | .ended .raisedAfterResume _, h | .performed .., h => exact h.elim
 
 end Translate

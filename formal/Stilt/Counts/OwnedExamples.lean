@@ -32,9 +32,9 @@ def claim : Claims := table [
   ([[], [], [], [2], [], [2], [2], [2], [2], [2], [2], [2]], []),
   ([[0], [0], [0], [0], [0], [0], [0]], [0])]
 
-theorem claim_holds : claim.Holds (swapping true) := Claims.check_holds (by decide)
+theorem claim_holds : claim.Holds (swapping true) := Claims.check_holds (by decide +kernel)
 
-example : claim.check (swapping false) = false := by decide
+example : claim.check (swapping false) = false := by decide +kernel
 
 /-- `swapped` is limited, and `main`, which makes a list and copies it, isn't. -/
 def quiet (fn : Nat) (P : Prog) : Bool :=
@@ -46,18 +46,18 @@ theorem quiet_limits {fn : Nat} {P : Prog} (h : quiet fn P = true) : claim.Limit
   simp only [quiet, List.all_eq_true, List.getD_eq_getElem?_getD, hc, Option.getD_some] at h
   exact h (i, pc) (List.mem_zipIdx_iff_getElem?.2 hi)
 
-theorem swapped_limited : claim.Limits (swapping true) 1 := quiet_limits (by decide)
+theorem swapped_limited : claim.Limits (swapping true) 1 := quiet_limits (by decide +kernel)
 
-example : quiet 0 (swapping true) = false := by decide
+example : quiet 0 (swapping true) = false := by decide +kernel
 
 -- Both programs show the same. Where the body of `swapped` starts, the copy is made in the one,
 -- and is yet to make in the other, whose body makes it.
-example : means (swapping true) 20 [] = (none, true, ⟨[3, 1], []⟩) := by decide
-example : means (swapping false) 20 [] = (none, true, ⟨[3, 1], []⟩) := by decide
-example : (objects (runs (swapping true) never 6 []).2.mem).1 = 2 := by decide
-example : (objects (runs (swapping true) never 13 []).2.mem).1 = 2 := by decide
-example : (objects (runs (swapping false) never 6 []).2.mem).1 = 1 := by decide
-example : (objects (runs (swapping false) never 13 []).2.mem).1 = 2 := by decide
+example : means (swapping true) 20 [] = (none, true, ⟨[3, 1], []⟩) := by decide +kernel
+example : means (swapping false) 20 [] = (none, true, ⟨[3, 1], []⟩) := by decide +kernel
+example : (objects (runs (swapping true) never 6 []).2.mem).1 = 2 := by decide +kernel
+example : (objects (runs (swapping true) never 13 []).2.mem).1 = 2 := by decide +kernel
+example : (objects (runs (swapping false) never 6 []).2.mem).1 = 1 := by decide +kernel
+example : (objects (runs (swapping false) never 13 []).2.mem).1 = 2 := by decide +kernel
 
 /-- Every step of `swapped` makes no object, whenever cycles are collected. -/
 example (sched : Nat → Bool) (n : Nat) (input : List Int64) (f : Frame Builds.Word) (fs)

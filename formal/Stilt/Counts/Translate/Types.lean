@@ -23,6 +23,9 @@ structure Slot where
 /-- The variables in scope, the newest first. -/
 abbrev Slots := List (Name × Slot)
 
+/-- The places where a `break` and a `continue` go, where one may stand. -/
+abbrev Exits := Option Nat × Option Nat
+
 /-- `x`, when the condition holds. -/
 def ensure {α : Type} (c : Prop) [Decidable c] (x : Option α) : Option α := if c then x else none
 
@@ -58,6 +61,88 @@ def ctorAt (D : Decls) (σ : Ty) (C : Name) : Option (Nat × List Ty) :=
     ensure (k < most) (some (k, c.2))
   | _ => none
 
+/-! ## Operations that make a new value -/
+
+/-- The types that an operation of strings or numbers gives: numbers, Booleans, strings and lists of
+them. -/
+def made : Ty → Bool
+  | .int _ | .bool | .str => true
+  | .list τ => made τ
+  | _ => false
+
+/-- The integer type of these bounds. -/
+def boundsOf (lo hi : Int) : Option IntTy :=
+  [IntTy.i8, .i16, .i32, .i64, .u8, .u16, .u32, .u64].find? fun k => k.min = lo ∧ k.max = hi
+
+/-- The types of the operands and of the result of an operation on `n` operands, numbers, Booleans,
+strings or lists of them, which gives a new value. `gs` are the types that the operands may have.
+None is for an operation that reads or gives a float. -/
+def madeSig (gs : List Ty) (n : Nat) : Op → Option (List Ty × Ty)
+  | .not => some ([.bool], .bool)
+  | .neg k => ensure (k.signed = true) (some ([.int k], .int k))
+  | .arith _ k | .wrapping _ k | .bitwise _ k => some ([.int k, .int k], .int k)
+  | .shift _ k k' => some ([.int k, .int k'], .int k)
+  | .complement k => some ([.int k], .int k)
+  | .compare _ k => some ([.int k, .int k], .bool)
+  | .convert k k' => ensure (k'.min ≤ k.min ∧ k.max ≤ k'.max) (some ([.int k], .int k'))
+  | .wrapTo k k' => some ([.int k], .int k')
+  | .bcompare _ => some ([.bool, .bool], .bool)
+  | .str _ => some ([], .str)
+  | .concat => some (List.replicate n .str, .str)
+  | .showInt k | .inBase k _ _ => some ([.int k], .str)
+  | .showBool => some ([.bool], .str)
+  | .pad .. | .strMap _ => some ([.str], .str)
+  | .intMethod m k => some (.int k :: ((m.second k).map Ty.int).toList, .int (m.result k))
+  | .parses _ | .fparses _ | .isEmpty | .strClass _ => some ([.str], .bool)
+  | .parsed k => some ([.str], .int k)
+  | .len | .charCount => some ([.str], .i64)
+  | .slice => some ([.str, .i64, .i64], .str)
+  | .replace _ => some ([.str, .str, .str], .str)
+  | .count => some ([.str, .str], .i64)
+  | .search _ | .scompare _ => some ([.str, .str], .bool)
+  | .padStr _ => some ([.str, .i64, .str], .str)
+  -- A literal is guessed to be an `i64`, so the other operand says the type.
+  | .list (.range _) => match gs with
+    | [.int k, .int k'] =>
+      let k := if k = .i64 then k' else k
+      some ([.int k, .int k], .list (.int k))
+    | _ => none
+  | .list .join => some ([.str, .list .str], .str)
+  | .list .chars | .list .lines | .list .splitWhitespace | .list .nextLine =>
+    some ([.str], .list .str)
+  | .list .split => some ([.str, .str], .list .str)
+  | .list .bytes => some ([.str], .list (.int .u8))
+  | .list .codePoints => some ([.str], .list (.int .u32))
+  | .list (.find _) => some ([.str, .str], .list .i64)
+  | .list (.fromUtf8 false) => some ([.list (.int .u8)], .list .str)
+  | .list (.fromUtf8 true) => some ([.list (.int .u8)], .str)
+  | .list .fromCodePoint => some ([.int .u32], .list .str)
+  | .list (.checked _ lo hi) => (boundsOf lo hi).map fun k => ([.int k, .int k], .list (.int k))
+  | .list (.narrow lo hi) => match gs with
+    | [.int k] => (boundsOf lo hi).map fun k' => ([.int k], .list (.int k'))
+    | _ => none
+  | _ => none
+
+/-- The types of the operands and of the result of an operation that reads values of any type whole
+and gives a string or a Boolean. -/
+def readSig (gs : List Ty) : Op → Option (List Ty × Ty)
+  | .showValue => match gs with
+    | [σ] => some ([σ], .str)
+    | _ => none
+  | .structural _ _ => match gs with
+    | [σ, _] => some ([σ, σ], .bool)
+    | _ => none
+  | .list .isEmpty => match gs with
+    | [.list σ] => some ([.list σ], .bool)
+    | _ => none
+  | _ => none
+
+/-- The types of the operands and of the result of an operation that `compute` does. -/
+def wholeSig (gs : List Ty) (o : Op) : Option (List Ty × Ty) :=
+  (madeSig gs gs.length o).or (readSig gs o)
+
+/-! ## The types that `compile` guesses -/
+
 mutual
 
 /-- The type of an expression, where the calculus doesn't write it and nothing expects one. It is
@@ -72,11 +157,11 @@ def guess (D : Decls) : Expr → Slots → Ty
   | .variant T args _ _, _ => .variant T args
   | .list τ _, _ => .list τ
   | .op .tuple es, Γ => .tuple (guesses D es Γ)
-  | .op (.arith _ k) _, _ => .int k
-  | .op (.compare _ _) _, _ | .op .not _, _ => .bool
-  | .op (.showInt _) _, _ | .op .concat _, _ => .str
   | .op (.list .len) _, _ => .i64
   | .op (.list .push) (e :: _), Γ => guess D e Γ
+  | .op o es, Γ => match wholeSig (guesses D es Γ) o with
+    | some (_, τ) => τ
+    | none => .unit
   | .index e _, Γ => match guess D e Γ with
     | .list τ => τ
     | _ => .unit

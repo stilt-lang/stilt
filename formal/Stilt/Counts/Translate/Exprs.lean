@@ -15,7 +15,7 @@ namespace Translate
 
 open Builds (look put slot?)
 
-variable {P : Prog} {D : Decls} {K : Site} {F : Fn} {l : Option (Nat × Nat)} {Γ : Slots}
+variable {P : Prog} {D : Decls} {K : Site} {F : Fn} {l : Exits} {Γ : Slots}
   {r mid fin pc : Nat} {R R' : List Val} {wd : World} {ρ : List (Name × Value)} {w : Stilt.World}
   {S : State (List Val) Val} {α β : Type} {V W : α → List Val → Prop} {o : Outcome Copy.State α}
   {σ φ τ : Ty}
@@ -28,6 +28,7 @@ theorem Post.finish (h : Post P D K F l Γ r mid R V S o)
     (hf : ∀ v ρ (w : Stilt.World) R₁ wd₁, V v R₁ → Env D R₁ ρ Γ → w.out = text wd₁.out →
       ∃ R₂, Star P (K.at mid R₁ wd₁) (K.at fin R₂ wd₁) ∧ W v R₂ ∧ Env D R₂ ρ Γ ∧ Keeps Γ r R₁ R₂) :
     Post P D K F l Γ r fin R W S o := by
+  refine h.imp id fun h => ?_
   match o, h with
   | .done v (ρ, w), ⟨R₁, wd₁, s, hv, e, k, hw⟩ =>
     obtain ⟨R₂, s₂, hv₂, e₂, k₂⟩ := hf v ρ w R₁ wd₁ hv e hw
@@ -45,15 +46,17 @@ theorem Post.bind_eq {m : Outcome Copy.State α} {g : α → Copy.State → Outc
     (hg : ∀ a ρ (w : Stilt.World) R₁ wd₁, m = .done a (ρ, w) → V a R₁ → Env D R₁ ρ Γ →
       w.out = text wd₁.out → Post P D K F l Γ r fin R₁ W (K.at mid R₁ wd₁) (g a (ρ, w))) :
     Post P D K F l Γ r fin R W S (m.bind g) := by
+  rcases h with h | h
+  · exact .inl h
   match m, h, hg with
   | .done v (ρ, w), ⟨R₁, wd₁, s, hv, e, k, hw⟩, hg =>
     exact (hg v ρ w R₁ wd₁ rfl hv e hw).from s k (Nat.le_refl _)
-  | .jumped .brk (ρ, w), h, _ => exact h
-  | .jumped .cont (ρ, w), h, _ => exact h
-  | .jumped (.ret v) (ρ, w), h, _ => exact h
-  | .panicked k (ρ, w), h, _ => exact h
+  | .jumped .brk (ρ, w), h, _ => exact .inr h
+  | .jumped .cont (ρ, w), h, _ => exact .inr h
+  | .jumped (.ret v) (ρ, w), h, _ => exact .inr h
+  | .panicked k (ρ, w), h, _ => exact .inr h
   | .raised .., h, _ | .ended .raisedAfterResume _, h, _ | .performed .., h, _ => exact h.elim
-  | .outOfFuel, _, _ | .stuck, _, _ => trivial
+  | .outOfFuel, _, _ | .stuck, _, _ => exact .inr trivial
 
 /-- Code after code that keeps the register `r` too, which what follows may change. -/
 theorem Post.low {r₁ : Nat} {m : Outcome Copy.State α} {g : α → Copy.State → Outcome Copy.State β}
@@ -63,15 +66,19 @@ theorem Post.low {r₁ : Nat} {m : Outcome Copy.State α} {g : α → Copy.State
     Post P D K F l Γ r fin R W S (m.bind g) := by
   have low : ∀ {R₁}, Keeps Γ r₁ R R₁ → Keeps Γ r R R₁ := fun k y hy hn =>
     k y (Nat.lt_of_lt_of_le hy hr) hn
+  rcases h with h | h
+  · exact .inl h
   match m, h with
   | .done v (ρ, w), ⟨R₁, wd₁, s, hv, e, k, hw⟩ =>
     exact (hg v ρ w R₁ wd₁ hv e k hw).from s (low k) (Nat.le_refl _)
-  | .jumped .brk (ρ, w), ⟨q, R₁, wd₁, hl, s, e, k, hw⟩ => exact ⟨q, R₁, wd₁, hl, s, e, low k, hw⟩
-  | .jumped .cont (ρ, w), ⟨q, R₁, wd₁, hl, s, e, k, hw⟩ => exact ⟨q, R₁, wd₁, hl, s, e, low k, hw⟩
-  | .jumped (.ret v) (ρ, w), h => exact h
-  | .panicked k (ρ, w), h => exact h
+  | .jumped .brk (ρ, w), ⟨q, R₁, wd₁, hl, s, e, k, hw⟩ =>
+    exact .inr ⟨q, R₁, wd₁, hl, s, e, low k, hw⟩
+  | .jumped .cont (ρ, w), ⟨q, R₁, wd₁, hl, s, e, k, hw⟩ =>
+    exact .inr ⟨q, R₁, wd₁, hl, s, e, low k, hw⟩
+  | .jumped (.ret v) (ρ, w), h => exact .inr h
+  | .panicked k (ρ, w), h => exact .inr h
   | .raised .., h | .ended .raisedAfterResume _, h | .performed .., h => exact h.elim
-  | .outOfFuel, _ | .stuck, _ => trivial
+  | .outOfFuel, _ | .stuck, _ => exact .inr trivial
 
 /-- A jump to the end. -/
 theorem Post.jump (h : Post P D K F l Γ r mid R V S o)
@@ -91,6 +98,7 @@ theorem Post.pop {x : Name} {s : Slot} {r' : Nat} (h : Post P D K F l ((x, s) ::
       · exact hn q hq
   have tail : ∀ {R' ρ}, Env D R' ρ ((x, s) :: Γ) → Env D R' ρ.tail Γ := fun e => by
     cases e with | cons _ t => exact t
+  refine h.imp id fun h => ?_
   match o, h with
   | .done v (ρ, w), ⟨R₁, wd₁, s, hv, e, k, hw⟩ => exact ⟨R₁, wd₁, s, hv, tail e, keep k, hw⟩
   | .jumped .brk (ρ, w), ⟨q, R₁, wd₁, hl, s, e, k, hw⟩ =>
@@ -155,7 +163,7 @@ theorem part_post {x y : Nat} {v : Value} {n : Int64} {s : Step} (hv : Rep D σ 
     Post P D K F l Γ r (pc + 1) R (InReg D φ r) (K.at pc R wd)
       (Eval.ofExcept (v.get [s]) (ρ, w)) := by
   obtain ⟨ws, hu, ⟨hk, hg, _⟩ | ⟨k, a, _, hk, _, ha, hg, _⟩⟩ := hv.part hs
-  · rw [hg]; exact ⟨R, wd, .part hi hu hn hk, e, hw⟩
+  · rw [hg]; exact .inr ⟨R, wd, .part hi hu hn hk, e, hw⟩
   · rw [hg]; exact set_post (.part hi hu hn hk) ha e hb hw
 
 /-! ## Assignments -/
@@ -281,8 +289,8 @@ theorem assign_post {x : Name} {s : Slot} {p : List Step} {b : Value} (hw : Way 
   | error f =>
     rw [hset] at h
     cases f with
-    | stuck => trivial
-    | panic k => exact ⟨R, wd, h, e, ho⟩
+    | stuck => exact .inr trivial
+    | panic k => exact .inr ⟨R, wd, h, e, ho⟩
   | ok u' =>
     rw [hset] at h
     obtain ⟨R₁, s₁, hu', hR₁⟩ := h

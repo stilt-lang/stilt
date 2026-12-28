@@ -5,7 +5,7 @@ import Stilt.Counts.Translate.Examples
 
 A write at any depth changes the part where it is when nothing else holds what is on the way, and
 copies what another variable holds. A `match` takes the first arm whose pattern matches. The numbers
-of objects say which writes copied.
+of objects, which count the string of each integer printed, say which writes copied.
 -/
 
 namespace Stilt
@@ -62,13 +62,13 @@ def grid (i : Int) : Program := typed [] <|
       (print (.index (.index (.var "grid") (.int 1)) (.int 0)))
 
 -- Nothing else holds the line: its three objects are all that is made.
-example : ran (moved false) never 80 = some ((none, true, ⟨[9, 4, 1], []⟩), 3, 0) := by
+example : ran (moved false) never 80 = some ("9\n4\n1\n", none, true, 6, 0) := by
   decide +kernel
 -- Another variable holds it: the line and the point on the way are copied, the other point isn't.
-example : ran (moved true) never 80 = some ((none, true, ⟨[9, 4, 1, 3], []⟩), 5, 0) := by
+example : ran (moved true) never 80 = some ("9\n4\n1\n3\n", none, true, 9, 0) := by
   decide +kernel
-example : ran (grid 0) always 80 = some ((none, true, ⟨[7], []⟩), 3, 0) := by decide +kernel
-example : ran (grid 2) never 80 = some ((some (.panic .bounds), false, ⟨[], []⟩), 3, 3) := by
+example : ran (grid 0) always 80 = some ("7\n", none, true, 4, 0) := by decide +kernel
+example : ran (grid 2) never 80 = some ("", some (.panic .bounds), false, 3, 3) := by
   decide +kernel
 
 /-- `fn area(s: Shape) -> i64 { match s { Empty => 0, Circle(r) | Square(r) => r * r,
@@ -95,7 +95,7 @@ def areas : Program := typed [area] <|
   .seq (areaOf "Empty" []) <| .seq (areaOf "Circle" [3]) <| .seq (areaOf "Square" [4]) <|
     .seq (areaOf "Box" [2, 5]) (areaOf "Box" [3, 5])
 
-example : ran areas never 300 = some ((none, true, ⟨[0, 9, 16, 10, 15], []⟩), 5, 0) := by
+example : ran areas never 300 = some ("0\n9\n16\n10\n15\n", none, true, 10, 0) := by
   decide +kernel
 
 /-- `fn total(c: Chain) -> i64 { match c { End => 0, Link(n, rest) => n + total(rest) } }`. -/
@@ -117,7 +117,7 @@ def totals : Program := typed [total] <|
   print (.call (.fnRef "total" [] [])
     [.value (link 1 (link 2 (link 3 (.variant "Chain" [] "End" []))))] i64)
 
-example : ran totals always 200 = some ((none, true, ⟨[6], []⟩), 4, 0) := by decide +kernel
+example : ran totals always 200 = some ("6\n", none, true, 5, 0) := by decide +kernel
 
 /-- `match Point { … } { Point { y, x } => … }` and `match (1, true) { (n, false) => …, … }`. -/
 def parts : Program := typed [] <|
@@ -130,7 +130,7 @@ def parts : Program := typed [] <|
         ⟨.tuple [.int 2, .wild], [], none, print (.int 2)⟩,
         ⟨.wild, [], none, print (.int 3)⟩])
 
-example : ran parts never 200 = some ((none, true, ⟨[5, 6, 3], []⟩), 2, 0) := by decide +kernel
+example : ran parts never 200 = some ("5\n6\n3\n", none, true, 5, 0) := by decide +kernel
 
 /-! ## Programs outside the fragment -/
 

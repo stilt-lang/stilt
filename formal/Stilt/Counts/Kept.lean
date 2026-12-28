@@ -140,8 +140,8 @@ def Instr.copied : Instr → List Var
 
 /-- The registers that an instruction changes, but a call or a return. -/
 def Instr.changed : Instr → List Var
-  | .num d _ | .op d _ _ | .copy d _ | .node d _ | .part d _ _ | .len d _ | .share d _
-  | .input d => [d]
+  | .num d _ | .op d _ _ | .compute d _ _ | .copy d _ | .node d _ | .part d _ _ | .len d _
+  | .share d _ | .input d => [d]
   | .move d x | .rebuild d x _ => [d, x]
   | .set x _ _ | .push x _ | .own x => [x]
   | .swap _ y => [y]
@@ -168,6 +168,27 @@ structure Stays (i : Instr) (m : Mem) (f : Frame Word) (m' : Mem) (f' : Frame Wo
   same : ∀ y, y ∉ i.changed → look f'.regs y = look f.regs y
   loose : ∀ b, Loose m b → (∀ y ∈ i.copied, look f.regs y ≠ .ref b) →
     Loose m' b ∧ f'.regs.count (.ref b) ≤ f.regs.count (.ref b)
+
+mutual
+
+/-- A tree made of new objects leaves a loose object loose, and isn't it. -/
+theorem build_loose : ∀ (t : Tree) {m : Mem}, Loose m b →
+    Loose (build counted m t).1 b ∧ (build counted m t).2 ≠ .ref b
+  | .num _, _, l => ⟨l, nofun⟩
+  | .node ts, _, l => Mem.node_loose (builds_loose ts l).1 (builds_loose ts l).2
+
+theorem builds_loose : ∀ (ts : List Tree) {m : Mem}, Loose m b →
+    Loose (builds counted m ts).1 b ∧ .ref b ∉ (builds counted m ts).2
+  | [], _, l => ⟨l, nofun⟩
+  | t :: ts, _, l => by
+    have h := build_loose t l
+    have h' := builds_loose ts h.1
+    refine ⟨h'.1, fun hm => ?_⟩
+    rcases List.mem_cons.1 hm with he | hm
+    · exact h.2 he.symm
+    · exact h'.2 hm
+
+end
 
 theorem exec_stays {i : Instr} {f : Frame Word} {fs : List (Frame Word)} {wd : World}
     {s : State Mem Word} (hi : i.leaves = false) (h : exec counted i m f fs wd = .ok s) :
@@ -239,6 +260,10 @@ theorem exec_stays {i : Instr} {f : Frame Word} {fs : List (Frame Word)} {wd : W
     obtain ⟨ns, _, h⟩ := bind_ok.1 h
     obtain ⟨n, _, h⟩ := bind_ok.1 h
     exact sets h (fun b l _ => ⟨l, by simp [counted]⟩) rfl rfl
+  | compute d g xs =>
+    obtain ⟨vs, _, h⟩ := bind_ok.1 h
+    obtain ⟨r, _, h⟩ := bind_ok.1 h
+    exact sets h (fun b l _ => build_loose r l) rfl rfl
   | copy d x =>
     obtain ⟨⟨m₁, w⟩, h₁, h⟩ := bind_ok.1 h
     refine sets h (fun b l hb => ?_) rfl rfl

@@ -1,4 +1,4 @@
-import Stilt.Counts.Memory
+import Stilt.Counts.Tree
 
 /-!
 # A machine with two memories
@@ -30,6 +30,9 @@ inductive Instr where
   | num (d : Var) (n : Int64)
   /-- `d = f(xs)`, on numbers, or a panic. -/
   | op (d : Var) (f : List Int64 → Except PanicKind Int64) (xs : List Var)
+  /-- `d = f(xs)`, on values without handles, read whole, or a panic: an operation of strings, or
+  one that compares or shows values. Each object of what it gives is new. -/
+  | compute (d : Var) (f : List Tree → Except PanicKind Tree) (xs : List Var)
   /-- `d = x`, a copy. -/
   | copy (d x : Var)
   /-- `d = x`, the last use of `x`. -/
@@ -53,6 +56,7 @@ inductive Instr where
   | share (d x : Var)
   /-- What the handle `x` holds and what `y` holds change places. -/
   | swap (x y : Var)
+  /-- Shows a value without handles. -/
   | print (x : Var)
   | input (d : Var)
   | jump (l : Nat)
@@ -70,6 +74,8 @@ abbrev Prog := List (List Instr)
 structure Ops (M α : Type) where
   num : Int64 → α
   toNum : α → Except Stop Int64
+  /-- The value that a word stands for, when it holds no handle. -/
+  whole : M → α → Except Stop Tree
   copy : M → α → Except Stop (M × α)
   drop : M → List α → Except Stop M
   node : M → List α → M × α
@@ -84,8 +90,8 @@ structure Ops (M α : Type) where
   /-- What runs at the points of the schedule. -/
   collect : M → M
 
-/-- The number that an operation gives, or its panic. -/
-def panics : Except PanicKind Int64 → Except Stop Int64
+/-- What an operation gives, or its panic. -/
+def panics {β : Type} : Except PanicKind β → Except Stop β
   | .ok n => .ok n
   | .error k => .error (.panic k)
 
@@ -100,10 +106,16 @@ def Val.items : Val → Except Stop (List Val)
   | .node vs => .ok vs
   | _ => .error .stuck
 
+/-- The number that a value is. -/
+def Val.toNum : Val → Except Stop Int64
+  | .num n => .ok n
+  | _ => .error .stuck
+
 /-- What programs mean. The store holds each handle's value, and keeps it for good. -/
 def byValue : Ops (List Val) Val where
   num := .num
-  toNum | .num n => .ok n | _ => .error .stuck
+  toNum := Val.toNum
+  whole _ v := v.whole
   copy σ v := .ok (σ, v)
   drop σ _ := .ok σ
   node σ vs := (σ, .node vs)
@@ -130,10 +142,17 @@ def byValue : Ops (List Val) Val where
 
 /-! ## Over the counted heap -/
 
+/-- The value that a word stands for, whose objects are at most `n` deep in one another. -/
+def Mem.whole (m : Mem) : Nat → Word → Except Stop Tree
+  | _, .num n => .ok (.num n)
+  | 0, .ref _ => .error .fault
+  | n + 1, .ref a => do return .node (← each (m.whole n) (← m.items (.ref a)))
+
 /-- What a build runs. -/
 def counted : Ops Mem Word where
   num := .num
   toNum | .num n => .ok n | .ref _ => .error .stuck
+  whole m w := m.whole (m.heap.length + 1) w
   copy m w := do return (← m.dup w, w)
   drop := Mem.drop
   node := Mem.node
@@ -163,7 +182,7 @@ def counted : Ops Mem Word where
 
 /-- What a run shows and reads. -/
 structure World where
-  out : List Int64 := []
+  out : List Tree := []
   input : List Int64 := []
 deriving DecidableEq, Repr
 
@@ -213,6 +232,24 @@ def nums (rs : List α) : List Var → Except Stop (List Int64)
   | [] => .ok []
   | x :: xs => do return (← O.toNum (look rs x)) :: (← nums rs xs)
 
+/-- The values that the registers `xs` stand for. -/
+def reads (m : M) (rs : List α) : List Var → Except Stop (List Tree)
+  | [] => .ok []
+  | x :: xs => do return (← O.whole m (look rs x)) :: (← reads m rs xs)
+
+mutual
+
+/-- A word for a tree, whose objects are new. -/
+def build (m : M) : Tree → M × α
+  | .num n => (m, O.num n)
+  | .node ts => O.node (builds m ts).1 (builds m ts).2
+
+def builds (m : M) : List Tree → M × List α
+  | [] => (m, [])
+  | t :: ts => ((builds (build m t).1 ts).1, (build m t).2 :: (builds (build m t).1 ts).2)
+
+end
+
 /-- What an instruction does to the innermost call `f`, whose callers are `fs`. -/
 def exec (i : Instr) (m : M) (f : Frame α) (fs : List (Frame α)) (wd : World) :
     Except Stop (State M α) :=
@@ -222,6 +259,9 @@ def exec (i : Instr) (m : M) (f : Frame α) (fs : List (Frame α)) (wd : World) 
   | .op d g xs => do
     let n ← panics (g (← nums O f.regs xs))
     return next (← setReg O m f.regs d (O.num n))
+  | .compute d g xs => do
+    let r ← panics (g (← reads O m f.regs xs))
+    return next (← setReg O (build O m r).1 f.regs d (build O m r).2)
   | .copy d x => do
     let (m, w) ← O.copy m (look f.regs x)
     return next (← setReg O m f.regs d w)
@@ -261,8 +301,8 @@ def exec (i : Instr) (m : M) (f : Frame α) (fs : List (Frame α)) (wd : World) 
       let (m, w) ← O.swap m (look f.regs x) (look f.regs y)
       return next (m, put f.regs y w)
   | .print x => do
-    let n ← O.toNum (look f.regs x)
-    return { next (m, f.regs) with world := { wd with out := wd.out ++ [n] } }
+    let v ← O.whole m (look f.regs x)
+    return { next (m, f.regs) with world := { wd with out := wd.out ++ [v] } }
   | .input d => do
     return { next (← setReg O m f.regs d (O.num (wd.input.headD 0))) with
       world := { wd with input := wd.input.tail } }

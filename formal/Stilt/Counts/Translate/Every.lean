@@ -1,4 +1,4 @@
-import Stilt.Counts.Translate.Values
+import Stilt.Counts.Translate.Loops
 
 /-!
 # Every expression of the fragment
@@ -15,7 +15,7 @@ namespace Translate
 
 open Builds (look put slot?)
 
-variable {P : Prog} {D : Decls} {n : Nat} {F : Fn} {l : Option (Nat × Nat)} {K : Site}
+variable {P : Prog} {D : Decls} {n : Nat} {F : Fn} {l : Exits} {K : Site}
   {Γ : Slots} {r pc : Nat} {code : List Instr} {ρ : List (Name × Value)} {w : Stilt.World}
   {R : List Val} {wd : World} {τ : Ty}
 
@@ -54,7 +54,7 @@ theorem still_state : ∀ (n : Nat) {e : Expr} {s s' : Copy.State} {v : Value}, 
       have hs := list he.2 h₁
       subst hs
       obtain ⟨ρ, w⟩ := s₁
-      have hne : ∀ k, o ≠ .world k := by rintro k rfl; simp [numeric] at he
+      have hne : ∀ k, o ≠ .world k := by rintro k rfl; simp [silent] at he
       have h₃ : Eval.world Copy.memory (o.run vs) (ρ, w) = .done v s' := h₂
       cases hr : o.run vs w with
       | error f =>
@@ -107,7 +107,7 @@ theorem len_at_post {o : Op} {es : List Expr} {p : Nat} (hp : lenAt D o es Γ = 
     split at hp
     · obtain ⟨_, _, v, _, _, _, _, hr, hev⟩ := direct_eval hp e
       cases n with
-      | zero => trivial
+      | zero => exact .inr trivial
       | succ m =>
         show Post P D K F l Γ r _ R _ _ (((eval D Copy.memory (m + 1) x (ρ, w)).bind fun v s =>
           Outcome.done [v] s).bind fun vs s => Eval.world Copy.memory ((Op.list .len).run vs) s)
@@ -127,7 +127,7 @@ theorem read_at_post (h : Sim P D n) {x i : Expr} {b : List Instr} {p : Nat}
   obtain ⟨hi, hp⟩ := hp
   obtain ⟨y, s, v, hy, ht, rfl, hv, _, hev⟩ := direct_eval (D := D) hp e
   cases n with
-  | zero => trivial
+  | zero => exact .inr trivial
   | succ m =>
     rw [List.length_append, ← Nat.add_assoc]
     show Post P D K F l Γ r _ R _ _ ((eval D Copy.memory (m + 1) x (ρ, w)).bind fun v s =>
@@ -242,76 +242,6 @@ theorem if_post (h : Sim P D n) {c a b : Expr} {cc ca cb : List Instr}
     exact ((h K F l b τ Γ r _ cb ρ₁ w₁ R₁ wd₁ h₂ hcb e₁ hb hw₁).jump hj).from hs .refl
       (Nat.le_refl _)
 
-/-- A `while`, whose turns go back to its first instruction. -/
-theorem while_case (h : Sim P D n) {c b : Expr}
-    (hc : comp D F (.while c b) τ Γ r l pc = some code) (ha : CodeAt P K.fn pc code)
-    (e : Env D R ρ Γ) (hb : Below F.outs Γ r) (hw : w.out = text wd.out) :
-    Post P D K F l Γ r (pc + code.length) R (InReg D τ r) (K.at pc R wd)
-      (eval D Copy.memory (n + 1) (.while c b) (ρ, w)) := by
-  have again := fun ρ w R wd => h K F l (.while c b) τ Γ r pc code ρ w R wd hc ha
-  simp only [comp, Option.bind_eq_bind, Option.bind_eq_some_iff, ensure_some,
-    Option.some.injEq] at hc
-  obtain ⟨cc, h₁, cb, h₂, rfl, rfl⟩ := hc
-  generalize hen : pc + 2 + cc.length + 2 + cb.length + 1 = en at ha again ⊢
-  have hlen : pc + ([Instr.jump (pc + 2), Instr.jump en] ++ cc ++
-      [Instr.branch r (pc + 2 + cc.length + 2), Instr.jump en] ++ cb ++ [Instr.jump pc] ++
-      [Instr.num r 0]).length =
-      en + 1 := by
-    simp only [List.length_append, List.length_cons, List.length_nil]; omega
-  rw [hlen] at again ⊢
-  have h0 := ha.left.left.left.left.left
-  have hcc := ha.left.left.left.left.right.cast (pc' := pc + 2) (by simp)
-  have hbr := ha.left.left.left.right.cast (pc' := pc + 2 + cc.length) (by simp; omega)
-  have hcb := ha.left.left.right.cast (pc' := pc + 2 + cc.length + 2) (by simp; omega)
-  have hj := (ha.left.right.cast (pc' := pc + 2 + cc.length + 2 + cb.length) (by simp; omega)).head
-  have hnum := (ha.right.cast (pc' := en) (by simp; omega)).head
-  have hend : ∀ {R₁ wd₁}, Star P (K.at en R₁ wd₁) (K.at (en + 1) (put R₁ r (.num 0)) wd₁) :=
-    .num hnum
-  show Post P D K F l Γ r _ R _ _ (((eval D Copy.memory n c (ρ, w)).bind Eval.asBool).bind
-    fun t s => (if t then (do
-      if ← Eval.turn (eval D Copy.memory n b) then eval D Copy.memory n (.while c b)
-      else pure .unit) else pure .unit : Eval Copy.State Value) s)
-  refine Post.assoc ?_
-  refine Post.from (r' := r) ?_ (.jump h0.head) .refl (Nat.le_refl _)
-  refine (h K F l c .bool Γ r _ cc ρ w R wd h₁ hcc e hb hw).bind (Nat.le_refl r) ?_
-  intro v ρ₁ w₁ R₁ wd₁ hv e₁ _ hw₁
-  refine Post.bool hv fun t ht => ?_
-  have hs := Star.branch (wd := wd₁) hbr.head ht
-  cases t with
-  | false =>
-    refine Post.ends (hs.trans ((Star.jump hbr.tail.head).trans hend)) ?_
-      (e₁.put hb (Nat.le_refl _) _) (.put (Nat.le_refl _) _) hw₁
-    simp only [InReg, Builds.look_put_same]; exact .unit
-  | true =>
-    refine Post.from (r' := r) ?_ hs .refl (Nat.le_refl _)
-    exact turn_post (h K F (some (pc + 1, pc)) b _ Γ r _ cb ρ₁ w₁ R₁ wd₁ h₂ hcb e₁ hb hw₁) hj
-      ((Star.jump h0.tail.head).trans hend) hb
-      fun ρ' w' R' wd' e' hw' => again ρ' w' R' wd' e' hb hw'
-
-/-- A `loop`. -/
-theorem loop_case (h : Sim P D n) {b : Expr} (hc : comp D F (.loop b) τ Γ r l pc = some code)
-    (ha : CodeAt P K.fn pc code) (e : Env D R ρ Γ) (hb : Below F.outs Γ r)
-    (hw : w.out = text wd.out) :
-    Post P D K F l Γ r (pc + code.length) R (InReg D τ r) (K.at pc R wd)
-      (eval D Copy.memory (n + 1) (.loop b) (ρ, w)) := by
-  have again := fun ρ w R wd => h K F l (.loop b) τ Γ r pc code ρ w R wd hc ha
-  simp only [comp, Option.bind_eq_bind, Option.bind_eq_some_iff, ensure_some,
-    Option.some.injEq] at hc
-  obtain ⟨cb, h₂, rfl, rfl⟩ := hc
-  generalize hen : pc + 2 + cb.length + 1 = en at ha again ⊢
-  have hlen : pc + ([Instr.jump (pc + 2), Instr.jump en] ++ cb ++ [Instr.jump pc] ++
-      [Instr.num r 0]).length = en + 1 := by
-    simp only [List.length_append, List.length_cons, List.length_nil]; omega
-  rw [hlen] at again ⊢
-  have h0 := ha.left.left.left
-  have hcb := ha.left.left.right.cast (pc' := pc + 2) (by simp)
-  have hj := (ha.left.right.cast (pc' := pc + 2 + cb.length) (by simp; omega)).head
-  have hnum := (ha.right.cast (pc' := en) (by simp; omega)).head
-  refine Post.from (r' := r) ?_ (.jump h0.head) .refl (Nat.le_refl _)
-  exact turn_post (h K F (some (pc + 1, pc)) b _ Γ r _ cb ρ w R wd h₂ hcb e hb hw) hj
-    ((Star.jump h0.tail.head).trans (.num hnum)) hb
-    fun ρ' w' R' wd' e' hw' => again ρ' w' R' wd' e' hb hw'
-
 /-- A call of a function by its name. -/
 theorem call_case (h : Sim P D n) (ht : Table P D) {f : Expr} {as : List Arg} {σ : Ty}
     (hc : comp D F (.call f as σ) τ Γ r l pc = some code) (ha : CodeAt P K.fn pc code)
@@ -322,17 +252,24 @@ theorem call_case (h : Sim P D n) (ht : Table P D) {f : Expr} {as : List Arg} {�
   | fnRef f tys rows =>
     simp only [comp, Option.bind_eq_bind, Option.bind_eq_some_iff, Prod.exists, ensure_some,
       Option.some.injEq] at hc
-    obtain ⟨g, d, hg, a, xs, ios, h₁, ⟨rfl, hn⟩, rfl⟩ := hc
+    obtain ⟨g, d, hg, a, xs, ios, h₁, ⟨hτ, hn⟩, rfl⟩ := hc
     rw [List.length_append, ← Nat.add_assoc]
     cases n with
-    | zero => trivial
+    | zero => exact .inr trivial
     | succ m =>
       show Post P D K F l Γ r _ R _ _ ((Eval.args (eval D Copy.memory (m + 1)) as (ρ, w)).bind
         fun ps s => Eval.callAs D Copy.memory (eval D Copy.memory (m + 1)) false
           (.function f tys rows) ps s)
       refine (args_post h as h₁ ha.left e hb hw).bind (Nat.le_refl r) ?_
       intro ps ρ₁ w₁ R₁ wd₁ hp e₁ _ hw₁
-      exact call_post h ht hg ha.right.head hp hn e₁ hb hw₁
+      refine (call_post h ht hg ha.right.head hp hn e₁ hb hw₁).finish fun v _ _ R' _ hv e' _ =>
+        ⟨R', .refl _, ?_, e', .refl⟩
+      -- No value has the type `Never`.
+      rcases hτ with rfl | hτ
+      · exact hv
+      · rw [InReg, hτ] at hv
+        generalize look R' r = u at hv
+        cases hv with | record hd => simp [fieldsOf] at hd
   | _ => simp only [comp, reduceCtorEq] at hc
 
 /-- **The code of an expression does what the expression does.** -/
@@ -343,10 +280,9 @@ theorem sim_succ (h : Sim P D n) (ht : Table P D) : Sim P D (n + 1) := by
   | move x => simp only [comp] at hc; exact var_post hc ha he hb hw
   | int k =>
     simp only [comp, ensure_some, Option.some.injEq] at hc
-    obtain ⟨⟨rfl, hk⟩, rfl⟩ := hc
-    have := Rep.int (D := D) (.ofInt k)
-    rw [ofInt_toInt hk] at this
-    exact set_post (.num ha.head) this he hb hw
+    obtain ⟨hf, rfl⟩ := hc
+    obtain ⟨k', rfl, hk⟩ := fits_inv hf
+    exact set_post (.num ha.head) (.int hk) he hb hw
   | bool b =>
     simp only [comp, ensure_some, Option.some.injEq] at hc
     obtain ⟨rfl, rfl⟩ := hc
@@ -449,26 +385,27 @@ theorem sim_succ (h : Sim P D n) (ht : Table P D) : Sim P D (n + 1) := by
   | «break» =>
     simp only [comp] at hc
     obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.1 hc
-    exact ⟨q, R, wd, hq, .jump ha.head, he, .refl, hw⟩
+    exact .inr ⟨q, R, wd, hq, .jump ha.head, he, .refl, hw⟩
   | «continue» =>
     simp only [comp] at hc
     obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.1 hc
-    exact ⟨q, R, wd, hq, .jump ha.head, he, .refl, hw⟩
+    exact .inr ⟨q, R, wd, hq, .jump ha.head, he, .refl, hw⟩
   | «return» x =>
     simp only [comp, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hc
     obtain ⟨a, h₁, rfl⟩ := hc
     refine (h K F l x _ Γ r pc a ρ w R wd h₁ ha.left he hb hw).bind (Nat.le_refl r) ?_
     intro v ρ₁ w₁ R₁ wd₁ hv e₁ _ hw₁
-    exact ⟨_, r, R₁, wd₁, .refl _, ha.right.head, fun hm => Nat.lt_irrefl _ (hb.outs r hm), hv, e₁,
-      hw₁⟩
+    exact .inr ⟨_, r, R₁, wd₁, .refl _, ha.right.head, fun hm => Nat.lt_irrefl _ (hb.outs r hm),
+      hv, e₁, hw₁⟩
   | «try» x => simp only [comp] at hc; exact h K F l x τ Γ r pc code ρ w R wd hc ha he hb hw
   | form f x => simp only [comp] at hc; exact h K F l x τ Γ r pc code ρ w R wd hc ha he hb hw
   | call f as σ => exact call_case h ht hc ha he hb hw
+  | «for» x σ i b => exact for_case h hc ha he hb hw
   | _ => simp only [comp, reduceCtorEq] at hc
 
 /-- Whatever the fuel. -/
 theorem sim (ht : Table P D) : ∀ n, Sim P D n
-  | 0 => fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => trivial
+  | 0 => fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => .inr trivial
   | n + 1 => sim_succ (sim ht n) ht
 
 end Translate

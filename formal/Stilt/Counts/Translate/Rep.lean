@@ -1,4 +1,5 @@
 import Stilt.Counts.Translate.Code
+import Stilt.Coverage.Bits
 
 /-!
 # What the registers hold for the calculus's variables
@@ -17,11 +18,11 @@ namespace Translate
 
 open Builds (look put)
 
-/-- The machine's value for a value of a type of the calculus. A text that an integer shows as is
-that integer: `print` writes it out. A tuple is a record. -/
+/-- The machine's value for a value of a type of the calculus. An integer is the word that wraps to
+it, and a string an object of its bytes. A tuple is a record. -/
 inductive Rep (D : Decls) : Ty → Value → Val → Prop
-  | int (n : Int64) : Rep D .i64 (.int n.toInt) (.num n)
-  | shown (n : Int64) : Rep D .str (.str (toString n.toInt)) (.num n)
+  | int {k : IntTy} {n : Int} (h : k.Contains n) : Rep D (.int k) (.int n) (.num (.ofInt n))
+  | str (s : String) : Rep D .str (.str s) (Tree.node (bytes s)).val
   | bool (b : Bool) : Rep D .bool (.bool b) (.num (if b then 1 else 0))
   | unit : Rep D .unit .unit (.num 0)
   | list {τ : Ty} {vs : List Value} {ws : List Val} (hl : vs.length = ws.length)
@@ -38,6 +39,28 @@ inductive Rep (D : Decls) : Ty → Value → Val → Prop
       (hl : vs.length = ws.length)
       (h : ∀ (i : Nat) τ v w, τs[i]? = some τ → vs[i]? = some v → ws[i]? = some w → Rep D τ v w) :
       Rep D (.variant T args) (.variant T C vs) (.node (.num (.ofNat k) :: ws))
+
+theorem contains_toInt (n : Int64) : IntTy.i64.Contains n.toInt := by
+  have h₁ : IntTy.i64.min = -2 ^ 63 := by decide
+  have h₂ : IntTy.i64.max = 2 ^ 63 - 1 := by decide
+  exact ⟨by rw [h₁]; exact n.le_toInt, by rw [h₂]; have := n.toInt_lt; omega⟩
+
+/-- A word of the machine is an `i64`. -/
+theorem Rep.int64 {D : Decls} (n : Int64) : Rep D .i64 (.int n.toInt) (.num n) := by
+  have := Rep.int (D := D) (contains_toInt n)
+  rwa [Int64.ofInt_toInt] at this
+
+/-- An integer is read back from its word, at its type. -/
+theorem wrap_ofInt {k : IntTy} {n : Int} (h : k.Contains n) :
+    k.wrap (Int64.ofInt n).toInt = n := by
+  refine Coverage.wrap_iff.2 ⟨h, ?_⟩
+  have h₁ : (2 : Int) ^ k.bits ∣ (Int64.size : Int) := by cases k <;> decide
+  rw [Int64.toInt_ofInt, ← Int.neg_sub]
+  exact Int.dvd_neg.2 (Int.dvd_trans h₁ Int.dvd_bmod_sub_self)
+
+theorem ofInt_inj {k : IntTy} {n m : Int} (hn : k.Contains n) (hm : k.Contains m) :
+    Int64.ofInt n = Int64.ofInt m ↔ n = m :=
+  ⟨fun h => by rw [← wrap_ofInt hn, h, wrap_ofInt hm], fun h => by rw [h]⟩
 
 /-- The registers hold what the frame does, but at the slots of `X`. -/
 inductive EnvBut (D : Decls) (X : List Nat) (R : List Val) :

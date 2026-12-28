@@ -18,7 +18,7 @@ namespace Translate
 
 open Builds (look put slot?)
 
-variable {P : Prog} {D : Decls} {n : Nat} {F : Fn} {l : Option (Nat × Nat)} {K : Site}
+variable {P : Prog} {D : Decls} {n : Nat} {F : Fn} {l : Exits} {K : Site}
 
 theorem Post.assoc {α β γ : Type} {Γ : Slots} {r fin : Nat} {R : List Val}
     {V : γ → List Val → Prop} {S : State (List Val) Val}
@@ -218,34 +218,43 @@ theorem args_post (h : Sim P D n) : ∀ (as : List Arg) {ps : List Param} {Γ : 
 /-! ## Loops -/
 
 /-- A turn of a loop, from what the code of its body does, whose `break` goes to the second
-instruction of the loop and whose `continue` goes to the first. `next` is what the calculus goes on
-with after a turn that doesn't end the loop. -/
-theorem turn_post {τ : Ty} {Γ : Slots} {r pc mid fin : Nat} {R : List Val}
-    {S : State (List Val) Val}
-    {o : Outcome Copy.State Value} {next : Copy.State → Outcome Copy.State Value}
-    (h : Post P D K F (some (pc + 1, pc)) Γ r mid R (InReg D τ r) S o)
+instruction of the loop, if one may stand there, and whose `continue` goes to the first. `next` is
+what the calculus goes on with after a turn that doesn't end the loop. The body keeps the registers
+under `r₁`. -/
+theorem turn_post {Γ : Slots} {r r₁ pc mid fin : Nat} {R : List Val} {V : Value → List Val → Prop}
+    {S : State (List Val) Val} {o : Outcome Copy.State Value}
+    {next : Copy.State → Outcome Copy.State Value}
+    {τ : Ty} {brk : Option Nat} (h : Post P D K F (brk, some pc) Γ r₁ mid R V S o)
+    (hbrk : ∀ q, brk = some q → q = pc + 1 ∧ τ = .unit) (hr : r ≤ r₁)
     (hm : instr? P K.fn mid = some (.jump pc))
-    (hend : ∀ {R₁ wd₁}, Star P (K.at (pc + 1) R₁ wd₁) (K.at fin (put R₁ r (.num 0)) wd₁))
+    (hend : ∀ {R₁ wd₁}, ∃ R₂, Star P (K.at (pc + 1) R₁ wd₁) (K.at fin R₂ wd₁) ∧
+      look R₂ r = .num 0 ∧ ∀ y < r, look R₂ y = look R₁ y)
     (hb : Below F.outs Γ r)
-    (hnext : ∀ ρ (w : Stilt.World) R₁ wd₁, Env D R₁ ρ Γ → w.out = text wd₁.out →
-      Post P D K F l Γ r fin R₁ (InReg D .unit r) (K.at pc R₁ wd₁) (next (ρ, w))) :
-    Post P D K F l Γ r fin R (InReg D .unit r) S
+    (hnext : ∀ ρ (w : Stilt.World) R₁ wd₁, Env D R₁ ρ Γ → Keeps Γ r₁ R R₁ →
+      w.out = text wd₁.out →
+        Post P D K F l Γ r fin R₁ (InReg D τ r) (K.at pc R₁ wd₁) (next (ρ, w))) :
+    Post P D K F l Γ r fin R (InReg D τ r) S
       (o.turn.bind fun b s => (if b then next else pure .unit : Eval Copy.State Value) s) := by
+  have low : ∀ {R₁}, Keeps Γ r₁ R R₁ → Keeps Γ r R R₁ := fun k y hy hn =>
+    k y (Nat.lt_of_lt_of_le hy hr) hn
+  rcases h with h | h
+  · exact .inl h
   match o, h with
   | .done v (ρ, w), ⟨R₁, wd₁, s, _, e, k, hw⟩ =>
-    exact (hnext ρ w R₁ wd₁ e hw).from (s.trans (.jump hm)) k (Nat.le_refl _)
+    exact (hnext ρ w R₁ wd₁ e k hw).from (s.trans (.jump hm)) (low k) (Nat.le_refl _)
   | .jumped .cont (ρ, w), ⟨q, R₁, wd₁, hq, s, e, k, hw⟩ =>
     cases hq
-    exact (hnext ρ w R₁ wd₁ e hw).from s k (Nat.le_refl _)
+    exact (hnext ρ w R₁ wd₁ e k hw).from s (low k) (Nat.le_refl _)
   | .jumped .brk (ρ, w), ⟨q, R₁, wd₁, hq, s, e, k, hw⟩ =>
-    cases hq
-    refine ⟨_, wd₁, s.trans hend, ?_, e.put hb (Nat.le_refl _) _,
-      k.trans (.put (Nat.le_refl _) _) (Nat.le_refl _), hw⟩
-    simp only [InReg, Builds.look_put_same]; exact .unit
-  | .jumped (.ret v) (ρ, w), h => exact h
-  | .panicked k (ρ, w), h => exact h
+    obtain ⟨rfl, rfl⟩ := hbrk q hq
+    obtain ⟨R₂, s₂, h₀, hR₂⟩ := hend (R₁ := R₁) (wd₁ := wd₁)
+    refine .inr ⟨R₂, wd₁, s.trans s₂, ?_, e.same fun q hq _ => hR₂ _ (hb.lt q hq),
+      (low k).trans (fun y hy _ => hR₂ y hy) (Nat.le_refl _), hw⟩
+    simp only [InReg, h₀]; exact .unit
+  | .jumped (.ret v) (ρ, w), h => exact .inr h
+  | .panicked k (ρ, w), h => exact .inr h
   | .raised .., h | .ended .raisedAfterResume _, h | .performed .., h => exact h.elim
-  | .outOfFuel, _ | .stuck, _ => trivial
+  | .outOfFuel, _ | .stuck, _ => exact .inr trivial
 
 end Translate
 

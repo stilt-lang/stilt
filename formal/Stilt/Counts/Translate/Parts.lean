@@ -154,19 +154,23 @@ theorem Rep.part {s : Step} (h : Rep D σ v u) (he : Elem D σ s n φ) : ∃ ws,
           cases hx; cases hy; cases ht; exact hb
         · rw [List.getElem?_set_ne hik] at hx hy
           exact hs i τ x y ht hx hy
-    | int | shown | bool | unit | list | variant => simp [fieldsOf] at h₁
+    | int | str | bool | unit | list | variant => simp [fieldsOf] at h₁
 
 /-! ## Values of each form -/
 
-theorem Rep.int_inv (h : Rep D .i64 v u) : ∃ n : Int64, v = .int n.toInt ∧ u = .num n := by
+theorem Rep.ints_inv {k : IntTy} (h : Rep D (.int k) v u) :
+    ∃ n, k.Contains n ∧ v = .int n ∧ u = .num (.ofInt n) := by
   cases h with
-  | int n => exact ⟨n, rfl, rfl⟩
+  | int h => exact ⟨_, h, rfl, rfl⟩
   | record hd => simp [fieldsOf] at hd
 
-theorem Rep.str_inv (h : Rep D .str v u) :
-    ∃ n : Int64, v = .str (toString n.toInt) ∧ u = .num n := by
+theorem Rep.int_inv (h : Rep D .i64 v u) : ∃ n : Int64, v = .int n.toInt ∧ u = .num n := by
+  obtain ⟨n, hn, rfl, rfl⟩ := h.ints_inv
+  exact ⟨.ofInt n, by rw [← Coverage.wrap_self (contains_toInt _), wrap_ofInt hn], rfl⟩
+
+theorem Rep.str_inv (h : Rep D .str v u) : ∃ s, v = .str s ∧ u = (Tree.node (bytes s)).val := by
   cases h with
-  | shown n => exact ⟨n, rfl, rfl⟩
+  | str s => exact ⟨s, rfl, rfl⟩
   | record hd => simp [fieldsOf] at hd
 
 theorem Rep.bool_inv (h : Rep D .bool v u) :
