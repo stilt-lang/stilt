@@ -293,7 +293,7 @@ impl<'a> Stretch<'a> {
         }
         if ended && at == to {
             let stop = self.stop.as_ref().expect("a lexical error");
-            let resume = self.resumption(stop.range.start(), (from, to), true)?;
+            let resume = self.resumption(stop.range.start(), (from, to), (true, ended))?;
             return Ok(Some((crate::lexical_error(self.file.text, stop), resume)));
         }
         let error = found.unwrap_or(ParseError {
@@ -301,7 +301,7 @@ impl<'a> Stretch<'a> {
             expected: None,
         });
         let start = self.starts(reported(&self.tokens, error));
-        let resume = self.resumption(start, (from, to), false)?;
+        let resume = self.resumption(start, (from, to), (false, ended))?;
         // The error is about the part alone: with the separator or the end of the input after
         // it, or where reading resumes, up to the token there if the part breaks at it.
         let end = match resume.map(|line| self.cut((from, to), line)) {
@@ -313,12 +313,14 @@ impl<'a> Stretch<'a> {
         Ok(Some((error, resume)))
     }
 
-    /// The line where reading resumes after the part `from..to`, whose error starts at `error`.
+    /// The line where reading resumes after the part `from..to`, whose error starts at `error` and
+    /// is a lexical one if `lexical`. A lexical error ends the part if `ended`, and then reading
+    /// may resume anywhere after it.
     fn resumption(
         &self,
         error: TextSize,
         (from, to): (usize, usize),
-        lexical: bool,
+        (lexical, ended): (bool, bool),
     ) -> Result<Option<usize>, Short> {
         let first = (from..to)
             .find(|&i| !matches!(self.tokens[i].kind, DOC | MISPLACED_DOC))
@@ -331,7 +333,7 @@ impl<'a> Stretch<'a> {
         let low = (start + 1).max(if lexical { line + 1 } else { line });
         // A part that runs past the bound may run further in the whole stretch, whose lines
         // the window can't tell.
-        let high = if lexical {
+        let high = if ended {
             self.file.lines.len()
         } else {
             self.tokens[to.min(self.bound) - 1].position.line as usize
