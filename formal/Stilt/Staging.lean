@@ -13,12 +13,17 @@ import Stilt.Staging.MetaUse
 import Stilt.Staging.Cursor
 import Stilt.Staging.Placed
 import Stilt.Staging.FailedUses
+import Stilt.Staging.Linking
+import Stilt.Staging.Quotes
+import Stilt.Staging.Annotations
+import Stilt.Staging.Queries
 import Stilt.Staging.Whole
 import Stilt.Staging.Fields
 import Stilt.Staging.Arms
 import Stilt.Staging.ReflectExamples
 import Stilt.Staging.WalkEnds
 import Stilt.Staging.ExactImpls
+import Stilt.Staging.UnseenExamples
 
 /-!
 # Macros, staging and reflection
@@ -37,6 +42,11 @@ The model of chapter 16 of the Reference, over the expressions and types of the 
   (`MetaNames`), `MetaEnds` that it always ends, one way, and `MetaBlind` that a run doesn't show the
   code it makes. `Cursor` reads the tokens of a part, `MetaUse` finds the macro of a use and orders
   the modules, and `FailedUses` is what follows from a use whose macro raised.
+* **Linking**: `Linking` proves that a program runs the same with the functions that it doesn't name
+  as without them, by the order on runs of `UnlessStuck`.
+* **In the grammar**: `Quotes` reads the four forms of a quote and proves that a use stands where one
+  form of code may, and `Annotations` that a staging annotation can be deleted, and written wherever
+  its form stands, all from the productions of the Reference.
 * **Staging**: `Static` says what is known at build time, `Folding` replaces a staged form with
   what it leaves, `Erasure` proves that the program does the same and `FoldTyped` that it keeps
   its type.
@@ -46,6 +56,11 @@ The model of chapter 16 of the Reference, over the expressions and types of the 
   and `TypeWalk` write the types and declarations of the calculus as those of the growth test, and
   `TypeWalkEnds` proves that the check ends on each of them. `ExactWalk` and `ExactImpls` are a rule
   on types that grow that refuses only a walk without end.
+* **What a build sees**: `Reflects` is which functions reflect on their parameters, from the uses that
+  bodies write, and `Unseen` proves that looking at each use where it is written is enough: no
+  instance that a run calls reads a type without a shape. `TypedUses`, `InstanceParts` and
+  `HeldInstances` are what an instance of a body names, holds and gives. `Queries` is what
+  `T.shape()` and `T.name()` name.
 
 `Whole` puts a macro's code into a `Stilt.Program`, and says what is assumed between the source
 and the calculus.
