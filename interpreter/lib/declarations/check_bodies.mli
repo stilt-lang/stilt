@@ -16,9 +16,9 @@ val outcome :
     checking it found an error, so that the later phases skip it
     (errors.phases). *)
 
-(** What a function's body raises into its own row: whether it raises, the
-    error type included, and its E0502 if the row lacks that raise. *)
 type raising = { raises : bool; reported : Diagnostic.t option }
+(** What a function's body raises into its own row: whether it raises, the error
+    type included, and its E0502 if the row lacks that raise. *)
 
 val check_fn :
   Env.t ->
@@ -33,10 +33,9 @@ val check_fn :
 (** A function's body, checked against its signature, what it raises, and its
     errors. [kept] is an E0502 for raising that an earlier check of the body
     found, which this one reports if it finds none
-    (errors.rows-that-lack-a-raise). In the
-    standard library, a hole body marks a native function
-    (declarations.native-items); anywhere else it is a hole of the function's
-    return type (declarations.typed-holes). *)
+    (errors.rows-that-lack-a-raise). In the standard library, a hole body marks
+    a native function (declarations.native-items); anywhere else it is a hole of
+    the function's return type (declarations.typed-holes). *)
 
 val foreign_fn : Hir.module_ -> Env.fn_sig -> Hir.fn_decl -> Tast.fn_def
 (** A foreign function, which C gives (c.foreign-functions): [Native], as the

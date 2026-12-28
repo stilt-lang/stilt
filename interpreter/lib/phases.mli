@@ -24,11 +24,11 @@ val check :
   Tast.program ->
   ((string * Ast.loc) * Diagnostic.t list) list * Diagnostic.t list
 (** The diagnostics of phases 2 and 3 for every body of the program, each with
-    its file and where it is known by, and the warnings of docs.duplicate-bodies,
-    whose tokens are counted in the text of each file that [text] gives. The standard
-    library's bodies are checked only if [std], and get no warnings: an
-    executable built with the library's trees checked them when it was built
-    (Driver.std_snapshot).
+    its file and where it is known by, and the warnings of
+    docs.duplicate-bodies, whose tokens are counted in the text of each file
+    that [text] gives. The standard library's bodies are checked only if [std],
+    and get no warnings: an executable built with the library's trees checked
+    them when it was built (Driver.std_snapshot).
 
     @raise Failure
       if [std] and the standard library has errors, which is a bug in it. *)
