@@ -199,19 +199,19 @@ impl Facts {
     /// fact gives `t` an upper bound from `u`'s and `u` a lower bound from `t`'s, and nothing to
     /// any other term. The fact itself is then dropped, unless it is one of those bounds.
     fn assume_bounds(&mut self, t: Term, u: Term, c: i128) {
-        let (Some(i), Some(j)) = (self.at(t), self.at(u)) else {
+        let (Some(row), Some(col)) = (self.at(t), self.at(u)) else {
             return;
         };
-        let upper = plus(c, self.bound(j, 0));
-        let lower = plus(self.bound(0, i), c);
-        if i != 0 {
-            self.m[2 * i] = self.m[2 * i].min(upper);
+        let upper = plus(c, self.bound(col, 0));
+        let lower = plus(self.bound(0, row), c);
+        if row != 0 {
+            self.m[2 * row] = self.m[2 * row].min(upper);
         }
-        if j != 0 {
-            self.m[2 * j + 1] = self.m[2 * j + 1].min(lower);
+        if col != 0 {
+            self.m[2 * col + 1] = self.m[2 * col + 1].min(lower);
         }
-        self.settle(i);
-        self.settle(j);
+        self.settle(row);
+        self.settle(col);
     }
 
     /// Closes the bounds of `terms[i]`, where only bounds are kept: a non-zero term steps past 0,
