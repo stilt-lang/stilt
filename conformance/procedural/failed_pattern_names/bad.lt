@@ -1,0 +1,9 @@
+use std.meta
+
+pub macro some(p: meta.Tokens) -> meta.Pattern / raise<meta.Error> {
+  raise meta.error(p.close, "no pattern")
+}
+
+pub macro regex(t: meta.Text) -> meta.Pattern / raise<meta.Error> {
+  raise meta.error(t.span(0, 1), "no pattern")
+}

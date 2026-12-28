@@ -117,13 +117,18 @@ impl<'a> Resolver<'a> {
     /// The name a variable is bound under in scope: its own for the user's, and with its mark
     /// for a template's, so that neither finds the other's (macros.hygiene). Each is made once.
     pub(in crate::lower) fn key(&self, n: &Ident) -> Name {
-        match self.mark_of(n.at) {
-            0 => n.name,
+        self.marked(n.name, self.mark_of(n.at))
+    }
+
+    /// The key of `name` with the mark `mark`, or of the user's `name` for 0.
+    pub(super) fn marked(&self, name: Name, mark: u32) -> Name {
+        match mark {
+            0 => name,
             mark => *self
                 .keys
                 .borrow_mut()
-                .entry((n.name, mark))
-                .or_insert_with(|| Name::from(format!("{}#{mark}", n.name))),
+                .entry((name, mark))
+                .or_insert_with(|| Name::from(format!("{name}#{mark}"))),
         }
     }
 

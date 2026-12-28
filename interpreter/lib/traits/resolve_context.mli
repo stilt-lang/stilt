@@ -388,5 +388,9 @@ val in_body : state -> file:string -> at:Hir.loc -> (unit -> 'a) -> 'a
 val fresh : ctx -> Hir.name -> Hir.var
 (** A new variable, which no other declaration has. *)
 
+val is_lower_identifier : string -> bool
+(** Whether a text is an identifier whose first letter is lowercase
+    (lexical.identifiers and lexical.case). *)
+
 val valid_module_path : string list -> bool
 (** Whether a module's path is a valid name (program.module-names). *)

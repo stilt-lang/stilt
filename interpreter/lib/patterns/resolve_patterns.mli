@@ -6,9 +6,10 @@ type binder = {
   mutable bound : (string * Hir.var) list;  (** Latest first. *)
   mutable broken : Sset.t;  (** Bound names whose uses have the error type. *)
   mutable partial : string list;
-      (** Names that only some alternatives of an or-pattern bind. They bind
-          nothing, but their uses have the error type unless the pattern binds
-          them elsewhere (patterns.or-patterns). *)
+      (** Names that bind nothing, but whose uses have the error type unless the
+          pattern binds them elsewhere: those that only some alternatives of an
+          or-pattern bind (patterns.or-patterns), and those that a failed use's
+          arguments write (macros.failed-uses). *)
   mutable failed : bool;
       (** Whether the pattern holds a failed use of a procedural macro, which
           binds nothing (macros.failed-uses). *)
@@ -27,8 +28,8 @@ val binder : unit -> binder
 
 val with_bound : ctx -> binder -> ctx
 (** The context with the names of [binder] in scope. After a failed use, a name
-    that names nothing there has the error type and is reported nowhere
-    (macros.failed-uses). *)
+    that names nothing there, or that the use's arguments write, has the error
+    type and is reported nowhere (macros.failed-uses). *)
 
 val bind : ctx -> binder -> Hir.name -> Hir.var
 (** Binds a name, unless the pattern already binds it, which is an error. A name

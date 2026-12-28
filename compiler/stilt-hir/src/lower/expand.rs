@@ -83,7 +83,8 @@ impl Resolver<'_> {
     }
 
     /// A use where a pattern stands. A failed use binds nothing, and marks the binder so that
-    /// the scope it opens takes a name that names nothing as the error type (macros.failed-uses).
+    /// the scope it opens takes a name that names nothing, or that the use's arguments write, as
+    /// the error type (macros.failed-uses).
     pub(super) fn macro_pat(
         &mut self,
         ctx: &Ctx,
@@ -101,6 +102,7 @@ impl Resolver<'_> {
                 Ok(made) => made,
                 Err(Unmade::Failed) => {
                     b.failed = true;
+                    b.partial.extend(this.bindable(&groups));
                     return None;
                 }
                 Err(Unmade::Error) => return None,
