@@ -231,7 +231,8 @@ def shapes : Module Unit :=
     ⟨"LIMIT", .const, true, ()⟩], [["std", "fs"]]⟩
 
 /-- The paragraph's examples: a record type and a module used as values, a trait used as a type,
-a type named as a bound and a constant where a type stands are E0212. A name of nothing is
+a type named as a bound and a constant where a type stands are E0212. So `let m = fs` after
+`use std.fs` is one, as a module is no value (program.one-value-namespace). A name of nothing is
 E0211. -/
 example :
     let at_ := judge [shapes] shapes ["x"]

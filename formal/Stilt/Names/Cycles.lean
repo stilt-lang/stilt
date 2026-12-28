@@ -209,9 +209,8 @@ theorem together_unique {m n k : M} (hm : Together dep k m) (hn : Together dep k
   fun _ => ⟨fun h => hn.symm.trans (hm.trans h), fun h => hm.symm.trans (hn.trans h)⟩
 
 /-- Each group of modules in a cycle has a `use` or a path of one of them that names
-another, or itself: the error always has a place (program.no-cycles).
-
-Missing from program.no-cycles: which of these places E0206 is at, the last one. -/
+another, or itself: the error always has a place (program.no-cycles). It is at the last of them
+(`cycle_place`). -/
 theorem cycle_has_place {m : M} (h : TransGen dep m m) :
     ∃ d, dep m d ∧ Together dep m d := by
   obtain ⟨d, e, rfl | h⟩ := first_step h

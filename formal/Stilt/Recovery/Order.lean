@@ -172,8 +172,8 @@ theorem lastPlace_isSome {l : List Place} (h : l ≠ []) : ∃ b, lastPlace l = 
 implementation meets them: the one in the file whose path sorts last, at the last position in
 that file (errors.several-places).
 
-Missing from errors.several-places: import cycles, constant cycles and overlapping impls, which
-are places here as the others are. -/
+Missing from errors.several-places: constant cycles and overlapping impls, which are places here as
+the others are. `Stilt.Names.CyclePlaces` has import cycles. -/
 theorem lastPlace_perm {l m : List Place} (h : ∀ a, a ∈ l ↔ a ∈ m) : lastPlace l = lastPlace m := by
   by_cases hl : l = []
   · subst hl

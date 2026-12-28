@@ -3,7 +3,7 @@ import Stilt.Programs.Running
 import Stilt.Programs.ErrorPlaces
 import Stilt.Programs.ManifestPlaces
 import Stilt.Programs.Results
-import Stilt.Programs.BodySize
+import Stilt.Programs.Duplicates
 import Stilt.Programs.Signatures
 
 /-!
@@ -24,5 +24,6 @@ its packages and their versions, and `Stilt.Recovery` what a program with errors
   (`Stilt.Programs.ManifestPlaces`).
 * **Docs pinned to signatures.** A signature's text changes exactly when something other than docs
   and bodies does (`Stilt.Programs.Signatures`).
-* **Duplicate bodies.** What the size of a body counts (`Stilt.Programs.BodySize`).
+* **Duplicate bodies.** What the size of a body counts (`Stilt.Programs.BodySize`), and which bodies
+  of a program are reported, each with the first that is the same (`Stilt.Programs.Duplicates`).
 -/

@@ -19,8 +19,8 @@ file proves what they buy together:
 - no local captures an import (`import_not_captured`, in `Stilt.Names.Uses`).
 
 What an item holds is a parameter `α`. The model stops at the item: `rest`, what a path has
-after it, is looked up among the item's members by type checking. It leaves out patterns,
-which name a variant through the type they match (patterns.variants-by-type).
+after it, is looked up among the item's members by type checking. A pattern names a variant
+through the type that it matches (`pattern_variant`, in `Stilt.Names.Patterns`).
 -/
 
 namespace Stilt.Names
@@ -226,8 +226,6 @@ inductive Binds (P : Modules α) (m : Module α) (s : Space) (x : String) : Top 
 Missing from declarations.unique-names: every place that declares names, but a module's
 namespaces.
 
-Missing from program.one-value-namespace: E0212, for `let m = fs` after `use std.fs`.
-
 Missing from program.prelude-names: E0210, and the error type that the name then has. -/
 structure Module.Ok (P : Modules α) (m : Module α) : Prop where
   unique : m.items.Pairwise (fun i j => ¬(i.name = j.name ∧ i.space = j.space))
@@ -415,10 +413,7 @@ declares and imports, wherever no local has it: no other item and no import capt
 one name, as `Eq` in a module with a variant `Eq` is still the trait where a trait is read
 (program.prelude-namespaces).
 
-Missing from program.contents: the list of the prelude's items, which is a parameter here.
-
-Missing from program.prelude-namespaces: a name that a member follows, which takes the type
-namespace first, and patterns. -/
+Missing from program.contents: the list of the prelude's items, which is a parameter here. -/
 theorem prelude_fixed {P : Modules α} {m : Module α} (hP : P.Ok) (hm : m ∈ P)
     {i : Item α} (hi : i ∈ P.items prelude) {locals : List String}
     (hl : i.space = .value → i.name ∉ locals) :

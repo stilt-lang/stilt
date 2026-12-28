@@ -31,20 +31,23 @@ structure Ref where
   deriving DecidableEq
 
 inductive Kind where
-  | fn | const | type | trait
+  | fn | macro | const | type | trait | effect
   deriving DecidableEq
 
 /-- The namespace of a module that an item is in (declarations.namespaces). -/
 def Kind.isType : Kind → Bool
-  | .type | .trait => true
-  | .fn | .const => false
+  | .type | .trait | .effect => true
+  | .fn | .macro | .const => false
 
-/-- A declaration of a module that has an address (edits.parts).
+/-- Whether an item's name is uppercase: a function's and a macro's are lowercase. -/
+def Kind.isUpper : Kind → Bool
+  | .fn | .macro => false
+  | .const | .type | .trait | .effect => true
 
-Missing from edits.parts: that the body of a declaration is a part too, which an address of
-`Stilt.Recovery.Splice` says. -/
+/-- A declaration of a module that has an address (edits.parts). The other parts are the bodies of
+these, which `Address.body` of `Stilt.Recovery.AddressText` names. -/
 inductive Decl where
-  /-- A function, a type, a trait or a constant at module level. -/
+  /-- A function, a macro, a type, a trait, an effect or a constant at module level. -/
   | item (k : Kind) (n : String)
   | test (n : String)
   /-- A function or a constant of an inherent impl of a type, which its home module alone may
@@ -58,7 +61,7 @@ inductive Decl where
 
 /-- What a declaration's path has after its module's name (edits.paths).
 
-Missing from edits.paths: the escapes of a test's name. -/
+`Seg.text` of `Stilt.Recovery.AddressText` writes each segment. -/
 def Decl.path : Decl → List Seg
   | .item _ n => [.name n]
   | .test n => [.test n]
@@ -66,10 +69,9 @@ def Decl.path : Decl → List Seg
   | .traitMember Tr m => [.name Tr, .name m]
   | .implMember Tr T m => [.name T.name, .name Tr.name, .name m]
 
-/-- The case of each name: a function's is lowercase, and a type's, a trait's and a constant's
-uppercase. A type that an impl writes may be primitive. -/
+/-- The case of each name (`Kind.isUpper`). A type that an impl writes may be primitive. -/
 def Decl.WellNamed : Decl → Prop
-  | .item k n => typeName n = (k != .fn)
+  | .item k n => typeName n = k.isUpper
   | .test _ => True
   | .inherent T _ => typeName T = true
   | .traitMember Tr _ => typeName Tr = true
@@ -139,13 +141,13 @@ structure Named (ds : List Decl) : Prop where
 
 /-- **The declarations that may share a path.** -/
 inductive Shares : Decl → Decl → Prop
-  /-- A type or a trait, and a constant of its name, in the other namespace. -/
-  | namespaces {k k' n} : k.isType = !k'.isType → k ≠ .fn → k' ≠ .fn →
+  /-- A type, a trait or an effect, and a constant of its name, in the other namespace. -/
+  | namespaces {k k' n} : k.isType = !k'.isType → k.isUpper → k'.isUpper →
       Shares (.item k n) (.item k' n)
   /-- Two impls of one trait, for two type constructors of one name. -/
   | types {Tr T T' m} : T ≠ T' → T.name = T'.name →
       Shares (.implMember Tr T m) (.implMember Tr T' m)
-  /-- Impls of two traits of one name. The paragraph doesn't list them. -/
+  /-- Impls of two traits of one name. -/
   | traits {Tr Tr' T T' m} : Tr ≠ Tr' → Tr.name = Tr'.name → T.name = T'.name →
       Shares (.implMember Tr T m) (.implMember Tr' T' m)
 
@@ -187,7 +189,8 @@ theorem two_parts {ds : List Decl} (h : Named ds) {a b : Decl} (hab : [a, b].Sub
       subst hp
       simp only [Clash, and_true] at hc
       simp only [Decl.WellNamed] at wa wb
-      cases k <;> cases k' <;> simp_all [Kind.isType] <;> exact .namespaces rfl (by simp) (by simp)
+      cases k <;> cases k' <;> simp_all [Kind.isType, Kind.isUpper] <;>
+        exact .namespaces rfl rfl rfl
   | test n =>
     cases b <;> simp only [Decl.path, List.cons.injEq, reduceCtorEq, and_true, false_and,
       Seg.test.injEq] at hp

@@ -13,8 +13,8 @@ added impl that makes a call ambiguous (`ambiguous_impl`), an added function tha
 of a trait that a dependent implements (`clashing_member`), one without `self` that takes the calls
 of a field (`plain_beside_field`), and a method that takes a query of `std.meta` (`taken_query`).
 Each is an error in the caller, as `same_meaning` proves of them all, so each condition of
-`compatible` is needed. A bound test is the exception: it asks what the version has
-(`bound_test`).
+`compatible` is needed. A bound test isn't: it asks what the version has, and goes on without an
+error (`bound_test`).
 
 The changes that would give a caller's code another meaning need a new major version: a type added
 beside a constant of its name (`shadowed_constant`), a method beside a field of its name, from an

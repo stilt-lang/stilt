@@ -187,10 +187,8 @@ theorem known_iff {P : Modules α} {m : Module α} (hu : ∀ u ∈ m.uses, u ≠
   · split at this <;> cases this
 
 /-- A bare name is an item of its own module or of the prelude: an item of any other module
-is written through a module that `use` binds (program.qualified-names).
-
-Missing from program.qualified-names: patterns, which name a variant through the type that
-they match. -/
+is written through a module that `use` binds (program.qualified-names). A pattern names a
+variant through the type that it matches (`pattern_variant`). -/
 theorem qualified {P : Modules α} {m : Module α} {locals : List String} {s : Space}
     {x : String} {home : ModName} {i : Item α} {rest : List String}
     (h : resolve P m locals s [x] = .item home i rest) : home = m.name ∨ home = prelude := by

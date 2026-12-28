@@ -9,7 +9,8 @@ for ever, nor the other way. The bodies may call each other, themselves, or any 
 
 The order of the arguments matters (`needs_order`), and so does that the bodies are the same
 (`needs_same`). The language is of pure functions on integers: effects, `inout` parameters and
-the `try` that marks the call are left out.
+the `try` that marks the call are left out. `Stilt.Names.FixedFacts` has the facts that are
+inferred of the functions, which are why the bodies must not name the later function.
 -/
 
 namespace Stilt.Names.Fixes
@@ -137,8 +138,8 @@ theorem before_fix (hne : first ≠ later) (same : P first = P later) {env : Lis
 /-- The fix of W0302 changes no value that a program computes, and no expression that has none:
 the later function is the call of the first (docs.duplicate-body-fix).
 
-Missing from docs.duplicate-body-fix: when the fix is offered, that the call resolves and marks
-what it must, and effects. -/
+Missing from docs.duplicate-body-fix: that the call resolves, has a type and marks what it must,
+and the effects of a row. -/
 theorem fixed_same (hne : first ≠ later) (same : P first = P later) (env : List Int) (e : Expr)
     (v : Int) : Gives (fixed P later first) env e v ↔ Gives P env e v :=
   ⟨before_fix hne same, after_fix hne same⟩

@@ -3,7 +3,7 @@ import Stilt.Names.Scope
 import Stilt.Names.Uses
 import Stilt.Names.Stable
 import Stilt.Names.ScopeExamples
-import Stilt.Names.Cycles
+import Stilt.Names.CyclePlaces
 import Stilt.Names.Signatures
 import Stilt.Names.Tiers
 import Stilt.Names.Sorted
@@ -33,7 +33,7 @@ import Stilt.Names.Pins
 import Stilt.Names.Copies
 import Stilt.Names.Impls
 import Stilt.Names.Methods
-import Stilt.Names.Places
+import Stilt.Names.Patterns
 import Stilt.Names.Rows
 import Stilt.Names.RowNames
 import Stilt.Names.Written
@@ -46,7 +46,7 @@ import Stilt.Names.Streams
 import Stilt.Names.Statuses
 import Stilt.Names.Arrives
 import Stilt.Names.Manifests
-import Stilt.Names.Fixes
+import Stilt.Names.FixedFacts
 import Stilt.Names.Reasons
 import Stilt.Names.Unseen
 import Stilt.Catches
@@ -65,7 +65,7 @@ file here runs a Stilt program.
   what must be qualified), `Stable` (an added item changes no other module's names, under
   two conditions, and why each is needed), `Unseen` (what a module keeps private changes no
   path of another), `Signatures` (E0214), `Places` (which error a name gives where it doesn't
-  fit).
+  fit), `Patterns` (a pattern names a variant through the type that it matches).
 - **Traits.** `Impls` (the orphan rule makes one impl for a type enough to check module by
   module), `Methods` (what a call names, that it has one candidate, and that no private trait
   changes it).
@@ -73,7 +73,8 @@ file here runs a Stilt program.
   beside a guard), `Rows` (which function type a row belongs to), `RowNames` (the names in a
   row, and rows that meet), `Repeats` (names given twice, limits as sets, reports made once).
 - **Checking.** `Cycles` (modules without a cycle are checked in any order that they allow,
-  with one result), `Tiers` (a module's tier is the least that allows what it uses).
+  with one result), `CyclePlaces` (each group of modules in a cycle has one error, at one place),
+  `Tiers` (a module's tier is the least that allows what it uses).
 - **Running.** `Tests` (the order and results of tests), `Broken`, `Bodies` and `Meets` (a
   program with errors: what its run does, which bodies an error is in, and that the others mean
   what they would without it), `Report` (a panic's report, read back), `Located` (its line and
@@ -91,8 +92,9 @@ file here runs a Stilt program.
   the names that a new major version would take over), `Needed` (what each new major version is
   for), `Same` and `Outside` (when an API is the same, and what is in none), `Releases`,
   `History` and `Published` (versions one after another, and those of a repository).
-- **Docs and warnings.** `Pins` (`docs.lock` and stale docs), `Copies` and `Fixes` (duplicate
-  bodies, and that the fix keeps every value), `Reasons` (a catch-all that forgets its error).
+- **Docs and warnings.** `Pins` (`docs.lock` and stale docs), `Copies`, `Fixes` and `FixedFacts`
+  (duplicate bodies, and that the fix keeps every value and every fact), `Reasons` (a catch-all
+  that forgets its error).
   `Stilt.Catches`, of the calculus, has the `try` that catches nothing.
 
 What the two chapters say of files, repositories, commands and reports is outside the

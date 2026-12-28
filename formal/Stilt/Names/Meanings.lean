@@ -207,15 +207,16 @@ theorem query_same {A B : Package S} (hB : B.Ok) (h : A.api.change B.api ≠ .ma
     rw [hm, Bool.not_true, taken] at this
     cases this
 
-/-- **What needs no new major version changes the meaning of no code**
+/-- **What needs no new major version leaves a caller's names and calls their meaning**
 (versions.minor-changes-that-break): against such a version, each path of a caller that names an
 item names the one that it did, each call that runs something runs what it did, and no query of
 `std.meta` becomes a call of a function. So where the caller doesn't check, that is an error, and
 what checks runs as it did. `ho` is that no impl of the caller's clashes with a function of the
 version, which is an error too (E0308, traits.name-clashes).
 
-Missing from versions.minor-changes-that-break: impls that replace a structural one, and what
-`b.name!` names. -/
+Missing from versions.minor-changes-that-break: what `b.name!` names, and a written impl that
+replaces a structural one. The second does change what a caller's code does, without an error:
+`==` and a splice then run the impl. -/
 theorem same_meaning {A B : Package S} (hA : A.Ok) (hB : B.Ok)
     (h : A.api.change B.api ≠ .major) {c : Caller S} (hc : c.Checks A)
     (ho : ∀ o ∈ c.own, B.NoneSeen o.type o.method) :
