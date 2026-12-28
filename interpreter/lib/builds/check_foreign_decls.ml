@@ -147,45 +147,58 @@ let passed (h : Hir.fn_decl) =
   in
   (List.map param h.params, Option.fold ~none:0 ~some:kind h.ret)
 
+(* What the declarations of one symbol in one package are compared by. *)
+type declared = {
+  key : int * string;  (** the package and the symbol *)
+  written : bool;  (** whether a string gives the symbol *)
+  at : string * loc;
+  types : int list * int;
+}
+
+(* A foreign function with no error of its own. *)
+let declared env hir (src : Program.source) (f : fn_decl) =
+  match resolved hir src.file f.name.desc with
+  | Some h when alone env hir src f = [] ->
+      let written, symbol, loc =
+        match f.symbol with
+        | Some s -> (true, s.desc, s.loc)
+        | None -> (false, f.name.desc, f.name.loc)
+      in
+      let key = (src.package, symbol) and at = (src.file, loc) in
+      Some { key; written; at; types = passed h }
+  | _ -> None
+
 (* c.foreign-symbols: each foreign function that disagrees with the first of its
-   package with its symbol, when a string gives the symbol of either. *)
+   package with its symbol, when a string gives the symbol in any of them. *)
 let disagreeing env packages reads hir =
-  let firsts = Hashtbl.create 16 in
-  let against package (src : Program.source) (f : fn_decl) =
-    match resolved hir src.file f.name.desc with
-    | Some h when alone env hir src f = [] ->
-        let written = Option.is_some f.symbol in
-        let symbol, loc =
-          match f.symbol with
-          | Some s -> (s.desc, s.loc)
-          | None -> (f.name.desc, f.name.loc)
-        in
-        let own = (written, passed h) in
-        let first_written, first =
-          match Hashtbl.find_opt firsts (package, symbol) with
-          | Some first -> first
-          | None ->
-              Hashtbl.replace firsts (package, symbol) own;
-              own
-        in
-        if (written || first_written) && first <> passed h then
-          Some
-            (Diagnostic.at ~file:src.file Code.e0354 loc
-               (Printf.sprintf
-                  "another declaration of the C function `%s` in this package \
-                   has other types"
-                  symbol))
-        else None
-    | _ -> None
+  let all =
+    List.map
+      (fun ((src : Program.source), tree) ->
+        let path = String.concat "." (Program.local_path packages src) in
+        ( (src.package, path),
+          List.filter_map (declared env hir src) (foreign tree) ))
+      reads
+    |> List.stable_sort (fun (a, _) (b, _) -> compare a b)
+    |> List.concat_map snd
   in
-  List.map
-    (fun ((src : Program.source), tree) ->
-      let path = String.concat "." (Program.local_path packages src) in
-      ((src.package, path), (src, foreign tree)))
-    reads
-  |> List.stable_sort (fun (a, _) (b, _) -> compare a b)
-  |> List.concat_map (fun ((package, _), (src, fns)) ->
-      List.filter_map (against package src) fns)
+  let firsts = Hashtbl.create 16 and given = Hashtbl.create 16 in
+  List.iter
+    (fun d ->
+      if not (Hashtbl.mem firsts d.key) then Hashtbl.add firsts d.key d.types;
+      if d.written then Hashtbl.replace given d.key ())
+    all;
+  let error d =
+    if Hashtbl.mem given d.key && Hashtbl.find firsts d.key <> d.types then
+      let file, loc = d.at in
+      Some
+        (Diagnostic.at ~file Code.e0354 loc
+           (Printf.sprintf
+              "another declaration of the C function `%s` in this package has \
+               other types"
+              (snd d.key)))
+    else None
+  in
+  List.filter_map error all
 
 let check env packages reads hir =
   List.concat_map

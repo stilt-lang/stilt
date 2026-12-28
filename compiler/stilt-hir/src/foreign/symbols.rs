@@ -1,8 +1,8 @@
 //! The C symbols of a program's foreign functions (c.foreign-symbols): E0354 at a string that no
-//! function of C has as its name, and at a declaration whose types disagree with those of another
+//! function of C has as its name, and at a declaration whose types disagree with those of the first
 //! of its package with the same symbol.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use stilt_db::{Db, Program, SourceFile};
 use stilt_diag::{Diagnostic, codes};
@@ -80,7 +80,7 @@ pub(super) fn declared(f: &ast::Fn, decl: Option<&FnDecl>) -> Option<Declared> {
 }
 
 /// c.foreign-symbols: each foreign function that disagrees with the first of its package with its
-/// symbol, in the order of c.library-header, when a string gives the symbol of either.
+/// symbol, in the order of c.library-header, when a string gives the symbol in any of them.
 #[salsa::tracked(returns(ref))]
 pub fn symbol_errors(db: &dyn Db, program: Program) -> Vec<(SourceFile, Diagnostic)> {
     let mut keyed = Vec::new();
@@ -92,15 +92,18 @@ pub fn symbol_errors(db: &dyn Db, program: Program) -> Vec<(SourceFile, Diagnost
         }
     }
     keyed.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.as_str().cmp(b.1.as_str())));
+    let given: HashSet<(usize, &str)> = (keyed.iter())
+        .flat_map(|(package, _, _, symbols)| symbols.iter().map(move |d| (*package, d)))
+        .filter(|(_, d)| d.written)
+        .map(|(package, d)| (package, d.symbol.as_str()))
+        .collect();
     let mut firsts: HashMap<(usize, &str), (&Declared, &str)> = HashMap::new();
     let mut found = Vec::new();
     for (package, path, file, symbols) in &keyed {
         for d in *symbols {
             let key = (*package, d.symbol.as_str());
             let (first, module) = *firsts.entry(key).or_insert((d, path.as_str()));
-            if (first.written || d.written)
-                && (&first.params, first.result) != (&d.params, d.result)
-            {
+            if given.contains(&key) && (&first.params, first.result) != (&d.params, d.result) {
                 let other = if module == path.as_str() || module.is_empty() {
                     first.name.clone()
                 } else {

@@ -646,7 +646,7 @@ extern fn sdl_init(flags: u32) -> i32 = "SDL_Init"
 fn main() {}
 ```
 
-A string that isn't a C name, such as `"sdl-init"`, is E0354, *wrong C symbol*. So are two declarations of one symbol in a package whose types disagree.
+A string that isn't a C name, such as `"sdl-init"`, is E0354, *wrong C symbol*. So are two declarations of one symbol in a package whose types disagree, when any of its declarations there gives that symbol as a string.
 
 **Unsafe operations.** Some operations are **unsafe**, such as calling a foreign function or reading through a `c.Ptr`. Each one must stand inside an `unsafe because "reason" { … }` block, or it is E0436, *unsafe operation outside `unsafe`*. A reason that is blank or interpolates is E0437, *`unsafe` with no reason* ([Unsafe code](../../reference/20-builds.md#unsafe-code)):
 

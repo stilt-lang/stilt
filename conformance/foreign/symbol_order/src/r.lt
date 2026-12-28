@@ -1,0 +1,5 @@
+extern fn given_last(n: i32) -> i32 = "string_last"
+
+extern fn string_first(n: i64) -> i64 //~ ERROR E0354
+
+extern fn given_wide(n: i32) -> i32 = "wide_first" //~ ERROR E0354
