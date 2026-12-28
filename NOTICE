@@ -48,3 +48,9 @@ Rosetta Code (https://rosettacode.org), are written in Stilt from the tasks'
 statements, with the outputs those statements give. No solution published on
 Rosetta Code, whose content is under the GNU Free Documentation License 1.3, is
 copied into them, and they are distributed under the licenses of the code.
+
+The files zlib.h and zconf.h of compiler/stilt-cli/tests/headers/zlib/ are those of
+zlib 1.3.1, https://zlib.net, unchanged since zlib's own configure script, and
+the tests of `stilt new --header` read them. Copyright (C) 1995-2024 Jean-loup
+Gailly and Mark Adler. They are distributed under the zlib license, which the
+first comment of zlib.h gives.

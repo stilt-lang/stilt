@@ -17,7 +17,8 @@ what a command does, reads or prints:
   edits.fixes-as-edits repl.sessions repl.inputs repl.prompt-and-end repl.no-one-shot-evaluation
   builds.release-builds builds.what-it-refuses builds.finding-clang builds.another-compiler
   builds.profiles builds.profile-form builds.performance-report c.static-library c.shared-library
-  c.exported-fact c.build-targets wasm.target
+  c.exported-fact c.build-targets c.package-from-header c.header-files c.header-declarations
+  c.header-names wasm.target
 
 what the system, the network or another program does:
   packages.fetching std.io-errors std.fs std.directories std.cli std.clock std.process-starting

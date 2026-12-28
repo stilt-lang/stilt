@@ -86,7 +86,7 @@ Without a way to call C, every library would have to be written again in Stilt o
 - a buffer lent for one call;
 - a block that says why the call is sound.
 
-The alternative is importing only functions of numbers, the mirror of exports. Almost no C library is usable without pointers and strings. Headers imported through libclang, callbacks from C, structs passed by value and variadic functions are rejected too, since each needs rules that differ by target or a kind of type that this bridge avoids.
+The alternative is importing only functions of numbers, the mirror of exports. Almost no C library is usable without pointers and strings. Callbacks from C, structs passed by value and variadic functions are rejected too, since each needs rules that differ by target or a kind of type that this bridge avoids. So is a header that every check reads, since every user of the package would then need the header and a C compiler. `stilt new --header` reads one once instead ([Packages that call C](#packages-that-call-c)).
 
 A foreign function can give its C symbol as a string ([c.foreign-symbols](../20-builds.md#c.foreign-symbols)), because expat, SDL and many others name their functions in upper case, which Stilt keeps for types, variants and constants. An attribute, as Rust's `#[link_name]`, would be the language's only one. A string after `=` stands where a function's definition stands, and this one's definition is in C. Declarations of one symbol may share it with other types of address, since C passes every address alike. Where the numbers differ, one of the declarations is wrong, so E0354 reports it. It doesn't compare the declarations that only names give, because earlier releases accepted them ([versions.programs-kept](../21-versions.md#versions.programs-kept)), or those of two packages, because a program that depends on both could change neither.
 
@@ -124,6 +124,14 @@ A foreign call can break memory safety and every promise of `without`, so it sta
 A dependency whose own code holds an `unsafe` block needs the grant `unsafe` ([c.granting-unsafe](../20-builds.md#c.granting-unsafe)), so no dependency runs C code that its user didn't grant. `io` doesn't grant it. `io` says what a package may reach, while `unsafe` says that the package's code steps outside the checks.
 
 A package names the C libraries it needs in its manifest ([c.linking](../20-builds.md#c.linking)). Every command looks for them ([c.finding-libraries](../20-builds.md#c.finding-libraries)), and the program loads them when it starts ([c.loading-libraries](../20-builds.md#c.loading-libraries)). The alternative is linking each library into the executable, as `-lz` on the linker's command line does. A macOS executable built without the system's SDK names, for each symbol it imports, the library that defines it. The build can't tell which library that is without the SDK's stubs. Loading the libraries when the program starts finds every symbol as `run` does. So a program that links C libraries builds only for a host whose executables load shared libraries ([c.build-targets](../20-builds.md#c.build-targets)), and the C library of each target stays reachable from every program.
+
+`stilt new --header` writes a package's declarations from a C header ([c.package-from-header](../20-builds.md#c.package-from-header)). Declarations written by hand are long and easily wrong, and a wrong one is undefined behaviour that no check sees. The result is source, which a person reads, corrects and wraps, so the command runs once and nothing reads the header afterwards. The alternatives are these:
+
+- **An import that reads the header at each check**, as Zig's `@cImport` does. A package would mean something else on each machine, and no one would read the declarations it gives.
+- **Safe wrappers.** A header doesn't say who frees an address, how long it stays valid or whether it can be null, so the module declares only what C says, and a person writes the wrappers.
+- **Every header that `FILE` includes.** A package of zlib would declare the C library's functions too. The directory of `FILE` holds one library's headers, except where many libraries share it ([c.header-files](../20-builds.md#c.header-files)).
+- **Options for macros and directories**, as C compilers' `-D` and `-I`. A header of the author's own defines the macros and includes the library's by its path, and it can be kept beside the package.
+- **Leaving out silently what can't be declared.** A reader who looks for `sqlite3_exec` finds its name and the reason at the end of the module.
 
 ## Calls into C
 
