@@ -1555,17 +1555,7 @@ impl<T> List<T> {
   /// it was, unless `0 <= i < len`.
   /// ex: { var xs = [1, 2, 3]; xs.pop_at(0) == Some(1) && xs == [2, 3] }
   /// ex: { var xs = [1, 2]; xs.pop_at(2) == None && xs == [1, 2] }
-  pub fn pop_at(inout self, i: i64) -> Option<T> {
-    let x = self.get(i) else return None
-    // The tests before the accesses prove them, so `pop_at` can't panic.
-    var to = i
-    for j in i..self.len() {
-      if to >= 0 && to < self.len() && j >= 0 && j < self.len() { self[to] = self[j] }
-      to = j
-    }
-    let _ = self.pop()
-    Some(x)
-  }
+  pub fn pop_at(inout self, i: i64) -> Option<T> = ?
 
   /// Appends the elements of `other`.
   /// ex: { var xs = [1]; xs.extend([2, 3]); xs == [1, 2, 3] }

@@ -56,6 +56,11 @@ pub(super) fn list<'a>(m: &mut Machine<'a>, name: &str, values: &mut [Value<'a>]
             };
             Ok(edit(&mut values[0], |xs| xs.remove(at)))
         }
+        "pop_at" => {
+            let at = usize::try_from(index_of(values, 1)).ok();
+            let x = (at.filter(|&at| at < len)).map(|at| edit(&mut values[0], |xs| xs.remove(at)));
+            Ok(Value::option(x))
+        }
         "slice" => slice(values, len, size),
         "sorted_by" | "sorted_desc_by" => sorted(m, name == "sorted_desc_by", values),
         _ => unreachable!("the table names every native of `List`: {name}"),
