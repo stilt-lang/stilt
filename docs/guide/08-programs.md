@@ -345,7 +345,7 @@ fn main() / io {
 the battle begins
 ```
 
-The compiler reports only **root causes**, so that one mistake gives one diagnostic ([Root causes](../../reference/18-errors.md#root-causes)). A name that doesn't resolve, or an expression that doesn't type-check, gets the **error type**, which fits everywhere and causes no further error. A body is checked in phases, and a later phase runs only when the earlier ones found nothing in that body ([Bodies and phases](../../reference/18-errors.md#bodies-and-phases)). So the misspelled `prase_hp` below is the only error, and the missing `try` before `parse_hp(a)` is reported once the name is fixed:
+The compiler reports only **root causes**, so that most mistakes give one diagnostic ([Root causes](../../reference/18-errors.md#root-causes)). A name that doesn't resolve, or an expression that doesn't type-check, gets the **error type**, which fits everywhere and causes no further error. A body is checked in phases, and a later phase runs only when the earlier ones found nothing in that body ([Bodies and phases](../../reference/18-errors.md#bodies-and-phases)). So the misspelled `prase_hp` below is the only error, and the missing `try` before `parse_hp(a)` is reported once the name is fixed:
 
 ```stilt E0211:5
 fn parse_hp(text: str) -> i64 / raise<str> { text.to_i64() else raise "not a number: {text}" }

@@ -192,17 +192,17 @@ Checked by: the tests of the `property` object, whose fields the conformance run
 <a id="edits.parts"></a>
 A **part** is a declaration of a module, or the body of one. The declarations are these:
 
-- the functions, types, traits, constants and tests at module level;
+- the functions, types, traits, effects, constants, macros and tests at module level;
 - the functions and constants of inherent impls;
-- the methods that traits declare;
-- the methods of trait impls.
+- the methods and constants that traits declare;
+- the methods and constants of trait impls.
 
 A `use` declaration, a module header and an `impl` block as a whole are not parts. A declaration that doesn't exist has no address. A file's imports and header change, and a declaration is added, by writing the file.
 
 Checked by: the toolchain's tests of `show --json` on each kind of declaration and body (`compiler/stilt-cli/tests/edits.rs`).
 
 <a id="edits.bodies"></a>
-The body of a function is its block, or its `= ?` ([declarations.typed-holes](10-declarations.md#declarations.typed-holes)). The body of a test is its block, and the body of a constant is its initializer, the expression after its `=`. These are the bodies of [errors.phases](18-errors.md#errors.phases), except doc examples and properties, which belong to their declaration. Types, traits, and a trait's method without a default body have no body.
+The body of a function or a macro is its block, or its `= ?` ([declarations.typed-holes](10-declarations.md#declarations.typed-holes)). The body of a test is its block, and the body of a constant is its initializer, the expression after its `=`. These are the bodies of [errors.phases](18-errors.md#errors.phases), except doc examples and properties, which belong to their declaration. Types, traits, effects, and a member that a trait declares without a default have no body.
 
 Checked by: the toolchain's tests of `show --json` on each kind of body (`compiler/stilt-cli/tests/edits.rs`).
 
@@ -216,13 +216,15 @@ A declaration's **path** is its module's name ([program.module-names](04-program
 
 | Declaration | Followed by | Example |
 | --- | --- | --- |
-| A function, type, trait or constant at module level | `.name` | `main.totals`, `orders.Order` |
+| A function, type, trait, effect, constant or macro at module level | `.name` | `main.totals`, `orders.Order` |
 | A test | `.` and its name as a string literal, quoted and escaped as `parse --sexp` prints strings ([syntax.tree-form](03-syntax.md#syntax.tree-form)) | `main."parses a line"` |
 | A function or constant of an inherent impl of the type `T` | `.T.name` | `main.Point.norm`, `main.Stack.LIMIT` |
-| A method that the trait `Tr` declares, with a default body or without one | `.Tr.name` | `main.Shape.area` |
-| A method of the impl of the trait `Tr` for the type constructor `T` | `.T.Tr.name` | `main.Point.Show.show` |
+| A method or constant that the trait `Tr` declares, with a default or without one | `.Tr.name` | `main.Shape.area` |
+| A method or constant of the impl of the trait `Tr` for the type constructor `T` | `.T.Tr.name` | `main.Point.Show.show` |
 
 `T` and `Tr` are the last names of the type constructor and the trait as the impl writes them, without a module's path. So `impl Pretty for orders.Order` in the module `pretty` gives `pretty.Order.Pretty.pretty`.
+
+A declaration of a module whose name is invalid (E0200, [program.module-names](04-programs.md#program.module-names)) has no path, and no command finds it. The addresses in its diagnostics have the file's path in the place of the module's name, as `Util.lt.f` for the function `f` of `Util.lt`, only to say where they are.
 
 Checked by: the toolchain's tests of paths: every kind of declaration, a test name that needs escapes, and the impls of other modules' types and of primitive types (`compiler/stilt-cli/tests/edits.rs`).
 
@@ -240,7 +242,7 @@ Checked by: the toolchain's tests of body addresses (`compiler/stilt-cli/tests/e
 A path names at most one declaration. Names are unique in each namespace of a module ([declarations.unique-names](10-declarations.md#declarations.unique-names)), across the inherent blocks of a type ([traits.inherent-names](11-traits.md#traits.inherent-names)) and among a module's tests ([program.test-declarations](04-programs.md#program.test-declarations)). A trait has at most one impl per type constructor ([traits.coherence](11-traits.md#traits.coherence)). There are three exceptions:
 
 - a type or a trait and a constant of one name, which live in different namespaces ([declarations.namespaces](10-declarations.md#declarations.namespaces));
-- two impls of one trait in one module, for type constructors of one name from different modules;
+- two impls in one module whose traits have one name and whose type constructors have one name, where the two traits or the two type constructors come from different modules;
 - two declarations that break one of those rules, in a program with that error.
 
 Given a path that names two declarations, `stilt show` shows each of them, with its hash. An edit whose hash neither has is refused with an E0703 that shows both. An edit addressed by such a path applies to the one whose hash the address gives ([edits.hash](#edits.hash)), so the fix of a duplicate name can rename either declaration. The address is ambiguous only when both declarations have that hash, and an edit addressed by it is refused with E0702 ([edits.refusals](#edits.refusals)).
@@ -315,7 +317,7 @@ An edit is **refused**, with one of these codes, when it:
 | E0702, *ambiguous address* | names two parts ([edits.one-part-per-path](#edits.one-part-per-path)) |
 | E0703, *stale address* | carries a hash other than the part's current hash, since the part has changed since its author read it |
 | E0704, *edit that doesn't parse as its part* | has a text that doesn't parse as the part ([edits.new-text](#edits.new-text)) |
-| E0705, *overlapping edits* | overlaps another edit: both address one part, or one addresses a declaration and the other its body |
+| E0705, *overlapping edits* | overlaps another edit: both address one part, or one addresses a part inside the other's, as a declaration and its body, or a trait and one of its methods, do |
 
 The registry checks refusals under `refusal` ([errors.registry-phases](18-errors.md#errors.registry-phases)), before the program. Each comes with no diagnostic of the program, which none of them changes.
 
@@ -332,7 +334,7 @@ An edit replaces the part's source text with the new text, written as `stilt fmt
 Checked by: the toolchain's tests of writing, the bytes outside an edited part unchanged in a file that isn't canonical (`compiler/stilt-cli/tests/edit_apply.rs`).
 
 <a id="edits.concurrent-edits"></a>
-Between checking an edit's hash and writing its file, no other command writes the file. So of two commands that edit one part from one hash, one applies, and the other is refused with E0703.
+Between checking an edit's hash and writing its file, no other command writes the file. So of two commands that edit one part from one hash, one goes first, and the other finds the part as the first left it. The second is refused with E0703 when the first gave the part another canonical text, and with E0701 when the first renamed its declaration. It applies when the first left the part's canonical text as it was.
 
 Checked by: the toolchain's tests of two processes editing one part from one hash, of which exactly one applies (`compiler/stilt-cli/tests/edit_apply.rs`).
 
@@ -393,7 +395,7 @@ An input is checked in the scope of the session's module, `main` when the sessio
 Checked by: the toolchain's tests of sessions (`compiler/stilt-cli/tests/repl.rs`).
 
 <a id="repl.inputs"></a>
-Each line of standard input, without the spaces around it, is an **input**, numbered from 1 in the order read. An empty line is skipped. An input that starts with `:` is a command. `:module NAME` is the only command, and any other is refused with a message. Any other input must be one statement ([syntax.statements](03-syntax.md#syntax.statements)), with no separator after it but `;`, and the statement must be an expression or a `let`:
+Each line of standard input that holds more than spaces is an **input**, without the spaces around it. The inputs are numbered from 1 in the order read, and an empty line takes no number. An input that starts with `:` is a command, which takes a number as any other does. `:module NAME` is the only command, and any other is refused with a message. Any other input must be one statement ([syntax.statements](03-syntax.md#syntax.statements)), with no separator after it but `;`, and the statement must be an expression or a `let`:
 
 - **Declarations.** An input that parses as the declarations of a file is refused with a message. Declarations stay in the program's files, where the session reads them ([repl.program-edits](#repl.program-edits)).
 - **Other statements.** A `var`, an assignment or an `assert` is refused with a message.

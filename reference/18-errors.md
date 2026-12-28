@@ -5,9 +5,13 @@ This chapter says which diagnostics an implementation reports for a program with
 ## Root causes
 
 <a id="errors.root-causes"></a>
-An implementation reports only **root-cause** diagnostics: those that no other diagnostic caused. The rules of this chapter decide which diagnostics those are. Under them, one mistake gives one diagnostic, the same in every implementation, and mistakes that don't depend on each other are each reported.
+An implementation reports only **root-cause** diagnostics: those that no other diagnostic caused. The rules of this chapter decide which diagnostics those are, the same in every implementation. Under them, most mistakes give one diagnostic, and mistakes that don't depend on each other are each reported. There are three exceptions:
 
-Tests: [checking/impl_that_an_error_keeps_out.lt](../conformance/checking/impl_that_an_error_keeps_out.lt), [checking/operator_error_once.lt](../conformance/checking/operator_error_once.lt), [checking/raise_missing_from_a_row.lt](../conformance/checking/raise_missing_from_a_row.lt), [checking/raise_missing_with_other_mistakes.lt](../conformance/checking/raise_missing_with_other_mistakes.lt), [records/bound_without_rest.lt](../conformance/records/bound_without_rest.lt), [records/closed_bound_read_as_open.lt](../conformance/records/closed_bound_read_as_open.lt), [types/error_type_cascades.lt](../conformance/types/error_type_cascades.lt), [types/independent_errors.lt](../conformance/types/independent_errors.lt), [variadics/misplaced_pack_named_bare.lt](../conformance/variadics/misplaced_pack_named_bare.lt), [views/view_types_in_signatures.lt](../conformance/views/view_types_in_signatures.lt).
+- **Written names and types are trusted.** A mistake in one gives a diagnostic wherever the code disagrees with it, unless a rule of this chapter finds its cause in the declaration, as [errors.rows-that-lack-a-raise](#errors.rows-that-lack-a-raise) does. So a declaration with a misspelled name can give one diagnostic in each body that uses the right name, and a parameter with a wrong type one at each call.
+- **A body with an error has no implicit effects** ([facts.bodies-with-errors](15-facts.md#facts.bodies-with-errors)). So a mistake in one body can hide an E0204 in the bodies that call it, until it is corrected.
+- **A method with a lexical error or a bracket too many**, in a trait or an impl, hides the members after it ([errors.broken-blocks](#errors.broken-blocks)). So the code that needs one of them can have a diagnostic too.
+
+Tests: [checking/brace_left_out_in_a_method.lt](../conformance/checking/brace_left_out_in_a_method.lt), [checking/impl_that_an_error_keeps_out.lt](../conformance/checking/impl_that_an_error_keeps_out.lt), [checking/operator_error_once.lt](../conformance/checking/operator_error_once.lt), [checking/raise_missing_from_a_row.lt](../conformance/checking/raise_missing_from_a_row.lt), [checking/raise_missing_with_other_mistakes.lt](../conformance/checking/raise_missing_with_other_mistakes.lt), [checking/trusted_names_and_types.lt](../conformance/checking/trusted_names_and_types.lt), [implicit/body_error_no_effects](../conformance/implicit/body_error_no_effects/), [records/bound_without_rest.lt](../conformance/records/bound_without_rest.lt), [records/closed_bound_read_as_open.lt](../conformance/records/closed_bound_read_as_open.lt), [types/error_type_cascades.lt](../conformance/types/error_type_cascades.lt), [types/independent_errors.lt](../conformance/types/independent_errors.lt), [variadics/misplaced_pack_named_bare.lt](../conformance/variadics/misplaced_pack_named_bare.lt), [views/view_types_in_signatures.lt](../conformance/views/view_types_in_signatures.lt).
 
 ## Syntax errors
 
@@ -57,7 +61,7 @@ Tests: [program/misplaced_docs](../conformance/program/misplaced_docs/), [protoc
 A part that breaks ends early, at the first line that meets all of these conditions:
 
 - it starts in its first column with one of the words that begin a part, as a whole word, other than the words of other languages;
-- it comes after the line of the part's first token after its doc comments;
+- it comes after the line of the part's first token after its doc comments, or of its first token when the part holds only doc comments;
 - it is no earlier than the line on which the part breaks, and is after that line when the part breaks at a lexical error.
 
 Such a line counts when it lies in the part, even inside a bracket that the part leaves open. When a lexical error ends the part, it also counts anywhere after that error. Reading resumes at that line, or at the first of the doc comments that document the declaration on it ([program.doc-comments](04-programs.md#program.doc-comments)). The part ends just before. So a `}` left out costs one diagnostic, and the declarations after it are read.
@@ -152,9 +156,11 @@ A **body** is a function body, a test body, a doc example, a property or a const
 2. The analyses: marking and handling ([effects.marking](12-effects.md#effects.marking)), exhaustiveness ([patterns.non-exhaustive-matches](09-patterns.md#patterns.non-exhaustive-matches)), modes and exclusivity ([Modes and exclusivity](13-modes.md)) and implicit effects ([facts.without](15-facts.md#facts.without)). They all run, and all of their errors are reported.
 3. Warnings.
 
+A path in the body that stands for nothing because of an error elsewhere ([program.meeting-the-error-type](04-programs.md#program.meeting-the-error-type)) counts as an error of phase 1 in that body, though it gives no diagnostic. The other ways in which a body meets the error type don't count: a name in its declaration or in the header of its impl, a member that an error leaves out, and a declaration whose signature, type or fields hold the error type. The later phases check such a body, and nothing that they report arises from the error type.
+
 Errors outside bodies, in module headers, imports, declarations and impls, are all reported.
 
-Tests: [checking/phases.lt](../conformance/checking/phases.lt), [effects/phase_interplay.lt](../conformance/effects/phase_interplay.lt), [modes/inout_marks_in_phase_one.lt](../conformance/modes/inout_marks_in_phase_one.lt), [types/independent_errors.lt](../conformance/types/independent_errors.lt).
+Tests: [checking/phases.lt](../conformance/checking/phases.lt), [checking/phases_and_errors_elsewhere.lt](../conformance/checking/phases_and_errors_elsewhere.lt), [effects/phase_interplay.lt](../conformance/effects/phase_interplay.lt), [modes/inout_marks_in_phase_one.lt](../conformance/modes/inout_marks_in_phase_one.lt), [types/independent_errors.lt](../conformance/types/independent_errors.lt).
 
 <a id="errors.registry-phases"></a>
 The registry of codes, [`errors.toml`](errors.toml), gives each code the phase in which it is checked, and so decides when it is reported:
@@ -188,7 +194,7 @@ Tests: [checking/phase_one_by_form.lt](../conformance/checking/phase_one_by_form
 <a id="errors.undecided-types-last"></a>
 A type that a body leaves undecided (E0312, [types.undecided-types](07-types.md#types.undecided-types)) is an error of phase 1, reported only when phase 1 found no other error in the body.
 
-Tests: [declarations/hole_uninferred.lt](../conformance/declarations/hole_uninferred.lt), [expressions/undecided_types.lt](../conformance/expressions/undecided_types.lt), [traits/bound_argument_left_open.lt](../conformance/traits/bound_argument_left_open.lt).
+Tests: [checking/phases_and_errors_elsewhere.lt](../conformance/checking/phases_and_errors_elsewhere.lt), [declarations/hole_uninferred.lt](../conformance/declarations/hole_uninferred.lt), [expressions/undecided_types.lt](../conformance/expressions/undecided_types.lt), [traits/bound_argument_left_open.lt](../conformance/traits/bound_argument_left_open.lt).
 
 <a id="errors.warnings-with-errors"></a>
 A warning about a comment, such as W0001 ([lexical.commented-out-code](02-lexical.md#lexical.commented-out-code)), is reported even inside a body with errors. So is every warning outside the bodies. Neither is reported when it lies in a part with a syntax error ([errors.part-reports](#errors.part-reports)).

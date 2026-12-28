@@ -6,6 +6,8 @@ A program under work has mistakes most of the time, and its diagnostics are what
 
 An implementation reports only the diagnostics that no other diagnostic caused ([errors.root-causes](../18-errors.md#errors.root-causes)). Most compilers, rustc, GCC and Clang among them, suppress cascades each in their own way. Leaving that to each implementation is rejected: exact matching is fair only if every implementation suppresses the same diagnostics. So the rules that decide which ones are reported are part of the language.
 
+One mistake doesn't always give one diagnostic. A name or a type that a program writes is trusted, because nothing in the program says that it is the wrong one: `fn sun()` may be the mistake, or the calls of `sum` may be. A rule that guessed would hide real mistakes. In the other direction, a body with an error has no implicit effects ([facts.bodies-with-errors](../15-facts.md#facts.bodies-with-errors)), so an E0204 in its callers waits until it is corrected. Reporting what the broken body might do is rejected: it would be a guess too.
+
 ## Syntax errors
 
 Which errors are syntax errors is fixed ([errors.syntax-errors](../18-errors.md#errors.syntax-errors)), because a syntax error hides everything else in its part. A primitive type name used as a name is left to name resolution, so the declaration around it still parses and is checked.

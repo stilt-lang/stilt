@@ -1,0 +1,21 @@
+//~ rule: errors.root-causes
+
+// The first function was to be `sum`, and the parameter of the second an `i64`. Both are read as
+// they are written, so what disagrees with them is reported.
+fn sun() -> i64 { 1 }
+
+fn half(x: str) -> i64 { 1 }
+
+fn first() -> i64 {
+  sum() + //~ ERROR E0211
+    sum()
+}
+
+fn second() -> i64 { sum() } //~ ERROR E0211
+
+fn third() -> i64 {
+  half(1) + //~ ERROR E0311
+    half(2) //~ ERROR E0311
+}
+
+fn main() {}

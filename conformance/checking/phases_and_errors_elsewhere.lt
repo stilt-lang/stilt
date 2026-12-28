@@ -1,0 +1,34 @@
+//~ rule: errors.phases, errors.undecided-types-last, program.meeting-the-error-type
+
+type Broken = { a: i64,, b: i64 } //~ ERROR E0100
+
+type Holds = { a: Missing } //~ ERROR E0211
+
+// `Broken` is named in these bodies, which counts as an error of phase 1 in each. So the later
+// phases don't check them, and the type that `o` leaves undecided isn't reported.
+fn annotated() -> i64 {
+  let kept: Option<Broken> = None
+  let o = None
+  match true { true => 1 }
+}
+
+fn built() -> i64 {
+  let kept = Broken { a: 1, b: 2 }
+  match true { true => 1 }
+}
+
+// These bodies meet the error type through a declaration, so every phase checks them.
+fn declared(kept: Option<Broken>) -> i64 {
+  match true { true => 1 } //~ ERROR E0329
+}
+
+fn undecided(kept: Option<Broken>) {
+  let o = None //~ ERROR E0312
+}
+
+fn held(h: Holds) -> i64 {
+  let kept = h.a
+  match true { true => 1 } //~ ERROR E0329
+}
+
+fn main() {}
