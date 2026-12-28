@@ -126,13 +126,13 @@ Checked by: for the tolerance, which no conformance test can compare across plat
 These special values of `std.math`, and no others, are exact:
 
 - a NaN argument gives NaN, except as the next two items say;
-- `pow(x, 0.0)` and `pow(1.0, y)` are `1.0` for every `x` and `y`, NaN included;
+- `pow(x, ±0.0)` and `pow(1.0, y)` are `1.0` for every `x` and `y`, NaN included;
 - `hypot` of an infinity is `inf`, even beside a NaN;
 - `exp(-inf)` is `0.0` and `exp(inf)` is `inf`;
 - `log`, `log2` and `log10` of `±0.0` are `-inf`, of a negative value NaN, of `inf` `inf`, and of `1.0` `0.0`;
 - `sin`, `cos` and `tan` of an infinity are NaN, and `asin` and `acos` of a value beyond `±1` are NaN;
 - `sin`, `tan`, `asin`, `atan`, `sinh`, `tanh` and `cbrt` of `±0.0` are that zero, with its sign;
-- `cos(0.0)` and `exp(0.0)` are `1.0`.
+- `cos` and `exp` of `±0.0` are `1.0`.
 
 Tests: [std/math.lt](../conformance/std/math.lt).
 

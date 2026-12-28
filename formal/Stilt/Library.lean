@@ -52,6 +52,7 @@ import Stilt.Library.Lists.Values
 import Stilt.Library.Loops
 import Stilt.Library.Maps.Functions
 import Stilt.Library.Maps.Natives
+import Stilt.Library.Math
 import Stilt.Library.Net.Scopes
 import Stilt.Library.Options
 import Stilt.Library.Padding
