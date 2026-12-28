@@ -1,0 +1,25 @@
+//~ rule: errors.broken-blocks, errors.broken-parts
+
+// The second impl breaks inside its block, and the first is whole. So `unit`, a part of its own
+// in the broken block, keeps its `pub` and its signature: a member of an impl of a type's own
+// methods, whatever impl of a trait stands before it.
+trait Area {
+  fn area(self) -> f64
+}
+
+type Shape = | Circle(f64) | Square(f64)
+
+impl Area for Shape {
+  fn area(self) -> f64 { 1.0 }
+}
+
+impl Shape {
+  pub fn unit() -> Shape { Circle(1.0) }
+
+  pub fn broken( -> i64 { 1 } //~ ERROR E0100
+}
+
+fn main() / io {
+  let s: i64 = Shape.unit() //~ ERROR E0311
+  print("{s}")
+}
