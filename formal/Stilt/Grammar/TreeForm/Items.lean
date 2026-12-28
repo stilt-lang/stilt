@@ -105,7 +105,7 @@ def hasWord (k : Keyword) (is : List Item) : Bool := is.any (isLeaf (.keyword k)
 /-- The text of an item, if it is a name. -/
 def nameText : Item → Option Text
   | .leaf (.keyword .Self) _ => some Keyword.Self.text
-  | .leaf .lower a | .leaf .notWithout a | .leaf .upper a | .leaf .lowerColon a | .leaf .upperColon a => some (spell a.tok)
+  | .leaf .lower a | .leaf .pathStart a | .leaf .upper a | .leaf .lowerColon a | .leaf .upperColon a => some (spell a.tok)
   | _ => none
 
 /-- The names joined by dots that begin some items, and the items after them. -/

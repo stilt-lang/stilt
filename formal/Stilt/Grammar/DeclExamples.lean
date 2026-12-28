@@ -103,6 +103,21 @@ example : accepts (text% "module a\nwithout panic\nwithout alloc")
     ∧ accepts (text% "fn f<T>(t: T) where T: Show\nwithout panic {}")
     ∧ rejects (text% "fn f<T>(t: T)‸\nwhere T: Show {}") := by decide +kernel
 
+/-- After the comma of a function's `where`, a `without` that a `.` follows begins a bound, and any
+other begins the limit clause (syntax.contextual-keywords). The comma can be the last. -/
+example : accepts (text% "fn f() where C.I: Show, {}")
+    ∧ alike (text% "fn f() where C.I: Show, without panic {}")
+      (text% "fn f() where C.I: Show without panic {}")
+    ∧ accepts (text% "fn f() where C.I: Show, without.I: Show without panic {}")
+    ∧ rejects (text% "fn f() where C.I: Show, without ‸I: Show {}")
+    ∧ accepts (text% "pub extern fn f() where C.I: Show, without panic {}")
+    ∧ accepts (text% "trait T { fn f() where C.I: Show, without panic {} }") := by decide +kernel
+
+/-- An impl has no limit clause, so there a `without` is a name (syntax.contextual-keywords). -/
+example : accepts (text% "impl A where C.I: Show, {}")
+    ∧ accepts (text% "impl T for A where C.I: Show, without.I: Show {}")
+    ∧ rejects (text% "impl A where C.I: Show, without ‸panic {}") := by decide +kernel
+
 /-! ## Types -/
 
 /-- A `lower` type takes no arguments (syntax.lowercase-types). -/
@@ -116,6 +131,13 @@ example : accepts (text% "fn f(a: M<7>, b: A<T, -1>, c: F<true>, d: M<PRIME>, e:
 /-- Record types, open ones, and spreads (syntax.record-types-and-spreads). -/
 example : accepts (text% "fn f(a: { f: T }, b: { f: T, .. }, c: (..T, i64), d: fn(..T)) {}")
     ∧ rejects (text% "fn f(a: ‸..T) {}") := by decide +kernel
+
+/-- One comma comes before the `..` of an open record, and may come after the last field of a closed
+one (syntax.types, syntax.declarations). -/
+example : accepts (text% "fn f<T: { x: i64, .. }>(a: { x: i64, }) {}")
+    ∧ rejects (text% "fn f(a: { x: i64,‸, .. }) {}") ∧ rejects (text% "fn f<T: { x: i64,‸, .. }>() {}")
+    ∧ rejects (text% "fn f(a: { x: i64, ..‸, }) {}") ∧ rejects (text% "fn f(a: { ‸.. }) {}") := by
+  decide +kernel
 
 /-- A function type's generics are type parameters (syntax.polymorphic-function-types). -/
 example : accepts (text% "fn f(g: fn<T>(T) -> T) {}") ∧ rejects (text% "fn f(g: fn<‸e>()) {}") := by
@@ -181,10 +203,12 @@ example : alike (text% "fn f() { for i in 0..n + 1 { a } }")
 example : accepts (text% "fn f() { quote { $a } }") ∧ rejects (text% "fn f() { ‸$a }")
     ∧ accepts (text% "syntax m { ($x:expr) => $x }") := by decide +kernel
 
-/-- A head's `{` can be a pattern's or a type's, inside a `catch` arm or a closure
-(syntax.heads). -/
+/-- A head's `{` can be a pattern's or a type's, in a `catch` arm or a closure's parameters, and
+no record's or quote's (expressions.heads, syntax.heads). -/
 example : accepts (text% "fn f() { if try g() catch { x } => x == 1 { a } }")
     ∧ accepts (text% "fn f() { if h == |r: { x: i64 }| r.x { a } }")
-    ∧ rejects (text% "fn f() { if h == ‸{ x: 1 } { a } }") := by decide +kernel
+    ∧ rejects (text% "fn f() { if h == ‸{ x: 1 } { a } }")
+    ∧ rejects (text% "fn f() { if h == ‸quote { 1 } { a } }")
+    ∧ accepts (text% "fn f() { if h == (quote { 1 }) { a } }") := by decide +kernel
 
 end Stilt.Grammar.Examples

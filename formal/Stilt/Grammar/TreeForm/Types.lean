@@ -206,14 +206,14 @@ def impl (is : List Item) : Sx :=
   let gs := Sx.list (gs.getD [])
   if hasWord .for more then
     .tagged "impl-trait" ([gs, bound head] ++ of .type (afterLeaf (.keyword .for) more)
-      ++ of .whereClause is ++ members)
-  else .tagged "impl" ([gs, type head] ++ of .whereClause is ++ members)
+      ++ of .implWhere is ++ members)
+  else .tagged "impl" ([gs, type head] ++ of .implWhere is ++ members)
 where
   isMember : Item → Bool
     | .node .inherentMember _ | .node .implMember _ => true
     | _ => false
   isWhere : Item → Bool
-    | .node .whereClause _ => true
+    | .node .implWhere _ => true
     | _ => false
 
 /-- `pub`, then `extern`, around a declaration. -/

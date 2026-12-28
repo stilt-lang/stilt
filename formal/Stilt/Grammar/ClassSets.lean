@@ -16,8 +16,8 @@ def allClasses : List Class :=
   Punct.all.map .punct ++ Keyword.all.map .keyword ++ Contextual.all.map .word
     ++ Contextual.all.map .wordColon
     ++ [.recordBrace, .nameBrace, .firstHalf, .secondHalf, .spliceDollar, .spreadDollar,
-      .withoutBrace, .lower, .lowerColon, .upper, .upperColon, .wildcard, .int, .float, .str,
-      .strHead, .strMid, .strTail, .format, .doc, .strayDoc, .endOfFile]
+      .withoutBrace, .withoutDot, .lower, .lowerColon, .upper, .upperColon, .wildcard, .int, .float,
+      .str, .strHead, .strMid, .strTail, .format, .doc, .strayDoc, .endOfFile]
 
 /-- The class with a number. -/
 def classOf (i : Nat) : Option Class := allClasses.find? (·.index = i)

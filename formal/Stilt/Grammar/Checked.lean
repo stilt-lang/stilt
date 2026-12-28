@@ -34,6 +34,9 @@ def goesOn : Name → List Class
   (syntax.rows, syntax.function-type-limits). -/
   | .type => [.punct .slash]
   | .fnType => [.punct .slash, .withoutBrace]
+  /- After the comma of a `where` clause, a `without` that a `.` follows begins another bound, and
+  any other begins the limit clause (syntax.contextual-keywords). -/
+  | .whereClause => [.withoutDot]
   /- An `else` after the block of an `if` is its own (syntax.else-attachment). -/
   | .if => [.keyword .else]
   /- The operands of `try`, `raise` and `return`, and the bodies of a closure and of a `catch` arm,

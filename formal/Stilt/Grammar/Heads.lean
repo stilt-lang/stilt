@@ -7,7 +7,7 @@ import Stilt.Grammar.Viable
 
 A head is an expression that a block follows, such as the condition of an `if`.
 `head_braces` shows that no block, struct literal or record literal stands in one
-outside brackets: a `{` there is a pattern's, a type's or a quote's. `head_inside` shows
+outside brackets: a `{` there is a pattern's or a type's. `head_inside` shows
 that brackets in a head hold whole expressions again.
 -/
 
@@ -40,7 +40,7 @@ def braces : List Class := [.punct .lbrace, .recordBrace, .nameBrace]
 
 /-- The productions that can stand in a head outside brackets, but for other heads. The last two
 begin with a bracket. -/
-def headParts : List Name := [.pattern, .alt, .type, .quote, .splice, .paren, .bracket]
+def headParts : List Name := [.pattern, .alt, .type, .splice, .paren, .bracket]
 
 /-- Whether a symbol can stand in a head, with `d` brackets open. -/
 def fine (d : Nat) : Sym Term Name → Bool
@@ -120,9 +120,9 @@ theorem head_descends {m : Name} (hh : m.isHead) {f : Forest Term Name Seen} :
     · exact ihr hm
 
 /-- In a head, outside parentheses, square brackets and interpolations, no terminal is a `{`, and
-the productions that aren't heads are patterns, types, quotes, splices and groups of brackets. So a
-`{` there that isn't a pattern's, a type's or a quote's is no part of the head: it ends it
-(syntax.heads, syntax.if-let-heads). -/
+the productions that aren't heads are patterns, types, splices and groups of brackets. So a `{`
+there that isn't a pattern's or a type's is no part of the head: it ends it (expressions.heads,
+syntax.heads). -/
 theorem head_braces {n : Name} (hn : n.isHead) {us : List Seen} {f : Forest Term Name Seen}
     (h : parseAs n us = .tree f) :
     (∀ t, (0, .term t) ∈ layout 0 f → ∀ c ∈ braces, c ∉ t.classes)

@@ -16,8 +16,9 @@ its last sections, or writes a rule on itself:
   the chapter says that a head can't hold.
 - `pub extern` is followed by what `fn` and `fn_head [ limits ]` have in common, then by
   what is left of either.
-- After a comma in a `where` clause, `without` is the keyword, since the clause can end
-  there (syntax.contextual-keywords). So the name that begins another bound isn't it.
+- After a comma in the `where` clause of a function, `nextBound` begins with no `without`
+  that starts a limit clause (syntax.contextual-keywords). An impl has no limit clause, so
+  its `where` clause has a production of its own.
 - A file ends with a token of its own.
 -/
 
@@ -108,8 +109,9 @@ def typeParam : Side := all [t .upper, maybe [p .colon, bounds]]
 /-- `value_param`. -/
 def valueParam : Side := all [t .lower, p .colon, n .type]
 
-/-- `"{" list1(field) [ "," ".." ] "}"`, a record type. -/
-def recordType : Side := braces (all [list1 (n .field), maybe [p .comma, p .dotDot]])
+/-- `"{" field { "," field } [ "," [ ".." ] ] "}"`, a record type. -/
+def recordType : Side :=
+  braces (all [n .field, many [p .comma, n .field], maybe [p .comma, maybe [p .dotDot]]])
 
 /-- `bound`. -/
 def bound : Side := any [all [upperPath, maybe [angles (n .type)]], recordType]
@@ -253,7 +255,7 @@ def quote : Side :=
 
 /-- The forms of `primary` that a head can't hold, but for those that begin with a path. -/
 def braced : List Side :=
-  [recordLiteral, n .block, n .if, matchForm, all [k .loop, n .block],
+  [recordLiteral, n .block, n .if, n .quote, matchForm, all [k .loop, n .block],
     all [k .while, expression true, n .block], forForm,
     all [k .comptime, any [n .if, matchForm, forForm]],
     all [k .handler, n .effectRef, maybe [p .arrow, n .type], braces (lines (n .fn))],
@@ -274,7 +276,7 @@ def named (head : Bool) : List Side :=
 def primary (head : Bool) : Side :=
   any (named head
     ++ [t .int, t .float, t .str, interpolated, k .true, k .false, k .self, p .question,
-      all [p .dot, any [t .lower, t .int]], parens (list elem), brackets (list elem), n .quote,
+      all [p .dot, any [t .lower, t .int]], parens (list elem), brackets (list elem),
       n .splice]
     ++ if head then [] else braced)
 
@@ -352,7 +354,7 @@ def items : Name → Option Side
     let declared := any ([.typeDecl, .trait, .const, .syntax, .macro, .effect].map n)
     let doc := maybe [t .doc]
     let braced (a : Name) := braces (lines (n a))
-    let filter := maybe [n .whereClause]
+    let filter := maybe [n .implWhere]
     some (any [all [maybe [w .meta], k .use, usePath],
       all [doc, maybe [k .pub], any [n .fn, declared]],
       all [doc, k .pub, k .extern, fnHead, any [maybe [n .limits],
@@ -375,9 +377,10 @@ def declarations : Name → Option Side
   | .bound => some bound
   | .whereClause =>
     some (all [k .where, n .whereBound, many [p .comma, n .nextBound], maybe [p .comma]])
+  | .implWhere => some (all [k .where, list1 (n .whereBound)])
   | .whereBound => some (all [upperPath, p .colon, bounds])
   | .nextBound =>
-    let path := all [t .notWithout, many [p .dot, t .lower], p .dot, t .upper]
+    let path := all [t .pathStart, many [p .dot, t .lower], p .dot, t .upper]
     some (all [any [t .upper, k .Self, path], many [p .dot, t .upper], p .colon, bounds])
   | .typeDecl =>
     some (all [k .type, t .upper, maybe [angles (any [typeName, valueParam])], p .eq,

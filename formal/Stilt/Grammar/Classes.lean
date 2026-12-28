@@ -30,8 +30,9 @@ inductive Class where
   | keyword (k : Keyword)
   /-- A contextual keyword, and one that a `:` follows. -/
   | word (w : Contextual) | wordColon (w : Contextual)
-  /-- A `without` that a `{` follows (syntax.function-type-limits). -/
-  | withoutBrace
+  /-- A `without` that a `{` follows (syntax.function-type-limits), and one that a `.` follows
+  (syntax.contextual-keywords). -/
+  | withoutBrace | withoutDot
   | lower | lowerColon | upper | upperColon
   | wildcard | int | float
   | str | strHead | strMid | strTail | format
@@ -48,7 +49,7 @@ def Class.index : Class → Nat
   | spliceDollar => 64 | spreadDollar => 65
   | withoutBrace => 66 | lower => 67 | lowerColon => 68 | upper => 69 | upperColon => 70
   | wildcard => 71 | int => 72 | float => 73 | str => 74 | strHead => 75 | strMid => 76
-  | strTail => 77 | format => 78 | doc => 79 | strayDoc => 80 | endOfFile => 81
+  | strTail => 77 | format => 78 | doc => 79 | strayDoc => 80 | endOfFile => 81 | withoutDot => 82
   | keyword k => 90 + k.ctorIdx
   | word w => 140 + w.ctorIdx
   | wordColon w => 170 + w.ctorIdx
@@ -101,6 +102,7 @@ def lowerClass (w : Text) (ts : List Tok) : Class :=
   | some k =>
     if colon then .wordColon k
     else if k = .without ∧ ts.head? = some (.punct .lbrace) then .withoutBrace
+    else if k = .without ∧ ts.head? = some (.punct .dot) then .withoutDot
     else .word k
 
 /-- The classes of a token, by those after it: one, or the two of `>>`. -/
