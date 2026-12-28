@@ -7,7 +7,7 @@ A module's items include its record and variant types, its functions and its con
 <a id="declarations.records"></a>
 `type Name = { field: T, … }` declares a **record type**. A record type is nominal: two records with the same fields are different types. A value of one where the other is expected is E0311, *mismatched types*. A record may have no fields, and its list of fields may end with a comma. Anonymous record types and record bounds, which are structural, belong to the advanced tier ([records.anonymous-types](07-types.md#records.anonymous-types), [records.record-bounds](07-types.md#records.record-bounds)).
 
-Tests: [declarations/distinct_records.lt](../conformance/declarations/distinct_records.lt), [declarations/records.lt](../conformance/declarations/records.lt), [expressions/trailing_commas.lt](../conformance/expressions/trailing_commas.lt), [ported/knapsack.lt](../conformance/ported/knapsack.lt).
+Tests: [declarations/distinct_records.lt](../conformance/declarations/distinct_records.lt), [declarations/records.lt](../conformance/declarations/records.lt), [declarations/records_without_fields.lt](../conformance/declarations/records_without_fields.lt), [expressions/trailing_commas.lt](../conformance/expressions/trailing_commas.lt), [ported/knapsack.lt](../conformance/ported/knapsack.lt).
 
 ## Variant types
 

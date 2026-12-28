@@ -435,7 +435,7 @@ The module `std.array` declares the native type `Array<T, n: i64>`, a sequence o
 
 `std.array` is not part of the prelude, so a module names it with `use std.array`, as in `array.Array<i64, 3>` ([program.what-use-binds](04-programs.md#program.what-use-binds)).
 
-Tests: [generics/array_fill_negative.lt](../conformance/generics/array_fill_negative.lt), [generics/array_functions.lt](../conformance/generics/array_functions.lt), [generics/declarations.lt](../conformance/generics/declarations.lt).
+Tests: [generics/array_fill_negative.lt](../conformance/generics/array_fill_negative.lt), [generics/array_functions.lt](../conformance/generics/array_functions.lt), [generics/arrays_of_values_without_fields.lt](../conformance/generics/arrays_of_values_without_fields.lt), [generics/declarations.lt](../conformance/generics/declarations.lt).
 
 <a id="generics.array-sizes"></a>
 An array's size is an `i64`. A negative integer literal or a constant below zero given as the size of `Array` is E0347 at the argument, so `Array<i64, -1>` is an error where it is written. A negative size can also reach `Array` through a value parameter, from an argument written for another type, as `Grid<-1>` does for `type Grid<k: i64> = { cells: Array<i64, k> }`. Such a size makes a type that no value has: no literal has its length, `from_list` gives `None`, and `fill` panics.
@@ -450,12 +450,12 @@ Tests: [generics/array_errors.lt](../conformance/generics/array_errors.lt), [gen
 <a id="generics.array-elements"></a>
 `a[i]` reads the element at index `i` of an array, for an `i64` index. It is a place, as a list's element is ([expressions.places](08-expressions.md#expressions.places)), so `a[i] = v`, `a[i] += 1` and `inout a[i]` write it. Each of these panics with `bounds` unless `0 ≤ i < n`, as a list's index does ([std.lists](17-std.md#std.lists)). An array has only the members of [generics.arrays](#generics.arrays) and its structural impls, so `a.get(0)` and `a.push(1)` are E0314. An array is a value ([values.value-semantics](05-values.md#values.value-semantics)). Copying one copies its elements, and writing one through a `var` or an `inout` parameter changes that copy only.
 
-Tests: [generics/array_bounds.lt](../conformance/generics/array_bounds.lt), [generics/array_errors.lt](../conformance/generics/array_errors.lt), [generics/array_values.lt](../conformance/generics/array_values.lt), [verification/order_block_length.lt](../conformance/verification/order_block_length.lt), [verification/range_arrays.lt](../conformance/verification/range_arrays.lt), [verification/range_arrays_rejected.lt](../conformance/verification/range_arrays_rejected.lt).
+Tests: [generics/array_bounds.lt](../conformance/generics/array_bounds.lt), [generics/array_errors.lt](../conformance/generics/array_errors.lt), [generics/array_values.lt](../conformance/generics/array_values.lt), [generics/arrays_of_values_without_fields.lt](../conformance/generics/arrays_of_values_without_fields.lt), [verification/order_block_length.lt](../conformance/verification/order_block_length.lt), [verification/range_arrays.lt](../conformance/verification/range_arrays.lt), [verification/range_arrays_rejected.lt](../conformance/verification/range_arrays_rejected.lt).
 
 <a id="generics.array-iteration"></a>
 A `for` over an `Array<T, n>` yields its elements, of type `T`, in order ([expressions.for-iterables](08-expressions.md#expressions.for-iterables)).
 
-Tests: [generics/array_values.lt](../conformance/generics/array_values.lt), [generics/in_body.lt](../conformance/generics/in_body.lt).
+Tests: [generics/array_values.lt](../conformance/generics/array_values.lt), [generics/arrays_of_values_without_fields.lt](../conformance/generics/arrays_of_values_without_fields.lt), [generics/in_body.lt](../conformance/generics/in_body.lt).
 
 <a id="generics.array-patterns"></a>
 A list pattern ([patterns.pattern-forms](09-patterns.md#patterns.pattern-forms)) matches an array when its length fits the array's size. `[p₁, …, pₖ]` fits when `k` is the size, and `[p₁, …, pₖ, ..]` when `k` is at most the size. The size is compared while the program is checked, as value arguments are ([generics.equal-types](#generics.equal-types)). So against `Array<i64, n>` only `[..]` fits, and `[x, y]` doesn't. A pattern whose length doesn't fit is E0311, and so is a rest that binds a name, as in `[x, ..rest]`.
@@ -475,7 +475,7 @@ An array has the structural impls of [traits.structural-impls](11-traits.md#trai
 - `Hash` hashes the elements in order.
 - `Show` writes an array as a list is written, as `[1, 2, 3]`.
 
-Tests: [generics/array_traits.lt](../conformance/generics/array_traits.lt).
+Tests: [generics/array_traits.lt](../conformance/generics/array_traits.lt), [generics/arrays_of_values_without_fields.lt](../conformance/generics/arrays_of_values_without_fields.lt).
 
 <a id="generics.large-arrays"></a>
 Implementations support every array type whose elements number at most 65,536 in all, each element of a nested array counted. So `Array<Array<i64, 300>, 300>` has 90,000. A larger one may end the run as running out of memory or stack does ([program.exit-statuses](04-programs.md#program.exit-statuses)), as a call deeper than [program.recursion-depth](04-programs.md#program.recursion-depth) asks may. No array holds more than 2^48 elements in any implementation, as no list does. Making one ends the run as running out of memory does, with status 134 ([facts.greatest-length](15-facts.md#facts.greatest-length)).

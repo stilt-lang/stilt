@@ -73,7 +73,7 @@ const BOUNDS: u64 = 2;
 /// `k` copies of the words of an element, one after the other, or for an array of no
 /// elements, one word, `empty`, which holds nothing, as `()`'s does.
 pub(crate) fn repeated<T: Clone>(each: &[T], k: usize, empty: T) -> Vec<T> {
-    if k == 0 || each.is_empty() {
+    if k == 0 {
         return vec![empty];
     }
     each.iter().cloned().cycle().take(k * each.len()).collect()

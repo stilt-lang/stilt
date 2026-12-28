@@ -23,7 +23,7 @@ The module `std.task` declares:
 
 `await` is a keyword, which the grammar reads as a member's name after `.` ([syntax.effect-forms](03-syntax.md#syntax.effect-forms)). This is the one declaration that a keyword names, and only `std` may write it. `std.task` declares scopes too ([tasks.scopes](#tasks.scopes)).
 
-Tests: [tasks/rows.lt](../conformance/tasks/rows.lt), [tasks/tasks.lt](../conformance/tasks/tasks.lt), [threads/handles.lt](../conformance/threads/handles.lt).
+Tests: [tasks/rows.lt](../conformance/tasks/rows.lt), [tasks/tasks.lt](../conformance/tasks/tasks.lt), [tasks/values_without_fields.lt](../conformance/tasks/values_without_fields.lt), [threads/handles.lt](../conformance/threads/handles.lt).
 
 <a id="tasks.task-functions"></a>
 A task's function may perform `io` and `async`, so a task may print and start tasks. It raises nothing, so a task that can fail gives a `Result` ([effects.result](12-effects.md#effects.result)) or runs in a scope ([tasks.scopes](#tasks.scopes)). It performs no user-defined effect.
@@ -78,7 +78,7 @@ Checked by: no test, since what isn't part of a program's meaning is what no pro
 - `pub fn scope<T, E>(f: fn(Scope<E>) -> T / {io, async, raise<E>}) -> T / {io, async, raise<E>}`, which runs `f` with a new scope and ends once every task started in it has ended;
 - `pub fn spawn<U>(self, escaping f: fn() -> U / {io, async, raise<E>}) -> Task<U> / {async, raise<E>}`, a method of `Scope<E>`, written `s.spawn(f)`, which starts a task of the scope that may raise `E`.
 
-Tests: [shared/scopes.lt](../conformance/shared/scopes.lt), [threads/scope_await.lt](../conformance/threads/scope_await.lt).
+Tests: [shared/scopes.lt](../conformance/shared/scopes.lt), [tasks/values_without_fields.lt](../conformance/tasks/values_without_fields.lt), [threads/scope_await.lt](../conformance/threads/scope_await.lt).
 
 <a id="tasks.scope-failure"></a>
 In the sequential run, `s.spawn` runs the task to its end, and a task that raises raises at `s.spawn`. So the call is marked with `try` ([effects.marking](12-effects.md#effects.marking)), and the raise leaves the scope as any raise does, unless the scope's function catches it.
@@ -91,7 +91,7 @@ Under `task.threads()`, the scope gives the same result:
 
 A cancelled task, and the scope's function past the raise that cuts it, is code that the sequential run never reaches. Its panic or `exit` ends nothing. What it reached of files, the network, the clock, the environment or randomness before it was cancelled isn't undone ([tasks.unordered-io](#tasks.unordered-io)). The scope ends once every task that the sequential run reaches has ended, and waits for no cancelled task.
 
-Tests: [shared/scopes.lt](../conformance/shared/scopes.lt), [threads/cancelled_loop.lt](../conformance/threads/cancelled_loop.lt), [threads/cancelled_panic.lt](../conformance/threads/cancelled_panic.lt), [threads/cut_function.lt](../conformance/threads/cut_function.lt), [threads/scope_await.lt](../conformance/threads/scope_await.lt), [threads/scope_when.lt](../conformance/threads/scope_when.lt).
+Tests: [shared/scopes.lt](../conformance/shared/scopes.lt), [tasks/values_without_fields.lt](../conformance/tasks/values_without_fields.lt), [threads/cancelled_loop.lt](../conformance/threads/cancelled_loop.lt), [threads/cancelled_panic.lt](../conformance/threads/cancelled_panic.lt), [threads/cut_function.lt](../conformance/threads/cut_function.lt), [threads/scope_await.lt](../conformance/threads/scope_await.lt), [threads/scope_when.lt](../conformance/threads/scope_when.lt).
 
 <a id="tasks.scope-that-escapes"></a>
 A binding of type `Scope<E>` is used only as the receiver of `spawn` or as an argument given to a parameter of type `Scope<E>`. Any other use, a capture in a task's function included, is a scope that escapes (E0434), at the first such use in source order. So a scope never outlives the call of `task.scope` that made it. The check is the one for a non-escaping parameter ([effects.no-escape](12-effects.md#effects.no-escape)), with a parameter of type `Scope<E>` among the places a scope may go.
@@ -114,7 +114,7 @@ The `when` waits until it holds every value that its handles reach, then runs `b
 
 Inside the block, a name stands for a `T`, not a handle, so a `when` there that names it is E0433. Two names whose handles reach one value are one place: a write through one is read through the other ([shared.names-that-may-be-one-place](#shared.names-that-may-be-one-place)).
 
-Tests: [modes/handles.lt](../conformance/modes/handles.lt), [modes/shared_writes_in_when.lt](../conformance/modes/shared_writes_in_when.lt), [ported/effekt_multihandler.lt](../conformance/ported/effekt_multihandler.lt), [ported/effekt_nim.lt](../conformance/ported/effekt_nim.lt), [ported/effekt_stream_pull.lt](../conformance/ported/effekt_stream_pull.lt), [ported/koka_linear_state.lt](../conformance/ported/koka_linear_state.lt), [shared/errors.lt](../conformance/shared/errors.lt), [shared/transfers.lt](../conformance/shared/transfers.lt), [shared/views_in_when.lt](../conformance/shared/views_in_when.lt), [shared/when_left_by_handler.lt](../conformance/shared/when_left_by_handler.lt), [threads/scope_when.lt](../conformance/threads/scope_when.lt).
+Tests: [modes/handles.lt](../conformance/modes/handles.lt), [modes/shared_writes_in_when.lt](../conformance/modes/shared_writes_in_when.lt), [ported/effekt_multihandler.lt](../conformance/ported/effekt_multihandler.lt), [ported/effekt_nim.lt](../conformance/ported/effekt_nim.lt), [ported/effekt_stream_pull.lt](../conformance/ported/effekt_stream_pull.lt), [ported/koka_linear_state.lt](../conformance/ported/koka_linear_state.lt), [shared/errors.lt](../conformance/shared/errors.lt), [shared/transfers.lt](../conformance/shared/transfers.lt), [shared/views_in_when.lt](../conformance/shared/views_in_when.lt), [shared/when_left_by_handler.lt](../conformance/shared/when_left_by_handler.lt), [tasks/values_without_fields.lt](../conformance/tasks/values_without_fields.lt), [threads/scope_when.lt](../conformance/threads/scope_when.lt).
 
 <a id="shared.when-order"></a>
 The `when` blocks that reach one value run one at a time, in the order in which the sequential run reaches them ([tasks.sequential-run](#tasks.sequential-run)). So a program that shares values prints the same under every handler of `async`. A `when` holds all its values at once, so no two `when`s wait on each other, and none deadlocks.
@@ -176,7 +176,7 @@ The module `std.par` declares four native functions ([declarations.native-items]
 - `pub fn both<A, B>(escaping f: fn() -> A, escaping g: fn() -> B) -> (A, B)`, the pair of their values;
 - `pub fn fold<T>(xs: List<T>, empty: T, escaping f: fn(T, T) -> T) -> T`, which combines the elements in the tree of [par.fold-tree](#par.fold-tree), and gives `empty` for an empty list.
 
-Tests: [par/functions.lt](../conformance/par/functions.lt).
+Tests: [par/functions.lt](../conformance/par/functions.lt), [tasks/values_without_fields.lt](../conformance/tasks/values_without_fields.lt).
 
 <a id="par.what-runs-in-parallel"></a>
 Each parameter of a function of `std.par` that takes a function is `escaping` with no row ([effects.escaping-parameters](12-effects.md#effects.escaping-parameters)). So its argument performs no effect, `io` and `raise` included, and the call passes none through. A closure literal whose body prints or raises is E0502 there ([effects.inference](12-effects.md#effects.inference)), and a named function whose row isn't empty is a type mismatch (E0311).

@@ -1,0 +1,56 @@
+//~ tier: advanced
+//~ rule: handlers.performing-operation, handlers.resuming
+//~ stdout:
+//~ | told Mark {} 1
+//~ | Mark {} (Mark {}, 3) Mark {}
+//~ | Ok(Mark {}) Err(Mark {})
+//~ | [Mark {}, Mark {}]
+
+// An operation takes, gives and raises a record without fields as it does any value.
+
+type Mark = {}
+
+effect Marks {
+  fn tell(m: Mark, n: i64)
+  fn echo(m: Mark) -> Mark
+  fn pair(m: Mark, n: i64) -> (Mark, i64)
+  fn make() -> Mark
+}
+
+effect Risky {
+  fn risky(n: i64) -> Mark / raise<Mark>
+}
+
+fn uses() -> str / Marks {
+  Marks.tell(Mark {}, 1)
+  "{Marks.echo(Mark {})} {Marks.pair(Mark {}, 2)} {Marks.make()}"
+}
+
+fn main() / io {
+  let plain = handler Marks {
+    fn tell(m: Mark, n: i64) { print("told {m} {n}") }
+    fn echo(m: Mark) -> Mark { m }
+    fn pair(m: Mark, n: i64) -> (Mark, i64) { (m, n + 1) }
+    fn make() -> Mark { Mark {} }
+  }
+  with plain { print(uses()) }
+  let strict = handler Risky {
+    fn risky(n: i64) -> Mark / raise<Mark> {
+      if n > 1 { raise Mark {} }
+      Mark {}
+    }
+  }
+  with strict { print("{Result.of(|| try Risky.risky(1))} {Result.of(|| try Risky.risky(2))}") }
+  let gathering = handler Marks -> List<Mark> {
+    fn tell(m: Mark, n: i64) { resume(()) }
+    fn echo(m: Mark) -> Mark {
+      var rest = resume(m)
+      rest.push(m)
+      rest
+    }
+    fn pair(m: Mark, n: i64) -> (Mark, i64) { resume((m, n)) }
+    fn make() -> Mark { resume(Mark {}) }
+  }
+  let marks = with gathering { [Marks.echo(Marks.make())] }
+  print("{marks}")
+}

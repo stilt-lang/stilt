@@ -357,7 +357,7 @@ Tests: [implicit/allocating_natives.lt](../conformance/implicit/allocating_nativ
 <a id="views.making-iterator"></a>
 `Iter.of(xs: List<T>) -> Iter<T>` and `Iter.of_view(v: View<List<T>>) -> Iter<T>`, in `impl<T> Iter<T>`, make an iterator with the sources of [views.making-view](#views.making-view). `view.of_map<K: Eq + Hash, V>(m: Map<K, V>) -> Iter<(K, V)>` iterates a map in insertion order, with the map as its source. `view.range(start: i64, end: i64) -> Iter<i64>` gives the integers from `start` up to but excluding `end`, with no source. These two are functions of `std.view`. A function of `impl<T> Iter<T>` that names no `T` would leave `T` undecided at a call ([types.undecided-types](07-types.md#types.undecided-types)). A range `a..b` is not a value ([expressions.ranges](08-expressions.md#expressions.ranges)).
 
-Tests: [views/iterators.lt](../conformance/views/iterators.lt).
+Tests: [views/iterators.lt](../conformance/views/iterators.lt), [views/iterators_of_values_without_fields.lt](../conformance/views/iterators_of_values_without_fields.lt).
 
 <a id="views.adapters"></a>
 The **adapters**, all native, in `impl<T> Iter<T>`, each return an iterator whose sources are those of `self` and of every iterator argument:
@@ -371,7 +371,7 @@ The **adapters**, all native, in `impl<T> Iter<T>`, each return an iterator whos
 
 Each allocates the iterator it gives, which holds its sources and its closures, as every function of an iterator does ([facts.native-allocation](15-facts.md#facts.native-allocation)). An adapter's closure runs when a consumer asks for an element, so the parameter that takes it is `escaping`, with an empty row. The closure may panic and allocate. A closure literal that performs `io` or raises is E0502 there ([effects.inference](12-effects.md#effects.inference)), and a function value with a larger row is E0311. The iterator keeps the closure as a copy. The closure captures no view: one that does escapes with the view, which is E0422 at the closure ([views.escaping](#views.escaping)).
 
-Tests: [implicit/allocating_natives.lt](../conformance/implicit/allocating_natives.lt), [procedural/numbers](../conformance/procedural/numbers/), [views/adapter_closure_captures_view.lt](../conformance/views/adapter_closure_captures_view.lt), [views/adapter_closure_rows.lt](../conformance/views/adapter_closure_rows.lt), [views/iterators.lt](../conformance/views/iterators.lt).
+Tests: [implicit/allocating_natives.lt](../conformance/implicit/allocating_natives.lt), [procedural/numbers](../conformance/procedural/numbers/), [views/adapter_closure_captures_view.lt](../conformance/views/adapter_closure_captures_view.lt), [views/adapter_closure_rows.lt](../conformance/views/adapter_closure_rows.lt), [views/iterators.lt](../conformance/views/iterators.lt), [views/iterators_of_values_without_fields.lt](../conformance/views/iterators_of_values_without_fields.lt).
 
 <a id="views.laziness"></a>
 Nothing runs when an iterator is made or adapted. A consumer asks for elements one at a time. Each element passes through the adapters from the source outward, and each adapter calls its closure as the element reaches it. The adapters ask for elements as follows:
@@ -403,7 +403,7 @@ The **consumers** are native, and are in `impl<T> Iter<T>` unless the list says 
 
 A consumer's result is an owned value, so an element of a view type can't be consumed into a `List`: `collect` on an `Iter<View<str>>` is E0421.
 
-Tests: [views/consumer_callback_raises.lt](../conformance/views/consumer_callback_raises.lt), [views/iterator_negative_counts.lt](../conformance/views/iterator_negative_counts.lt), [views/iterators.lt](../conformance/views/iterators.lt), [views/stored.lt](../conformance/views/stored.lt).
+Tests: [views/consumer_callback_raises.lt](../conformance/views/consumer_callback_raises.lt), [views/iterator_negative_counts.lt](../conformance/views/iterator_negative_counts.lt), [views/iterators.lt](../conformance/views/iterators.lt), [views/iterators_of_values_without_fields.lt](../conformance/views/iterators_of_values_without_fields.lt), [views/stored.lt](../conformance/views/stored.lt).
 
 <a id="views.iterator-traits"></a>
 `Iter<T>` has none of the structural traits ([traits.structural-impls](11-traits.md#traits.structural-impls)): two iterators can't be compared, and one can't be shown (E0318).
