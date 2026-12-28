@@ -1,128 +1,119 @@
-/-!
-# Methods that a release adds to `std`
+import Stilt.Names.Migrate
 
-Within an edition, no accepted program changes what a name refers to
-(versions.programs-kept). A release that adds a function to a type of `std` would break
-that, where a program has a trait's method of the same name for the type. So an added
-function has a first edition, and in a package of an earlier one it yields to a trait's
-(editions.added-methods). This file proves that this is enough (`release_keeps`), and
-finds where a package that moves to the later edition changes meaning (`moved`).
+/-!
+# Names that a release adds to `std`
+
+Within an edition, no accepted program changes what a name refers to (versions.programs-kept). A
+release that adds a function to a type of `std`, or a new name for one, would break that where a
+program has a trait's method of the same name for the type. So an added name has a first edition,
+which comes after those of the packages there are, and in a package of an earlier edition it yields
+to a trait's method (editions.added-methods). This file proves that this is enough, for the uses of
+a package (`release_keeps`) and for its impls (`release_keeps_impls`).
 -/
 
 namespace Stilt.Names.Added
 
-/-- A function or a constant of an inherent `impl` block of `std`, with the year of its
-first edition (editions.added-methods). -/
-structure StdFn where
-  type : String
-  name : String
-  first : Nat := 2027
-  deriving DecidableEq, Repr
+open Editions
 
-/-- What a call or a member names. -/
-inductive Callee where
-  | inherent (f : StdFn)
-  | trait (t : String)
-  | none
-  deriving DecidableEq, Repr
+/-- The item with more names. -/
+def more (f : StdFn) (names : List Name) : StdFn := ⟨f.type, f.name, f.later ++ names⟩
 
-/-- What `x.m(…)` or `T.m` names, for a type of `std`, in a package of the edition
-`edition`, where `given` is the trait in scope that has an impl with that name for the
-type: the inherent function, unless it yields and a trait gives one
-(traits.method-resolution, editions.added-methods). -/
-def callee (std : List StdFn) (edition : Nat) (given? : Option String) (type name : String) :
-    Callee :=
-  match std.find? (fun f => f.type = type ∧ f.name = name) with
-  | some f => if f.first ≤ edition then .inherent f else match given? with
-      | some t => .trait t
-      | none => .inherent f
-  | none => match given? with
-      | some t => .trait t
-      | none => .none
+/-- A release's `std` is the one before it, where an item may have more names, and more items. The
+first edition of each added name is later than `edition`. -/
+structure Grows (old new : List StdFn) (edition : Nat) : Prop where
+  keeps : ∀ f ∈ old, ∃ names, more f names ∈ new ∧ ∀ n ∈ names, edition < n.first
+  adds : ∀ g ∈ new, (∀ n ∈ g.names, edition < n.first) ∨
+    ∃ f ∈ old, ∃ names, g = more f names ∧ ∀ n ∈ names, edition < n.first
 
-/-- Whether the impl of a trait with a method of this name for the type is accepted in a
-package of this edition: it is E0308 unless the inherent function yields
-(traits.name-clashes, editions.added-methods). -/
-def implOk (std : List StdFn) (edition : Nat) (type name : String) : Bool :=
-  (std.filter fun f => f.type = type ∧ f.name = name).all (edition < ·.first)
+/-- In a package of the edition, the added names stand beside those that there were. -/
+theorem mem_live_more {f : StdFn} {names : List Name} {edition : Nat} {n : Name}
+    (hn : ∀ n ∈ names, edition < n.first) :
+    n ∈ (more f names).live edition ↔ n ∈ f.live edition ∨ n ∈ names := by
+  have hm : ∀ m, m ∈ (more f names).names ↔ m ∈ f.names ∨ m ∈ names := fun m => by
+    simp [more, StdFn.names, or_assoc]
+  simp only [StdFn.mem_live, hm]
+  constructor
+  · rintro ⟨h | h, hl⟩
+    · exact .inl ⟨h, fun m hf => hl m (.inl hf)⟩
+    · exact .inr h
+  · rintro (⟨h, hl⟩ | h)
+    · exact ⟨.inl h, fun m hm' h1 => hm'.elim (hl m · h1) (hn m)⟩
+    · exact ⟨.inr h, fun m _ h1 => Nat.lt_trans (hn n h) h1⟩
 
-/-- A release adds functions whose first edition is later than the edition of a package,
-after those that there were. The package's calls that named something name it still, and its
-impls that were accepted are (versions.programs-kept, editions.added-methods).
+/-- A name that named an item names it still, and one that named none names one only as an added
+name does. -/
+theorem lookup_grows {old new : List StdFn} {edition : Nat} (ha : Apart new)
+    (hg : Grows old new edition) (type x : String) :
+    (∀ f n, lookup old edition type x = some (f, n) →
+      ∃ names, lookup new edition type x = some (more f names, n)) ∧
+    (lookup old edition type x = none →
+      ∀ g n, lookup new edition type x = some (g, n) → edition < n.first) := by
+  constructor
+  · intro f n h
+    obtain ⟨hf, rfl, hn, rfl⟩ := lookup_some h
+    obtain ⟨names, hm, hl⟩ := hg.keeps f hf
+    exact ⟨names, lookup_eq ha hm ((mem_live_more hl).mpr (.inl hn))⟩
+  · intro h g n h'
+    obtain ⟨hg', rfl, hn, rfl⟩ := lookup_some h'
+    rcases hg.adds g hg' with ha' | ⟨f, hf, names, rfl, hl⟩
+    · exact ha' n (StdFn.mem_live.mp hn).1
+    · rcases (mem_live_more hl).mp hn with hn | hn
+      · exact absurd rfl (lookup_none.mp h f hf rfl n hn)
+      · exact hl n hn
 
-Missing from versions.programs-kept: diagnostics, output and exit status, the words that a
-feature needs, and the versions that manifests select. -/
-theorem release_keeps {std more : List StdFn} {edition : Nat} {given? : Option String}
-    {type name : String} (hm : ∀ f ∈ more, edition < f.first)
-    (h : callee std edition given? type name ≠ .none) :
-    callee (std ++ more) edition given? type name = callee std edition given? type name := by
-  unfold callee at *
-  rw [List.find?_append]
-  cases hs : std.find? (fun f => f.type = type ∧ f.name = name) with
-  | some f => simp
+/-- A release adds functions, and new names, whose first editions are later than the edition of a
+package. Each use of the package that named something names it still (versions.programs-kept,
+editions.added-methods).
+
+Missing from versions.programs-kept: diagnostics, output and exit status, the words that a feature
+needs, and the versions that manifests select. -/
+theorem release_keeps {old new : List StdFn} {edition : Nat} (ha : Apart new)
+    (hg : Grows old new edition) {given? : Option String} {type x : String}
+    (h : callee old edition given? type x ≠ .none) :
+    callee new edition given? type x = callee old edition given? type x := by
+  obtain ⟨some', none'⟩ := lookup_grows ha hg type x
+  cases hl : lookup old edition type x with
+  | some p =>
+    obtain ⟨names, hl'⟩ := some' p.1 p.2 hl
+    cases given? <;> simp [callee, hl, hl', more]
   | none =>
-      simp only [hs] at h
-      cases given? with
-      | none => simp at h
-      | some t =>
-          cases hf : more.find? (fun f => f.type = type ∧ f.name = name) with
-          | none => simp
-          | some f =>
-              have := hm f (List.mem_of_find?_eq_some hf)
-              simp [Nat.not_le.mpr this]
+    cases given? with
+    | none => simp [callee, hl] at h
+    | some t =>
+      cases hl' : lookup new edition type x with
+      | none => simp [callee, hl, hl']
+      | some q => simp [callee, hl, hl', Nat.not_le.mpr (none' hl q.1 q.2 hl')]
 
-/-- And the impls that the package wrote are still accepted. -/
-theorem release_keeps_impls {std more : List StdFn} {edition : Nat} {type name : String}
-    (hm : ∀ f ∈ more, edition < f.first) (h : implOk std edition type name = true) :
-    implOk (std ++ more) edition type name = true := by
-  simp only [implOk, List.filter_append, List.all_append, Bool.and_eq_true] at *
-  refine ⟨h, List.all_eq_true.mpr fun f hf => ?_⟩
-  simpa using hm f (List.mem_filter.mp hf).1
+/-- And the impls that the package wrote are still accepted (traits.name-clashes). -/
+theorem release_keeps_impls {old new : List StdFn} {edition : Nat} (ha : Apart new)
+    (hg : Grows old new edition) {type x : String} (h : implOk old edition type x = true) :
+    implOk new edition type x = true := by
+  obtain ⟨some', none'⟩ := lookup_grows ha hg type x
+  cases hl : lookup old edition type x with
+  | some p =>
+    obtain ⟨names, hl'⟩ := some' p.1 p.2 hl
+    simpa [implOk, hl, hl'] using h
+  | none =>
+    cases hl' : lookup new edition type x with
+    | none => simp [implOk, hl']
+    | some q => simpa [implOk, hl'] using none' hl q.1 q.2 hl'
 
-/-- Without the rule, an added function takes a trait's calls: a release may not add one
-whose first edition is the package's own or an earlier one. -/
-example : callee [] 2027 (some "Pop") "List" "pop_at" = .trait "Pop" ∧
-    callee [⟨"List", "pop_at", 2027⟩] 2027 (some "Pop") "List" "pop_at" ≠ .trait "Pop" := by
+/-- Without the rule, an added function takes a trait's calls: a release may not add one whose first
+edition is the package's own or an earlier one. -/
+example :
+    callee [] 2027 (some "Pop") "List" "pop_at" = .trait "Pop" "pop_at" ∧
+      callee [⟨"List", ⟨"pop_at", 2027⟩, []⟩] 2027 (some "Pop") "List" "pop_at" ≠
+        .trait "Pop" "pop_at" := by
   decide
 
-/-- `List.pop_at`, whose first edition is 2028: in edition 2027 it yields to a trait's, and
-a package without one calls it. -/
-example : callee [⟨"List", "pop_at", 2028⟩] 2027 (some "Pop") "List" "pop_at" = .trait "Pop" ∧
-    callee [⟨"List", "pop_at", 2028⟩] 2027 none "List" "pop_at" =
-      .inherent ⟨"List", "pop_at", 2028⟩ := by decide
-
-/-- A package that moves to another edition keeps what a call names, unless a trait gives
-the call and an added function's first edition lies between the two. -/
-theorem moved_keeps {std : List StdFn} {old new : Nat} {given? : Option String}
-    {type name : String} (hon : old ≤ new)
-    (h : given? = none ∨ ∀ f ∈ std, f.type = type → f.name = name →
-      f.first ≤ old ∨ new < f.first) :
-    callee std new given? type name = callee std old given? type name := by
-  unfold callee
-  cases hs : std.find? (fun f => f.type = type ∧ f.name = name) with
-  | none => rfl
-  | some f =>
-      have hf := List.find?_some hs
-      simp only [decide_eq_true_eq] at hf
-      rcases h with rfl | h
-      · simp only [ite_self]
-      · rcases h f (List.mem_of_find?_eq_some hs) hf.1 hf.2 with h | h
-        · simp [h, Nat.le_trans h hon]
-        · simp [Nat.not_le.mpr h, Nat.not_le.mpr (Nat.lt_of_le_of_lt hon h)]
-
-/-- Outside that, it does change, and nothing says so when the impl is a dependency's. The
-dependency is of edition 2027, where its impl is accepted. A package that calls the trait's
-`pop_at` and that `stilt migrate` moves to 2028 has no renamed method to rewrite, checks,
-and calls the method of `std` (editions.migrate). -/
-theorem moved :
-    let std : List StdFn := [⟨"List", "pop_at", 2028⟩]
-    implOk std 2027 "List" "pop_at" = true ∧
-      callee std 2027 (some "Pop") "List" "pop_at" = .trait "Pop" ∧
-      callee std 2028 (some "Pop") "List" "pop_at" = .inherent ⟨"List", "pop_at", 2028⟩ := by
-  decide
-
-/-- When the impl is the package's own, the move is an error at it, and nothing changes
-silently (traits.name-clashes). -/
-example : implOk [⟨"List", "pop_at", 2028⟩] 2028 "List" "pop_at" = false := by decide
+/-- `List.pop_at`, whose first edition is 2028. In edition 2027 it yields to a trait's, whose impl
+is accepted, and a package without one calls it. In edition 2028 a package's own impl of the trait
+is E0308 (editions.added-methods). -/
+example :
+    callee std2028 2027 (some "Pop") "List" "pop_at" = .trait "Pop" "pop_at" ∧
+      implOk std2028 2027 "List" "pop_at" = true ∧
+      callee std2028 2027 none "List" "pop_at" = .inherent "List" "pop_at" ∧
+      implOk std2028 2028 "List" "pop_at" = false := by
+  decide +kernel
 
 end Stilt.Names.Added

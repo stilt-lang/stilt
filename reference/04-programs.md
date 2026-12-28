@@ -569,7 +569,7 @@ Checked by: no program, since it governs the toolchain's releases.
 <a id="editions.renames"></a>
 An edition may rename methods of the types of `std`. `std` declares the method by its new name. In a package of that edition or a later one, the old name names nothing, so a trait may have a method of that name. When nothing else in the lookup order has it, a call `xs.old(…)` is E0314 ([traits.method-resolution](11-traits.md#traits.method-resolution)), and so is `T.old` ([traits.qualified-calls](11-traits.md#traits.qualified-calls)). Its message says which edition renames `old` to `new`, and its fix writes the new name.
 
-In a package of an earlier edition, both names name the method, and so they do in a program with no manifest, which is of edition 2027 ([editions.edition](#editions.edition)). The old one is an inherent method as any other, and the new one is an added method ([editions.added-methods](#editions.added-methods)).
+In a package of an earlier edition, both names name the method, and so they do in a program with no manifest, which is of edition 2027 ([editions.edition](#editions.edition)). The old one is an inherent method as any other, and the new one is an added method ([editions.added-methods](#editions.added-methods)). So a new name is never one that another function or constant of the type has, or had before an edition renamed it: in a package of an earlier edition, it would name both.
 
 Edition 2027 renames nothing. Edition 2028 renames these methods:
 

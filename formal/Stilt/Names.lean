@@ -16,6 +16,7 @@ import Stilt.Names.Packages
 import Stilt.Names.Numbers
 import Stilt.Names.Selection
 import Stilt.Names.Editions
+import Stilt.Names.Migrate
 import Stilt.Names.Added
 import Stilt.Names.Api
 import Stilt.Names.Callers
@@ -80,7 +81,8 @@ file here runs a Stilt program.
 - **Packages.** `Hash` (content hashes), `Packages` (names of dependencies, filling in),
   `Arrives` (the entry that an error about a package is at), `Manifests` (one mistake in an entry
   is one error).
-- **Editions.** `Editions` (renames and `stilt migrate`), `Added` (methods that yield).
+- **Editions.** `Editions` (what a name names in each edition), `Migrate` (`stilt migrate`, and the
+  methods that edition 2028 renames), `Added` (names that a release adds).
 - **Versions.** `Numbers` and `Selection` (the version selected), `Api` (the change that a
   version needs), `Callers`, `Compatible` and `CompatibleCalls` (a change that needs no new
   major version breaks no caller that it leaves alone), `Breaks` (the callers that it
