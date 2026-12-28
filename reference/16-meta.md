@@ -66,11 +66,12 @@ A use's tokens are matched against the arms in order, and the first arm that mat
 
 - a fragment matches the longest form of its kind that its follower allows;
 - a repetition runs as many rounds as it can, stopping before a separator that no further round follows;
+- a round takes at least one token besides its separator, since a repetition whose rounds took none could go round forever. So `$( $($x: name)* )+` matches no empty group, though `$($x: name)*` alone does;
 - a trailing block matches the use's trailing block, so an arm without one matches only a use without one.
 
 A use that no arm matches is E0222, *use that no arm matches*, at the furthest token that any arm reached. Its message says what that arm expected there, as a closing bracket that came too soon, or no trailing block. A macro whose declaration has an error expands no use, and reports nothing at its uses.
 
-Tests: [macros/broken_template](../conformance/macros/broken_template/), [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/repetitions.lt](../conformance/macros/repetitions.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt).
+Tests: [macros/broken_template](../conformance/macros/broken_template/), [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/repetitions.lt](../conformance/macros/repetitions.lt), [macros/rounds_without_tokens.lt](../conformance/macros/rounds_without_tokens.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt).
 
 <a id="macros.expansion"></a>
 The template of the arm that matched, each fragment replaced by the form it matched, replaces the use. It is then resolved and checked as code written there. Each fragment stays one form, as if parenthesized, so `$x * 2` with `$x` matching `1 + 2` is `(1 + 2) * 2`. A fragment that the template names twice is evaluated twice, as written.
