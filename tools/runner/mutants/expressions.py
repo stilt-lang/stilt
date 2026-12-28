@@ -111,6 +111,12 @@ def library_iter(e: Json) -> Faults:
     yield "iter-other", put(e, [1], "std.view.Iter.map" if e[1] == count else count)
 
 
+def library_fold(e: Json) -> Faults:
+    yield from arguments(e, 2, [])
+    yield "call-result", put(e, [3], other(e[3]))
+    yield "fold-function", put(e, [1], "nowhere")
+
+
 def modified(e: Json, name: str) -> bool:
     """Whether `e` assigns to `name` or passes it `inout`."""
     if not isinstance(e, list):
@@ -184,7 +190,7 @@ def raised(e: Json) -> Faults:
 def marked(e: Json, site: Site) -> Faults:
     """A call without the `try` that marks it. A `try` around this one would mark it too, and one
     that holds no call marks nothing (effects.marking)."""
-    calls = ("call", "iter", "scopeSpawn", "await")
+    calls = ("call", "iter", "iterFold", "scopeSpawn", "await")
     if not site.tried and any(tag(x) in calls for x in within(e[1])):
         yield "try-removed", e[1]
 

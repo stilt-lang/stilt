@@ -284,11 +284,15 @@ theorem isLazy (h : Shell D D') {T : Name} (hT : D.IsLazy T) : D'.IsLazy T := by
 
 end Shell
 
-/-- The functions of `std` that the forms of iterators and of `par.fold` call keep their bodies. The
-rules of those forms name these functions as `std` writes them, and none holds an annotation. -/
+/-- The functions of `std` that the forms of iterators and of `par.fold` call keep their bodies, those
+declared for one use's types too. The rules of those forms name these functions as `std` writes
+them, and none holds an annotation. -/
 structure KeepsStd (D D' : Decls) : Prop where
   iters : ∀ f : IterFn, D.fn? f.name = some f.decl → D'.fn? f.name = some f.decl
   tree : D.fn? foldTreeName = some FnDecl.foldTree → D'.fn? foldTreeName = some FnDecl.foldTree
+  treeAt : ∀ F T, D.fn? F = some (FnDecl.foldTreeAt F T) → D'.fn? F = some (FnDecl.foldTreeAt F T)
+  foldAt : ∀ F T A ρ, D.fn? F = some (FnDecl.iterFoldAt F T A ρ) →
+    D'.fn? F = some (FnDecl.iterFoldAt F T A ρ)
 
 theorem Shell.taskForm {D D' : Decls} (h : Shell D D') (hs : KeepsStd D D') {k : Form} {m : Expr} {τ : Ty}
     (ht : TaskForm D k m τ) : TaskForm D' k m τ := by
@@ -304,7 +308,11 @@ theorem Shell.taskForm {D D' : Decls} (h : Shell D D') (hs : KeepsStd D D') {k :
   | parEach hP => exact .parEach hP
   | parBoth => exact .parBoth
   | parFold hf => exact .parFold (hs.tree hf)
-  | iter hi => cases hi with | call hI hO hf => exact .iter (.call (h.isIter hI) (h.isOption hO) (hs.iters _ hf))
+  | parFoldAt hf => exact .parFoldAt (hs.treeAt _ _ hf)
+  | iter hi =>
+    cases hi with
+    | call hI hO hf => exact .iter (.call (h.isIter hI) (h.isOption hO) (hs.iters _ hf))
+    | foldAt hI hO hf => exact .iter (.foldAt (h.isIter hI) (h.isOption hO) (hs.foldAt _ _ _ _ hf))
   | traitConst hn hc => exact .traitConst (h.const? _ ▸ hn) hc
 
 end Stilt.Staging

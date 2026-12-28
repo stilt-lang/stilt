@@ -52,7 +52,7 @@ TYPES = {
     "orElse": 2,
     "parMap": 5,
     "parBoth": 3,
-    "parFold": 4,
+    "parFold": 5,
     "scopeSpawn": 7,
 }
 

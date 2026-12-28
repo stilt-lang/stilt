@@ -4,9 +4,10 @@ import Stilt.Typing.Iters
 # The consumers of iterators
 
 The functions of `impl<T> Iter<T>` that read an iterator's elements, each declared once by the
-export, generic over the element types, as `Stilt.Typing.Iters` declares the adapters. Each asks
-its iterator for one element at a time, from the first, in a loop, and calls its callback on each
-element as it reads it. A callback is a non-escaping parameter, whose implicit row variable the
+export, generic over the element types, as `Stilt.Typing.Iters` declares the adapters. The export
+declares `fold` once for the types and the row of each use instead (`FnDecl.iterFoldAt`), since its
+result may be a view. Each asks its iterator for one element at a time, from the first, in a loop,
+and calls its callback on each element as it reads it. A callback is a non-escaping parameter, whose implicit row variable the
 consumer's own row holds, so a use instantiates it with the row of the callback it is given and
 the callback's effects pass through to the caller (effects.non-escaping-parameters).
 -/
@@ -54,6 +55,17 @@ def FnDecl.iterFold : FnDecl :=
     .varIn "acc" A (.var "init")
       (walk T (.var "it") "x" (.assign ⟨"acc", []⟩ (apply "f" [.var "acc", .var "x"] A))
         (.var "acc")), {}⟩
+
+/-- views.consumers: `it.fold(init, f)`, the function that the export declares as `F` for one type of
+elements, `T`, one of results, `A`, and one row of the callback, `ρ`: `iterFold` at them. Its call
+of the callback is marked by a `try`, as that of an instance whose `ρ` raises is
+(effects.marking). -/
+def FnDecl.iterFoldAt (F : Name) (T A : Ty) (ρ : Row) : FnDecl :=
+  ⟨F, [], [], [arg "it" (Ty.iter T), arg "init" A, ⟨.let, "f", .fn [(.let, A), (.let, T)] A ρ, none⟩],
+    A, ρ,
+    .varIn "acc" A (.var "init")
+      (Iter.walk T (.var "it") "x"
+        (.assign ⟨"acc", []⟩ (.try (apply "f" [.var "acc", .var "x"] A))) (.var "acc")), {}⟩
 
 /-- views.consumers: `it.count()`, the number of elements, each read. -/
 def FnDecl.iterCount : FnDecl :=

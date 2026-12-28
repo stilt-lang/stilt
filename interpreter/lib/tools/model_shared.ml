@@ -194,13 +194,15 @@ let par_both cx (e : Tast.expr) (f : Tast.expr) (g : Tast.expr) f_e g_e =
 
 (* [par.fold(xs, empty, f)]: the form that binds its arguments in order, gives [empty] for an
    empty list, and otherwise calls the function of par.fold-tree, which the program declares
-   once, as the model writes it ([FnDecl.foldTree]). *)
+   once for each element type, as the model writes it ([FnDecl.foldTreeAt]). *)
 let par_fold cx (e : Tast.expr) xs_e empty_e f_e =
-  let key = "std.par.fold" in
+  let t = ty cx e.ty in
+  let key = "std.par.fold<" ^ to_string t ^ ">" in
   if not (List.mem_assoc key cx.helpers) then
-    cx.helpers <- (key, Str "foldTree") :: cx.helpers;
+    cx.helpers <- (key, tag "foldTree" [ Str key; t ]) :: cx.helpers;
   tag "parFold"
     [
+      Str key;
       Str (temp "fold-list" e.loc);
       Str (temp "fold-empty" e.loc);
       Str (temp "fold-function" e.loc);

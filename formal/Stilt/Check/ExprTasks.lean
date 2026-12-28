@@ -109,9 +109,25 @@ def libraryMeant : (k : Form) → (m : Expr) → Except Reason (Meant D k)
     return ⟨(_, _), .parEach (g := g) (i := i) (T := T) (f := f) (P := ⟨x, path.dropLast⟩) hP⟩
   | .parBoth, .letIn a (.fn _ A _) f (.letIn b (.fn _ B _) g _) =>
     .ok ⟨(_, _), .parBoth (a := a) (b := b) (A := A) (B := B) (f := f) (g := g)⟩
+  | .parFold, .letIn n (.list T) xs (.letIn d _ e (.letIn g _ f
+      (.if _ _ _ (.call (.fnRef F [] []) _ _)))) => do
+    match D.fn? F with
+    | none => .error s!"`{F}` is no function"
+    | some ⟨_, _, _, [⟨_, _, .list T₀, _⟩, _], _, _, _, _⟩ =>
+      let ⟨h⟩ ← declares? D F (FnDecl.foldTreeAt F T₀)
+      return ⟨(_, _), .parFoldAt (n := n) (d := d) (g := g) (T := T) (xs := xs) (e := e) (f := f) h⟩
+    | some _ => .error s!"`{F}` isn't the function of `par.fold`"
   | .parFold, .letIn n (.list T) xs (.letIn d _ e (.letIn g _ f _)) => do
     let ⟨hF⟩ ← declares? D foldTreeName FnDecl.foldTree
     return ⟨(_, _), .parFold (n := n) (d := d) (g := g) (T := T) (xs := xs) (e := e) (f := f) hF⟩
+  | .iter .fold, .call (.fnRef F [] []) args τ => do
+    let ⟨hI⟩ ← isIter? D
+    let ⟨hO⟩ ← isOption? D optionName
+    match D.fn? F with
+    | some ⟨_, _, _, [⟨_, _, .record _ [T], _⟩, ⟨_, _, A, _⟩, _], _, ρ, _, _⟩ =>
+      let ⟨hf⟩ ← declares? D F (FnDecl.iterFoldAt F T A ρ)
+      return ⟨(_, _), .iter (.foldAt (args := args) (τ := τ) hI hO hf)⟩
+    | _ => .error s!"`{F}` isn't the function of `Iter.fold`"
   | .iter f, .call (.fnRef _ ts rs) args τ => do
     let ⟨hI⟩ ← isIter? D
     let ⟨hO⟩ ← isOption? D optionName

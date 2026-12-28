@@ -12,14 +12,10 @@ so `soundness` holds of it.
 `stilt-model` runs them on each program that the reference interpreter exports, which its checker
 has accepted: one that fails a check is one on which the calculus and the checker disagree
 (`Program.disagreements`), but for the limits, of which the model derives fewer than the Reference
-proves. Two disagreements are known, both of what the export writes and not of the program, and
-`soundness` says nothing of a program that has one:
-
-* a program that calls `par.fold` or `Iter.fold`. The export writes each once, generic in the type
-  of its result, and the checks of views refuse a body whose type parameter may stand for a view
-  that reads what the body binds;
-* a field of type `T` read through an `Option` in a function that the program uses at an `Option`.
-  `Form.Known` is about the function as it is written, and the export writes it at each instance.
+proves. One more disagreement is known, of what the export writes and not of the program, and
+`soundness` says nothing of a program that has it: a field of type `T` read through an `Option` in a
+function that the program uses at an `Option`. `Form.Known` is about the function as it is written,
+and the export writes it at each instance.
 
 What is left is `Program.WellTyped`, a derivation, which `Program.check` builds
 (`Stilt.Check.DeclsAccepted`).
@@ -203,25 +199,10 @@ theorem WellTyped.accepted {p : Program} (ht : p.WellTyped) (h : p.failedChecks 
   exact ⟨ht, h₁, h₂, h₃, h₄, h₅, h₆, l₁, l₂, l₃, l₄, h₈, l₅, l₆, h₉, h₁₀, h₁₁, h₁₂, h₁₃, h₁₄, h₁₅,
     h₁₆, h₁₇, h₁₈, h₁₉, h₂₀, h₂₁⟩
 
-/-- The functions that the calculus writes generic in the type of their result, for `par.fold` and
-`Iter.fold`. -/
-def genericFolds : List Name := [foldTreeName, Iter.fnName "fold"]
-
-/-- `p` with the bodies of those functions left out. -/
-def withoutFolds (p : Program) : Program :=
-  let written (d : FnDecl) : FnDecl :=
-    if d.name ∈ genericFolds then { d with body := .loop .unit } else d
-  { p with decls := { p.decls with functions := p.decls.functions.map written } }
-
-/-- The checks that `p` fails but for the two known disagreements, the checks of views when only the
-functions of `genericFolds` fail them and `formsKnown`, and for `limits`, of which the model derives
-fewer than the Reference proves. -/
+/-- The checks that `p` fails but for `formsKnown`, whose one disagreement is known, and for
+`limits`, of which the model derives fewer than the Reference proves. -/
 def disagreements (p : Program) : List String :=
-  match p.failedChecks.filter (!["formsKnown", "limits"].contains ·) with
-  | [] => []
-  | failed =>
-    let rest := p.withoutFolds.failedChecks
-    failed.filter fun c => rest.contains c || !c.startsWith "views"
+  p.failedChecks.filter (!["formsKnown", "limits"].contains ·)
 
 end Program
 

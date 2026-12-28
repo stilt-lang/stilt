@@ -1,5 +1,6 @@
 import Stilt.Check.DeclsAccepted
 import Stilt.Check.DeclsExamples
+import Stilt.Check.DeclsFolds
 import Stilt.Check.ExprExamples
 
 /-!

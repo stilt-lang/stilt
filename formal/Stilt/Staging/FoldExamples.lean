@@ -90,7 +90,8 @@ private theorem keeps : ∃ C, TFolding FnDecl.scope wb C (fun _ => folded) (pro
 
 /-- A program without functions declares none of those that the forms of iterators name. -/
 private theorem keepsStd (e : Expr) (f : Expr → Expr) :
-    KeepsStd (program e).decls ((program e).mapBodies f).decls := ⟨fun _ h => (by cases h), fun h => (by cases h)⟩
+    KeepsStd (program e).decls ((program e).mapBodies f).decls :=
+  ⟨fun _ h => (by cases h), fun h => (by cases h), fun _ _ h => (by cases h), fun _ _ _ _ h => (by cases h)⟩
 
 private theorem shown_tfolds : TFolds wb shown (program folded) :=
   let ⟨_, h⟩ := unrolls

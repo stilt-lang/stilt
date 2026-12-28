@@ -49,12 +49,15 @@ def limits (j : Json) : Except String Limits := do
     | _ => throw s!"a limit, not {n}"
 
 /-- A function: `[name, typeParams, rowParams, params, result, row, body]`, and after
-them the limits its body keeps, none when they are left out; or `"foldTree"`, the function of
-`par.fold`, or the name of a function of iterators (`IterFn.decl`). -/
+them the limits its body keeps, none when they are left out; or `["foldTree", F, T]`, the function
+`F` of `par.fold` at the element type `T` (`FnDecl.foldTreeAt`), or `["iterFold", F, T, A, row]`, that
+of `Iter.fold` (`FnDecl.iterFoldAt`), or the name of another function of iterators
+(`IterFn.decl`). -/
 def fnDecl (j : Json) : Except String FnDecl :=
   match j with
-  -- `"foldTree"`: the function the export declares for `par.fold` (`FnDecl.foldTree`).
-  | .str "foldTree" => return FnDecl.foldTree
+  | .arr #[.str "foldTree", n, t] => return FnDecl.foldTreeAt (← str n) (← ty t)
+  | .arr #[.str "iterFold", n, t, a, rw] =>
+    return FnDecl.iterFoldAt (← str n) (← ty t) (← ty a) (← row rw)
   -- `"std.view.Iter.f"`: the function the export declares for a function of iterators.
   | .str n => (IterFn.named? n).elim (throw s!"a function, not {n}") (pure ·.decl)
   | .arr #[n, tps, rps, ps, r, rw, b] => decode n tps rps ps r rw b (.arr #[])

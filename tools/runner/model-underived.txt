@@ -2,8 +2,6 @@ conformance/expressions/fields_through_options_generic_field.lt
 conformance/generics/array_patterns.lt
 conformance/generics/arrays_without_values.lt
 conformance/modes/shared_writes_along_paths_accepted.lt
-conformance/par/floats.lt
-conformance/par/functions.lt
 conformance/promises/in_place_elements.lt
 conformance/promises/in_place_views.lt
 conformance/promises/in_place.lt
@@ -20,8 +18,3 @@ conformance/verification/guards.lt
 conformance/verification/keys.lt
 conformance/verification/range_arrays.lt
 conformance/verification/recursion.lt
-conformance/views/consumer_callback_raises.lt
-conformance/views/for_over_views.lt
-conformance/views/iterators_of_values_without_fields.lt
-conformance/views/iterators.lt
-conformance/views/stored_accepted.lt

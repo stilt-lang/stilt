@@ -53,10 +53,11 @@ PARTS: dict[str, list[tuple[int, str]]] = {
     "lazyNew": [(2, "one")],
     "lazyGet": [(3, "one")],
     "iter": [(4, "args")],
+    "iterFold": [(2, "args")],
     "parMap": [(7, "one"), (8, "one")],
     "parEach": [(5, "one")],
     "parBoth": [(5, "one"), (6, "one")],
-    "parFold": [(5, "one"), (6, "one"), (7, "one")],
+    "parFold": [(6, "one"), (7, "one"), (8, "one")],
 }
 
 

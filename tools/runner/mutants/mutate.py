@@ -15,6 +15,7 @@ FAULTS: dict[str, Callable[[Json], on.Faults]] = {
     "record": on.record,
     "variant": on.variant,
     "iter": on.library_iter,
+    "iterFold": on.library_fold,
     "letIn": on.binding,
     "varIn": on.binding,
     "assign": on.assign,
@@ -75,8 +76,10 @@ def bound(f: Json) -> dict[str, Json]:
 def places(decls: dict[str, Json]) -> Iterator[tuple[str, str, Callable[[], dict[str, Json]]]]:
     """Every fault of a program's declarations: its kind, its place, and what makes them with it."""
     functions = decls["functions"]
-    # The export gives a function of the library that the model writes itself as its name alone.
-    written = [(k, f) for k, f in enumerate(functions) if not isinstance(f, str)]
+    # The export gives a function of the library that the model writes itself as its name alone, or, for
+    # a fold, as the types it is at.
+    library = ("foldTree", "iterFold")
+    written = [(k, f) for k, f in enumerate(functions) if not isinstance(f, str) and f[0] not in library]
     named = {f[0]: f for _, f in written}
 
     def edited(k: int, f: Json) -> Callable[[], dict[str, Json]]:
