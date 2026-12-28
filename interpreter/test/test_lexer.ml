@@ -92,10 +92,16 @@ let%expect_test "interpolation" =
   show {|"{"{1}"}"|};
   [%expect
     {| STRING_HEAD "" STRING_HEAD "" INT 1 STRING_TAIL "" STRING_TAIL "" EOF |}];
-  show {|"{x"|};
-  [%expect {| t.lt:1:4: E0005: unterminated string literal |}];
   show "\"{x\n}\"";
-  [%expect {| t.lt:1:1: E0005: unterminated string literal |}]
+  [%expect {| t.lt:1:1: E0005: unterminated string literal |}];
+  (* lexical.string-literals: the line leaves open the literal inside too, and the outer one comes
+     first. *)
+  show {|"{x"|};
+  [%expect {| t.lt:1:1: E0005: unterminated string literal |}];
+  show {|x "a{b + "c{d:>5|};
+  [%expect {| t.lt:1:3: E0005: unterminated string literal |}];
+  show {|x "a{"b"} {c + "d|};
+  [%expect {| t.lt:1:3: E0005: unterminated string literal |}]
 
 let%expect_test "format specs" =
   let spec s = show (Printf.sprintf {|"{x:%s}"|} s) in
@@ -203,23 +209,46 @@ let%expect_test "source text" =
   show "a\n\xFFb";
   [%expect {| t.lt:2:1: E0001: the file isn't valid UTF-8 |}]
 
-let%expect_test "positions count Unicode scalar values" =
-  match Lexer.tokenize ~file:"t.lt" "\"héllo\" x\n\ty" with
+(* The tokens of a text, each with its position. *)
+let show_placed text =
+  match Lexer.tokenize ~file:"t.lt" text with
   | { error = Some diagnostic; _ } ->
       print_endline (Diagnostic.to_string diagnostic)
   | { tokens; _ } ->
       List.iter
         (fun ({ token; line; col } : Lexer.token) ->
           Printf.printf "%d:%d %s\n" line col (Token.to_string token))
-        tokens;
-      [%expect
-        {|
-        1:1 STRING "h\195\169llo"
-        1:9 LIDENT x
-        1:9 SEP
-        2:2 LIDENT y
-        2:3 EOF
-        |}]
+        tokens
+
+let%expect_test "positions count Unicode scalar values" =
+  show_placed "\"héllo\" x\n\ty";
+  [%expect
+    {|
+    1:1 STRING "h\195\169llo"
+    1:9 LIDENT x
+    1:9 SEP
+    2:2 LIDENT y
+    2:3 EOF
+    |}]
+
+(* lexical.separators: of several in a row, the first stays. *)
+let%expect_test "the first of several separators stays" =
+  show_placed "a;\n; b";
+  [%expect {|
+    1:1 LIDENT a
+    1:2 SEP
+    2:3 LIDENT b
+    2:4 EOF
+    |}];
+  show_placed "a\n;; b";
+  [%expect {|
+    1:1 LIDENT a
+    1:1 SEP
+    2:4 LIDENT b
+    2:5 EOF
+    |}];
+  show ";; { ;; a ;; } ;;";
+  [%expect {| { LIDENT a } EOF |}]
 
 let%expect_test "terminators after each listed token" =
   List.iter show
@@ -360,8 +389,8 @@ let%expect_test "the tokens before an error" =
   prefix "f(a, \"{b\" c";
   [%expect
     {|
-    LIDENT f ( LIDENT a , STRING_HEAD "" LIDENT b
-    t.lt:1:9: E0005: unterminated string literal
+    LIDENT f ( LIDENT a ,
+    t.lt:1:6: E0005: unterminated string literal
     |}];
   prefix "a\n\xFFb";
   [%expect {| t.lt:2:1: E0001: the file isn't valid UTF-8 |}]

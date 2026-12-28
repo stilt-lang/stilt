@@ -223,18 +223,18 @@ fn insert_separators(lexed: &Lexed, tokens: &[Sig]) -> Vec<Sig> {
     out
 }
 
-/// lexical.separators: drops the separators that separate nothing.
+/// lexical.separators: drops the separators that separate nothing. Of several in a row, the first
+/// stays.
 fn drop_empty_separators(tokens: &[Sig]) -> Vec<Sig> {
     let mut kept: Vec<Sig> = Vec::with_capacity(tokens.len());
-    for (i, &token) in tokens.iter().enumerate() {
-        if token.kind == SEP {
-            let after_opener = kept.last().is_none_or(|k| matches!(k.kind, L_CURLY | SEP));
-            let before_closer = tokens
-                .get(i + 1)
-                .is_some_and(|next| matches!(next.kind, R_CURLY | EOF | SEP));
-            if after_opener || before_closer {
-                continue;
+    for &token in tokens {
+        let before = kept.last().map(|k| k.kind);
+        match token.kind {
+            SEP if matches!(before, None | Some(L_CURLY | SEP)) => continue,
+            R_CURLY | EOF if before == Some(SEP) => {
+                kept.pop();
             }
+            _ => {}
         }
         kept.push(token);
     }
@@ -416,6 +416,21 @@ mod tests {
         let sep = stream(text, &lexed, None, true)[1];
         assert_eq!(sep.kind, SEP);
         assert_eq!(sep.position, Position { line: 1, col: 1 });
+    }
+
+    /// lexical.separators
+    #[test]
+    fn the_first_of_several_separators_stays() {
+        let separators = |text: &str| -> Vec<Position> {
+            stream(text, &lex(text, Position::START), None, true)
+                .iter()
+                .filter(|s| s.kind == SEP)
+                .map(|s| s.position)
+                .collect()
+        };
+        assert_eq!(separators("a;\n; b"), [Position { line: 1, col: 2 }]);
+        assert_eq!(separators("a\n;; b"), [Position { line: 1, col: 1 }]);
+        assert_eq!(separators(";; { ;; a ;; } ;;"), []);
     }
 
     #[test]

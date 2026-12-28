@@ -113,7 +113,7 @@ reference = "lexical.string-literals"
 tier = "core"
 phase = "syntax"
 help = "A string closes on the line where it opens. For text over several lines, write `\\n` inside it."
-span = "The string literal's opening quote."
+span = "The string literal's opening quote, and that of the outermost when its line leaves open several, one inside the interpolation of another."
 
 [[E0005.examples]]
 wrong = '''

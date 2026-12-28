@@ -1,0 +1,13 @@
+fn first(a: i64, b: i64) -> i64 { a + b }
+
+// The first of the two separators stays, and it is on the line of the `1`.
+fn sum() -> i64 {
+  first(1; //~ ERROR E0100
+  ; 2)
+}
+
+// So does the terminator that ends the first line, and the `;` of the next one goes.
+type Pair = {
+  x: i64 //~ ERROR E0100
+  ; y: i64
+}

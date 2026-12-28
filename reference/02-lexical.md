@@ -125,7 +125,7 @@ Tests: [lexical/contextual_keywords.lt](../conformance/lexical/contextual_keywor
 ## Literals
 
 <a id="lexical.integer-literals"></a>
-A decimal integer literal is `0`, or a nonzero digit followed by digits. The prefixes `0x` (hexadecimal), `0o` (octal) and `0b` (binary) give the other bases. A prefix is lowercase, and must be followed by at least one digit of its base. Hexadecimal digits may be either case. `_` may appear only between two digits. A decimal literal with a leading zero, such as `007` or `00`, is malformed. So is a number literal directly followed by a letter, a digit or `_`, as in `10u8`, `1e`, `0b102` or `0o8`: there are no type suffixes. A malformed number literal, integer or float, is E0004, *malformed number literal*, at the first character at which it breaks its grammar.
+A decimal integer literal is `0`, or a nonzero digit followed by digits. The prefixes `0x` (hexadecimal), `0o` (octal) and `0b` (binary) give the other bases. A prefix is lowercase, and must be followed by at least one digit of its base. Hexadecimal digits may be either case. `_` may appear only between two digits. A decimal literal with a leading zero, such as `007` or `00`, is malformed. So is a number literal directly followed by a letter, a digit or `_`, as in `10u8`, `1e`, `0b102` or `0o8`: there are no type suffixes. A malformed number literal, integer or float, is E0004, *malformed number literal*. The error is at the leading zero of a decimal literal that has one, and otherwise at the first character at which the literal breaks its grammar.
 
 Tests: [lexical/digits_after_dot_errors/main.lt](../conformance/lexical/digits_after_dot_errors/main.lt), [lexical/integer_literals.lt](../conformance/lexical/integer_literals.lt), [lexical/malformed_integers/main.lt](../conformance/lexical/malformed_integers/main.lt).
 
@@ -140,7 +140,7 @@ A run of decimal digits that directly follows a `.` token is always lexed as a d
 Tests: [lexical/digits_after_dot.lt](../conformance/lexical/digits_after_dot.lt), [lexical/digits_after_dot_errors/main.lt](../conformance/lexical/digits_after_dot_errors/main.lt), [lexical/leading_dot_key_path.lt](../conformance/lexical/leading_dot_key_path.lt).
 
 <a id="lexical.string-literals"></a>
-A **string literal** is written `"…"`. Every string literal interpolates: an unescaped `{` starts an interpolation ([lexical.interpolation](#lexical.interpolation)). A lone `}` is an ordinary character. Neither a string literal nor an interpolation inside it can hold a raw newline, so an interpolation closes on the line where its string opens. A string literal that its line leaves open is E0005, *unterminated string literal*, at its opening quote.
+A **string literal** is written `"…"`. Every string literal interpolates: an unescaped `{` starts an interpolation ([lexical.interpolation](#lexical.interpolation)). A lone `}` is an ordinary character. Neither a string literal nor an interpolation inside it can hold a raw newline, so an interpolation closes on the line where its string opens. A string literal that its line leaves open is E0005, *unterminated string literal*, at its opening quote. When a line leaves open both a string literal and one inside its interpolation, as `"a{b + "c` does, the error is at the outer one's quote, which comes first.
 
 Tests: [lexical/interpolation_across_lines.lt](../conformance/lexical/interpolation_across_lines.lt), [lexical/single_token_comments.lt](../conformance/lexical/single_token_comments.lt), [lexical/unterminated_strings/main.lt](../conformance/lexical/unterminated_strings/main.lt).
 
@@ -205,9 +205,9 @@ Tokens are lexed by maximal munch, so `..=`, `+%=` and `>>=` are each one token.
 Tests: [lexical/hole_before_range.lt](../conformance/lexical/hole_before_range.lt), [lexical/operator_tokens.lt](../conformance/lexical/operator_tokens.lt), [lexical/separator_in_comment.lt](../conformance/lexical/separator_in_comment.lt), [lexical/unexpected_characters/main.lt](../conformance/lexical/unexpected_characters/main.lt).
 
 <a id="lexical.reserved-tokens"></a>
-The reserved tokens `@`, `'` and `#` stand in no form of the language. Each is a syntax error wherever it appears (E0100), as in the binding `kept @ Some(_)`. `$` stands only in a `syntax` declaration ([macros.templates](16-meta.md#macros.templates)) and in a quote ([macros.splices](16-meta.md#macros.splices)). Anywhere else, it is a syntax error.
+The reserved tokens `@`, `'` and `#` stand in no form of the language. Only a pattern macro's patterns and templates and the group of a macro's use may hold them, as they may hold any other token ([syntax.macros](03-syntax.md#syntax.macros)). Anywhere else, each is a syntax error (E0100), as in the binding `kept @ Some(_)`. `$` stands only in a `syntax` declaration ([macros.templates](16-meta.md#macros.templates)) and in a quote ([macros.splices](16-meta.md#macros.splices)). Anywhere else, it is a syntax error.
 
-Tests: [lexical/reserved_tokens/main.lt](../conformance/lexical/reserved_tokens/main.lt), [patterns/at_binding.lt](../conformance/patterns/at_binding.lt).
+Tests: [lexical/reserved_tokens/main.lt](../conformance/lexical/reserved_tokens/main.lt), [patterns/at_binding.lt](../conformance/patterns/at_binding.lt), [macros/reserved_tokens.lt](../conformance/macros/reserved_tokens.lt).
 
 ## Newlines and terminators
 
@@ -259,7 +259,7 @@ Tests: [lexical/bodiless_signatures.lt](../conformance/lexical/bodiless_signatur
 Tests: [lexical/misplaced_separators/main.lt](../conformance/lexical/misplaced_separators/main.lt), [lexical/separators.lt](../conformance/lexical/separators.lt), [program/header_separators.lt](../conformance/program/header_separators.lt).
 
 <a id="lexical.separators"></a>
-The grammar sees `;` and an inserted terminator as the same separator, `SEP` ([syntax.token-classes](03-syntax.md#syntax.token-classes)). A separator is ignored when it comes directly after `{`, another separator or the start of the file. It is also ignored directly before `}` or the end of the file. So the last statement or arm of a block needs no separator. A separator where the grammar takes none is a syntax error (E0100). Such places include the gaps between the fields of a record type, the elements of a list and the arguments of a call.
+The grammar sees `;` and an inserted terminator as the same separator, `SEP` ([syntax.token-classes](03-syntax.md#syntax.token-classes)). A separator is ignored when it comes directly after `{`, another separator or the start of the file. Of several in a row, the first stays, so a syntax error at them is reported on its line. A separator is also ignored directly before `}` or the end of the file. So the last statement or arm of a block needs no separator. A separator where the grammar takes none is a syntax error (E0100). Such places include the gaps between the fields of a record type, the elements of a list and the arguments of a call.
 
 Tests: [lexical/arm_separators.lt](../conformance/lexical/arm_separators.lt), [lexical/misplaced_separators/main.lt](../conformance/lexical/misplaced_separators/main.lt), [lexical/separator_in_comment.lt](../conformance/lexical/separator_in_comment.lt), [lexical/separators.lt](../conformance/lexical/separators.lt), [lexical/terminator_after_tokens.lt](../conformance/lexical/terminator_after_tokens.lt).
 

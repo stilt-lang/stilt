@@ -265,10 +265,12 @@ impl Lexer<'_> {
         }
     }
 
-    /// Records that a string literal, or an interpolation in one, runs past the end of its
-    /// line, and closes every interpolation open.
+    /// Records that the string literal whose opening quote is `quote`, or an interpolation in it,
+    /// runs past the end of its line, and closes every interpolation open. The line leaves open the
+    /// literals around it too, and the outermost comes first (lexical.string-literals).
     fn unterminated(&mut self, quote: Mark) {
-        self.fail(codes::E0005, quote, "unterminated string literal");
+        let outermost = self.interpolations.first().map_or(quote, |i| i.quote);
+        self.fail(codes::E0005, outermost, "unterminated string literal");
         self.interpolations.clear();
     }
 
@@ -390,6 +392,9 @@ mod tests {
     fn string_errors() {
         assert_eq!(error("x = \"abc"), ("E0005", 1, 5));
         assert_eq!(error("\"a{x\n}\""), ("E0005", 1, 1));
+        // The line leaves the literal inside open too, and the outer one comes first.
+        assert_eq!(error("x \"a{b + \"c"), ("E0005", 1, 3));
+        assert_eq!(error("x \"a{\"b\"} {c + \"d{e:>5"), ("E0005", 1, 3));
         assert_eq!(error(r#""a\q""#), ("E0006", 1, 3));
         assert_eq!(error(r#""{{""#), ("E0006", 1, 2));
         assert_eq!(error(r#""{x:05}""#), ("E0007", 1, 4));
