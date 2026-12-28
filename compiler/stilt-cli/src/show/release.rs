@@ -6,14 +6,16 @@
 //! ([`stilt_mir::special::types`]), or that it is compiled once, or with its dictionaries, or that
 //! no root reaches it; each call left on a dictionary, with its reason of builds.what-stays-generic
 //! ([`dicts`]); the reference-count operations and the copies that its code, its closures' among
-//! it, still performs, and its checks proved and dropped and kept ([`costs`]), each by line; the
-//! loops that the build fuses into one, by their lines (builds.fusion); and
-//! the lines of the program's profile at its body that the build drops, since the body changed
-//! since they were counted (builds.profiles). With `--json`, each function is one record.
+//! it, still performs, and its checks proved and dropped and kept ([`costs`]), each by line; what
+//! that code allocates, by kind and line ([`allocations`]); the loops that the build fuses into
+//! one, by their lines (builds.fusion); and the lines of the program's profile at its body that the
+//! build drops, since the body changed since they were counted (builds.profiles). With `--json`,
+//! each function is one record.
 //!
 //! The report builds the program's release code in this process, as `build --release` does,
 //! and refuses a program that a release build refuses.
 
+mod allocations;
 mod costs;
 mod dicts;
 mod render;
@@ -84,6 +86,8 @@ pub(crate) struct Entry {
 /// The release build's code of the program, and what its report reads of it.
 struct Release {
     special: Specialized,
+    /// The names of the functions it compiles.
+    compiled: HashSet<FnRef>,
     fused: Vec<(FnRef, stilt_mir::opt::Fused)>,
     kept: HashSet<FnRef>,
     reached: std::collections::HashMap<FnRef, Vec<Vec<Ty>>>,
@@ -115,6 +119,7 @@ pub(crate) fn report(
     let release = Release {
         fused,
         reached: instantiations(db, program, roots, &|f| groups.kept.contains(f)),
+        compiled: special.functions.iter().map(|f| f.name.clone()).collect(),
         special,
         kept: groups.kept,
         stale,
@@ -215,6 +220,12 @@ fn entry(db: &Database, program: Program, (of, f): (&FileParts, &Function), r: &
         costs::checks(db, program, f)
     };
     let costs = Costs {
+        allocations: allocations::allocations(
+            db,
+            program,
+            (code.iter().copied(), &r.compiled),
+            scope,
+        ),
         references: costs::references(code, scope),
         kept: kept_checks,
         proved,

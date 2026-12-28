@@ -152,13 +152,24 @@ Checked by: the costs suite, whose snapshots pin the loops that each function fu
 - the instantiations it is compiled for;
 - each call left on a dictionary, with its reason ([builds.what-stays-generic](#builds.what-stays-generic));
 - the reference-count operations that its code still performs, and the copies among them ([modes.copies](13-modes.md#modes.copies)), each at its line;
+- what its code allocates, by kind and line;
 - the checks that verification proves, which the build drops, and those it keeps, by kind and line ([builds.dropped-checks](#builds.dropped-checks));
 - the loops that it runs as one, by the lines of the loops each is made of ([builds.fusion](#builds.fusion));
 - the lines of the profile that it drops ([builds.profile-use](#builds.profile-use)).
 
 `--json` gives the same as records.
 
-Checked by: the costs suite (`tests/costs/`), whose instantiations, dictionaries, checks and profile lines are derived from this chapter's rules, while where the counting of references falls and which loops fuse are the compiler's own, so the suite pins those counts and loops as reviewed snapshots, as diagnostics' renderings are pinned (`compiler/stilt-cli/tests/costs.rs`).
+A function's code allocates where it does one of these:
+
+- makes a value of a recursive type, a closure, a list or a string. A value whose parts are all constants is part of the program, and allocates nothing;
+- builds a value of a recursive type in the memory of one that it releases. This takes new memory only when something else holds that one, so the report lists these apart from the other values;
+- appends to a list or stores in a map, which may take more memory for it;
+- writes to a part of a list or of a value, which copies it when something else holds it too;
+- installs a handler, performs an operation, or keeps the state of a `for` over an iterator;
+- calls a native function that allocates, as the built-in `show` does ([facts.native-allocation](15-facts.md#facts.native-allocation)). A call of any other function allocates what that function's own report lists;
+- makes a dictionary, or a box for the words of a value, in code that keeps its dictionaries ([builds.what-stays-generic](#builds.what-stays-generic)).
+
+Checked by: the costs suite (`tests/costs/`), whose instantiations, dictionaries, checks and profile lines are derived from this chapter's rules, while where the counting of references falls, where a function allocates once its calls are inlined, and which loops fuse are the compiler's own, so the suite pins those counts, allocations and loops as reviewed snapshots, as diagnostics' renderings are pinned (`compiler/stilt-cli/tests/costs.rs`).
 
 ## Exporting functions to C
 

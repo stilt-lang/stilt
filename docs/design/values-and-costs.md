@@ -14,7 +14,7 @@ Stilt is memory-safe and data-race-free without a tracing garbage collector, and
    - Mutable data can't be aliased at this layer: this is the "mutable value semantics" of Hylo and Swift.
 2. **`inout`, the one written mode.** An `inout` parameter has exclusive access to the caller's place, marked at the call site. It can't be stored or returned, so it never needs a lifetime. Every other parameter reads its argument, and whether the callee consumes it, reusing its memory in place, is inferred and shown.
 3. **Inferred modes** ([modes.bindings-and-axes](../../reference/13-modes.md#modes.bindings-and-axes)). Every local, closure and parameter has a point on each axis of a lattice, which the compiler infers and shows where it isn't the default, and which no program writes:
-   - **locality:** a value or closure that doesn't escape its scope lives on the stack, so the closures passed to `map` or `fold` never touch the heap;
+   - **locality:** a value or closure that doesn't escape its scope needs no heap, so a release build makes no object for a closure passed to a function that it inlines, as it does `map` and `fold`. A closure passed to a function that it calls, such as `sorted_with`, is one object on the heap, which `stilt show --release` lists;
    - **uniqueness:** a value with one owner is updated in place with no check, and Perceus stays the dynamic fallback;
    - **once:** a closure runs at most once, so it may hand its captures over at its call;
    - **portability and contention:** whether a value may cross to another thread, and whether several threads may reach it.

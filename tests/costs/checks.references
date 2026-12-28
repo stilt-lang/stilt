@@ -3,4 +3,4 @@ main.first: none
 main.ratio: none
 main.lookup: none
 main.known: none
-main.main: line 25: 1 operation, 0 copies; line 27: 10 operations, 1 copy
+main.main: line 25: 1 operation, 0 copies; line 27: 10 operations, 1 copy; allocates: line 25: 1 native Map.new; line 26: 1 map-store; line 27: 3 list, 6 string, 12 append, 1 native print

@@ -4,9 +4,9 @@ main.largest: none
 main.smallest_divisor: none
 main.share: none
 main.midpoint: none
-main.rotated: line 56: 1 operation, 0 copies
+main.rotated: line 56: 1 operation, 0 copies; allocates: line 58: 1 native List.remove; line 59: 1 append
 main.ends_swapped: line 65: 1 operation, 0 copies
 main.appended: none
 main.inner: none
-main.tally: line 83: 1 operation, 0 copies
-main.main: line 94: 2 operations, 0 copies; line 95: 8 operations, 2 copies; line 96: 8 operations, 1 copy
+main.tally: line 83: 1 operation, 0 copies; allocates: line 83: 1 native Map.new; line 85: 1 map-store; line 86: 1 map-store
+main.main: line 94: 2 operations, 0 copies; line 95: 8 operations, 2 copies; line 96: 8 operations, 1 copy; allocates: line 92: 1 list, 5 append; line 94: 1 list, 5 string, 9 append, 1 native print; line 95: 1 list, 2 string, 9 append, 1 native print, 4 native show; line 96: 1 list, 3 append, 1 native List.insert, 1 native List.slice, 1 native print, 1 native show

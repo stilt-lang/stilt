@@ -538,17 +538,18 @@ fn main() / io { print("{largest([3, 9, 4])} {largest(["b", "a"])}") }
 9 b
 ```
 
-`stilt show --release` prints what each function costs in the release build: the types it is compiled for, its reference-count operations, and the checks it keeps:
+`stilt show --release` prints what each function costs in the release build: the types it is compiled for, its reference-count operations, what it allocates, and the checks it keeps:
 
 ```text
 $ stilt show --release main.largest largest.lt
 fn largest<T: Ord>(xs: List<T>) -> T
   compiled for: T = i64, T = str
   references: 2 operations (line 3), no copy
+  allocations: none
   checks: 1 kept (bounds, line 2)
 ```
 
-The bounds check stays, because `xs` could be empty.
+The bounds check stays, because `xs` could be empty. A function that builds a list has a line such as `allocations: 1 list (line 4), 1 append (line 5)`. An append is listed because it may take more memory for its list.
 
 A release build may also run a chain such as `xs.map(f).filter(g)` as one loop, which makes no list between the steps. It does so only where nothing the program does can tell, so the program panics where its debug build would. The report then has a line such as `fused: 2 loops into one (lines 4 and 5)` ([Fusion](../../reference/20-builds.md#builds.fusion)).
 
