@@ -1,8 +1,9 @@
 # What `just nightly` runs, divided between runners: a million generated programs under the debug
-# back end and the reference interpreter, a tenth of them under the release back end too, every
-# run test of the conformance suite as a release build, commands answered by engines, the whole
-# matrix of hosts and targets, the sanitizers and the debuggers. The release builds and the
-# engines on macOS run in nightly-macos.yml.
+# back end and the reference interpreter, a tenth of them under the release back end too, 20,000
+# programs of loops and of writes in place under the release back end, every run test of the
+# conformance suite as a release build, commands answered by engines, the whole matrix of hosts
+# and targets, the sanitizers and the debuggers. The release builds and the engines on macOS run
+# in nightly-macos.yml.
 
 name: Nightly
 
@@ -42,7 +43,7 @@ jobs:
         with:
           cache-key: nightly-differential
       - run: just build
-      - name: Run and compare the programs, a tenth of them as release builds
+      - name: Run and compare the programs, a tenth of them and the loops as release builds
         env:
           STILT_BUILT: '1'
         run: |

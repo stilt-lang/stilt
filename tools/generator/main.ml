@@ -197,6 +197,11 @@ let () =
               "Programs whose one function stresses inference: deep nesting, a \
                long method chain, a large match or if tree, or literals whose \
                type is known only at the end of the body.";
+            mode "loops" Csmith_loops.program
+              "Programs of loops over lists, on which an optimiser goes wrong, \
+               for comparing release builds with the reference interpreter. A \
+               program's arguments, both optional, are the number of the first \
+               call that may panic and the integer its lists are made from.";
             scale;
             syntax;
           ]))

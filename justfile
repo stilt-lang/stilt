@@ -1144,7 +1144,8 @@ debuggers: build
     docker exec "$container" "$tests" --ignored x86_64
 
 # The nightly run (goals debug-runs-like-interpreter, release-runs-like-debug, no-memory-errors and debuggable-builds): a million generated programs under
-# the debug back end and the reference interpreter, a tenth of them under the release back end too, every run
+# the debug back end and the reference interpreter, a tenth of them under the release back end too, 20,000
+# programs of loops and of writes in place under the release back end, every run
 # test of the conformance suite as a release build, commands answered by engines, the whole
 # matrix of hosts and targets, the conformance suite and the generated programs under the
 # sanitizers, and the debuggers on Linux.
@@ -1171,7 +1172,10 @@ nightly count="1000000":
 # tests, doc examples and properties are compared as they would be alone, and a failure's log
 # names the program, whose output follows its name. A bundle's release build compiles some
 # 4 MB of C, about 4 s of clang's time across the machine's cores, which counts in the time of
-# its run, so a run's limit is 60 s.
+# its run, so a run's limit is 60 s. For every fifty of these programs, it generates one more of
+# 36 functions made of what the optimizer rewrites, loops over lists and writes in place, and
+# compares the release build of each with the reference interpreter: only a release build
+# optimizes, so none of them is left to the debug back end.
 [doc('Generate programs and check that the compiler runs each as the reference interpreter does.')]
 [group('differential')]
 differential count="5000" seed="1" release="25": build
@@ -1195,6 +1199,12 @@ differential count="5000" seed="1" release="25": build
         | awk -v n={{ release }} '(NR - 1) % n == 0' > target/differential-released
     xargs {{ runner }} --impl "$wrapper" --diff {{ interpreter }} --cache target/interpreter-cache \
         --time-limit 60 --logs target/differential-logs < target/differential-released
+    # The programs of loops and of writes in place, every one as a release build.
+    rm -rf target/differential-loops
+    {{ generator }} loops --seed {{ seed }} --count $(( ({{ count }} + 49) / 50 )) \
+        --out target/differential-loops
+    {{ runner }} --impl "$wrapper" --diff {{ interpreter }} --cache target/interpreter-cache \
+        --time-limit 60 --logs target/differential-logs target/differential-loops
 
 # Generate programs from consecutive seeds and check that the reference interpreter accepts each
 # one, and that two runs of it print the same thing (goal deterministic-interpreter). They
