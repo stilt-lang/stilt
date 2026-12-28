@@ -15,13 +15,13 @@ namespace Translate
 
 open Builds (look put slot?)
 
-variable {P : Prog} {D : Decls} {K : Site} {F : Fn} {l : Exits} {Γ : Slots}
+variable {P : Prog} {D : Known} {K : Site} {F : Fn} {l : Exits} {Γ : Slots}
   {r n pc mid fin : Nat} {R R' : List Val} {wd : World} {ρ : List (Name × Value)} {w : Stilt.World}
   {vs : List Value} {v : Value} {u : Val} {σ τ : Ty} {τs gs : List Ty} {α : Type}
   {V : α → List Val → Prop}
 
 /-- What the code leaves in its register. -/
-abbrev InReg (D : Decls) (τ : Ty) (r : Nat) : Value → List Val → Prop := fun v R =>
+abbrev InReg (D : Known) (τ : Ty) (r : Nat) : Value → List Val → Prop := fun v R =>
   Rep D τ v (look R r)
 
 /-- An expression that has ended, where it is. -/

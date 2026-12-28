@@ -329,7 +329,7 @@ where the jump goes, and with a `return`, at an instruction that returns the val
 parameters. With a panic, it comes to an instruction that panics alike, when the variables had
 their values in some registers. No code of the fragment raises or performs, and of a run without
 fuel, or stuck, nothing is said. -/
-def Does (P : Prog) (D : Decls) (K : Site) (F : Fn) (l : Exits) (Γ : Slots)
+def Does (P : Prog) (D : Known) (K : Site) (F : Fn) (l : Exits) (Γ : Slots)
     (r fin : Nat) (R : List Val) {α : Type} (V : α → List Val → Prop) (S : State (List Val) Val) :
     Outcome Copy.State α → Prop
   | .done v (ρ, w) => ∃ R' wd', Star P S (K.at fin R' wd') ∧ V v R' ∧ Env D R' ρ Γ ∧
@@ -346,12 +346,12 @@ def Does (P : Prog) (D : Decls) (K : Site) (F : Fn) (l : Exits) (Γ : Slots)
   | .outOfFuel | .stuck => True
 
 /-- The code does what the calculus does, unless it comes to a list that no machine holds. -/
-def Post (P : Prog) (D : Decls) (K : Site) (F : Fn) (l : Exits) (Γ : Slots)
+def Post (P : Prog) (D : Known) (K : Site) (F : Fn) (l : Exits) (Γ : Slots)
     (r fin : Nat) (R : List Val) {α : Type} (V : α → List Val → Prop) (S : State (List Val) Val)
     (o : Outcome Copy.State α) : Prop :=
   Vast P S ∨ Does P D K F l Γ r fin R V S o
 
-variable {D : Decls} {F : Fn} {l : Exits} {Γ : Slots} {r' mid fin : Nat}
+variable {D : Known} {F : Fn} {l : Exits} {Γ : Slots} {r' mid fin : Nat}
   {R' : List Val} {α β : Type} {V : α → List Val → Prop} {W : β → List Val → Prop}
   {S S' : State (List Val) Val}
 

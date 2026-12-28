@@ -15,7 +15,7 @@ namespace Translate
 
 open Builds (look put slot?)
 
-variable {D : Decls} {σ φ τ : Ty} {v a : Value} {u : Val} {n : Int64} {f C : Name} {k : Nat}
+variable {D : Known} {σ φ τ : Ty} {v a : Value} {u : Val} {n : Int64} {f C : Name} {k : Nat}
   {ws : List Val} {vs : List Value} {τs : List Ty} {R : List Val} {r : Nat}
 
 theorem getD_eq (h : k < ws.length) : ws[k]? = some (ws.getD k default) := by
@@ -91,7 +91,7 @@ theorem fieldAt_inv (h : fieldAt D σ f = some (k, φ)) : ∃ N ts, fieldsOf D �
 /-! ## Reads and writes of a part -/
 
 /-- A step into a value of the type `σ` reaches a part of the type `φ`, at the position `n`. -/
-inductive Elem (D : Decls) : Ty → Step → Int64 → Ty → Prop
+inductive Elem (D : Known) : Ty → Step → Int64 → Ty → Prop
   | field {σ φ : Ty} {f : Name} {k : Nat} (h : fieldAt D σ f = some (k, φ)) :
       Elem D σ (.field f) (.ofNat k) φ
   | index {φ : Ty} (n : Int64) : Elem D (.list φ) (.index n.toInt) n φ
@@ -154,7 +154,7 @@ theorem Rep.part {s : Step} (h : Rep D σ v u) (he : Elem D σ s n φ) : ∃ ws,
           cases hx; cases hy; cases ht; exact hb
         · rw [List.getElem?_set_ne hik] at hx hy
           exact hs i τ x y ht hx hy
-    | int | str | bool | unit | list | variant => simp [fieldsOf] at h₁
+    | int | str | bool | unit | list | variant | fn => simp [fieldsOf] at h₁
 
 /-! ## Values of each form -/
 
@@ -199,10 +199,19 @@ theorem Rep.record_inv {N : Name} {ts : List (Name × Ty)} (h : Rep D σ v u)
   | record hd' hn hl h => rw [hd] at hd'; cases hd'; exact ⟨_, _, rfl, rfl, hn, hl, h⟩
   | _ => simp [fieldsOf] at hd
 
+theorem Rep.fn_inv {ps : List (Mode × Ty)} {ρ : Row} (h : Rep D (.fn ps τ ρ) v u) :
+    ∃ k L vs ws, Called D k L v vs ∧ L.params.map Param.sig = ps ∧ L.result = τ ∧
+      u = .node (.num (.ofNat (k + 1)) :: ws) ∧ k + 1 < most ∧ vs.length = L.caps.length ∧
+      vs.length < most ∧ vs.length = ws.length ∧ ∀ (i : Nat) τ v w,
+        (L.caps.map (·.2))[i]? = some τ → vs[i]? = some v → ws[i]? = some w → Rep D τ v w := by
+  cases h with
+  | fn hv hm hc hs hl h => exact ⟨_, _, _, _, hv, rfl, rfl, rfl, hm, hc, hs, hl, h⟩
+  | record hd => simp [fieldsOf] at hd
+
 /-! ## Values in consecutive registers -/
 
 /-- The values are in the registers from `r` on, at the types `τs`. -/
-def Holds (D : Decls) (r : Nat) (τs : List Ty) (vs : List Value) (R : List Val) : Prop :=
+def Holds (D : Known) (r : Nat) (τs : List Ty) (vs : List Value) (R : List Val) : Prop :=
   vs.length = τs.length ∧
     ∀ (i : Nat) τ v, τs[i]? = some τ → vs[i]? = some v → Rep D τ v (look R (r + i))
 

@@ -33,6 +33,43 @@ theorem ensure_some {α : Type} {c : Prop} [Decidable c] {x : Option α} {a : α
     ensure c x = some a ↔ c ∧ x = some a := by
   unfold ensure; split <;> simp_all
 
+/-! ## Functions -/
+
+/-- A function of the machine: a declared one, or the body of a closure literal, which finds what
+the literal captured before its arguments. -/
+structure Lam where
+  params : List Param
+  result : Ty
+  row : Row
+  body : Expr
+  caps : List (Name × Ty)
+
+/-- What a translation knows: the declarations, and the closure literals of the program. -/
+structure Known extends Decls where
+  lams : List Lam
+
+instance : Coe Known Decls := ⟨Known.toDecls⟩
+
+def lamOf (d : FnDecl) : Lam := ⟨d.params, d.result, d.row, d.body, []⟩
+
+/-- The machine's functions, after `main`. -/
+def Known.codes (D : Known) : List Lam := D.fns.map lamOf ++ D.lams
+
+/-- The function whose body is translated: the registers of its `inout` parameters, and the type of
+what it returns. -/
+structure Fn where
+  outs : List Nat
+  ret : Ty
+
+/-- The parameters and the result of a function type. -/
+def fnParts : Ty → Option (List (Mode × Ty) × Ty)
+  | .fn ps τ _ => some (ps, τ)
+  | _ => none
+
+/-- Whether two types are one, or function types that differ by their rows, which the machine
+doesn't have. -/
+def alike (σ τ : Ty) : Bool := decide (σ = τ ∨ (fnParts σ).isSome ∧ fnParts σ = fnParts τ)
+
 /-- The most parts that a value has: a position under it is an `i64`. -/
 def most : Nat := 2 ^ 62
 
@@ -172,6 +209,10 @@ def guess (D : Decls) : Expr → Slots → Ty
   | .seq _ b, Γ => guess D b Γ
   | .if _ τ _ _, _ | .match _ τ _, _ | .call _ _ τ, _ => τ
   | .try e, Γ | .form _ e, Γ => guess D e Γ
+  | .closure ps τ ρ _, _ => .fn (ps.map Param.sig) τ ρ
+  | .fnRef f _ _, _ => match D.fn? f with
+    | some d => .fn (d.params.map Param.sig) d.result d.row
+    | none => .unit
   | _, _ => .unit
 
 def guesses (D : Decls) : List Expr → Slots → List Ty

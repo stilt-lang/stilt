@@ -15,14 +15,14 @@ namespace Translate
 
 open Builds (look put slot?)
 
-variable {P : Prog} {D : Decls} {K : Site} {wd : World} {R R₁ R₂ : List Val} {σ τ : Ty}
+variable {P : Prog} {D : Known} {K : Site} {wd : World} {R R₁ R₂ : List Val} {σ τ : Ty}
   {b t q i pc fin fail mid : Nat} {ts ts' : List Ty} {S : State (List Val) Val} {ws : List Val}
   {m m' : Option (List Value)} {code : List Instr} {v : Value} {vs : List Value}
 
 /-- What the code of a pattern has done from the state `S`, whose registers are `R`, when the
 calculus gives `m` for the pattern: it is at `fin` with what it binds in the registers from `b` on,
 or at `fail`. Under `t`, only the registers of what it binds have changed. -/
-def Matched (P : Prog) (D : Decls) (K : Site) (b t fail fin : Nat) (ts : List Ty) (R : List Val)
+def Matched (P : Prog) (D : Known) (K : Site) (b t fail fin : Nat) (ts : List Ty) (R : List Val)
     (wd : World) (S : State (List Val) Val) : Option (List Value) → Prop
   | some us => ∃ R', Star P S (K.at fin R' wd) ∧ Holds D b ts us R' ∧
       ∀ y < t, (y < b ∨ b + ts.length ≤ y) → look R' y = look R y

@@ -1,3 +1,4 @@
+import Stilt.Counts.Translate.Functions
 import Stilt.Counts.Translate.Loops
 
 /-!
@@ -15,7 +16,7 @@ namespace Translate
 
 open Builds (look put slot?)
 
-variable {P : Prog} {D : Decls} {n : Nat} {F : Fn} {l : Exits} {K : Site}
+variable {P : Prog} {D : Known} {n : Nat} {F : Fn} {l : Exits} {K : Site}
   {Γ : Slots} {r pc : Nat} {code : List Instr} {ρ : List (Name × Value)} {w : Stilt.World}
   {R : List Val} {wd : World} {τ : Ty}
 
@@ -85,15 +86,22 @@ theorem direct_eval {e : Expr} {p : Nat} (hd : direct e τ Γ = some p) (he : En
   refine ⟨x, s, v, hs, rfl, rfl, hv, hr, fun n w => ?_⟩
   rcases hx with rfl | rfl <;> exact this w
 
-theorem var_post {e : Expr} (hc : (direct e τ Γ).map (fun p => [Instr.copy r p]) = some code)
+theorem var_post {e : Expr} {x : Name} (hx : e = .var x ∨ e = .move x)
+    (hc : comp D F e τ Γ r l pc = some code)
     (ha : CodeAt P K.fn pc code) (he : Env D R ρ Γ) (hb : Below F.outs Γ r)
     (hw : w.out = text wd.out) :
     Post P D K F l Γ r (pc + code.length) R (InReg D τ r) (K.at pc R wd)
       (eval D Copy.memory (n + 1) e (ρ, w)) := by
-  obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 hc
-  obtain ⟨_, _, v, _, _, _, _, hr, hev⟩ := direct_eval hp he
-  rw [hev]
-  exact set_post (.copy ha.head) hr he hb hw
+  have hc' : (Γ.lookup x).bind (fun s => ensure (alike s.type τ = true) (some [.copy r s.reg])) =
+      some code := by rcases hx with rfl | rfl <;> exact hc
+  simp only [Option.bind_eq_some_iff, ensure_some, Option.some.injEq] at hc'
+  obtain ⟨s, hs, hτ, rfl⟩ := hc'
+  have hd : direct (.var x) s.type Γ = some s.reg := by simp [direct, hs, ensure]
+  obtain ⟨_, _, v, _, _, _, _, hr, hev⟩ := direct_eval hd he
+  have hev' : eval D Copy.memory (n + 1) e (ρ, w) = .done v (ρ, w) := by
+    rcases hx with rfl | rfl <;> exact hev n w
+  rw [hev']
+  exact set_post (.copy ha.head) (hr.alike hτ) he hb hw
 
 /-- `xs.len()`, read where `xs` is. -/
 theorem len_at_post {o : Op} {es : List Expr} {p : Nat} (hp : lenAt D o es Γ = some p)
@@ -242,42 +250,42 @@ theorem if_post (h : Sim P D n) {c a b : Expr} {cc ca cb : List Instr}
     exact ((h K F l b τ Γ r _ cb ρ₁ w₁ R₁ wd₁ h₂ hcb e₁ hb hw₁).jump hj).from hs .refl
       (Nat.le_refl _)
 
-/-- A call of a function by its name. -/
+/-- A call of a function by its name, or of a function value. -/
 theorem call_case (h : Sim P D n) (ht : Table P D) {f : Expr} {as : List Arg} {σ : Ty}
     (hc : comp D F (.call f as σ) τ Γ r l pc = some code) (ha : CodeAt P K.fn pc code)
     (e : Env D R ρ Γ) (hb : Below F.outs Γ r) (hw : w.out = text wd.out) :
     Post P D K F l Γ r (pc + code.length) R (InReg D τ r) (K.at pc R wd)
       (eval D Copy.memory (n + 1) (.call f as σ) (ρ, w)) := by
-  cases f with
-  | fnRef f tys rows =>
-    simp only [comp, Option.bind_eq_bind, Option.bind_eq_some_iff, Prod.exists, ensure_some,
-      Option.some.injEq] at hc
-    obtain ⟨g, d, hg, a, xs, ios, h₁, ⟨hτ, hn⟩, rfl⟩ := hc
-    rw [List.length_append, ← Nat.add_assoc]
-    cases n with
-    | zero => exact .inr trivial
-    | succ m =>
-      show Post P D K F l Γ r _ R _ _ ((Eval.args (eval D Copy.memory (m + 1)) as (ρ, w)).bind
-        fun ps s => Eval.callAs D Copy.memory (eval D Copy.memory (m + 1)) false
-          (.function f tys rows) ps s)
-      refine (args_post h as h₁ ha.left e hb hw).bind (Nat.le_refl r) ?_
-      intro ps ρ₁ w₁ R₁ wd₁ hp e₁ _ hw₁
-      refine (call_post h ht hg ha.right.head hp hn e₁ hb hw₁).finish fun v _ _ R' _ hv e' _ =>
-        ⟨R', .refl _, ?_, e', .refl⟩
-      -- No value has the type `Never`.
-      rcases hτ with rfl | hτ
-      · exact hv
-      · rw [InReg, hτ] at hv
-        generalize look R' r = u at hv
-        cases hv with | record hd => simp [fieldsOf] at hd
-  | _ => simp only [comp, reduceCtorEq] at hc
+  cases hf : named D f with
+  | none => exact value_call_post h ht hf hc ha e hb hw
+  | some q =>
+    obtain ⟨g, d⟩ := q
+    cases f with
+    | fnRef f tys rows =>
+      simp only [comp, hf, Option.bind_eq_bind, Option.bind_eq_some_iff, Prod.exists, ensure_some,
+        Option.some.injEq] at hc
+      obtain ⟨a, xs, ios, h₁, ⟨hτ, hn⟩, rfl⟩ := hc
+      rw [List.length_append, ← Nat.add_assoc]
+      cases n with
+      | zero => exact .inr trivial
+      | succ m =>
+        show Post P D K F l Γ r _ R _ _ ((Eval.args (eval D Copy.memory (m + 1)) as (ρ, w)).bind
+          fun ps s => Eval.callAs D Copy.memory (eval D Copy.memory (m + 1)) false
+            (.function f tys rows) ps s)
+        refine (args_post h as h₁ ha.left e hb hw).bind (Nat.le_refl r) ?_
+        intro ps ρ₁ w₁ R₁ wd₁ hp e₁ _ hw₁
+        exact (call_post h ht hf ha.right.head hp hn e₁ hb hw₁).finish fun v _ _ R' _ hv e' _ =>
+          ⟨R', .refl _, Rep.expected hv hτ, e', .refl⟩
+    | _ => simp only [named, reduceCtorEq] at hf
 
 /-- **The code of an expression does what the expression does.** -/
 theorem sim_succ (h : Sim P D n) (ht : Table P D) : Sim P D (n + 1) := by
   intro K F l e τ Γ r pc code ρ w R wd hc ha he hb hw
   cases e with
-  | var x => simp only [comp] at hc; exact var_post hc ha he hb hw
-  | move x => simp only [comp] at hc; exact var_post hc ha he hb hw
+  | var x => exact var_post (.inl rfl) hc ha he hb hw
+  | move x => exact var_post (.inr rfl) hc ha he hb hw
+  | fnRef f tys rows => exact fnRef_post hc ha he hb hw
+  | closure ps σ θ b => exact closure_post hc ha he hb hw
   | int k =>
     simp only [comp, ensure_some, Option.some.injEq] at hc
     obtain ⟨hf, rfl⟩ := hc

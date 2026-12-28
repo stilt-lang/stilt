@@ -15,7 +15,7 @@ namespace Translate
 
 open Builds (look put slot?)
 
-variable {P : Prog} {D : Decls} {n : Nat} {F : Fn} {l : Exits} {K : Site}
+variable {P : Prog} {D : Known} {n : Nat} {F : Fn} {l : Exits} {K : Site}
   {Γ : Slots} {r pc : Nat} {code : List Instr} {ρ : List (Name × Value)} {w : Stilt.World}
   {R : List Val} {wd : World} {τ : Ty}
 

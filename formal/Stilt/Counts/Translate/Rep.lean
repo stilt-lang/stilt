@@ -1,4 +1,4 @@
-import Stilt.Counts.Translate.Code
+import Stilt.Counts.Translate.Comp
 import Stilt.Coverage.Bits
 
 /-!
@@ -18,9 +18,21 @@ namespace Translate
 
 open Builds (look put)
 
+/-- The function value `v`, which captured the values `vs`, is of the machine's function that comes
+at the position `k` after `main`. -/
+inductive Called (D : Known) (k : Nat) : Lam → Value → List Value → Prop
+  | function {d : FnDecl} (hd : D.fns[k]? = some d) (hf : D.fn? d.name = some d)
+      (ht : d.typeParams = []) (hr : d.rowParams = []) :
+      Called D k (lamOf d) (.function d.name [] []) []
+  | closure {L : Lam} {captured : List (Name × Value)} (hk : D.fns.length ≤ k)
+      (hL : D.lams[k - D.fns.length]? = some L)
+      (hn : captured.map (·.1) = L.caps.map (·.1)) :
+      Called D k L (.closure captured L.params L.result L.row L.body) (captured.map (·.2))
+
 /-- The machine's value for a value of a type of the calculus. An integer is the word that wraps to
-it, and a string an object of its bytes. A tuple is a record. -/
-inductive Rep (D : Decls) : Ty → Value → Val → Prop
+it, and a string an object of its bytes. A tuple is a record. A function is an object of its number
+and of what it captured. -/
+inductive Rep (D : Known) : Ty → Value → Val → Prop
   | int {k : IntTy} {n : Int} (h : k.Contains n) : Rep D (.int k) (.int n) (.num (.ofInt n))
   | str (s : String) : Rep D .str (.str s) (Tree.node (bytes s)).val
   | bool (b : Bool) : Rep D .bool (.bool b) (.num (if b then 1 else 0))
@@ -39,6 +51,35 @@ inductive Rep (D : Decls) : Ty → Value → Val → Prop
       (hl : vs.length = ws.length)
       (h : ∀ (i : Nat) τ v w, τs[i]? = some τ → vs[i]? = some v → ws[i]? = some w → Rep D τ v w) :
       Rep D (.variant T args) (.variant T C vs) (.node (.num (.ofNat k) :: ws))
+  | fn {k : Nat} {L : Lam} {ρ : Row} {v : Value} {vs : List Value} {ws : List Val}
+      (hv : Called D k L v vs) (hm : k + 1 < most) (hc : vs.length = L.caps.length)
+      (hs : vs.length < most) (hl : vs.length = ws.length)
+      (h : ∀ (i : Nat) τ v w, (L.caps.map (·.2))[i]? = some τ → vs[i]? = some v →
+        ws[i]? = some w → Rep D τ v w) :
+      Rep D (.fn (L.params.map Param.sig) L.result ρ) v (.node (.num (.ofNat (k + 1)) :: ws))
+
+/-- A function of a type is one of a type that differs by its row. -/
+theorem Rep.alike {D : Known} {σ τ : Ty} {v : Value} {w : Val} (h : Rep D σ v w)
+    (ht : Translate.alike σ τ = true) : Rep D τ v w := by
+  rcases of_decide_eq_true ht with rfl | ⟨hf, he⟩
+  · exact h
+  · cases h with
+    | fn hv hm hc hs hl h =>
+      cases τ with
+      | fn ps σ ρ' => cases he; exact .fn hv hm hc hs hl h
+      | _ => cases he
+    | record hd => cases σ <;> first | (cases hf; done) | (simp [fieldsOf] at hd; done)
+    | _ => cases hf
+
+theorem Called.code {D : Known} {k : Nat} {L : Lam} {v : Value} {vs : List Value}
+    (h : Called D k L v vs) : D.codes[k]? = some L := by
+  unfold Known.codes
+  cases h with
+  | function hd =>
+    have hk := (List.getElem?_eq_some_iff.1 hd).1
+    rw [List.getElem?_append_left (by simpa using hk), List.getElem?_map, hd]; rfl
+  | closure hk hL =>
+    rw [List.getElem?_append_right (by simpa using hk), List.length_map]; exact hL
 
 theorem contains_toInt (n : Int64) : IntTy.i64.Contains n.toInt := by
   have h₁ : IntTy.i64.min = -2 ^ 63 := by decide
@@ -46,7 +87,7 @@ theorem contains_toInt (n : Int64) : IntTy.i64.Contains n.toInt := by
   exact ⟨by rw [h₁]; exact n.le_toInt, by rw [h₂]; have := n.toInt_lt; omega⟩
 
 /-- A word of the machine is an `i64`. -/
-theorem Rep.int64 {D : Decls} (n : Int64) : Rep D .i64 (.int n.toInt) (.num n) := by
+theorem Rep.int64 {D : Known} (n : Int64) : Rep D .i64 (.int n.toInt) (.num n) := by
   have := Rep.int (D := D) (contains_toInt n)
   rwa [Int64.ofInt_toInt] at this
 
@@ -63,7 +104,7 @@ theorem ofInt_inj {k : IntTy} {n m : Int} (hn : k.Contains n) (hm : k.Contains m
   ⟨fun h => by rw [← wrap_ofInt hn, h, wrap_ofInt hm], fun h => by rw [h]⟩
 
 /-- The registers hold what the frame does, but at the slots of `X`. -/
-inductive EnvBut (D : Decls) (X : List Nat) (R : List Val) :
+inductive EnvBut (D : Known) (X : List Nat) (R : List Val) :
     List (Name × Value) → Slots → Prop
   | nil : EnvBut D X R [] []
   | cons {x : Name} {v : Value} {p : Slot} {ρ : List (Name × Value)} {Γ : Slots}
@@ -71,9 +112,9 @@ inductive EnvBut (D : Decls) (X : List Nat) (R : List Val) :
       EnvBut D X R ((x, v) :: ρ) ((x, p) :: Γ)
 
 /-- The registers hold what the frame does. -/
-abbrev Env (D : Decls) := EnvBut D []
+abbrev Env (D : Known) := EnvBut D []
 
-variable {D : Decls} {X : List Nat} {R R' : List Val} {ρ : List (Name × Value)} {Γ : Slots}
+variable {D : Known} {X : List Nat} {R R' : List Val} {ρ : List (Name × Value)} {Γ : Slots}
   {x : Name} {v : Value} {p : Slot} {w : Val}
 
 theorem mem_of_lookup' : ∀ {Γ : Slots}, Γ.lookup x = some p → (x, p) ∈ Γ
@@ -118,6 +159,35 @@ theorem EnvBut.more {Y : List Nat} (e : EnvBut D X R ρ Γ) (h : ∀ q ∈ X, q 
   induction e with
   | nil => exact .nil
   | cons hv _ ih => exact .cons (hv.imp (h _) id) ih
+
+/-- What a closure literal captures of a frame is in the registers of what it captures of its
+slots. -/
+theorem EnvBut.newest (e : EnvBut D X R ρ Γ) : ∀ keep : Name → Bool,
+    EnvBut D X R (newestOf keep ρ) (newestOf keep Γ) := by
+  induction e with
+  | nil => exact fun _ => .nil
+  | cons h _ ih =>
+    intro keep
+    unfold newestOf
+    split
+    · exact .cons h (ih _)
+    · exact ih _
+
+theorem EnvBut.names (e : EnvBut D X R ρ Γ) : ρ.map (·.1) = Γ.map (·.1) := by
+  induction e with
+  | nil => rfl
+  | cons _ _ ih => simp only [List.map_cons, ih]
+
+/-- The variables of a frame, one by one. -/
+theorem Env.items (e : Env D R ρ Γ) : ∀ (i : Nat) (v : Value) (p : Slot),
+    (ρ.map (·.2))[i]? = some v → (Γ.map (·.2))[i]? = some p → Rep D p.type v (look R p.reg) := by
+  induction e with
+  | nil => intro i v p h; simp at h
+  | cons h _ ih =>
+    intro i v p hv hp
+    cases i with
+    | zero => cases hv; cases hp; exact h.resolve_left (by simp)
+    | succ i => exact ih i v p (by simpa using hv) (by simpa using hp)
 
 theorem lookup_none_of_not_mem : ∀ {Γ : Slots}, (∀ q ∈ Γ, q.1 ≠ x) → Γ.lookup x = none
   | [], _ => rfl

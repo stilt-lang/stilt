@@ -50,8 +50,8 @@ theorem bytes_inj {s t : String} (h : bytes s = bytes t) : s = t := by
 /-! ## Reading a tree at a type -/
 
 /-- The types of the parts of a value of the type `σ`, whose parts are `ts`. A variant's first part
-is its position. -/
-def partTypes (D : Decls) (σ : Ty) (ts : List Tree) : List Ty :=
+is its position, and a function's is its number. -/
+def partTypes (D : Known) (σ : Ty) (ts : List Tree) : List Ty :=
   match σ with
   | .list τ => List.replicate ts.length τ
   | .variant T args => match ts with
@@ -59,24 +59,35 @@ def partTypes (D : Decls) (σ : Ty) (ts : List Tree) : List Ty :=
       | some c => .i64 :: c.2
       | none => []
     | _ => []
+  | .fn .. => match ts with
+    | .num k :: _ => match D.codes[k.toInt.toNat - 1]? with
+      | some L => .i64 :: L.caps.map (·.2)
+      | none => []
+    | _ => []
   | σ => match fieldsOf D σ with
     | some (_, fs) => fs.map (·.2)
     | none => []
 
 /-- The value of the type `σ` that has these parts. -/
-def gather (D : Decls) (σ : Ty) (vs : List Value) : Option Value :=
+def gather (D : Known) (σ : Ty) (vs : List Value) : Option Value :=
   match σ with
   | .list _ => some (.list vs)
   | .variant T args => match vs with
     | .int k :: vs => ((D.variant? T).bind fun d => (d.ctorsAt args)[k.toNat]?).map fun c =>
       .variant T c.1 vs
     | _ => none
+  | .fn .. => match vs with
+    | .int k :: vs => match D.fns[k.toNat - 1]? with
+      | some d => some (.function d.name [] [])
+      | none => (D.lams[k.toNat - 1 - D.fns.length]?).map fun L =>
+        .closure ((L.caps.map (·.1)).zip vs) L.params L.result L.row L.body
+    | _ => none
   | σ => (fieldsOf D σ).map fun q => .record q.1 ((q.2.map (·.1)).zip vs)
 
 mutual
 
 /-- The value of a type that a tree stands for. -/
-def decode (D : Decls) : Tree → Ty → Option Value
+def decode (D : Known) : Tree → Ty → Option Value
   | .num n, .int k => some (.int (k.wrap n.toInt))
   | .num n, .bool => some (.bool (n != 0))
   | .num _, .unit => some .unit
@@ -84,7 +95,7 @@ def decode (D : Decls) : Tree → Ty → Option Value
   | .node ts, .str => some (.str (string ts))
   | .node ts, σ => (decodes D ts (partTypes D σ ts)).bind (gather D σ)
 
-def decodes (D : Decls) : List Tree → List Ty → Option (List Value)
+def decodes (D : Known) : List Tree → List Ty → Option (List Value)
   | [], [] => some []
   | t :: ts, τ :: τs => do return (← decode D t τ) :: (← decodes D ts τs)
   | _, _ => none
@@ -111,7 +122,7 @@ end
 /-! ## Operations on trees -/
 
 /-- What an operation gives for operands of the types `τs`, or its panic. -/
-def applied (D : Decls) (o : Op) (τs : List Ty) (ts : List Tree) : Except PanicKind Tree :=
+def applied (D : Known) (o : Op) (τs : List Ty) (ts : List Tree) : Except PanicKind Tree :=
   match (decodes D ts τs).map o.apply with
   | some (.ok v) => .ok (encode v)
   | some (.error (.panic k)) => .error k
@@ -123,7 +134,7 @@ def number : Ty → Bool
   | _ => false
 
 /-- What an operation on numbers gives for operands of the types `τs`, or its panic. -/
-def counting (D : Decls) (o : Op) (τs : List Ty) (ns : List Int64) : Except PanicKind Int64 :=
+def counting (D : Known) (o : Op) (τs : List Ty) (ns : List Int64) : Except PanicKind Int64 :=
   match applied D o τs (ns.map .num) with
   | .ok (.num n) => .ok n
   | .ok (.node _) => .ok 0

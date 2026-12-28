@@ -2,7 +2,7 @@ import Stilt.Counts.Examples
 import Stilt.Counts.Headers.Examples
 import Stilt.Counts.Leaks
 import Stilt.Counts.OwnedExamples
-import Stilt.Counts.Translate.LoopsExamples
+import Stilt.Counts.Translate.FunctionsExamples
 import Stilt.Counts.Walk
 
 /-!
@@ -26,12 +26,12 @@ values gives.
   copies nothing, and a function limited so makes no object.
 - `Pointers`, `Headers`: the headers of lists that a release build keeps in C variables, and the
   writes through a pointer into a value of several words, after which it must give them up.
-- `Translate`: from the calculus (`Stilt.Syntax`) to the machine. A program of a first-order part of
-  it prints, over the heap, what the evaluator with copies says, whether it ends with a value or
+- `Translate`: from the calculus (`Stilt.Syntax`) to the machine. A program of a part of it prints,
+   over the heap, what the evaluator with copies says, whether it ends with a value or
   with a panic, which is then of the same kind.
 
-**Only a part of the calculus is translated.** `compile` (`Translate/Code.lean`) checks the types of
-what it translates, and lists what it refuses, such as closures, handlers, floats and maps. For a
+**Only a part of the calculus is translated.** `compile` (`Translate/Comp.lean`) checks the types of
+what it translates, and lists what it refuses, such as `raise`, handlers, floats and maps. For a
 program that doesn't end, nothing is proved.
 The examples of `Shared`, cycles and headers are programs written by hand for the machine. The
 translation is the model's own: neither implementation's compiler is proved here.

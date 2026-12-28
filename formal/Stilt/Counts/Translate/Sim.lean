@@ -18,7 +18,7 @@ namespace Translate
 
 open Builds (look put slot?)
 
-variable {P : Prog} {D : Decls} {n : Nat} {F : Fn} {l : Exits} {K : Site}
+variable {P : Prog} {D : Known} {n : Nat} {F : Fn} {l : Exits} {K : Site}
 
 theorem Post.assoc {α β γ : Type} {Γ : Slots} {r fin : Nat} {R : List Val}
     {V : γ → List Val → Prop} {S : State (List Val) Val}
@@ -67,7 +67,7 @@ theorem list_post (h : Sim P D n) : ∀ (es : List Expr) {τs : List Ty} {Γ : S
 
 /-- The fields of a record literal, whose values are in the registers from `r` on, at the types that
 `fs` gives their names. -/
-def Written (D : Decls) (fs : List (Name × Ty)) (names : List Name) (r : Nat)
+def Written (D : Known) (fs : List (Name × Ty)) (names : List Name) (r : Nat)
     (vs : List (Name × Value)) (R : List Val) : Prop :=
   vs.map (·.1) = names ∧ ∀ (i : Nat) f v, vs[i]? = some (f, v) →
     ∃ τ, fs.lookup f = some τ ∧ Rep D τ v (look R (r + i))

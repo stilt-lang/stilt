@@ -18,7 +18,7 @@ namespace Translate
 
 open Builds (look put)
 
-variable {D : Decls} {σ τ : Ty} {τs gs : List Ty} {v : Value} {vs : List Value} {w : Val}
+variable {D : Known} {σ τ : Ty} {τs gs : List Ty} {v : Value} {vs : List Value} {w : Val}
   {ws : List Val} {o : Op} {r n : Nat} {R : List Val}
 
 /-! ## Read back -/
@@ -93,6 +93,33 @@ theorem Rep.decode (h : Rep D τ v w) :
     show (decodes D _ (partTypes D (.variant T args) _)).bind _ = _
     rw [h₁, h₂, Option.bind_some]
     simp only [gather, Int.toNat_natCast, hd, Option.bind_some, hc, Option.map_some, hC]
+
+  | @fn k L ρ v vs ws hv hm hc hs hl _ ih =>
+    obtain ⟨ts, rfl, hts⟩ := decodes_of (by rw [List.length_map]; exact hc) hl ih
+    refine ⟨.node (.num (.ofNat (k + 1)) :: ts), rfl, ?_⟩
+    have hi : (Int64.ofNat (k + 1)).toInt = (k + 1 : Nat) :=
+      Int64.toInt_ofNat_of_lt (Nat.lt_trans hm (by decide))
+    have hw : IntTy.i64.wrap (Int64.ofNat (k + 1)).toInt = (k + 1 : Nat) := by
+      rw [Coverage.wrap_self (contains_toInt _), hi]
+    have h₁ : partTypes D (.fn (L.params.map Param.sig) L.result ρ) (.num (.ofNat (k + 1)) :: ts) =
+        .i64 :: L.caps.map (·.2) := by
+      simp only [partTypes, hi, Int.toNat_natCast, Nat.add_sub_cancel, hv.code]
+    have h₂ : decodes D (.num (.ofNat (k + 1)) :: ts) (.i64 :: L.caps.map (·.2)) =
+        some (.int (k + 1 : Nat) :: vs) := by
+      rw [decodes, hts, show Translate.decode D (.num (.ofNat (k + 1))) .i64 =
+        some (.int (k + 1 : Nat)) by rw [← hw]; rfl]
+      rfl
+    show (decodes D _ (partTypes D (.fn ..) _)).bind _ = _
+    rw [h₁, h₂, Option.bind_some]
+    simp only [gather, Int.toNat_natCast, Nat.add_sub_cancel]
+    cases hv with
+    | function hd => simp only [hd]
+    | @closure _ captured hk hL hn =>
+      rw [List.getElem?_eq_none_iff.2 hk]
+      simp only [hL, Option.map_some, ← hn]
+      have hz : (captured.map (·.1)).zip (captured.map (·.2)) = captured :=
+        (List.zip_of_prod rfl rfl).symm
+      rw [hz]
 
 /-- Registers that hold values are read whole. -/
 theorem Holds.reads (σs : List Val) : ∀ {τs : List Ty} {vs : List Value} {r : Nat},

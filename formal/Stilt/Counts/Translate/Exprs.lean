@@ -15,7 +15,7 @@ namespace Translate
 
 open Builds (look put slot?)
 
-variable {P : Prog} {D : Decls} {K : Site} {F : Fn} {l : Exits} {Γ : Slots}
+variable {P : Prog} {D : Known} {K : Site} {F : Fn} {l : Exits} {Γ : Slots}
   {r mid fin pc : Nat} {R R' : List Val} {wd : World} {ρ : List (Name × Value)} {w : Stilt.World}
   {S : State (List Val) Val} {α β : Type} {V W : α → List Val → Prop} {o : Outcome Copy.State α}
   {σ φ τ : Ty}
@@ -170,7 +170,7 @@ theorem part_post {x y : Nat} {v : Value} {n : Int64} {s : Step} (hv : Rep D σ 
 
 /-- The positions on the way `p` into a value of the type `σ`, to a part of the type `τ`, are in the
 registers from `r` on. -/
-inductive Way (D : Decls) (R : List Val) : Ty → List Step → Nat → Ty → Prop
+inductive Way (D : Known) (R : List Val) : Ty → List Step → Nat → Ty → Prop
   | nil (σ : Ty) (r : Nat) : Way D R σ [] r σ
   | cons {σ φ τ : Ty} {s : Step} {n : Int64} {p : List Step} {r : Nat} (hs : Elem D σ s n φ)
       (hr : look R r = .num n) (t : Way D R φ p (r + 1) τ) : Way D R σ (s :: p) r τ

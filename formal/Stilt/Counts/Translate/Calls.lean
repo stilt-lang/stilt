@@ -57,7 +57,7 @@ theorem setRegs_vals (σ : List Val) : ∀ (ds : List Nat) (ws R : List Val), ds
 
 /-- The registers `xs` pass the arguments: a value's is the register of its position, from `r` on,
 and an `inout` variable's is its slot, one of `ios`. -/
-inductive Passes (D : Decls) (Γ : Slots) (R : List Val) :
+inductive Passes (D : Known) (Γ : Slots) (R : List Val) :
     List Param → Nat → List Passed → List Nat → List Nat → Prop
   | nil (r : Nat) : Passes D Γ R [] r [] [] []
   | value {p : Param} {params : List Param} {r : Nat} {a : Passed} {v : Value} {as : List Passed}
@@ -69,7 +69,7 @@ inductive Passes (D : Decls) (Γ : Slots) (R : List Val) :
       (t : Passes D Γ R params (r + 1) as xs ios) :
       Passes D Γ R (p :: params) r (.place y [] :: as) (s.reg :: xs) (s.reg :: ios)
 
-variable {P : Prog} {D : Decls} {K : Site} {outs : List Nat} {l : Exits} {Γ : Slots}
+variable {P : Prog} {D : Known} {K : Site} {outs : List Nat} {l : Exits} {Γ : Slots}
   {r pc k : Nat} {R A : List Val} {wd : World} {ρ : List (Name × Value)} {w : Stilt.World}
   {ps : List Passed} {xs ios : List Nat} {params : List Param} {bound : List (Name × Passed)}
 
@@ -117,7 +117,85 @@ theorem Passes.nodup (h : Passes D Γ R params r ps xs ios) (hlt : ∀ q ∈ Γ,
     · have := hlt _ (mem_of_lookup' hp)
       simp only at this; omega
 
+theorem Passes.upper (h : Passes D Γ R params r ps xs ios) : ∀ x ∈ xs, x ∈ ios ∨
+    x < r + params.length := by
+  induction h with
+  | nil => simp
+  | value _ _ _ ih =>
+    intro x hx
+    simp only [List.length_cons]
+    rcases List.mem_cons.1 hx with rfl | hx
+    · exact .inr (by omega)
+    · exact (ih x hx).imp id fun h => by omega
+  | place _ _ _ ih =>
+    intro x hx
+    simp only [List.length_cons]
+    rcases List.mem_cons.1 hx with rfl | hx
+    · exact .inl List.mem_cons_self
+    · exact (ih x hx).imp (List.mem_cons_of_mem _) fun h => by omega
+
+/-- Other registers may change. -/
+theorem Passes.same {R' : List Val} (h : Passes D Γ R params r ps xs ios)
+    (hs : ∀ y, r ≤ y → y < r + params.length → look R' y = look R y) :
+    Passes D Γ R' params r ps xs ios := by
+  induction h with
+  | nil => exact .nil _
+  | value ha hv _ ih =>
+    simp only [List.length_cons] at hs
+    exact .value ha (by rw [hs _ (Nat.le_refl _) (by omega)]; exact hv)
+      (ih fun y h₁ h₂ => hs y (by omega) (by omega))
+  | place hp ht _ ih =>
+    simp only [List.length_cons] at hs
+    exact .place hp ht (ih fun y h₁ h₂ => hs y (by omega) (by omega))
+
+/-- Parameters are passed by their types. -/
+theorem Passes.sigs (h : Passes D Γ R params r ps xs ios) : ∀ {params' : List Param},
+    params.map Param.sig = params'.map Param.sig → Passes D Γ R params' r ps xs ios := by
+  induction h with
+  | nil => intro params' h; cases params' with
+    | nil => exact .nil _
+    | cons => simp at h
+  | value ha hv _ ih => intro params' h; cases params' with
+    | nil => simp at h
+    | cons p' params' =>
+      simp only [List.map_cons, List.cons.injEq, Param.sig, Prod.mk.injEq] at h
+      exact .value ha (h.1.2 ▸ hv) (ih h.2)
+  | place hp ht _ ih => intro params' h; cases params' with
+    | nil => simp at h
+    | cons p' params' =>
+      simp only [List.map_cons, List.cons.injEq, Param.sig, Prod.mk.injEq] at h
+      exact .place hp (ht.trans h.1.2) (ih h.2)
+
 /-! ## Parameters -/
+
+theorem capSlots_below : ∀ (cs : List (Name × Ty)) (i : Nat),
+    ((capSlots cs i).map (·.2.reg)).Nodup ∧
+      ∀ q ∈ capSlots cs i, i ≤ q.2.reg ∧ q.2.reg < i + cs.length
+  | [], _ => ⟨List.nodup_nil, by simp [capSlots]⟩
+  | (x, σ) :: cs, i => by
+    obtain ⟨h₁, h₂⟩ := capSlots_below cs (i + 1)
+    refine ⟨List.nodup_cons.2 ⟨fun hm => ?_, h₁⟩, fun q hq => ?_⟩
+    · obtain ⟨q, hq, he⟩ := List.mem_map.1 hm
+      have := (h₂ q hq).1
+      simp only at he; omega
+    · simp only [List.length_cons]
+      rcases List.mem_cons.1 hq with rfl | hq
+      · exact ⟨Nat.le_refl _, by simp only; omega⟩
+      · have := h₂ q hq; omega
+
+/-- What a function captured is in its slots. -/
+theorem capSlots_env : ∀ {cs : List (Name × Ty)} {i : Nat} {captured : List (Name × Value)},
+    captured.map (·.1) = cs.map (·.1) →
+      (∀ (j : Nat) τ v, (cs.map (·.2))[j]? = some τ → (captured.map (·.2))[j]? = some v →
+        Rep D τ v (look A (i + j))) → Env D A captured (capSlots cs i)
+  | [], _, [], _, _ => .nil
+  | (x, σ) :: cs, i, (y, v) :: captured, hn, h => by
+    simp only [List.map_cons, List.cons.injEq] at hn
+    obtain ⟨rfl, hn⟩ := hn
+    refine .cons (.inr (h 0 σ v rfl rfl)) (capSlots_env hn fun j τ u hτ hu => ?_)
+    have := h (j + 1) τ u (by simpa using hτ) (by simpa using hu)
+    rwa [show i + (j + 1) = i + 1 + j by omega] at this
+  | [], _, _ :: _, h, _ | _ :: _, _, [], h, _ => by simp at h
 
 theorem outsOf_range : ∀ (params : List Param) (k : Nat), (outsOf params k).Nodup ∧
     ∀ q ∈ outsOf params k, k ≤ q ∧ q < k + params.length

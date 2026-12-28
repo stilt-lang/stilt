@@ -30,12 +30,12 @@ def Overlong (P : Prog) (inp : List Int64) : Prop := Vast P (mainSite.at 0 [] �
 /-- The code of `main` does what `main` does, from the program's start. -/
 theorem main_post (hc : compile p = some P) (input : String) (inp : List Int64) (fuel : Nat) :
     ∃ m : List Instr, instr? P 0 m.length = some (.ret [0]) ∧
-      Post P p.decls mainSite ⟨[], .unit⟩ (none, none) [] 0 m.length [] (InReg p.decls .unit 0)
+      Post P (known p) mainSite ⟨[], .unit⟩ (none, none) [] 0 m.length [] (InReg (known p) .unit 0)
         (mainSite.at 0 [] ⟨[], inp⟩)
         (eval p.decls Copy.memory fuel p.main ([], .start input)) := by
   simp only [compile, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hc
   obtain ⟨m, hm, fs, hfs, rfl⟩ := hc
-  have ht : Table ((m ++ [.ret [0]]) :: fs) p.decls := fun k d hd => by
+  have ht : Table ((m ++ [.ret [0]]) :: fs) (known p) := fun k d hd => by
     obtain ⟨c, h₁, h₂⟩ := (mapM_get hfs).2 k d hd
     exact ⟨c, h₁, by simpa using h₂⟩
   have hat : CodeAt ((m ++ [.ret [0]]) :: fs) mainSite.fn 0 (m ++ [.ret [0]]) := fun i j hj => by
