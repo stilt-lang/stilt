@@ -232,7 +232,7 @@ theorem Holds.push {fr : Copy.Frame} {st : List Value} {v u : Value} (h : F.Hold
     rcases Nat.lt_or_gt_of_ne this with hi | hi
     · rw [List.getElem?_append_left hi]
     · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by omega)]
-  | zero | val _ | len _ => rfl
+  | zero | val _ | len _ | has _ _ => rfl
 
 end Facts
 

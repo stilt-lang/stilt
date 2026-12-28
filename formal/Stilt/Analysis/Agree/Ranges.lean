@@ -30,8 +30,14 @@ theorem Term.steady_nu {x : Name} {W Ls : List Name} {lower : Bool} {t : Term}
   cases t <;> simp_all [Term.steady, Copy.Frame.nu]
 
 theorem Term.steady_ne {x : Name} {W Ls : List Name} {lower : Bool} {t : Term}
-    (h : t.steady x W Ls lower = true) : t.name? ≠ some x := by
-  cases t <;> simp_all [Term.steady, Term.name?]
+    (h : t.steady x W Ls lower = true) : x ∉ t.reads := by
+  intro hx
+  cases t with
+  | val y | len y =>
+    simp only [Term.reads, List.mem_singleton] at hx
+    subst hx
+    simp [Term.steady] at h
+  | _ => simp [Term.steady] at h <;> simp [Term.reads] at hx
 
 theorem lenOr_nonneg (v : Value) : 0 ≤ v.lenOr := by
   cases v <;> simp [Value.lenOr]
@@ -306,7 +312,7 @@ theorem agree_forIter {n : Nat} (hall : ∀ k ≤ n, AgreeRun (evalR D M k) (eva
       | zero => trivial
       | succ k =>
         have hok : (anOps L d F es).ok = true := by
-          simpa [an, opRes_ok] using he
+          simpa [an, keyRes_ok, midRes_ok, opRes_ok] using he
         rw [forLo_range, forHi_range]
         exact range_iter (hall k (by omega)) hok hd hF
     · have hlo : forLo L d F x body e = none := by

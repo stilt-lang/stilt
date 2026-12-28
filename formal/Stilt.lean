@@ -457,6 +457,7 @@ import Stilt.Recovery
 import Stilt.Library
 import Stilt.Builds
 import Stilt.Modes.Keeps
+import Stilt.Panics.Atoms
 
 /-!
 # Stilt

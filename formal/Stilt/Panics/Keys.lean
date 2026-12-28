@@ -27,10 +27,16 @@ variable {D : Decls} {w : WriteBack}
 theorem eval_key_reaches {n : Nat} {k : Expr} {kt : KeyTerm} (hk : k.keyTerm? = some kt)
     {s s' : Copy.State} {v : Value} (h : (eval D (Copy.memoryWith w) n k s).Reaches v s') :
     s' = s ∧ kt.value s.1 = some v := by
-  cases k <;> simp only [Expr.keyTerm?, Option.some.injEq, reduceCtorEq] at hk <;> subst hk
+  unfold Expr.keyTerm? at hk
+  split at hk <;> simp only [Option.some.injEq, reduceCtorEq] at hk <;> subst hk
   · obtain ⟨rfl, hl⟩ := eval_var_reaches h; exact ⟨rfl, hl⟩
   · obtain ⟨rfl, rfl⟩ := eval_int_reaches h; exact ⟨rfl, rfl⟩
   · cases n <;> cases h; exact ⟨rfl, rfl⟩
+  · obtain ⟨m, vs, h₁, h₂⟩ := eval_op_reaches h (fun _ h => by cases h)
+    unfold Eval.list at h₁
+    obtain ⟨rfl, rfl⟩ := Eval.pure_reaches h₁
+    cases h₂
+    exact ⟨rfl, rfl⟩
 
 /-- `m.contains(k)` that reaches `true` leaves the frame as it was, with `m`
 holding a map that has `k`'s value. -/

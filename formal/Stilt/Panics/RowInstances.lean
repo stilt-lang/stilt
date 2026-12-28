@@ -66,6 +66,10 @@ theorem guardedIndex_substRows (G : List Known) (e i : Expr) :
     guardedIndex G (e.substRows s) (i.substRows s) = guardedIndex G e i := by
   simp [guardedIndex, Expr.readVar?_substRows, Expr.offset?_substRows]
 
+theorem literalIndex_substRows (G : List Known) (e i : Expr) :
+    literalIndex G (e.substRows s) (i.substRows s) = literalIndex G e i := by
+  simp [literalIndex, Expr.readVar?_substRows, Expr.intLit?_substRows]
+
 theorem guardedKey_substRows (G : List Known) :
     ∀ es : List Expr, guardedKey G (substExprRows s es) = guardedKey G es
   | [] => rfl
@@ -92,7 +96,8 @@ theorem Expr.panicFree_substRows : ∀ (G : List Known) (e : Expr), (e.substRows
       Function.comp_def,
       Expr.panicFree_substRows (withoutNames (withoutNames G (exprsWrites hs)) (ns.map fun x => x.fst)) b]
   | G, .index e i => by
-    simp [Expr.substRows, Expr.panicFreeIn, guardedIndex_substRows s G e i, Expr.isVar_substRows,
+    simp [Expr.substRows, Expr.panicFreeIn, guardedIndex_substRows s G e i, literalIndex_substRows s G e i,
+      Expr.isVar_substRows,
       Expr.panicFree_substRows G e, Expr.writes_substRows s e, Expr.panicFree_substRows (withoutNames G e.writes) i]
   | G, .record _ _ fs => by simp [Expr.substRows, Expr.panicFreeIn, fieldsPanicFree_substRows G fs]
   | G, .variant _ _ _ es | G, .list _ es => by

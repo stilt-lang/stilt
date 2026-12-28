@@ -113,6 +113,8 @@ def Atom.Ran (s : Copy.Frame) (r : Bool) : Atom → Prop
   | .zero c x left => ∃ a, s.lookup x = some (.int a) ∧ r = (if left then c.ints a 0 else c.ints 0 a)
   | .len c x xs left => ∃ a vs, s.lookup x = some (.int a) ∧ s.lookup xs = some (.list vs) ∧
       r = (if left then c.ints a vs.length else c.ints vs.length a)
+  | .lit c k xs left => ∃ vs, s.lookup xs = some (.list vs) ∧
+      r = (if left then c.ints k vs.length else c.ints vs.length k)
 
 /-- `xs.len()` that ends with a value reads the list `xs` holds. -/
 theorem eval_len_reaches {n : Nat} {xs : Name} {s s' : Copy.State} {v : Value}
@@ -129,7 +131,8 @@ variables' values. -/
 theorem eval_test {c : Expr} {t : Atom} (hc : c.test? = some t) {n : Nat} {s s' : Copy.State}
     {v : Value} (h : (eval D (Copy.memoryWith w) n c s).Reaches v s') :
     s' = s ∧ ∃ r, v = .bool r ∧ t.Ran s.1 r := by
-  obtain ⟨k, ⟨cmp, d, rfl, rfl⟩ | ⟨cmp, d, rfl, rfl⟩ | ⟨cmp, i, xs, rfl, rfl⟩ | ⟨cmp, i, xs, rfl, rfl⟩⟩ :=
+  obtain ⟨k, ⟨cmp, d, rfl, rfl⟩ | ⟨cmp, d, rfl, rfl⟩ | ⟨cmp, i, xs, rfl, rfl⟩ | ⟨cmp, i, xs, rfl, rfl⟩ |
+      ⟨cmp, i, xs, rfl, rfl⟩ | ⟨cmp, i, xs, rfl, rfl⟩⟩ :=
     Expr.test?_spec hc <;>
   · obtain ⟨m, vs, h₁, h₂⟩ := eval_op_reaches h (fun _ h => by cases h)
     obtain ⟨u, s₁, u', h₃, h₄, rfl⟩ := Eval.list_pair_reaches h₁
@@ -151,5 +154,27 @@ theorem eval_test {c : Expr} {t : Atom} (hc : c.test? = some t) {n : Nat} {s s' 
        obtain ⟨rfl, hl⟩ := eval_var_reaches h₄
        cases hb
        exact ⟨rfl, _, rfl, b, vs, hl, hx, by simp⟩)
+    | (obtain ⟨hb, rfl⟩ := eval_int_reaches h₃
+       obtain ⟨rfl, vs, hx, hb'⟩ := eval_len_reaches h₄
+       cases hb
+       cases hb'
+       exact ⟨rfl, _, rfl, vs, hx, by simp⟩)
+    | (obtain ⟨rfl, vs, hx, hb⟩ := eval_len_reaches h₃
+       obtain ⟨hb', rfl⟩ := eval_int_reaches h₄
+       cases hb
+       cases hb'
+       exact ⟨rfl, _, rfl, vs, hx, by simp⟩)
+
+/-- `xs.is_empty()` that ends with `false` reads a list `xs` holds that has an element. -/
+theorem eval_isEmpty_false {n : Nat} {xs : Name} {s s' : Copy.State}
+    (h : (eval D (Copy.memoryWith w) n (.op (.list .isEmpty) [.var xs]) s).Reaches (.bool false) s') :
+    (Known.longer xs 0).Holds s'.1 := by
+  obtain ⟨m, us, h₁, h₂⟩ := eval_op_reaches h (fun _ h => by cases h)
+  obtain ⟨u, h₃, rfl⟩ := Eval.list_single_reaches h₁
+  obtain ⟨rfl, hl⟩ := eval_var_reaches h₃
+  cases u <;> simp [Op.apply, ListOp.apply, onList, Value.list?] at h₂
+  rename_i vs
+  refine ⟨vs, hl, ?_⟩
+  cases vs <;> simp_all
 
 end Stilt

@@ -78,6 +78,17 @@ def guardedIndex (G : List Known) (e i : Expr) : Bool :=
   | some xs, some (j, k) => Known.bounds G j xs k
   | _, _ => false
 
+/-- Whether `xs[c]` reads a list within its bounds for an integer literal `c`: `xs` is a variable,
+`c` isn't negative, and the facts around it give `c' < xs.len()` for a literal `c'` no less than
+`c`, as the tests `c' < xs.len()`, `xs.len() > c'`, `!xs.is_empty()` and `xs.len() >= 1` do, the
+last two `0 < xs.len()` (facts.guards). -/
+def literalIndex (G : List Known) (e i : Expr) : Bool :=
+  match e.readVar?, i.intLit? with
+  | some xs, some c => decide (0 ≤ c) && G.any fun f => match f with
+    | .longer ys k => ys == xs && decide (c ≤ k)
+    | _ => false
+  | _, _ => false
+
 /-- Whether `m[k]` reads a key the map has: `m` is a variable, `k` a variable or a
 literal, and the tests around it give `m.contains(k)` (facts.keys). -/
 def guardedKey (G : List Known) : List Expr → Bool
@@ -181,7 +192,7 @@ def Expr.panicFreeIn : List Known → Expr → Bool
     (lim.panics || o.panicFreeOn G es) && (lim.overflows || o.overflowFreeOn es) && exprsPanicFree G es
   | G, .view es => (lim.panics || es.length == 1) && exprsPanicFree G es
   | G, .field e _ => e.panicFreeIn G
-  | G, .index e i => guardedIndex G e i && (lim.overflows || i.isVar) ||
+  | G, .index e i => guardedIndex G e i && (lim.overflows || i.isVar) || literalIndex G e i ||
     lim.panics && e.panicFreeIn G && i.panicFreeIn (withoutNames G e.writes)
   | _, .closure _ _ _ body => body.panicFreeIn []
   | G, .call callee args _ =>

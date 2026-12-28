@@ -67,6 +67,10 @@ theorem guardedIndex_substTys (G : List Known) (e i : Expr) :
     guardedIndex G (e.substTys s) (i.substTys s) = guardedIndex G e i := by
   simp [guardedIndex, Expr.readVar?_substTys, Expr.offset?_substTys]
 
+theorem literalIndex_substTys (G : List Known) (e i : Expr) :
+    literalIndex G (e.substTys s) (i.substTys s) = literalIndex G e i := by
+  simp [literalIndex, Expr.readVar?_substTys, Expr.intLit?_substTys]
+
 theorem guardedKey_substTys (G : List Known) :
     ∀ es : List Expr, guardedKey G (substExprTys s es) = guardedKey G es
   | [] => rfl
@@ -93,7 +97,8 @@ theorem Expr.panicFree_substTys : ∀ (G : List Known) (e : Expr), (e.substTys s
       Function.comp_def,
       Expr.panicFree_substTys (withoutNames (withoutNames G (exprsWrites hs)) (ns.map fun x => x.fst)) b]
   | G, .index e i => by
-    simp [Expr.substTys, Expr.panicFreeIn, guardedIndex_substTys s G e i, Expr.isVar_substTys,
+    simp [Expr.substTys, Expr.panicFreeIn, guardedIndex_substTys s G e i, literalIndex_substTys s G e i,
+      Expr.isVar_substTys,
       Expr.panicFree_substTys G e, Expr.writes_substTys s e, Expr.panicFree_substTys (withoutNames G e.writes) i]
   | G, .record _ _ fs => by simp [Expr.substTys, Expr.panicFreeIn, fieldsPanicFree_substTys G fs]
   | G, .variant _ _ _ es | G, .list _ es => by

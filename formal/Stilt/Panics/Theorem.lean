@@ -85,6 +85,21 @@ theorem guardedIndex_spec {G : List Known} {e i : Expr} (h : guardedIndex G e i 
     exact ⟨xs, j, k, Expr.eq_of_readVar? he, hi, h⟩
   · cases h
 
+theorem literalIndex_spec {G : List Known} {e i : Expr} (h : literalIndex G e i = true) :
+    ∃ xs c k, e = .var xs ∧ i = .int c ∧ 0 ≤ c ∧ Known.longer xs k ∈ G ∧ c ≤ k := by
+  unfold literalIndex at h
+  split at h
+  · rename_i xs c he hi
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true] at h
+    obtain ⟨hc, f, hf, hm⟩ := h
+    split at hm
+    · rename_i ys k
+      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hm
+      obtain ⟨rfl, hck⟩ := hm
+      exact ⟨ys, c, k, Expr.eq_of_readVar? he, Expr.eq_of_intLit? hi, hc, hf, hck⟩
+    · cases hm
+  · cases h
+
 theorem guardedStore_spec {G : List Known} {x : Name} {ps : List Projection} {value : Expr}
     (h : guardedStore G ⟨x, ps⟩ value = true) :
     ∃ e j k, ps = [.index e] ∧ e.offset? = some (j, k) ∧ Known.bounds G j x k = true ∧
@@ -209,9 +224,12 @@ theorem eval_panicFree {D : Decls} (hD : D.PanicCover lim) (w : WriteBack) :
         ofExcept (Value.PanicFree.get hv fun s hs => ⟨f, List.mem_singleton.1 hs⟩)
     case index e i =>
       rcases Bool.or_eq_true_iff.mp he with he | he
-      · have he := Bool.and_eq_true_iff.mp he
-        obtain ⟨xs, j, k, rfl, hi, hb⟩ := guardedIndex_spec he.1
-        exact index (n + 1) hi hb he.2
+      · rcases Bool.or_eq_true_iff.mp he with he | he
+        · have he := Bool.and_eq_true_iff.mp he
+          obtain ⟨xs, j, k, rfl, hi, hb⟩ := guardedIndex_spec he.1
+          exact index (n + 1) hi hb he.2
+        · obtain ⟨xs, c, k, rfl, rfl, hc, hkn, hck⟩ := literalIndex_spec he
+          exact indexLit (n + 1) hc hkn hck
       · obtain ⟨hpe, hi⟩ := Bool.and_eq_true_iff.mp he
         obtain ⟨hpan, he⟩ := Bool.and_eq_true_iff.mp hpe
         exact indexA ih hk hpan he hi

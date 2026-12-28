@@ -99,7 +99,7 @@ theorem eval_stored_holds {n : Nat} {e : Expr} {m : Name} {kt : KeyTerm}
             simp only [KeyTerm.reads, List.mem_singleton, forall_eq] at hm hv
             simp only [KeyTerm.value] at hkv ⊢
             rw [lookup_assocSet_ne _ _ (Ne.symm hm), kk.lookup hv, hkv]
-          | int _ | bool _ => exact hkv
+          | int _ | bool _ | str _ => exact hkv
       · cases ha
     · cases ha
 

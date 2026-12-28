@@ -18,7 +18,8 @@ and `xs.len()` count as overflowing, and `i +% 1`, `n / 2`, `u / d` on an unsign
 `x >> 1` and `a.min(b)` don't (effects.overflow-effect). A store `m = m.insert(k, 1)`, and
 `if !m.contains(k)` whose branch stores, give the code after them the key `k` (facts.keys).
 A compound assignment, `xs[i] += 1` in a range loop over `xs` and `x /= 2`, is proved through
-the temporaries the export binds for it.
+the temporaries the export binds for it. A literal index is proved after a test of the list's
+length against a literal or of `!xs.is_empty()`, and a string literal is a key.
 -/
 
 namespace Stilt.Examples.Panics
@@ -263,6 +264,24 @@ example : (Expr.op (.wrapping .add .i64) [.var "i", .int 1]).panicFree (onlyF fa
 example : (Expr.op (.list .len) [.var "xs"]).panicFree (onlyF false) = false := rfl
 example : (Expr.for "i" .i64 (.op (.list (.range false)) [.int 0, .op (.list .len) [.var "xs"]])
     (.index (.var "xs") (.var "i"))).panicFree (onlyF true) = true := rfl
+
+/-- `if !xs.is_empty() { xs[0] }`, `if xs.len() > 0 { xs[0] }` and `if 2 < xs.len() { xs[2] }`
+read within the list's bounds, and neither `xs[1]` after `xs.len() > 0` nor `xs[0]` where
+`xs.is_empty()` holds does (facts.guards). -/
+private def litAt (c : Expr) (k : Int) : Expr := .if c .i64 (.index (.var "xs") (.int k)) (.int 0)
+private def empty : Expr := .op (.list .isEmpty) [.var "xs"]
+
+example : (litAt (.op .not [empty]) 0).panicFree Limited.all = true := rfl
+example : (litAt (test .gt (len "xs") (.int 0)) 0).panicFree Limited.all = true := rfl
+example : (litAt (test .lt (.int 2) (len "xs")) 2).panicFree Limited.all = true := rfl
+example : (litAt (test .gt (len "xs") (.int 0)) 1).panicFree Limited.all = false := rfl
+example : (litAt empty 0).panicFree Limited.all = false := rfl
+
+/-- `if m.contains("a") { m["a"] }`: a string literal is a key (facts.keys). -/
+private def strKey : Expr := .op (.str "a") []
+
+example : (Expr.if (.op (.map .contains) [.var "m", strKey]) .i64
+    (.op (.map .index) [.var "m", strKey]) (.int 0)).panicFree Limited.all = true := rfl
 
 /-- `let d = 0; 1 / d` divides by zero, and the check rejects it. -/
 private def byZero : Program := program (.letIn "d" .i64 (.int 0) (div (.int 1) (.var "d")))

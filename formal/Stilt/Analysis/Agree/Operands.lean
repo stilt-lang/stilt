@@ -215,20 +215,41 @@ theorem agree_op (w : WriteBack) (ih : AgreeRun runR run) {L : Bool} {d : Nat} {
       obtain ⟨fr, wd⟩ := s₁
       exact opStep_sat w hd hvs (anOps_lins_length es L d F))
 
+/-- What an outcome satisfies, with `Q` at every value it reaches. -/
+theorem Outcome.Sat.withReach {α : Type} {P Q : α → Copy.State → Prop} {B C : Copy.State → Prop} :
+    ∀ {o : Outcome Copy.State α}, o.Sat P B C → (∀ a s, o.Reaches a s → Q a s) →
+      o.Sat (fun a s => P a s ∧ Q a s) B C
+  | .done a s, h, hq => ⟨h, hq a s .done⟩
+  | .jumped .brk _, h, _ => h
+  | .jumped .cont _, h, _ => h
+  | .jumped (.ret _) _, _, _ => trivial
+  | .performed _ _ _ _, h, hq => fun w x =>
+    Outcome.Sat.withReach (h w x) fun a s hr => hq a s (.rest w x hr)
+  | .raised _ _, _, _ | .panicked _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
+
+/-- Steps that agree, with the value and state each reaches. -/
+theorem Eval.Agree.withReach {α : Type} {P : α → Copy.State → Prop} {B C : Copy.State → Prop}
+    {m' m : Eval Copy.State α} {s : Copy.State} (h : Eval.Agree P B C m' m s) :
+    Eval.Agree (fun a s' => P a s' ∧ (m s).Reaches a s') B C m' m s :=
+  ⟨h.1, h.2.withReach fun _ _ hr => hr⟩
+
 /-- A marked operation, the checks of its mark dropped: proved, it is the operation that keeps
 them (facts.proved-divisions, facts.proved-overflow). -/
 theorem agree_provedOp (w : WriteBack) (ih : AgreeRun runR run) {L : Bool} {d : Nat} {F : Facts}
     {ks : List PanicKind} {o : Op} {es : List Expr} {st : List Value} {s : Copy.State}
     (hok : (anOps L d F es).ok = true)
-    (hv : ks.all (verifyOp o d (anOps L d F es).lins (anOps L d F es).post.noRes) = true)
+    (hv : ks.all (fun k => verifyOp o d (anOps L d F es).lins (anOps L d F es).post.noRes k ||
+      keyProved F o es k) = true)
+    (hkey : ∀ vs s₁, (Eval.list run es s).Reaches vs s₁ → ∀ p, keyProved F o es p = true →
+      o.apply vs ≠ .error (.panic p))
     (hd : st.length = d) (hF : F.Holds (s.1.nu st .unit)) :
     Eval.Agree ((opRes L d o es (anOps L d F es)).Done st)
       (fun s => (opRes L d o es (anOps L d F es)).brk.Holds (s.1.nu st .unit))
       (fun s => (opRes L d o es (anOps L d F es)).cont.Holds (s.1.nu st .unit))
       (Eval.list runR es >>= fun vs => Eval.world (Copy.memoryWith w) fun x => Eval.dropped ks (o.run vs x))
       (Eval.list run es >>= fun vs => Eval.world (Copy.memoryWith w) (o.run vs)) s := by
-  refine (agree_list ih es L d F st s hok hd hF).bind (fun _ h => by rwa [opRes_brk])
-    (fun _ h => by rwa [opRes_cont]) fun vs s₁ hvs => ?_
+  refine (agree_list ih es L d F st s hok hd hF).withReach.bind (fun _ h => by rwa [opRes_brk])
+    (fun _ h => by rwa [opRes_cont]) fun vs s₁ ⟨hvs, hr⟩ => ?_
   obtain ⟨fr, wd⟩ := s₁
   have heq : (fun x => Eval.dropped ks (o.run vs x)) = o.run vs := by
     funext x
@@ -236,11 +257,14 @@ theorem agree_provedOp (w : WriteBack) (ih : AgreeRun runR run) {L : Bool} {d : 
     have hvp := List.all_eq_true.1 hv p hp
     by_cases hw : ∃ k, o = .world k
     · obtain ⟨k, rfl⟩ := hw
-      simp [verifyOp] at hvp
+      simp [verifyOp, keyProved] at hvp
     · rw [Op.run_of_ne (fun k h => hw ⟨k, h⟩)]
       have hz : fr.nu (st ++ vs) .unit .zero = 0 := rfl
-      have := verifyOp_sound hvp hvs.2.noRes hz (by rw [hvs.1, anOps_lins_length])
-        (fun i h => by subst hd; exact (Copy.Frame.nu_append_opnd h).1)
+      have : o.apply vs ≠ .error (.panic p) := by
+        rcases (Bool.or_eq_true _ _).mp hvp with hvp | hkp
+        · exact verifyOp_sound hvp hvs.2.noRes hz (by rw [hvs.1, anOps_lins_length])
+            (fun i h => by subst hd; exact (Copy.Frame.nu_append_opnd h).1)
+        · exact hkey vs _ hr p hkp
       intro he
       cases hap : o.apply vs with
       | ok _ => rw [hap] at he; cases he

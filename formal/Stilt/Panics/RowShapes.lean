@@ -147,6 +147,7 @@ theorem Expr.isZero_substRows (e : Expr) : (e.substRows s).isZero = e.isZero := 
 theorem Expr.keyTerm?_substRows (e : Expr) : (e.substRows s).keyTerm? = e.keyTerm? := by
   cases e
   case assign t _ => obtain ⟨_, _⟩ := t; rfl
+  case op o es => cases o <;> cases es <;> rfl
   all_goals rfl
 
 theorem containsFacts_substRows (a k : Expr) :
@@ -204,8 +205,8 @@ theorem Expr.test?_substRows (e : Expr) : (e.substRows s).test? = e.test? := by
   cases e
   case op o es =>
     rcases es with _ | ⟨a, _ | ⟨b, _ | _⟩⟩ <;> cases o <;>
-      simp [Expr.substRows, substExprRows, Expr.test?, Expr.readVar?_substRows, Expr.isZero_substRows,
-        Expr.lenOf?_substRows]
+      simp [Expr.substRows, substExprRows, Expr.test?, litTest?, Expr.readVar?_substRows,
+        Expr.isZero_substRows, Expr.lenOf?_substRows, Expr.intLit?_substRows]
   case view es => rfl
   case assign t _ => obtain ⟨_, _⟩ := t; rfl
   all_goals rfl
@@ -275,11 +276,15 @@ theorem opFacts_substRows : ∀ (b : Bool) (o : Op) (es : List Expr),
   | _, o, [] => by
     cases o
     case map mo => cases mo <;> rfl
+    case list lo => cases lo <;> rfl
     all_goals rfl
   | b, o, [a] => by
     cases o
     case not => simp only [substExprRows, opFacts, Expr.factsAs_substRows (!b) a]
     case map mo => cases mo <;> rfl
+    case list lo =>
+      cases lo <;> try rfl
+      simp only [substExprRows, opFacts, Expr.readVar?_substRows]
     all_goals rfl
   | b, o, [l, r] => by
     cases o
@@ -290,10 +295,12 @@ theorem opFacts_substRows : ∀ (b : Bool) (o : Op) (es : List Expr),
     case map mo =>
       cases mo <;> try rfl
       simp only [substExprRows, opFacts, containsFacts_substRows]
+    case list lo => cases lo <;> rfl
     all_goals rfl
   | _, o, _ :: _ :: _ :: _ => by
     cases o
     case map mo => cases mo <;> rfl
+    case list lo => cases lo <;> rfl
     all_goals rfl
 
 end

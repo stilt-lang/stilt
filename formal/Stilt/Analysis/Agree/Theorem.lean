@@ -1,4 +1,7 @@
 import Stilt.Analysis.Agree.Ranges
+import Stilt.Analysis.Agree.Match
+import Stilt.Analysis.Agree.Keys
+import Stilt.Analysis.Agree.Middles
 
 /-!
 # Release builds agree
@@ -30,7 +33,8 @@ theorem evalBody_eq {n : Nat} (ih : AgreeRun (evalR D (Copy.memoryWith w) n) (ev
   · rfl
 
 theorem an_op {L : Bool} {d : Nat} {F : Facts} {o : Op} {es : List Expr}
-    (h : ¬ ∃ c, o = .not ∧ es = [c]) : an L d F (.op o es) = opRes L d o es (anOps L d F es) := by
+    (h : ¬ ∃ c, o = .not ∧ es = [c]) :
+    an L d F (.op o es) = keyRes o es (midRes L F o es (opRes L d o es (anOps L d F es))) := by
   cases o
   case not =>
     rcases es with _ | ⟨c, _ | ⟨c', es⟩⟩
@@ -129,12 +133,13 @@ theorem agree_succ {n : Nat} (ih : AgreeRun (evalR D M n) (eval D M n))
     · obtain ⟨c, rfl, rfl⟩ := hn
       exact agree_not w ih hok hd hF
     · rw [an_op hn] at hok ⊢
-      exact agree_op w ih (by rwa [opRes_ok] at hok) hd hF
+      exact agree_keyRes (agree_midRes hF
+        (agree_op w ih (by rwa [keyRes_ok, midRes_ok, opRes_ok] at hok) hd hF))
   | list τ es => exact agree_listLit ih hok hd hF
   | index a i => exact agree_index ih hok hd hF
   | field e f => exact agree_field ih hok hd hF
-  | letIn x τ init body => exact agree_scope w ih hk hok hd hF
-  | varIn x τ init body => exact agree_scope w ih hk hok hd hF
+  | letIn x τ init body => exact agree_scope w ih hk (fun _ _ hv hr => aliasKeys_holds hF hv hr) hok hd hF
+  | varIn x τ init body => exact agree_scope w ih hk (fun _ _ hv hr => aliasKeys_holds hF hv hr) hok hd hF
   | seq a b => exact agree_seq ih hok hd hF
   | «if» c τ a b => exact agree_if ih hok hd hF
   | «break» => exact agree_break hF
@@ -144,7 +149,7 @@ theorem agree_succ {n : Nat} (ih : AgreeRun (evalR D M n) (eval D M n))
   | assign p v =>
     obtain ⟨x, ps⟩ := p
     rcases ps with _ | ⟨p1, _ | ⟨p2, ps⟩⟩
-    · exact agree_assign w ih hok hd hF
+    · exact agree_storeKeys hF (agree_assign w ih (by simpa only [an, assignRes] using hok) hd hF)
     · cases p1 with
       | index i => exact agree_store w ih hok hd hF
       | field f =>
@@ -177,12 +182,7 @@ theorem agree_succ {n : Nat} (ih : AgreeRun (evalR D M n) (eval D M n))
     refine an_after rfl ?_ (keeps1 _) hF
     simp only [evalR, eval]
     rw [ih.eqTop hok.1, Eval.args_congr (okArgs_all ih hok.2), hbody]
-  | «match» e τ arms =>
-    simp only [an, Res.after, Bool.and_eq_true] at hok
-    refine an_after rfl ?_ (keeps1 _) hF
-    simp only [evalR, eval]
-    rw [ih.eqTop hok.1]
-    simp only [Eval.select_congr (okArms_all ih hok.2)]
+  | «match» e τ arms => exact agree_match w ih hk hok hd hF
   | «for» x τ e b =>
     revert hok
     dsimp only [an]
@@ -260,8 +260,9 @@ theorem agree_succ {n : Nat} (ih : AgreeRun (evalR D M n) (eval D M n))
         cases m
         case op o es =>
           simp only [an, Bool.and_eq_true] at hok
-          rw [opRes_ok] at hok
-          exact agree_provedOp w ihk' hok.1 hok.2 hd hF
+          rw [midRes_ok, opRes_ok] at hok
+          exact agree_midRes hF (agree_provedOp w ihk' hok.1 hok.2
+            (fun _ _ hr _ hp => keyProved_ok hF hr hp) hd hF)
         case index a i => exact agree_provedIndex ihk' hok hd hF
         case assign p v =>
           obtain ⟨x, ps⟩ := p
