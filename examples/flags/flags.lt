@@ -266,7 +266,7 @@ fn distance(a: str, b: str) -> i64 {
 test "an anonymous record's options, a list's values and the arguments that aren't options" {
   let o = try parse(
     ["a.txt", "--level=3", "--name", "x", "--name", "y", "b.txt"],
-    { level: 1, name: ["z"], rest: [], },
+    { level: 1, name: ["z"], rest: [] },
   )
     catch e => panic("the arguments don't fit: {e}")
   assert o == { level: 3, name: ["x", "y"], rest: ["a.txt", "b.txt"] }

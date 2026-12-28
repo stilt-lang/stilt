@@ -46,8 +46,7 @@ const DEPTH: i64 = 10000
 /// Runs `p`, with `args` as `main`'s parameters.
 /// ex: try run(Program { code: [Push(6), Push(7), Mul, Ret], lines: [], main: 0, params: 0 }, []) == Ran { printed: [], value: 42 }
 /// ex: try run(Program { code: [Load(0), Print, Push(0), Ret], lines: [], main: 0, params: 1 }, [5]).printed == [5]
-pub fn run(p: Program, args: List<i64>) -> Ran / raise<Fault>
-  without panic {
+pub fn run(p: Program, args: List<i64>) -> Ran / raise<Fault> without panic {
   var (stack, slots, frames, printed) = ([], args, [], [])
   var (pc, base) = (p.main, 0)
   while pc >= 0 && pc < p.code.len() {
@@ -100,14 +99,12 @@ pub fn run(p: Program, args: List<i64>) -> Ran / raise<Fault>
 }
 
 /// The value on top of the stack, which it takes off, for the instruction at `at`.
-fn pop(inout stack: List<i64>, at: i64) -> i64 / raise<Fault>
-  without panic {
+fn pop(inout stack: List<i64>, at: i64) -> i64 / raise<Fault> without panic {
   stack.pop() else raise Fault { at, message: "a value taken from an empty stack" }
 }
 
 /// The value of slot `at`, which must be in the frame that `enter` made.
-fn slot(slots: List<i64>, at: i64) -> i64 / raise<str>
-  without panic {
+fn slot(slots: List<i64>, at: i64) -> i64 / raise<str> without panic {
   if at < 0 || at >= slots.len() { raise "slot {at} is outside the frame" }
   slots[at]
 }
@@ -120,8 +117,7 @@ fn set(inout slots: List<i64>, at: i64, v: i64) / raise<str> without panic {
 /// `a op b`, with each overflow and each division by zero a fault.
 /// ex: try arithmetic(Mod, -7, 3) == -1
 /// ex: Result.of(|| try arithmetic(Div, 1, 0)) == Err("a division by zero")
-fn arithmetic(op: Op, a: i64, b: i64) -> i64 / raise<str>
-  without panic {
+fn arithmetic(op: Op, a: i64, b: i64) -> i64 / raise<str> without panic {
   let result = match op {
     Add => a.checked_add(b)
     Sub => a.checked_sub(b)
@@ -135,8 +131,7 @@ fn arithmetic(op: Op, a: i64, b: i64) -> i64 / raise<str>
 }
 
 /// `a / b` or `a % b`, the only quotient that overflows, `i64.MIN / -1`, as `None`.
-fn divide(op: Op, a: i64, b: i64) -> Option<i64> / raise<str>
-  without panic {
+fn divide(op: Op, a: i64, b: i64) -> Option<i64> / raise<str> without panic {
   if b == 0 { raise "a division by zero" }
   if b == -1 { return if op == Div { (0).checked_sub(a) } else { Some(0) } }
   Some(if op == Div { a / b } else { a % b })

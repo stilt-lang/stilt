@@ -129,9 +129,14 @@ fn signature(n: &SyntaxNode, b: &mut Builder) {
     if n.kind() == FN_TYPE {
         return type_signature(n, b);
     }
+    let mut elements = significant(n).peekable();
+    // A doc comment ends its lines, so the group starts after it.
+    if let Some(docs) = elements.next_if(|e| e.kind() == DOCS) {
+        emit(&docs, b);
+    }
     let mut whole = n.children().any(|c| c.kind() == LIMITS).then(|| b.open());
     let mut params = None;
-    for element in significant(n) {
+    for element in elements {
         if matches!(element.kind(), BLOCK | HOLE_BODY | LIMITS)
             && let Some(group) = params.take()
         {

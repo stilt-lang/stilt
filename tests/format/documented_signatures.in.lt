@@ -1,0 +1,65 @@
+// A doc comment is on lines of its own, so the signature after it is laid out as any other: a
+// `without` clause stays on the line of the signature when it fits there, and otherwise starts the
+// next line, a level in. Here, functions, with `pub` and `extern` too, at the boundary and past it,
+// and methods of a trait and of impls.
+use std.c
+
+type Stats = { n: i64 }
+
+type Particle = { x: f64, v: f64 }
+
+/// A.
+fn f(x: i64) -> i64 without panic { x }
+
+/// Half of `x`.
+/// ex: half(4) == 2
+pub fn half(x: i64) -> i64
+  without alloc {
+  x / 2
+}
+
+/// The next frame.
+fn step(inout ps: List<Particle>, dt: f64, gravity: f64, drags: f64) -> Stats without alloc, panic {
+  let n = ps.len()
+  Stats { n }
+}
+
+/// The next frames.
+fn steps(inout ps: List<Particle>, dt: f64, gravity: f64, drags: f64) -> Stats without alloc, panic {
+  let n = ps.len()
+  Stats { n }
+}
+
+/// Not written yet.
+fn later(x: i64) -> i64
+  without alloc = ?
+
+/// Stops the library.
+pub extern fn sdl_quit()
+  without panic = "SDL_Quit"
+
+trait Shape {
+  /// The area.
+  fn area(self) -> f64
+
+  /// Twice the area.
+  fn twice(self) -> f64
+    without alloc { self.area() * 2.0 }
+}
+
+impl Shape for Particle {
+  /// None.
+  fn area(self) -> f64
+    without alloc { 0.0 }
+}
+
+impl Stats {
+  /// The count.
+  pub fn count(self) -> i64
+    without alloc, panic { self.n }
+
+  /// The count after a step.
+  fn advance(inout self, ps: List<Particle>, dt: f64, gravity: f64, drag: f64) -> i64 without alloc {
+    self.n
+  }
+}

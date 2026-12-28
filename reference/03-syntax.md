@@ -654,7 +654,7 @@ Checked by: the pairs `wrapped_arguments`, `wrapped_patterns`, `wrapped_operator
 <a id="syntax.format.signatures"></a>
 If a signature with a `without` clause fits on one line with the clause and the body's `{`, it goes on that line. Otherwise the clause starts the next line, a level in, followed by the `{`. The signature before it is then laid out as a signature that has no clause. A foreign function's C symbol stays on the line where the signature or the clause before it ends, and counts in what must fit, as the body's `{` does. A signature that doesn't fit breaks its parameter list first. Its return type breaks only when `) -> T {` still doesn't fit on its own line, or `) -> T` before a clause on the next line. A function type, as in `fn(str) -> T`, breaks its parameter list before its return type in the same way.
 
-Checked by: the pairs `wrapped_signatures`, `parameters_first`, `return_type_breaks`, `without_clauses`, `limits_after_where` and `c_symbols` of `tests/format/`.
+Checked by: the pairs `wrapped_signatures`, `parameters_first`, `return_type_breaks`, `without_clauses`, `documented_signatures`, `limits_after_where` and `c_symbols` of `tests/format/`.
 
 <a id="syntax.format.literal-lists"></a>
 Here, a literal is a number, possibly negated, a string or a boolean. A list whose elements are all literals fills each line with as many elements as fit in 100 columns, each followed by a comma. Its lines are one level deeper than the line that opens it, and its closing bracket is on a line of its own. A list that holds a comment, or any element that isn't a literal, keeps one element per line. A nested list of literals is not a literal, so a table written as a list of rows keeps one row per line.

@@ -15,8 +15,7 @@ type Hit = { t: f64, point: vec.Vec3, normal: vec.Vec3, material: scene.Material
 const EPSILON: f64 = 0.0001
 
 /// The distance at which the ray first meets the sphere, if it does.
-fn meets(s: scene.Sphere, r: Ray) -> Option<f64>
-  without alloc, panic {
+fn meets(s: scene.Sphere, r: Ray) -> Option<f64> without alloc, panic {
   let oc = r.from.minus(s.center)
   let b = oc.dot(r.dir)
   let d = b * b - oc.dot(oc) + s.radius * s.radius
@@ -32,16 +31,14 @@ fn meets(s: scene.Sphere, r: Ray) -> Option<f64>
 }
 
 /// The floor's material at `p`: a checkerboard of unit squares.
-fn floor_at(p: vec.Vec3) -> scene.Material
-  without alloc, panic {
+fn floor_at(p: vec.Vec3) -> scene.Material without alloc, panic {
   let half = (p.x.floor() + p.z.floor()) * 0.5
   let color = if half.floor() == half { vec.v(0.85, 0.85, 0.8) } else { vec.v(0.25, 0.25, 0.3) }
   scene.Material { color, mirror: 0.15, shine: 8 }
 }
 
 /// The surface the ray hits first: a sphere, or the floor at height 0.
-fn closest(sc: scene.Scene, r: Ray) -> Option<Hit>
-  without alloc, panic {
+fn closest(sc: scene.Scene, r: Ray) -> Option<Hit> without alloc, panic {
   var best: Option<Hit> = None
   var nearest = f64.INFINITY
   for s in sc.spheres {
@@ -66,8 +63,7 @@ fn closest(sc: scene.Scene, r: Ray) -> Option<Hit>
 }
 
 /// Whether something stands between the ray's start and a light at `distance` along it.
-fn shadowed(sc: scene.Scene, r: Ray, distance: f64) -> bool
-  without alloc, panic {
+fn shadowed(sc: scene.Scene, r: Ray, distance: f64) -> bool without alloc, panic {
   match closest(sc, r) {
     Some(h) => h.t < distance
     None => false
@@ -76,8 +72,7 @@ fn shadowed(sc: scene.Scene, r: Ray, distance: f64) -> bool
 
 /// `x` to the power `n`, a power of two, by squaring.
 /// ex: power(0.5, 4) == 0.0625
-fn power(x: f64, n: i64) -> f64
-  without alloc, panic {
+fn power(x: f64, n: i64) -> f64 without alloc, panic {
   var p = x
   var k = 1
   while k < n {
@@ -89,8 +84,7 @@ fn power(x: f64, n: i64) -> f64
 
 /// The light that the hit point sends back along the ray: ambient light, then for each light
 /// that reaches it, diffuse light and a highlight.
-fn shade(sc: scene.Scene, h: Hit, r: Ray) -> vec.Vec3
-  without alloc, panic {
+fn shade(sc: scene.Scene, h: Hit, r: Ray) -> vec.Vec3 without alloc, panic {
   var c = h.material.color.times(sc.ambient)
   for l in sc.lights {
     let to = l.at.minus(h.point)
@@ -107,8 +101,7 @@ fn shade(sc: scene.Scene, h: Hit, r: Ray) -> vec.Vec3
 }
 
 /// The color that the ray sees, following its reflections `depth` times at most.
-pub fn trace(sc: scene.Scene, r: Ray, depth: i64) -> vec.Vec3
-  without alloc, panic {
+pub fn trace(sc: scene.Scene, r: Ray, depth: i64) -> vec.Vec3 without alloc, panic {
   match closest(sc, r) {
     None => sc.sky.times(1.0 - 0.4 * r.dir.y.max(0.0))
     Some(h) => {
