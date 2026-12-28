@@ -51,7 +51,21 @@ jobs:
           # that a failure can be generated again.
           seed=$(( $(date -u +%Y%m%d) * 1000000 + ${{ matrix.seed }} ))
           echo "seed $seed" | tee -a "$GITHUB_STEP_SUMMARY"
+          # A command that a signal ends leaves its core, which the next step reads.
+          mkdir -p "$RUNNER_TEMP/cores"
+          sudo sysctl -w "kernel.core_pattern=$RUNNER_TEMP/cores/core.%f.%p"
+          ulimit -c unlimited
           just differential ${{ matrix.count }} "$seed" 10
+      - name: Read the cores of what a signal ended
+        if: ${{ failure() }}
+        run: |
+          mkdir -p target/differential-logs
+          for core in "$RUNNER_TEMP"/cores/core.stilt.*; do
+            [ -e "$core" ] || continue
+            gdb -batch -nx target/release/stilt "$core" -ex 'info registers' -ex 'p $_siginfo' \
+              -ex 'x/16i $pc' -ex 'bt 60' -ex 'thread apply all bt 40' \
+              > "target/differential-logs/$(basename "$core").txt" 2>&1 || true
+          done
       - name: Keep the logs of a failure
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

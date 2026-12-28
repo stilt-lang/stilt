@@ -1102,7 +1102,7 @@ sanitizers *paths: build
             --time-limit 60 --logs target/sanitize-logs $suite
     else
         docker exec "$container" target/linux/debug/stilt-test --impl "$sanitized" \
-            --diff target/linux/debug/stilt --time-limit 60 --logs target/sanitize-logs \
+            --diff target/linux/debug/stilt --tests --time-limit 60 --logs target/sanitize-logs \
             {{ paths }}
     fi
 
