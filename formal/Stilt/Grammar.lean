@@ -4,6 +4,7 @@ import Stilt.Grammar.Docs
 import Stilt.Grammar.Examples
 import Stilt.Grammar.FirstError
 import Stilt.Grammar.Heads
+import Stilt.Grammar.NextPart
 import Stilt.Grammar.Operators
 import Stilt.Grammar.Parser
 import Stilt.Grammar.PartLaws
@@ -22,7 +23,11 @@ The productions of the Syntax chapter, a parser that follows them, and what is p
 both. `one_tree` is the claim that the chapter makes of itself: with the rules that settle
 its choices, no text has two trees. `parseAs_eq_tree` says that the parser finds that tree,
 and `error_first` that it reports an error at the first token from which no program goes on.
-`print_parse` gives a tree back from its text.
+`readings` holds what makes that exact: the classes that tokens could have, before others follow.
+`print_parse` gives a tree back from its text. `fileErrors` gives every syntax error of a file,
+one for each of its parts (`textReader`), and `breaks_at_next` says that a declaration that leaves a
+bracket open breaks by the next one. `opTree_allowed` and `allowed_written` say that the levels of an
+expression are the table of precedence, no more and no less.
 
 The parser reads classes of tokens, some of which depend on the tokens after them, such as a
 `lower` before a `:`. `error_first` says of real tokens that no program goes on from an error, and
