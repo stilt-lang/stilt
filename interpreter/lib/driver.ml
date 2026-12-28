@@ -82,9 +82,6 @@ let std =
         }
     | _ -> { modules = parse_std (); checked = false })
 
-let by_position (a : Diagnostic.t) (b : Diagnostic.t) =
-  compare (a.file, a.line, a.col, a.code) (b.file, b.line, b.col, b.code)
-
 (* What checking a program finds: the diagnostics it reports, its errors with
    every row read as it is written, which decide how it runs
    (errors.rows-that-lack-a-raise), and the program that the evaluator runs. *)
@@ -331,7 +328,17 @@ let analysed packages sources =
       (fun d -> not (held_back reads d))
       (reported @ List.concat_map (fun r -> r.comments) reads)
   in
-  ( List.sort by_position (syntax_errors reads @ kept @ manifests),
+  let files =
+    List.map
+      (fun r ->
+        {
+          Cause_order.path = r.source.file;
+          text = r.source.text;
+          extents = r.extents;
+        })
+      reads
+  in
+  ( Cause_order.sort files (syntax_errors reads @ kept @ manifests),
     errors,
     (reads, checked) )
 

@@ -210,6 +210,17 @@ Unless the registry says otherwise, an error that involves several places is rep
 
 Tests: [declarations/constant_cycles.lt](../conformance/declarations/constant_cycles.lt), [declarations/duplicate_cycles.lt](../conformance/declarations/duplicate_cycles.lt), [declarations/namespaces.lt](../conformance/declarations/namespaces.lt), [declarations/record_contains_itself.lt](../conformance/declarations/record_contains_itself.lt), [modes/overlap_reported_at_later.lt](../conformance/modes/overlap_reported_at_later.lt), [names/defined_twice.lt](../conformance/names/defined_twice.lt), [names/import_clash](../conformance/names/import_clash/), [names/import_cycle_3](../conformance/names/import_cycle_3/), [names/import_cycle_through_path](../conformance/names/import_cycle_through_path/), [names/import_cycles_sharing_a_module](../conformance/names/import_cycles_sharing_a_module/), [program/use_and_item_clash.lt](../conformance/program/use_and_item_clash.lt), [protocol/cycle_in_last_path](../conformance/protocol/cycle_in_last_path/).
 
+## The order of diagnostics
+
+<a id="errors.order"></a>
+An implementation lists the diagnostics of a program with a cause before what it may have caused. A mistake in a declaration reaches only the code that names the declaration. So the diagnostics are taken by file path, then position, then code, except that those of a declaration come after those of the declarations it names.
+
+Here a declaration is an item, or a member of an `impl` or `trait` block. It runs from the line on which it starts, after its doc comments, up to the next declaration. Those that start on one line count as one. The lines before a declaration that belong to none, which hold its doc comments or the header of its block, count as a declaration without a name. A part with a syntax error ([errors.part-reports](#errors.part-reports)) is one declaration, its doc comments and members included. One declaration names another when the name of the other is a word of its text, whatever the word means there.
+
+The declarations that have diagnostics are visited by file path and position. Each is preceded by those it names that aren't listed yet, visited in the same way. So of the declarations that name each other in a cycle, the first one visited comes last. The diagnostics of a manifest come before the others.
+
+Checked by: tests of each implementation (`compiler/stilt-cli/tests/diagnostic_order.rs` and `interpreter/test/test_cause_order.ml`), because the suite never compares the order of diagnostics ([conformance.diagnostic-text](01-conformance.md#conformance.diagnostic-text)).
+
 ## Running a program with errors
 
 <a id="errors.running"></a>

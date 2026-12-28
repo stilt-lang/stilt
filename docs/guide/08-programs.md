@@ -356,7 +356,7 @@ fn total_hp(a: str, b: str) -> i64 / raise<str> {
 }
 ```
 
-E0211 is *unknown name*. A function that raises without a `raise` in its row gets one error too, in its body, and none where it is called ([Root causes](../../reference/18-errors.md#errors.rows-that-lack-a-raise)).
+E0211 is *unknown name*. A function that raises without a `raise` in its row gets one error too, in its body, and none where it is called ([Root causes](../../reference/18-errors.md#errors.rows-that-lack-a-raise)). When there are several diagnostics, those of a function come before those of the code that calls it, so start with the first.
 
 A file with a syntax error is read a declaration at a time, so a mistake in one function leaves the rest of the file checked ([Reading a file in parts](../../reference/18-errors.md#reading-a-file-in-parts)). `stilt show E0211` explains any code, with examples. With `--json`, `check` and `test` write each diagnostic as an object with its `code`, `file` and `line`. The compiler adds its message, its fixes, and what would fit in its place, such as `parse_hp` for `prase_hp`.
 

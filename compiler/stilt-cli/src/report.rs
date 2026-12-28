@@ -1,6 +1,9 @@
 //! What a command prints and how it ends, whether it ran in this process or in the engine,
 //! which answers with the report this process would have printed (goal one-engine).
 
+mod order;
+
+use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
 use std::path::Path;
 use std::process::ExitCode;
@@ -9,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use stilt_db::{Database, Program};
 use stilt_diag::File;
-use stilt_hir::FileDiagnostic;
 
 use crate::NOT_A_PROGRAM;
 
@@ -77,39 +79,31 @@ pub(crate) struct Diagnostics {
     pub(crate) errors: bool,
 }
 
-/// The program's diagnostics, its stale docs among them (docs.stale): as JSON records with
-/// `json`, and otherwise rendered for people.
+/// The program's diagnostics, its stale docs among them (docs.stale), a cause before what it may
+/// have caused (errors.order): as JSON records with `json`, and otherwise rendered for people.
 pub(crate) fn diagnostics(db: &Database, program: Program, json: bool) -> Diagnostics {
     let mut diagnostics = stilt_rc::check_in_parallel(db, program);
-    let stale = crate::docs::stale(db, program);
-    if !stale.is_empty() {
-        diagnostics.extend(stale);
-        diagnostics.sort_by(|a, b| {
-            let key = |d: &FileDiagnostic| {
-                (
-                    d.file.path(db),
-                    d.diagnostic.range.start(),
-                    d.diagnostic.code,
-                )
-            };
-            key(a).cmp(&key(b))
-        });
-    }
+    diagnostics.extend(crate::docs::stale(db, program));
+    let diagnostics = order::sorted(db, program, diagnostics);
     let mut entries = Vec::new();
     let mut rendered = Vec::new();
     let mut located = stilt_ide::at::Locator::new(db, program);
-    for group in diagnostics.chunk_by(|a, b| a.file == b.file) {
-        let source = group[0].file;
-        let text = text(db, source);
-        let file = File::new(source.path(db), &text);
-        for d in group.iter().map(|d| &d.diagnostic) {
-            if json {
-                let place = located.at(source, d);
-                let edits = located.edits(source, d);
-                entries.push(file.json(d, place.as_deref(), &edits));
-            } else {
-                rendered.push(file.render(d));
-            }
+    let sources: HashSet<_> = diagnostics.iter().map(|d| d.file).collect();
+    let texts: HashMap<_, _> = (sources.into_iter())
+        .map(|source| (source, text(db, source)))
+        .collect();
+    let files: HashMap<_, _> = (texts.iter())
+        .map(|(source, text)| (source, File::new(source.path(db), text)))
+        .collect();
+    for found in &diagnostics {
+        let (source, d) = (found.file, &found.diagnostic);
+        let file = &files[&source];
+        if json {
+            let place = located.at(source, d);
+            let edits = located.edits(source, d);
+            entries.push(file.json(d, place.as_deref(), &edits));
+        } else {
+            rendered.push(file.render(d));
         }
     }
     Diagnostics {

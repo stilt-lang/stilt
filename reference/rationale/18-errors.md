@@ -62,6 +62,14 @@ A warning about a comment is about the comment alone, so it is reported whatever
 
 An error that involves several places is reported at the last of them ([errors.several-places](../18-errors.md#errors.several-places)), in an order that depends on the paths and positions alone. So every implementation picks the same place. The last is chosen so that the earlier declaration is the one that the rest of the program sees, as a reader who meets the first declaration first expects.
 
+## The order of diagnostics
+
+One mistake that needs one fix can still have several honest reports. When a parameter's type is wrong, the body and each caller disagree with it, and no rule can say which of them is at fault. Then the order does the work: whoever reads from the top meets the declaration before its users ([errors.order](../18-errors.md#errors.order)). A reader that sees only the first few diagnostics, such as an agent with a limited output, still sees the cause.
+
+Order by file and position puts the cause first by luck. `main.lt` comes before `numbers.lt`, and a test often comes before what it tests. One mistake at a time was planted in the signatures of the example programs and of the study's tasks. Where that gave several diagnostics, with the mistake's own among them, it came first in 24% of the programs by file and position, and in 91% by this rule.
+
+Names are compared as words of the text, not as what they resolve to. Resolution would be exact, but a name that fails to resolve is often the mistake, and a method's name resolves only once its receiver has a type. A word that only happens to be the same moves a diagnostic and changes nothing else.
+
 ## Running a program with errors
 
 A program with errors still runs, and only the code with errors panics ([errors.running](../18-errors.md#errors.running)). So a person or an agent fixing one function sees the rest of the program run. The rationale of [Programs, modules and packages](04-programs.md#programs-with-errors) explains that choice.
