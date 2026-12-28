@@ -15,6 +15,7 @@ stilt-fmt = { path = "../stilt-fmt" }
 stilt-hir = { path = "../stilt-hir" }
 stilt-lsp = { path = "../stilt-lsp" }
 stilt-mir = { path = "../stilt-mir" }
+stilt-pkg = { path = "../stilt-pkg" }
 stilt-rc = { path = "../stilt-rc" }
 stilt-runtime = { path = "../stilt-runtime" }
 stilt-syntax = { path = "../stilt-syntax" }

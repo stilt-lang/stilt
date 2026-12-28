@@ -7,13 +7,16 @@
 //! ([`Completed::Patch`]), to find the type of what the `.` follows.
 
 use stilt_db::{Database, Program, SourceFile};
+use stilt_hir::hir::{LocalId, Mode};
 use stilt_lsp::{Completion, Sort};
 use stilt_syntax::{TextRange, TextSize};
+use stilt_types::tast::{Expr, ExprKind, PatKind};
+use stilt_types::ty::Ty;
 
 use super::members::{Receiver, of_type};
 use super::scope::{self, items, locals, module_items};
 use super::snippets;
-use super::typed;
+use super::typed::{self, Body, Node};
 use crate::show::lookup::Parts;
 use crate::show::position::resolve_written;
 
@@ -59,8 +62,8 @@ pub fn completion(db: &Database, program: Program, file: SourceFile, offset: u32
         if let Some(found) = statics(db, program, file, &text[range(receiver)]) {
             return Completed::Done(found);
         }
-        if let Some(ty) = value_type(db, program, file, receiver) {
-            return Completed::Done(of_type(db, program, file, &ty, Receiver::Value));
+        if let Some((ty, receiver)) = value(db, program, file, receiver) {
+            return Completed::Done(of_type(db, program, file, &ty, receiver));
         }
         return patch(&text, receiver, end_of_word(&text, at));
     }
@@ -81,14 +84,16 @@ pub fn members(
     file: SourceFile,
     receiver: TextRange,
 ) -> Vec<Completion> {
-    let ty = value_type(db, program, file, receiver).or_else(|| {
+    let found = value(db, program, file, receiver).or_else(|| {
         let text = crate::text(db, file);
         let name = &text[range(receiver)];
         let written = scope::written_type(db, program, file, name, receiver.start())?;
         let head = head_of(&written)?;
-        resolve_written(db, program, file, &head, &mut Parts::new(db, program))
+        let ty = resolve_written(db, program, file, &head, &mut Parts::new(db, program))?;
+        Some((ty, Receiver::Place))
     });
-    ty.map(|ty| of_type(db, program, file, &ty, Receiver::Value))
+    found
+        .map(|(ty, receiver)| of_type(db, program, file, &ty, receiver))
         .unwrap_or_default()
 }
 
@@ -117,14 +122,67 @@ fn range(r: TextRange) -> std::ops::Range<usize> {
     usize::from(r.start())..usize::from(r.end())
 }
 
-/// The type of the receiver at `receiver`, as type checking found it.
-fn value_type(
+/// The type of the receiver at `receiver`, as type checking found it, and whether the code may
+/// modify it.
+fn value(
     db: &Database,
     program: Program,
     file: SourceFile,
     receiver: TextRange,
-) -> Option<String> {
-    typed::head(typed::node_at(db, program, file, receiver)?.ty())
+) -> Option<(String, Receiver)> {
+    let node = typed::node_at(db, program, file, receiver)?;
+    let ty = typed::head(node.ty())?;
+    let modifiable = match node {
+        Node::Expr(e) => typed::body_at(db, program, file, receiver.start())
+            .is_some_and(|body| modifiable(&body, e)),
+        Node::Pat(_) => false,
+    };
+    let sort = if modifiable {
+        Receiver::Place
+    } else {
+        Receiver::Value
+    };
+    Some((ty, sort))
+}
+
+/// Whether the code of `body` may modify `e`: a place whose root is a `var` binding, an `inout`
+/// parameter or a `when`'s name (modes.places and modes.what-can-be-modified), or a projection's
+/// call (projections.call-is-place).
+fn modifiable(body: &Body<'_>, e: &Expr) -> bool {
+    let mut e = e;
+    let root = loop {
+        match &e.kind {
+            ExprKind::Field(base, _) | ExprKind::TupleField(base, _) | ExprKind::Index(base, _) => {
+                e = base;
+            }
+            ExprKind::Project(..) => return true,
+            ExprKind::Local(v) => break *v,
+            _ => return false,
+        }
+    };
+    let inout = |(mode, v): &(Mode, LocalId)| *mode == Mode::Inout && *v == root;
+    body.mutable().contains(&root)
+        || body.typed.params.iter().any(inout)
+        || closure_inouts(body).any(|v| v == root)
+}
+
+/// The `inout` parameters of a body's closures, which their types give
+/// (expressions.inout-closure-parameters).
+fn closure_inouts<'a>(body: &Body<'a>) -> impl Iterator<Item = LocalId> + use<'a> {
+    let closures = body.nodes().into_iter().filter_map(|(_, node)| match node {
+        Node::Expr(Expr {
+            kind: ExprKind::Closure(patterns, _),
+            ty: Ty::Fn(f),
+            ..
+        }) => Some(f.params.iter().zip(patterns)),
+        _ => None,
+    });
+    closures
+        .flatten()
+        .filter_map(|((mode, _), p)| match (mode, &p.kind) {
+            (Mode::Inout, PatKind::Bind(v)) => Some(*v),
+            _ => None,
+        })
 }
 
 /// The members of a module or a type that a `.` follows, if `written` names one: a module's

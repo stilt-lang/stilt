@@ -282,7 +282,10 @@ pub(super) fn completion(of: &FileParts, i: usize) -> Completion {
     let name = of.text[part.name.clone()].to_owned();
     let header = of.header(i);
     let (sort, label, detail) = match part.kind {
-        Kind::Fn if part.place != Place::Item && header.contains("(self") => {
+        Kind::Fn
+            if part.place != Place::Item
+                && (header.contains("(self") || header.contains("(inout self")) =>
+        {
             (Sort::Method, name, header)
         }
         Kind::Fn => (Sort::Function, name, header),

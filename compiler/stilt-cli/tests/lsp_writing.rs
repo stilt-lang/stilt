@@ -200,3 +200,48 @@ fn completion_offers_comptime_value_parameters_and_std_array() {
         assert!(item(&items, name).is_some(), "{name}: {items:?}");
     }
 }
+
+/// editions.added-methods: `pop_at` on a list is the library's, and the trait's where a trait in
+/// scope gives lists a method of that name.
+#[test]
+fn completion_offers_the_method_that_a_call_would_name() {
+    let source = "fn main() / io {\n  var xs = [1]\n  print(\"{xs}\")\n}\n";
+    let mut editor = Editor::open("complete_added", source);
+    editor.change(source, true);
+    let library = source.replace("  print(\"{xs}\")\n", "  xs.\n");
+    let shown = |items: &[Value]| -> Vec<String> {
+        (items.iter())
+            .filter(|i| i["label"] == "pop_at")
+            .map(|i| i["detail"].as_str().unwrap_or_default().to_owned())
+            .collect()
+    };
+    let items = completions(&mut editor, &library, 2, 5);
+    assert_eq!(shown(&items), ["pop_at(inout self, i: i64) -> Option<T>"]);
+    let own = format!(
+        "{library}\ntrait Taking {{\n  fn pop_at(inout self, i: i64) -> str\n}}\n\n\
+         impl<T> Taking for List<T> {{\n  fn pop_at(inout self, i: i64) -> str {{ \"took {{i}}\" }}\n}}\n"
+    );
+    let items = completions(&mut editor, &own, 2, 5);
+    assert_eq!(shown(&items), ["pop_at(inout self, i: i64) -> str"]);
+}
+
+/// modes.what-can-be-modified: a method that takes `inout self` is offered where its receiver may
+/// be modified, and nowhere else.
+#[test]
+fn completion_offers_changing_methods_only_on_what_can_be_modified() {
+    let source = "type Cart = { items: List<i64> }\n\nfn fill(inout cart: Cart, given: List<i64>) {\n  let fixed = [1]\n  var own = (given, 1)\n  fixed.len()\n}\n";
+    let mut editor = Editor::open("complete_changing", source);
+    editor.change(source, true);
+    let mut offered = |receiver: &str| {
+        let typing = source.replace("fixed.len()", &format!("{receiver}."));
+        let end = 3 + receiver.len() as u64;
+        let items = completions(&mut editor, &typing, 5, end);
+        assert!(item(&items, "len").is_some(), "{receiver}: {items:?}");
+        item(&items, "push").is_some()
+    };
+    assert!(offered("cart.items"), "a field of an `inout` parameter");
+    assert!(offered("own.0"), "an element of a `var`");
+    assert!(!offered("fixed"), "a `let`");
+    assert!(!offered("given"), "a parameter");
+    assert!(!offered("[1]"), "no place at all");
+}

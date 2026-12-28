@@ -1289,6 +1289,7 @@ dependencies = [
  "stilt-hir",
  "stilt-lsp",
  "stilt-mir",
+ "stilt-pkg",
  "stilt-rc",
  "stilt-runtime",
  "stilt-syntax",
