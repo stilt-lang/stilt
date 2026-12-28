@@ -38,6 +38,8 @@ pub fn to_text<T>(value: T) -> str { render(to_value(value)) }
 /// The `T` that `v` holds: its own reading when `T` has an impl of
 /// `FromJson`, and otherwise what `to_value` writes for a `T`.
 /// ex: try from_value(Array([Number("1"), Text("a")])) == (1, "a")
+/// ex: try from_value(Number("-0")) == 0
+/// ex: { let x: f32 = try from_value(Number("7.038531e-26")); x == 7.038531e-26 }
 /// ex: Result.of(|| { let x: u8 = try from_value(Number("300")); x }) == Err(Mismatch("$", "u8", "300"))
 pub fn from_value<T>(v: Value) -> T / raise<Error> { try read(v, "$") }
 
@@ -122,8 +124,8 @@ fn read<T>(v: Value, path: str) -> T / raise<Error> {
   } else {
     let wrong = || mismatch(T.name(), v, path)
     match (T.shape(), v) {
-      (Int(n), Number(text)) => n.parse(text) else raise wrong()
-      (Float(x), Number(text)) => x.make(text.to_f64() else raise wrong())
+      (Int(n), Number(text)) => n.parse(if text == "-0" { "0" } else { text }) else raise wrong()
+      (Float(x), Number(text)) => read_float(x, text) else raise wrong()
       (Bool(b), Bool(y)) => b.make(y)
       (Str(s), Text(t)) => s.make(t)
       (Unit(u), Null) => u.make(())
@@ -138,6 +140,18 @@ fn read<T>(v: Value, path: str) -> T / raise<Error> {
       (Variants(cases), _) => try read_variant(cases, v, path) else raise wrong()
       _ => raise wrong()
     }
+  }
+}
+
+// The float that `text` writes, rounded once: an `f64` rounded again to `f32`
+// can be next to the nearest one. `0.1` isn't an `f32`, so `make` changes it
+// only when `T` is one. An `f32` that `to_f32` has no value for is an infinity.
+fn read_float<T>(x: meta.Convert<T, f64>, text: str) -> Option<T> {
+  let wide = text.to_f64() else return None
+  let narrow = if x.get(x.make(0.1)) == 0.1 { None } else { text.to_f32() }
+  match narrow {
+    Some(y) => Some(x.make(y.to_f64()))
+    None => Some(x.make(wide))
   }
 }
 

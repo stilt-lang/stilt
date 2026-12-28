@@ -54,11 +54,11 @@ pub(super) fn integer<'a>(k: IntKind, name: &str, values: &[Value<'a>]) -> R<'a>
         "abs" => fitted(k, x.abs()),
         "min" => Ok(int(x.min(y), k)),
         "max" => Ok(int(x.max(y), k)),
-        "to_f32" | "to_f64" => {
-            #[allow(clippy::cast_precision_loss)]
-            let f = x as f64;
-            Ok(crate::eval::ops_float(f, name == "to_f32"))
-        }
+        // An integer rounds once to `f32`: its `f64` may already be rounded.
+        #[allow(clippy::cast_precision_loss)]
+        "to_f32" => Ok(Value::Float(f64::from(x as f32), true)),
+        #[allow(clippy::cast_precision_loss)]
+        "to_f64" => Ok(Value::Float(x as f64, false)),
         _ if name.starts_with("wrap_to_") => {
             let t = target(name).unwrap_or(k);
             Ok(int(t.wrap(x), t))

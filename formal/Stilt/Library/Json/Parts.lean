@@ -371,7 +371,10 @@ def fromText {T : Type} (c : Json T) (text : List Nat) : Option (Except Failure 
 #guard fromText sample (ascii "{\"id\": 1, \"tags\": [\"a\", 3], \"id\": 2}") =
   some (.error (.mismatch (ascii "$.tags[1]") "str" (ascii "3")))
 #guard fromText (int .u8 "u8") (ascii "300") = some (.error (.mismatch (ascii "$") "u8" (ascii "300")))
-#guard fromText (int .i8 "i8") (ascii "-0") = some (.error (.mismatch (ascii "$") "i8" (ascii "-0")))
+#guard fromText (int .i8 "i8") (ascii "-0") = some (.ok 0)
+#guard fromText (int .u8 "u8") (ascii "-0") = some (.ok 0)
+#guard fromText (int .i8 "i8") (ascii "-0.0") =
+  some (.error (.mismatch (ascii "$") "i8" (ascii "-0.0")))
 #guard fromText (option (option bool "Option<bool>") "Option<Option<bool>>") (ascii "null") =
   some (.ok none)
 

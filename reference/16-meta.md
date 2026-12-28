@@ -130,7 +130,7 @@ A static expression is one of these:
 - a call of a function, a method, a trait's member or a variant named directly, whose receiver and arguments are static, and whose row is empty once its type parameters are instantiated. Its implicit effects don't count, so it may panic, allocate or diverge;
 - a bound test, and the queries of reflection that [meta.static-reflection](#meta.static-reflection) lists.
 
-Tests: [reflection/static.lt](../conformance/reflection/static.lt), [staging/branches.lt](../conformance/staging/branches.lt), [staging/static_expressions.lt](../conformance/staging/static_expressions.lt), [staging/static_panic.lt](../conformance/staging/static_panic.lt).
+Tests: [reflection/static.lt](../conformance/reflection/static.lt), [staging/branches.lt](../conformance/staging/branches.lt), [staging/static_conversions.lt](../conformance/staging/static_conversions.lt), [staging/static_expressions.lt](../conformance/staging/static_expressions.lt), [staging/static_panic.lt](../conformance/staging/static_panic.lt).
 
 <a id="meta.not-static"></a>
 Nothing else is static. Among the forms that aren't are a function's parameter, a `var`, a closure, a call through a function value, and a call whose row isn't empty, as `print(…)` or `fs.read(…)`. A block, an `if`, a `match`, a loop, `try` and `else` aren't static either.

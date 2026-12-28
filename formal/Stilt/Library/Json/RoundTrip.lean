@@ -8,9 +8,8 @@ a type whose JSON is `c`, and there is one theorem for each shape: when it holds
 it holds of the whole. The two exceptions of the paragraph show as hypotheses, a `Some(y)`
 whose `y` doesn't write `null` and a map without a default.
 
-A float returns when reading its text gives it back (`float_returns`). Every `f64` does, but
-the `f32` 7.038531e-26 doesn't: `str.to_f64` reads its text as an `f64` halfway between two
-`f32`s, and rounding takes the other.
+A float returns when reading its text gives it back (`float_returns`). The arithmetic of floats
+is not here, so that the text of each `f32` and `f64` does is a hypothesis.
 -/
 
 namespace Stilt.Library.Json
@@ -27,8 +26,7 @@ theorem toNat_isDigit {c : Char} (h : c.isDigit = true) : 48 ≤ c.toNat ∧ c.t
   simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq, UInt32.le_iff_toNat_le] at h
   exact h
 
-theorem parseInt_intText {k : IntTy} {n : Int} (h : k.Contains n) :
-    parseInt k (intText n) = some n := by
+theorem intRead_intText (n : Int) : intRead (intText n) = n := by
   have back : ∀ m : Nat, (((Text.digits m).map Char.toNat).map Char.ofNat) = Text.digits m := by
     intro m
     rw [List.map_map]
@@ -36,40 +34,54 @@ theorem parseInt_intText {k : IntTy} {n : Int} (h : k.Contains n) :
     exact List.map_congr_left fun c _ => by simp [Char.ofNat_toNat]
   have size : ∀ m : Nat, digitsRead ((Text.digits m).map Char.toNat) = m :=
     fun m => by unfold digitsRead; rw [back, Text.read_digits]
-  have hn : intRead (intText n) = n := by
-    unfold intText
-    by_cases h0 : n < 0
-    · rw [ite_eq_left h0]
-      show -digitsRead _ = n
-      rw [size]; omega
-    · rw [ite_eq_right h0]
-      unfold intRead
-      split
-      · rename_i ds he
-        have : (45 : Nat) ∈ (Text.digits n.natAbs).map Char.toNat := by rw [he]; simp
-        obtain ⟨c, hc, h45⟩ := List.mem_map.1 this
-        have := toNat_isDigit (Text.isDigit_digits hc)
-        omega
-      · rw [size]; omega
-  unfold parseInt
-  rw [hn, ite_eq_left ⟨h, rfl⟩]
+  unfold intText
+  by_cases h0 : n < 0
+  · rw [ite_eq_left h0]
+    show -digitsRead _ = n
+    rw [size]; omega
+  · rw [ite_eq_right h0]
+    unfold intRead
+    split
+    · rename_i ds he
+      have : (45 : Nat) ∈ (Text.digits n.natAbs).map Char.toNat := by rw [he]; simp
+      obtain ⟨c, hc, h45⟩ := List.mem_map.1 this
+      have := toNat_isDigit (Text.isDigit_digits hc)
+      omega
+    · rw [size]; omega
 
-/-- An integer of its type's range reads from the number that is its text, and from no other
-(std.json-reading). -/
+theorem parseInt_intText {k : IntTy} {n : Int} (h : k.Contains n) :
+    parseInt k (intText n) = some n := by
+  unfold parseInt
+  rw [intRead_intText, ite_eq_left ⟨h, rfl⟩]
+
+/-- No integer is written `-0`. -/
+theorem unsigned_intText (n : Int) : unsigned (intText n) = intText n := by
+  unfold unsigned
+  split
+  · rename_i h
+    have h0 : n = 0 := by rw [← intRead_intText n, h]; decide
+    subst h0
+    exact absurd h (by decide)
+  · rfl
+
+/-- An integer of its type's range is written as its text, and read back (std.json-reading). -/
 theorem int_returns (k : IntTy) (name : String) {n : Int} (h : k.Contains n) :
     Returns (int k name) n := by
   intro path v hv path'
   cases hv
-  show (match parseInt k (intText n) with | some n => _ | none => _) = _
-  rw [parseInt_intText h]
+  show (match parseInt k (unsigned (intText n)) with | some n => _ | none => _) = _
+  rw [unsigned_intText, parseInt_intText h]
 
+/-- An integer reads from the number that is its text, 0 from `-0` too, for every integer type,
+and from no other JSON (std.json-reading). -/
 theorem int_reads {k : IntTy} {name : String} {path : List Nat} {v : Value} {n : Int} :
-    (int k name).read path v = .ok n ↔ k.Contains n ∧ v = .number (intText n) := by
+    (int k name).read path v = .ok n ↔
+      k.Contains n ∧ (v = .number (intText n) ∨ n = 0 ∧ v = .number [45, 48]) := by
   constructor
   · intro h
     cases v with
     | number text =>
-      have h : (match parseInt k text with
+      have h : (match parseInt k (unsigned text) with
         | some n => .ok n
         | none => wrong name path (.number text)) = Except.ok n := h
       split at h
@@ -77,12 +89,20 @@ theorem int_reads {k : IntTy} {name : String} {path : List Nat} {v : Value} {n :
         cases h
         unfold parseInt at hm
         split at hm
-        · rename_i hc; cases hm; exact ⟨hc.1, by rw [hc.2]⟩
+        · rename_i hc
+          cases hm
+          refine ⟨hc.1, ?_⟩
+          by_cases ht : text = [45, 48]
+          · subst ht; exact .inr ⟨by decide, rfl⟩
+          · have hu : unsigned text = text := ite_eq_right ht
+            rw [hu] at hc ⊢; exact .inl (by rw [hc.2])
         · cases hm
       · cases h
     | _ => cases h
-  · rintro ⟨h, rfl⟩
-    exact int_returns k name h [] _ rfl path
+  · rintro ⟨h, rfl | ⟨rfl, rfl⟩⟩
+    · exact int_returns k name h [] _ rfl path
+    · show (match parseInt k (unsigned [45, 48]) with | some n => _ | none => _) = _
+      rw [show unsigned [45, 48] = intText 0 by decide, parseInt_intText h]
 
 /-- A float returns when its type reads its text as the value it is (std.json-reading).
 

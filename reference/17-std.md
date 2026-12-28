@@ -787,8 +787,8 @@ Tests: [json/writing.lt](../conformance/json/writing.lt), [json/writing_infinity
 <a id="std.json-reading"></a>
 `from_value(v)` is `T.from_json(v)` when `T: FromJson`. Otherwise, it reads the JSON that [std.json-writing](#std.json-writing) writes. So `from_value(to_value(x))` equals `x` for every value `x` whose type has no `ToJson` or `FromJson` impl at any depth, with two exceptions. A `Some(y)` whose `y` writes `null`, as `Some(None)` and `Some(())`, reads as `None`. A map with a default reads without one. Reading also follows these rules:
 
-- an integer reads from a number whose text is an integer of its type's range, with no fraction and no exponent;
-- a float reads from any number, as `str.to_f64` reads it, rounded to `f32` for an `f32`;
+- an integer reads from a number whose text is an integer of its type's range, with no fraction and no exponent, and `-0` is 0 for every integer type;
+- a float reads from any number that `str.to_f64` has a value for. An `f64` is that value. An `f32` is the number's own value rounded once, to nearest with ties to even, and an infinity when that is beyond the largest finite `f32`;
 - an object's members that no field names are ignored, and of two members with one name, the last is read;
 - a record's field of type `Option<U>` that no member names reads as `None`;
 - a variant without a payload reads from a string that names it;
@@ -800,7 +800,7 @@ Tests: [json/writing.lt](../conformance/json/writing.lt), [json/writing_infinity
 
 `from_text(text)` is `from_value(parse(text))`.
 
-Tests: [json/reading.lt](../conformance/json/reading.lt).
+Tests: [json/reading.lt](../conformance/json/reading.lt), [json/reading_numbers.lt](../conformance/json/reading_numbers.lt).
 
 <a id="std.json-read-errors"></a>
 A record's field of a type other than `Option` that no member names raises `Missing(path)`, with the path of the field, as `$.users[0].name`. Anything else that doesn't fit raises `Mismatch(path, expected, found)`, at the first mismatch in the order the value is read:

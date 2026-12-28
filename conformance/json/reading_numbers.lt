@@ -1,0 +1,49 @@
+//~ tier: meta
+//~ rule: std.json-reading
+//~ stdout:
+//~ | [0, 0, 0, 0] [0, 0, 0, 0]
+//~ | Err(Mismatch("$", "i64", "-0.0")) Err(Mismatch("$", "u8", "-0e0")) Err(Mismatch("$", "u8", "-1"))
+//~ | -0.0 -0.0
+//~ | 1.0000001 1.0000001 1.0
+//~ | true true
+//~ | inf -inf 3.4028235e38
+//~ | Err(Mismatch("$", "f64", "1e400")) Err(Mismatch("$", "f32", "1e400"))
+
+use std.json
+
+// What `from_text` reads of `text`, as a `T`, or the error it raises.
+fn read<T>(text: str) -> Result<T, json.Error> {
+  Result.of(|| try json.from_text(text))
+}
+
+fn wide(text: str) -> f64 { read(text).unwrap_or(9.0) }
+
+fn narrow(text: str) -> f32 { read(text).unwrap_or(9.0) }
+
+// Whether `x` comes back from its own JSON.
+fn returns(x: f32) -> bool { read(json.to_text(x)) == Ok(x) }
+
+fn main() / io {
+  // `-0` is 0 for every integer type, signed or not.
+  let signed: (i8, i16, i32, i64) = read("[-0, -0, -0, -0]").unwrap()
+  let unsigned: (u8, u16, u32, u64) = read("[-0, -0, -0, -0]").unwrap()
+  print("{[signed.0.to_i64(), signed.1.to_i64(), signed.2.to_i64(), signed.3]} {[unsigned.0.to_u64(), unsigned.1.to_u64(), unsigned.2.to_u64(), unsigned.3]}")
+  let fraction: Result<i64, json.Error> = read("-0.0")
+  let exponent: Result<u8, json.Error> = read("-0e0")
+  let negative: Result<u8, json.Error> = read("-1")
+  print("{fraction} {exponent} {negative}")
+  print("{wide("-0")} {narrow("-0")}")
+  // The first is just above the middle of 1 and the next `f32`, 1 + 2^-23, and
+  // the second just below the middle of that one and the `f32` after it. As
+  // `f64`s, both are those middles. The third is the first middle itself.
+  let above = narrow("1.0000000596046447753906250001")
+  let below = narrow("1.00000017881393432617187499999")
+  print("{above} {below} {narrow("1.000000059604644775390625")}")
+  // The one `f32`, with its opposite, whose text rounds to a middle as an `f64`.
+  print("{returns(7.038531e-26)} {returns(-7.038531e-26)}")
+  // Beyond the largest finite `f32` is an infinity, as a conversion gives.
+  print("{narrow("1e39")} {narrow("-1e39")} {narrow("3.4028235e38")}")
+  let far: Result<f64, json.Error> = read("1e400")
+  let farther: Result<f32, json.Error> = read("1e400")
+  print("{far} {farther}")
+}

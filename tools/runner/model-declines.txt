@@ -36,6 +36,7 @@ conformance/implicit/allocation_free_natives.lt
 conformance/implicit/deep_bounds.lt
 conformance/json/parsing.lt
 conformance/json/reading.lt
+conformance/json/reading_numbers.lt
 conformance/json/rendering.lt
 conformance/json/writing.lt
 conformance/json/writing_infinity.lt

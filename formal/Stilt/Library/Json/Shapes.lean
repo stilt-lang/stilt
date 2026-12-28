@@ -73,17 +73,21 @@ def intRead : List Nat → Int
 def parseInt (k : IntTy) (text : List Nat) : Option Int :=
   if k.Contains (intRead text) ∧ intText (intRead text) = text then some (intRead text) else none
 
+/-- The text that `read` gives `n.parse`: `-0` is 0. -/
+def unsigned (text : List Nat) : List Nat := if text = [45, 48] then [48] else text
+
 def int (k : IntTy) (name : String) : Json Int where
   name := name
   write _ n := .ok (.number (intText n))
   read path v := match v with
-    | .number text => match parseInt k text with
+    | .number text => match parseInt k (unsigned text) with
       | some n => .ok n
       | none => wrong name path v
     | _ => wrong name path v
 
 /-- A float type. `text` gives the text of a finite value as it prints, and that of a NaN or an
-infinity as `.error`. `parse` is `str.to_f64`, rounded to the type. -/
+infinity as `.error`. `parse` is `read_float`: the number that a text writes, rounded once to the
+type. -/
 def float {F : Type} (name : String) (text : F → Except String (List Nat))
     (parse : List Nat → Option F) : Json F where
   name := name

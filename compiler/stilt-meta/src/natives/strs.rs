@@ -206,8 +206,7 @@ fn conversions<'a>(name: &str, values: &[Value<'a>]) -> Value<'a> {
         "from_utf8_lossy" => Value::str(String::from_utf8_lossy(&bytes()).into_owned()),
         "to_f32" | "to_f64" => {
             let f32 = name == "to_f32";
-            let parsed = decimal_float(x).map(|v| crate::eval::ops_float(v, f32));
-            Value::option(parsed)
+            Value::option(decimal_float(x, f32).map(|v| Value::Float(v, f32)))
         }
         _ => match name.strip_prefix("to_").and_then(IntKind::named) {
             Some(k) => {
@@ -229,14 +228,28 @@ fn decimal_int(x: &str) -> Option<i128> {
     x.parse().ok()
 }
 
-/// numbers.parsing: a float as a literal writes it, with an optional `-`.
-fn decimal_float(x: &str) -> Option<f64> {
+/// numbers.parsing: a float as a literal writes it, with an optional `-`, rounded once to its
+/// type. One that rounds beyond the largest finite value has none.
+fn decimal_float(x: &str, f32: bool) -> Option<f64> {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let body = x.strip_prefix('-').unwrap_or(x);
-    let ok = body.bytes().next().is_some_and(|b| b.is_ascii_digit())
-        && body
-            .bytes()
-            .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-'));
-    if ok { x.parse().ok() } else { None }
+    let (mantissa, exponent) = match body.split_once(['e', 'E']) {
+        Some((m, e)) => (m, Some(e.strip_prefix(['+', '-']).unwrap_or(e))),
+        None => (body, None),
+    };
+    let (whole, fraction) = match mantissa.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (mantissa, None),
+    };
+    if !digits(whole) || ![fraction, exponent].into_iter().flatten().all(digits) {
+        return None;
+    }
+    let value = if f32 {
+        x.parse::<f32>().ok().map(f64::from)
+    } else {
+        x.parse().ok()
+    };
+    value.filter(|v| v.is_finite())
 }
 
 fn lines(x: &str) -> Vec<String> {

@@ -107,7 +107,7 @@ Conversions between numeric types are methods named `.to_T()`, one for each nume
 
 So `u8.to_i64()` returns an `i64`, while `i64.to_u8()` and `u64.to_i64()` return an `Option`. A `bool` has none of these methods, so `b.to_i64()` is E0314, *no such method or member*.
 
-Tests: [numerics/conversion_types.lt](../conformance/numerics/conversion_types.lt), [numerics/conversions.lt](../conformance/numerics/conversions.lt), [numerics/explicit_conversions.lt](../conformance/numerics/explicit_conversions.lt), [numerics/f32_printing.lt](../conformance/numerics/f32_printing.lt), [numerics/float_conversions.lt](../conformance/numerics/float_conversions.lt), [numerics/integer_conversions.lt](../conformance/numerics/integer_conversions.lt), [ported/caesar.lt](../conformance/ported/caesar.lt), [procedural/numbers](../conformance/procedural/numbers/).
+Tests: [numerics/conversion_types.lt](../conformance/numerics/conversion_types.lt), [numerics/conversions.lt](../conformance/numerics/conversions.lt), [numerics/explicit_conversions.lt](../conformance/numerics/explicit_conversions.lt), [numerics/f32_printing.lt](../conformance/numerics/f32_printing.lt), [numerics/float_conversions.lt](../conformance/numerics/float_conversions.lt), [numerics/integer_conversions.lt](../conformance/numerics/integer_conversions.lt), [ported/caesar.lt](../conformance/ported/caesar.lt), [procedural/numbers](../conformance/procedural/numbers/), [staging/static_conversions.lt](../conformance/staging/static_conversions.lt).
 
 <a id="numbers.wrapping-conversions"></a>
 For every integer type `T`, an integer's `.wrap_to_T()` keeps the low bits of its value, in two's complement. A float has no wrapping conversion (E0314).
@@ -117,7 +117,7 @@ Tests: [numerics/conversion_types.lt](../conformance/numerics/conversion_types.l
 <a id="numbers.parsing"></a>
 `str.to_T()`, for each numeric type `T`, returns an `Option<T>`, which is `None` unless the whole string matches the grammar for `T` and the value is in range. An integer matches `-?[0-9]+`, where the `-` is accepted only for a signed type. Leading zeros are accepted, so `"007"` parses as 7. A float matches `-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?`, and its value is rounded to nearest with ties to even. A value whose magnitude rounds beyond the largest finite value of `T` gives `None`. Everything outside these grammars is rejected, including `+`, `_`, whitespace, radix prefixes, `1.`, `.5`, `inf` and `nan`.
 
-Tests: [numerics/conversions.lt](../conformance/numerics/conversions.lt), [numerics/parsing_floats.lt](../conformance/numerics/parsing_floats.lt), [numerics/parsing_integers.lt](../conformance/numerics/parsing_integers.lt), [ported/digital_root.lt](../conformance/ported/digital_root.lt), [ported/luhn.lt](../conformance/ported/luhn.lt), [ported/run_length.lt](../conformance/ported/run_length.lt), [std/no_panics.lt](../conformance/std/no_panics.lt).
+Tests: [numerics/conversions.lt](../conformance/numerics/conversions.lt), [numerics/parsing_floats.lt](../conformance/numerics/parsing_floats.lt), [numerics/parsing_integers.lt](../conformance/numerics/parsing_integers.lt), [ported/digital_root.lt](../conformance/ported/digital_root.lt), [ported/luhn.lt](../conformance/ported/luhn.lt), [ported/run_length.lt](../conformance/ported/run_length.lt), [staging/static_conversions.lt](../conformance/staging/static_conversions.lt), [std/no_panics.lt](../conformance/std/no_panics.lt).
 
 ## Printing
 
