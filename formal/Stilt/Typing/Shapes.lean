@@ -147,11 +147,15 @@ accepts. -/
 def Form.Shaped : Form → Expr → Prop
   | .compound, m => m.Compound
   | .intFloat, m => ∃ k n, m = .op (.float k n false 0) [] ∧ k.Represents n
-  | .optionField, m => ∃ f e, m.ThroughOption f e
+  | .optionField, m => ∃ f e, Expr.ThroughOption f e m
   | .update, m => m.Update
   | .element, m => m.ThroughElement
   | .viewIndex, m => ∃ v i, m = .index (.op .copy [v]) i
   | _, _ => False
+
+/-- A literal is no field read through an `Option`: the shape is of the whole expression, not of
+its scrutinee, which may be any expression. -/
+example : ¬ Form.optionField.Shaped (.int 3) := fun ⟨_, _, h⟩ => nomatch h
 
 /-- What a form of a written body, before any instance replaces its type parameters, asks of
 its parts: a read through an `Option` adds a level of `Option` only at a field whose type,
