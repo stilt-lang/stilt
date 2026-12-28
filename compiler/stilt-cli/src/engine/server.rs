@@ -176,7 +176,8 @@ impl Engine {
 
     /// Forgets the results beyond the bounds, when no other command is being answered, since
     /// that writes to the database: the typed bodies too once a command has lowered the code,
-    /// but not after a check, whose build reads them (one-engine).
+    /// but not after a check, whose build reads them (one-engine). The memory of the typed bodies
+    /// goes back to the system (goal bounded-cache), once the next command may have the database.
     fn forget(&self) {
         let mut held = self.held();
         if self.active.load(Ordering::SeqCst) == 1 {
@@ -187,6 +188,8 @@ impl Engine {
             salsa::Database::trigger_lru_eviction(&mut held.db);
             if lowered {
                 stilt_types::keep_typed(&mut held.db, usize::MAX);
+                drop(held);
+                stilt_runtime::freed::give_back();
             }
         }
     }

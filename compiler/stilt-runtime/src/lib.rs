@@ -30,6 +30,8 @@ mod entry;
 pub mod faults;
 mod fiber;
 mod format;
+#[cfg(not(target_family = "wasm"))]
+pub mod freed;
 mod io;
 mod iter;
 pub mod layout;
