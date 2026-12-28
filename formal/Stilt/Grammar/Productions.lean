@@ -16,10 +16,13 @@ its last sections, or writes a rule on itself:
   the chapter says that a head can't hold.
 - `pub extern` is followed by what `fn` and `fn_head [ limits ]` have in common, then by
   what is left of either.
+- After `impl` and its generics, a type and a bound begin alike, so both are written out there.
 - After a comma in the `where` clause of a function, `nextBound` begins with no `without`
   that starts a limit clause (syntax.contextual-keywords). An impl has no limit clause, so
   its `where` clause has a production of its own.
 - A file ends with a token of its own.
+
+`just formal-syntax` compares what each generates with what the chapter's production does.
 -/
 
 namespace Stilt.Grammar

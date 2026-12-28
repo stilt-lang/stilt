@@ -1146,15 +1146,16 @@ debuggers: build
 # The nightly run (goals debug-runs-like-interpreter, release-runs-like-debug, no-memory-errors and debuggable-builds): a million generated programs under
 # the debug back end and the reference interpreter, a tenth of them under the release back end too, 20,000
 # programs of loops and of writes in place under the release back end, every run
-# test of the conformance suite as a release build, commands answered by engines, the whole
-# matrix of hosts and targets, the conformance suite and the generated programs under the
-# sanitizers, and the debuggers on Linux.
+# test of the conformance suite as a release build, commands answered by engines, the Lean model
+# of the syntax, the whole matrix of hosts and targets, the conformance suite and the generated
+# programs under the sanitizers, and the debuggers on Linux.
 [doc('Run the long checks: a million generated programs, the matrix, sanitizers and debuggers.')]
 [group('differential')]
 nightly count="1000000":
     just differential {{ count }} 1 10
     {{ runner }} --impl tools/runner/release.sh --kinds run --logs target/run-logs
     just engine
+    just formal-syntax
     just cross
     just sanitizers
     STILT_SANITIZER=thread just sanitizers
@@ -1436,7 +1437,7 @@ covered: build
 [doc('Build the Lean model, and run the conformance suite in it.')]
 [group('test')]
 formal: build
-    cd formal && lake build --wfail Stilt stilt-model
+    cd formal && lake build --wfail Stilt stilt-model stilt-syntax
     if git grep -nwE 'axiom' -- 'formal/*.lean'; then \
         echo "ERROR the model above declares an axiom"; exit 1; \
     fi
@@ -1450,6 +1451,29 @@ formal: build
     {{ runner }} --impl tools/runner/model.sh --declines 77 --locations absent --time-limit 90 \
         --known-declines tools/runner/model-declines.txt --kinds run --logs target/model-logs
     just proof-map --check
+
+# Check the Lean model of the syntax against the Reference and the compiler: that the productions
+# of formal/Stilt/Grammar/Productions.lean generate what those of reference/03-syntax.md do
+# (`stilt-grammar model`), and that the model's lexer and parser (`stilt-syntax`) print the
+# compiler's syntax trees, and report each part's first syntax error where the compiler does, on the
+# files of `just parse`. Those of conformance/packages and two others are left out: which files a
+# package with a faulty manifest has isn't a matter of syntax. `just nightly` runs it.
+[doc('Check the Lean model of the syntax against the Reference and the compiler.')]
+[group('differential')]
+formal-syntax: build
+    cd formal && lake build --wfail stilt-syntax
+    formal/.lake/build/bin/stilt-syntax productions > target/formal-productions.ebnf
+    {{ grammar-tool }} model target/formal-productions.ebnf
+    {{ runner }} --impl {{ compiler }} --parse formal/.lake/build/bin/stilt-syntax --logs target/formal-syntax-logs \
+        $(ls -d conformance/*/* | grep -v -e /packages/ -e capabilities/malformed -e foreign/link_names)
+    {{ runner }} --impl {{ compiler }} --parse formal/.lake/build/bin/stilt-syntax --examples target/formal-syntax-examples \
+        --logs target/formal-syntax-logs docs/guide
+    rm -rf target/formal-syntax-generated target/formal-syntax-broken
+    {{ generator }} csmith --seed 1 --count 1000 --out target/formal-syntax-generated
+    {{ generator }} syntax --seed 1 --count 2000 --from conformance \
+        --from target/formal-syntax-examples --out target/formal-syntax-broken
+    {{ runner }} --impl {{ compiler }} --parse formal/.lake/build/bin/stilt-syntax --logs target/formal-syntax-logs \
+        target/formal-syntax-generated target/formal-syntax-broken
 
 # Map the Lean model (tools/proof-map/README.md) into target/proof-map/map.json, which
 # the site's proof map shows: every declaration with what its statement and proof use,

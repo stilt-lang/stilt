@@ -65,7 +65,11 @@ A value parameter `n: T` stands beside the type parameters of a function, an imp
 
 ## Lexical structure and syntax
 
-`Stilt.Lexical` and `Stilt.Grammar` model the text of a program, apart from the calculus. The lexer and the parser are functions that run, and each is proved equal to a relation that follows the Reference: `lexes_iff` for tokens, `parseAs_eq_tree` for trees. `one_tree` says that the grammar is unambiguous once the Reference's rules settle its choices, those of [syntax.ambiguities](../reference/03-syntax.md#syntax.ambiguities) and a few others, which `Stilt.Grammar.Checked` lists. The kernel checks that list against every point of every production. `error_first` says that a syntax error is at the first token from which no program goes on, where the tokens that go on are given by their classes, and `print_parse` that a tree without doc comments is read back from its tokens.
+`Stilt.Lexical` and `Stilt.Grammar` model the text of a program, apart from the calculus. The lexer and the parser are functions that run, and each is proved equal to a relation that follows the Reference: `lexes_iff` for tokens, `parseAs_eq_tree` for trees. `one_tree` says that the grammar is unambiguous once the Reference's rules settle its choices, those of [syntax.ambiguities](../reference/03-syntax.md#syntax.ambiguities) and a few others, which `Stilt.Grammar.Checked` lists. The kernel checks that list against every point of every production. `error_first` says that a syntax error is at the first token from which no program goes on: with the tokens up to it, no text is a program, and those before it can be read in a way that goes on. `print_parse` says that a tree without doc comments is read back from its tokens, and `opTree_allowed` and `allowed_written` that the levels of `expr` are the table of [expressions.precedence](../reference/08-expressions.md#expressions.precedence).
+
+`fileErrors` reads a file with a syntax error in parts ([syntax.parts](../reference/03-syntax.md#syntax.parts)), with the reader of `Stilt.Recovery.Parts`, whose laws the model's lexer and parser keep (`textReader_laws`). `breaks_at_next` says that a declaration that leaves a bracket open breaks by the second token of the next one.
+
+`just formal-syntax` compares the productions with those of the Syntax chapter, and the trees and errors of the model, run as `stilt-syntax`, with the compiler's.
 
 ## Modules
 

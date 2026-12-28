@@ -102,7 +102,7 @@ impl Expander<'_> {
 }
 
 /// `a { "," a } [ "," ]` (expressions.trailing-commas).
-fn list1(item: &Expr) -> Expr {
+pub(crate) fn list1(item: &Expr) -> Expr {
     let comma = || Expr::Lit(",".into());
     Expr::Seq(vec![
         item.clone(),
@@ -111,7 +111,7 @@ fn list1(item: &Expr) -> Expr {
     ])
 }
 
-fn substitute(expr: &Expr, param: &str, arg: &Expr) -> Expr {
+pub(crate) fn substitute(expr: &Expr, param: &str, arg: &Expr) -> Expr {
     let again = |items: &[Expr]| items.iter().map(|e| substitute(e, param, arg)).collect();
     match expr {
         Expr::Ref(name) if name == param => arg.clone(),

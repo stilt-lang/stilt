@@ -8,6 +8,7 @@
 | `sources` | Writes the files of [Words and tokens](#words-and-tokens) from the Reference. With `--check` it writes nothing, and fails if one differs from what it generates. `just grammar-generate` runs it |
 | `programs` | Prints the paths of the conformance suite's programs without a syntax error, and of the programs of directories, which `just grammar` parses with the tree-sitter grammar |
 | `check` | Feeds the bytes of programs to grammars in llguidance's Lark-like format, byte by byte, and fails at the first byte that no continuation accepts, or at the end of a program that the grammar can't finish. A byte-level pass over a whole file covers all its prefixes |
+| `model` | Fails if the productions of the Lean model of the grammar ([`Productions.lean`](../../formal/Stilt/Grammar/Productions.lean)), which `stilt-syntax productions` prints, don't generate what those of the Reference do. The two may be written in different forms: it compares what each right-hand side generates, and names a shortest word of the difference. `just formal-syntax` runs it |
 
 [`stilt/`](stilt/) holds `generate` written in Stilt, which `just ports` checks writes both forms byte for byte as this one does (goal `shipped-programs`).
 
@@ -22,6 +23,7 @@ The generator reads the `ebnf` blocks of `reference/03-syntax.md`, so a producti
 | `src/ebnf.rs` | Reads the rules of the `ebnf` blocks |
 | `src/expand.rs` | Expands `list`, `list1` and `arms`, and names the classes of tokens |
 | `src/heads.rs` | Derives the heads of [expressions.heads](../../reference/08-expressions.md#expressions.heads), as `reference/03-syntax.md` describes them |
+| `src/formal.rs` | Compares the productions of the Lean model with the chapter's, after the rewrites that the model lists: a production for each level of [expressions.precedence](../../reference/08-expressions.md#expressions.precedence), `built` and `postfix` as one, and the type or the bound after `impl` written out |
 | `src/recursion.rs` | Removes left recursion, which GBNF can't express |
 | `src/shape.rs` | Separators, the `TOKEN` of [macros.patterns](../../reference/16-meta.md#macros.patterns), with the interpolated strings whose splices hold what the rule that reads it holds, the start rule, the rules reachable from it, where newlines may stand, and the choices between tokens that a lexer reads as one lexeme |
 | `src/lexicon.rs` | The lexemes of [lexical.tokens](../../reference/02-lexical.md#lexical.tokens) as regular expressions |

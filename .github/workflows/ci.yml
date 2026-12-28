@@ -131,7 +131,7 @@ jobs:
           save-cache: ${{ github.ref == 'refs/heads/main' }}
       - run: just build
       - name: Build the model
-        run: cd formal && lake build --wfail Stilt stilt-model
+        run: cd formal && lake build --wfail Stilt stilt-model stilt-syntax
       - name: Keep the model's build for the next run
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
