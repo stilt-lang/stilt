@@ -1,6 +1,6 @@
 # Every run test of the conformance suite as a release build, and commands answered by engines, on
-# one system: a part of the nightly run, which nightly.yml runs on Linux and nightly-macos.yml on
-# macOS.
+# one system: a part of the nightly run, which nightly.yml runs on Linux, and nightly-macos.yml on
+# macOS by hand.
 
 name: Release builds
 
@@ -18,6 +18,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   run-tests:
@@ -28,9 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-        with:
-          cache-key: nightly-release
-      - run: just build
+      - uses: ./.github/actions/build
       - name: Build and run every run test
         env:
           STILT_BUILT: '1'

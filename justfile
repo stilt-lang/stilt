@@ -847,13 +847,23 @@ _playground: build
 # mistake, and edits of programs that plant syntax errors (goal compiler-checks-like-interpreter).
 [doc("Check that the compiler reports the reference interpreter's diagnostics.")]
 [group('differential')]
-check: build
+check: check-suite check-generated
+
+# The half of `check` on the conformance suite and the error index's examples, which CI runs on
+# a runner of its own.
+[private]
+check-suite: build
     {{ runner }} --impl {{ compiler }} --check {{ interpreter }} --cache target/interpreter-cache --logs target/check-logs \
         conformance
-    {{ runner }} --impl {{ compiler }} --check {{ interpreter }} --cache target/interpreter-cache --examples target/check-examples \
-        --logs target/check-logs docs/guide
     {{ runner }} --impl {{ compiler }} --check {{ interpreter }} --cache target/interpreter-cache --examples target/check-errors \
         --logs target/check-logs docs/errors
+
+# The other half: the guide's examples, and the programs that the generators make, some of them
+# from those examples.
+[private]
+check-generated: build
+    {{ runner }} --impl {{ compiler }} --check {{ interpreter }} --cache target/interpreter-cache --examples target/check-examples \
+        --logs target/check-logs docs/guide
     rm -rf target/check-generated target/check-stress target/check-mutated target/check-broken
     {{ generator }} csmith --seed 2 --count 1000 --out target/check-generated
     {{ generator }} stress --seed 2 --count 200 --out target/check-stress

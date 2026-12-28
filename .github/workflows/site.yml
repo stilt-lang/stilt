@@ -34,7 +34,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           lean: 'true'
-          cache-key: site
       # The website builds with Astro, which needs a newer Node than the runners hold.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
