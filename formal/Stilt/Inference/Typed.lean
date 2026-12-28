@@ -1,117 +1,14 @@
-import Stilt.Inference.Sound
-import Stilt.Positions
+import Stilt.Inference.Reads
 
 /-!
 # What inference gives is typed: the induction
 
-`infer_hasType`, by induction on the body.
+`infer_typed`, by induction on the body.
 -/
 
 namespace Stilt.Inference
 
 variable {D : Decls} {scope : RowScope} {strict : Bool}
-
-/-- What `infer` gives of an expression is typed: at its type, or, where an expected type is
-given, at one that fits it. -/
-def Out.Typed (D : Decls) (scope : RowScope) (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty)
-    (ρ : TySubst) (o : Out) : Prop :=
-  match h with
-  | none => HasType D scope (Γ.substTys ρ) (fx ρ) (o.expr ρ) (o.type.substTys ρ)
-  | some τ => o.type = τ ∧
-      ∃ σ, HasType D scope (Γ.substTys ρ) (fx ρ) (o.expr ρ) σ ∧ Fits σ (τ.substTys ρ)
-
-/-- What `inferAll` gives of expressions fits their types, which are the expected ones as far as
-those go. -/
-def Outs.Typed (D : Decls) (scope : RowScope) (Γ : Ctx) (fx : TySubst → Effects) (hs : List Ty)
-    (n : Nat) (ρ : TySubst) (os : Outs) : Prop :=
-  ExprsFit D scope (Γ.substTys ρ) (fx ρ) (os.exprs ρ) (os.types.map (Ty.substTys ρ)) ∧
-    os.types.length = n ∧ (hs.length ≤ n → os.types.take hs.length = hs)
-
-theorem Outs.Typed.full {Γ : Ctx} {fx : TySubst → Effects} {hs : List Ty} {n : Nat} {ρ : TySubst}
-    {os : Outs} (h : os.Typed D scope Γ fx hs n ρ) (hn : hs.length = n) :
-    ExprsFit D scope (Γ.substTys ρ) (fx ρ) (os.exprs ρ) (hs.map (Ty.substTys ρ)) := by
-  have := h.2.2 (Nat.le_of_eq hn)
-  rw [List.take_of_length_le (by rw [h.2.1, hn]; exact Nat.le_refl _)] at this
-  exact this ▸ h.1
-
-theorem Out.Typed.fits {Γ : Ctx} {fx : TySubst → Effects} {h : Option Ty} {ρ : TySubst} {o : Out}
-    (ho : o.Typed D scope Γ fx h ρ) :
-    ∃ σ, HasType D scope (Γ.substTys ρ) (fx ρ) (o.expr ρ) σ ∧ Fits σ (o.type.substTys ρ) := by
-  cases h with
-  | none => exact ⟨_, ho, .refl _⟩
-  | some τ => obtain ⟨rfl, h⟩ := ho; exact h
-
-theorem Sound.finish (t : Term) (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty) (o : Out) :
-    Sound D (finish t h o) fun ρ o' =>
-      HasType D scope (Γ.substTys ρ) (fx ρ) (o.expr ρ) (o.type.substTys ρ) →
-        o'.Typed D scope Γ fx h ρ := by
-  cases h with
-  | none => exact pure fun _ h => h
-  | some τ =>
-    refine bind (Sound.fits t τ o.type) (fun _ => pure (P := fun _ o' => o' = ⟨o.expr, τ⟩) fun _ => rfl) ?_
-    intro ρ _ o' hf e ht
-    subst e
-    exact ⟨rfl, _, ht, hf⟩
-
-/-- `finish` ends a case whose expression is typed under what the steps before it gave. -/
-theorem Sound.ends {t : Term} {Γ : Ctx} {fx : TySubst → Effects} {h : Option Ty} {o : Out}
-    {P : TySubst → Prop}
-    (hP : ∀ ρ, P ρ → HasType D scope (Γ.substTys ρ) (fx ρ) (o.expr ρ) (o.type.substTys ρ)) :
-    Sound D (Inference.finish t h o) fun ρ o' => P ρ → o'.Typed D scope Γ fx h ρ :=
-  (Sound.finish t Γ fx h o).imp fun ρ _ h' hp => h' (hP ρ hp)
-
-/-- One step of a case, whose fact the rest of the case may use. -/
-theorem Sound.step {α β : Type} {m : M α} {f : α → M β} {P : TySubst → α → Prop}
-    {Q : TySubst → Prop} {R : TySubst → β → Prop} (hm : Sound D m P)
-    (hf : ∀ a, Sound D (f a) fun ρ b => (Q ρ ∧ P ρ a) → R ρ b) :
-    Sound D (m >>= f) fun ρ b => Q ρ → R ρ b :=
-  Sound.bind hm hf fun _ _ _ h h' q => h' ⟨q, h⟩
-
-theorem Sound.fails {α : Type} {r : Reason} {P : TySubst → α → Prop} :
-    Sound D (Inference.fail r) P := Sound.fail
-
-theorem Sound.given {α : Type} {m : M α} {P : TySubst → α → Prop}
-    (h : Sound D m fun ρ a => True → P ρ a) : Sound D m P := h.imp fun _ _ h => h trivial
-
-@[simp] theorem substTys_map (ρ : TySubst) (Γ : Ctx) (x : Name) (τ : Ty) (m : Bool) :
-    Ctx.substTys ρ (Γ.bind x ⟨τ, m⟩) = (Γ.substTys ρ).bind x ⟨τ.substTys ρ, m⟩ := rfl
-
-theorem exprsFit_length {Γ : Ctx} {fx : Effects} : ∀ {es : List Expr} {τs : List Ty},
-    ExprsFit D scope Γ fx es τs → es.length = τs.length
-  | [], [], _ => rfl
-  | _ :: _, _ :: _, .cons _ _ h => congrArg Nat.succ (exprsFit_length h)
-
-/-- Arguments for `let` parameters fit when their expressions do. -/
-theorem argsFit {Γ : Ctx} {fx : Effects} : ∀ {es : List Expr} {ps : List (Mode × Ty)},
-    (∀ p ∈ ps, p.1 = .let) → ExprsFit D scope Γ fx es (ps.map Prod.snd) →
-      ArgsFit D scope Γ fx (es.map .value) ps
-  | [], [], _, _ => .nil
-  | e :: es, (m, τ) :: ps, h, .cons he hf hs => by
-    have hm : m = .let := h (m, τ) (.head _)
-    exact .value (by simp [hm]) he hf (argsFit (fun p hp => h p (.tail _ hp)) hs)
-
-theorem closureParams_names (ps : List (Name × Option Ty)) (τs : List Ty) (h : τs.length = ps.length) :
-    (closureParams ps τs).map Param.name = ps.map Prod.fst := by
-  induction ps generalizing τs with
-  | nil => rfl
-  | cons p ps ih =>
-    obtain _ | ⟨τ, τs⟩ := τs
-    · cases h
-    · simpa [closureParams] using ih τs (by simpa using h)
-
-theorem closureParams_implicit (ps : List (Name × Option Ty)) (τs : List Ty) (ρ : TySubst) :
-    ((closureParams ps τs).map (Param.substTys ρ)).all (·.implicit.isNone) = true := by
-  induction ps generalizing τs with
-  | nil => rfl
-  | cons p ps ih =>
-    obtain _ | ⟨τ, τs⟩ := τs
-    · rfl
-    · simpa [closureParams, Param.substTys] using ih τs
-
-theorem closureParams_sig (ps : List Param) (ρ : TySubst) :
-    (ps.map (Param.substTys ρ)).map Param.sig = substParamTys ρ (ps.map Param.sig) := by
-  rw [substParamTys_eq_map]
-  simp [Param.sig, Param.substTys, Function.comp_def]
 
 mutual
 
@@ -208,18 +105,13 @@ theorem infer_typed (hD : D.WellFormed) (Γ : Ctx) (fx : TySubst → Effects) (h
     · exact .fail
   | .closure p q ps row b => by
     unfold infer
+    exact .closureOf fun τs r => infer_typed hD _ _ _ b
+  | .keyPath p q row x b => by
+    unfold infer
+    refine .given (.step (.parts? _ _) fun hs => ?_)
     split
-    · rename_i hn
-      refine .given (.step (.freshes _ _) fun τs => .step (.fresh _ _) fun r => .step (.parts? _ _) fun hs =>
-        .step (.sames _ _ _) fun _ => .step (.annotate _ _ _) fun _ =>
-        .step (infer_typed hD _ _ _ b) fun o => .step (.later _) fun _ => .ends ?_)
-      rintro ρ ⟨⟨⟨⟨⟨⟨⟨-, hlen⟩, -⟩, -⟩, -⟩, -⟩, ho⟩, hw⟩
-      obtain ⟨-, σ, hb, hf⟩ := ho
-      simp only [Ty.substTys, ← closureParams_sig] at hw ⊢
-      refine .closure ?_ (closureParams_implicit ps τs ρ) hw ?_ hf
-      · simpa [Param.substTys, Function.comp_def] using (closureParams_names ps τs hlen).symm ▸ hn
-      · rwa [Ctx.params_substTys, Ctx.freeze_substTys] at hb
     · exact .fail
+    · exact (Sound.closureOf fun τs r => infer_typed hD _ _ _ b).imp fun _ _ h _ => h
   | .call row f es => by
     unfold infer
     refine .given (.step (infer_typed hD Γ fx none f) fun o => .step (.callee _ _ _ _) fun ⟨ps, r, σ⟩ =>
@@ -283,32 +175,19 @@ theorem infer_typed (hD : D.WellFormed) (Γ : Ctx) (fx : TySubst → Effects) (h
       · cases h
   | .binary o a b => by
     unfold infer
-    refine .given (.step (infer_typed hD Γ fx none a) fun oa => .step (infer_typed hD Γ fx _ b) fun ob =>
-      .step (.later _) fun _ => .ends ?_)
-    rintro ρ ⟨⟨⟨-, ha⟩, -, σ, hb, hf⟩, ho⟩
+    refine .given (.step (infer_typed hD Γ fx none a) fun oa => .step (.resolve _) fun _ => ?_)
+    split
+    · exact .fail
+    refine .step (infer_typed hD Γ fx _ b) fun ob => .step (.later _) fun _ => .ends ?_
+    rintro ρ ⟨⟨⟨⟨-, ha⟩, -⟩, -, σ, hb, hf⟩, ho⟩
     exact .op ho.1 (.cons ha (.refl _) (.cons hb hf .nil)) ho.2.1 ho.2.2.1 (fun h => by rw [ho.2.2.2] at h; cases h)
   | .field e f => by
     unfold infer
-    refine .given (.step (infer_typed hD Γ fx none e) fun o => .step (.known _ _ _) fun σ => ?_)
-    simp only
-    split
-    · rename_i τ hτ
-      refine .ends ?_
-      rintro ρ ⟨⟨-, ho⟩, hσ⟩
-      have ho : HasType .. := ho
-      rw [← hσ] at ho
-      split at hτ
-      · obtain ⟨r, hr, hl⟩ := Option.bind_eq_some_iff.1 hτ
-        obtain ⟨hr, hlen⟩ := Option.filter_eq_some_iff.1 hr
-        have hlen := of_decide_eq_true hlen
-        simp only [Ty.substTys, substTyList_eq_map] at ho
-        exact .field ho hr (by simpa using hlen) (hD.lookup_fieldsAt_substTys ρ hr hlen hl)
-      · simp only [Ty.substTys, substTyList_eq_map] at ho
-        refine .elem ho ?_
-        rw [positions, lookup_positionsFrom_map]
-        exact congrArg (Option.map _) hτ
-      · cases hτ
-    · exact .fail
+    refine .given (.step (infer_typed hD Γ fx none e) fun o => .step (.resolve _) fun σ =>
+      .step (.reads hD e f σ) fun r => .ends ?_)
+    rintro ρ ⟨⟨⟨-, ho⟩, hσ⟩, hr⟩
+    have ho : HasType .. := ho
+    exact hr.typed _ _ _ (hσ ▸ ho)
   | .index e i => by
     unfold infer
     refine .given (.step (infer_typed hD Γ fx none e) fun o => .step (.known _ _ _) fun σ => ?_)
@@ -368,6 +247,16 @@ theorem infer_typed (hD : D.WellFormed) (Γ : Ctx) (fx : TySubst → Effects) (h
     unfold infer
     exact .given (.ends fun ρ _ => .op (.panic rfl) .nil (Op.keysIn_of_nil rfl) (Op.boundsIn_of_nil rfl) (Op.noIo rfl))
 
+  | .assign p e => by
+    unfold infer
+    refine .given (.step (inferPlace_typed hD Γ fx p) fun P => .step (infer_typed hD Γ fx _ e) fun o => .ends ?_)
+    rintro ρ ⟨⟨-, hP⟩, -, σ, he, hf⟩
+    exact .assign hP he hf
+  | .hole p => by
+    unfold infer
+    exact .given (.step (.fresh _ _) fun τ => .ends fun ρ _ =>
+      .op (.panic rfl) .nil (Op.keysIn_of_nil rfl) (Op.boundsIn_of_nil rfl) (Op.noIo rfl))
+
 /-- Expressions in a row fit their types, the expected ones as far as those go. -/
 theorem inferAll_typed (hD : D.WellFormed) (Γ : Ctx) (fx : TySubst → Effects) :
     ∀ (hs : List Ty) (es : Terms), Sound D (inferAll (sigs D) scope strict Γ fx hs es)
@@ -387,6 +276,54 @@ theorem inferAll_typed (hD : D.WellFormed) (Γ : Ctx) (fx : TySubst → Effects)
     | cons τ hs =>
       simp only [List.length_cons, List.take_succ_cons]
       rw [show o.type = τ from ho.1, show List.take hs.length os.types = hs from hos.2.2 (by simpa [Terms.length] using hn)]
+
+/-- What inference takes for a place is one, which an assignment may change
+(expressions.mutable-places). -/
+theorem inferPlace_typed (hD : D.WellFormed) (Γ : Ctx) (fx : TySubst → Effects) :
+    ∀ t : Term, Sound D (inferPlace (sigs D) scope strict Γ fx t) fun ρ P => P.Typed D scope Γ fx ρ
+  | .var x => by
+    unfold inferPlace
+    split
+    · rename_i τ hx
+      exact .pure fun ρ => .mk (Ctx.lookup_substTys ρ hx) .nil
+    · exact .fail
+  | .field e f => by
+    unfold inferPlace
+    refine .given (.step (inferPlace_typed hD Γ fx e) fun P => .step (.known _ _ _) fun σ => ?_)
+    split
+    · exact .step (.reads hD e f σ) fun _ => .fail
+    · rename_i τ _ hτ
+      refine .pure ?_
+      rintro ρ ⟨⟨-, hP⟩, hσ⟩
+      have hP : PlaceFits .. := hP
+      rw [← hσ] at hP
+      refine placeFits_follow hP ?_
+      unfold Sigs.fieldOf at hτ
+      split at hτ
+      · obtain ⟨r, hr, hl⟩ := Option.bind_eq_some_iff.1 hτ
+        obtain ⟨hr, hlen⟩ := Option.filter_eq_some_iff.1 hr
+        have hlen := of_decide_eq_true hlen
+        simp only [Ty.substTys, substTyList_eq_map]
+        exact .field hr (by simpa using hlen) (hD.lookup_fieldsAt_substTys ρ hr hlen hl) .nil
+      · simp only [Ty.substTys, substTyList_eq_map]
+        refine .elem ?_ .nil
+        rw [positions, lookup_positionsFrom_map]
+        exact congrArg (Option.map _) hτ
+      · cases hτ
+    · exact .fail
+  | .index e i => by
+    unfold inferPlace
+    refine .given (.step (inferPlace_typed hD Γ fx e) fun P => .step (.known _ _ _) fun σ => ?_)
+    split
+    · refine .step (infer_typed hD Γ fx _ i) fun oi => .pure ?_
+      rintro ρ ⟨⟨⟨-, hP⟩, hσ⟩, -, σi, hi, hf⟩
+      have hP : PlaceFits .. := hP
+      rw [← hσ] at hP
+      exact placeFits_follow hP (.index hi hf .nil)
+    · exact .fail
+  | .lit .. | .const _ | .list .. | .tuple _ | .use .. | .variant .. | .closure .. | .keyPath .. | .call ..
+  | .bind .. | .seq .. | .ite .. | .binary .. | .len _ | .push .. | .forIn .. | .range .. | .assign ..
+  | .stop | .hole _ => by unfold inferPlace; exact .fail
 
 end
 

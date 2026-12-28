@@ -40,6 +40,31 @@ theorem known (t : Term) (τ : Ty) : Early (known true t τ) (known false t τ) 
   · exact fun S => .inl ⟨t, rfl⟩
   · exact fun S => .inl ⟨t, rfl⟩
 
+variable {G : Sigs} {scope : RowScope}
+
+theorem reads (e : Term) (f : Name) (σ : Ty) : Early (reads G scope true e f σ) (reads G scope false e f σ) := by
+  induction σ using reads.induct (G := G) with
+  | case1 V σ h ih =>
+    unfold Inference.reads
+    rw [ite_eq_left h, ite_eq_left h]
+    refine bind ih fun r => ?_
+    cases r with
+    | through U m => exact refl
+    | direct τ => exact bind (known _ _) fun _ => refl
+  | case2 V σ h => unfold Inference.reads; rw [ite_eq_right h, ite_eq_right h]; exact refl
+  | case3 σ hσ =>
+    rw [Inference.reads.eq_2 _ _ _ _ _ _ hσ, Inference.reads.eq_2 _ _ _ _ _ _ hσ]
+    exact bind (known _ _) fun _ => refl
+
+theorem closureOf {h : Option Ty} {p q : Nat} {ps : List (Name × Option Ty)} {row : Row} {b : Term}
+    {m m' : List Ty → Ty → M Out} (hb : ∀ τs r, Early (m τs r) (m' τs r)) :
+    Early (closureOf scope h p q ps row b m) (closureOf scope h p q ps row b m') := by
+  unfold Inference.closureOf
+  split
+  · exact .bind .refl fun _ => .bind .refl fun _ => .bind .refl fun _ => .bind .refl fun _ =>
+      .bind .refl fun _ => .bind (hb _ _) fun _ => .refl
+  · exact .refl
+
 end Early
 
 variable {G : Sigs} {scope : RowScope}
@@ -50,7 +75,7 @@ mutual
 inference gives. -/
 theorem infer_strict (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty) : ∀ t : Term,
     Early (infer G scope true Γ fx h t) (infer G scope false Γ fx h t)
-  | .var _ | .lit .. | .const _ | .list _ .nil | .use .. | .stop => by unfold infer; exact .refl
+  | .var _ | .lit .. | .const _ | .list _ .nil | .use .. | .stop | .hole _ => by unfold infer; exact .refl
   | .list _ (.cons e es) => by
     unfold infer
     exact .bind .refl fun _ => .bind (infer_strict Γ fx _ e) fun _ => .bind .refl fun _ =>
@@ -70,10 +95,13 @@ theorem infer_strict (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty) : ∀
     · exact .refl
   | .closure _ _ ps row b => by
     unfold infer
+    exact .closureOf fun _ _ => infer_strict _ _ _ b
+  | .keyPath _ _ row x b => by
+    unfold infer
+    refine .bind .refl fun _ => ?_
     split
-    · exact .bind .refl fun _ => .bind .refl fun _ => .bind .refl fun _ => .bind .refl fun _ =>
-        .bind .refl fun _ => .bind (infer_strict _ _ _ b) fun _ => .refl
     · exact .refl
+    · exact .closureOf fun _ _ => infer_strict _ _ _ b
   | .call _ f es => by
     unfold infer
     exact .bind (infer_strict Γ fx none f) fun _ => .bind .refl fun ⟨_, _, _⟩ =>
@@ -91,10 +119,13 @@ theorem infer_strict (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty) : ∀
       .bind .refl fun _ => .bind (infer_strict Γ fx _ b) fun _ => .refl
   | .binary _ a b => by
     unfold infer
-    exact .bind (infer_strict Γ fx none a) fun _ => .bind (infer_strict Γ fx _ b) fun _ => .refl
+    refine .bind (infer_strict Γ fx none a) fun _ => .bind .refl fun _ => ?_
+    split
+    · exact .refl
+    · exact .bind (infer_strict Γ fx _ b) fun _ => .refl
   | .field e _ => by
     unfold infer
-    exact .bind (infer_strict Γ fx none e) fun _ => .bind (.known _ _) fun _ => .refl
+    exact .bind (infer_strict Γ fx none e) fun _ => .bind .refl fun _ => .bind (.reads _ _ _) fun _ => .refl
   | .index e i => by
     unfold infer
     refine .bind (infer_strict Γ fx none e) fun _ => .bind (.known _ _) fun σ => ?_
@@ -123,12 +154,36 @@ theorem infer_strict (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty) : ∀
     exact .bind (infer_strict Γ fx none a) fun _ => .bind (infer_strict Γ fx _ b) fun _ =>
       .bind (infer_strict _ _ _ body) fun _ => .refl
 
+  | .assign p e => by
+    unfold infer
+    exact .bind (inferPlace_strict Γ fx p) fun _ => .bind (infer_strict Γ fx _ e) fun _ => .refl
+
 theorem inferAll_strict (Γ : Ctx) (fx : TySubst → Effects) : ∀ (hs : List Ty) (es : Terms),
     Early (inferAll G scope true Γ fx hs es) (inferAll G scope false Γ fx hs es)
   | _, .nil => by unfold inferAll; exact .refl
   | hs, .cons e es => by
     unfold inferAll
     exact .bind (infer_strict Γ fx _ e) fun _ => .bind (inferAll_strict Γ fx _ es) fun _ => .refl
+
+theorem inferPlace_strict (Γ : Ctx) (fx : TySubst → Effects) : ∀ t : Term,
+    Early (inferPlace G scope true Γ fx t) (inferPlace G scope false Γ fx t)
+  | .var _ => by unfold inferPlace; exact .refl
+  | .field e _ => by
+    unfold inferPlace
+    refine .bind (inferPlace_strict Γ fx e) fun _ => .bind (.known _ _) fun σ => ?_
+    split
+    · exact .bind (.reads _ _ _) fun _ => .refl
+    · exact .refl
+    · exact .refl
+  | .index e i => by
+    unfold inferPlace
+    refine .bind (inferPlace_strict Γ fx e) fun _ => .bind (.known _ _) fun σ => ?_
+    split
+    · exact .bind (infer_strict Γ fx _ i) fun _ => .refl
+    · exact .refl
+  | .lit .. | .const _ | .list .. | .tuple _ | .use .. | .variant .. | .closure .. | .keyPath .. | .call ..
+  | .bind .. | .seq .. | .ite .. | .binary .. | .len _ | .push .. | .forIn .. | .range .. | .assign ..
+  | .stop | .hole _ => by unfold inferPlace; exact .refl
 
 end
 

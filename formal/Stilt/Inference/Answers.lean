@@ -5,8 +5,8 @@ import Stilt.Inference.Undecided
 /-!
 # What inference answers of a body
 
-The answer for a whole body, and what the steps prove of it: it is typed, no typing is lost, and a
-mismatch is never found where the body has one.
+The answer for a whole body, and what the steps prove of it: it is typed, no typing is lost, and an
+error is never found where the body has one.
 -/
 
 namespace Stilt.Inference
@@ -55,8 +55,7 @@ expected type, the body has a type that fits it, which is that type or `Never`
 (types.expected-types and declarations.never).
 
 Missing from types.inferred-per-body: the forms that `Term` leaves out, such as a `match`, a record
-literal, a trait's method and a field read through an `Option`, and rows, which a term holds as
-effects.inference gives them.
+literal and a trait's method, and rows, which a term holds as effects.inference gives them.
 
 Missing from types.expected-types: a field's type, for the expression that a record literal gives it. -/
 theorem body_hasType (hD : D.WellFormed) (hΓ : Written Γ) {h : Option Ty} {t : Term} {o : Out} {S : St}
@@ -72,14 +71,16 @@ theorem body_hasType (hD : D.WellFormed) (hΓ : Written Γ) {h : Option Ty} {t :
 
 /-- **No typing is lost.** When some types give a body a type, by rules that have no order and no
 unknowns (`Types`), inference gives one of which it is an instance, or answers E0312 at an
-expression whose type must be known (types.known-types), which the body decides only later. The
+expression whose type must be known (types.known-types), which the body decides only later, or
+E0324 at a key path whose expected type isn't known to be a function's (expressions.key-paths). The
 statement is of a body in which no literal takes its default type before the end
 (numbers.literal-defaults). -/
 theorem body_principal (hD : D.WellFormed) (hw : ∀ p ∈ scope.types, ∀ n, p.name ≠ unknown n)
     (hΓ : Written Γ) {h : Option Ty} {t : Term} {τ' : Ty} (ht : Types D scope Γ fx t τ')
     (hh : ∀ σ, h = some σ → σ = τ' ∧ ∀ x ∈ σ.params, ∀ n, x ≠ unknown n)
     (hlit : ∀ t', infer (sigs D) scope true Γ (fun _ => fx) h t .start ≠ .error (.defaulted t')) :
-    (∃ t', body (sigs D) scope Γ fx h t = .error (.unknown t')) ∨
+    (∃ t', body (sigs D) scope Γ fx h t = .error (.unknown t') ∨
+        body (sigs D) scope Γ fx h t = .error (.noFunction t')) ∨
       ∃ o S ρ, body (sigs D) scope Γ fx h t = .ok (o, S) ∧ S.Holds D ρ ∧ o.type.substTys ρ = τ' := by
   have hs : Sol D St.start [] := ⟨St.start_ok, ⟨by simp [St.start], by simp [St.start]⟩,
     fun _ _ => rfl, by simp [St.start], fun _ _ => trivial⟩
@@ -98,22 +99,24 @@ theorem body_principal (hD : D.WellFormed) (hw : ∀ p ∈ scope.types, ∀ n, p
     exact .inr ⟨o, S, ρ, hb, ⟨hs.sat, hs.later ρ fun _ _ => rfl⟩, ho⟩
   · rename_i r hb
     cases r with
-    | unknown t' => exact .inl ⟨t', hb⟩
+    | unknown t' => exact .inl ⟨t', .inl hb⟩
+    | noFunction t' => exact .inl ⟨t', .inr hb⟩
     | defaulted t' => exact absurd hb (hlit t')
-    | mismatch => exact hc.elim
-    | wrong => exact hc.elim
+    | _ => exact hc.elim
 
-/-- **A mismatch is one.** Where inference finds an expression whose type isn't its expected type
-(types.mismatch), or that would have a type that contains itself (types.infinite-types), no types
-give the body a type. -/
-theorem body_mismatch (hD : D.WellFormed) (hw : ∀ p ∈ scope.types, ∀ n, p.name ≠ unknown n)
-    (hΓ : Written Γ) {t t' : Term} {e f : Ty}
-    (hb : body (sigs D) scope Γ fx none t = .error (.mismatch t' e f))
+/-- **An error is one.** Where inference finds an error other than a type that must be known, no
+types give the body a type: an expression whose type isn't its expected type (types.mismatch), one
+that would have a type that contains itself (types.infinite-types), a field that the type doesn't
+have (types.field-access), or an assignment to what isn't a place (modes.places). -/
+theorem body_error (hD : D.WellFormed) (hw : ∀ p ∈ scope.types, ∀ n, p.name ≠ unknown n)
+    (hΓ : Written Γ) {t : Term} {r : Reason} (hb : body (sigs D) scope Γ fx none t = .error r) (hr : ¬ r.Early)
     (hlit : ∀ t', infer (sigs D) scope true Γ (fun _ => fx) none t .start ≠ .error (.defaulted t')) :
     ∀ τ, ¬ Types D scope Γ fx t τ := by
   intro τ ht
-  rcases body_principal hD hw hΓ ht (fun _ h => by cases h) hlit with ⟨t', h⟩ | ⟨o, S, ρ, h, -⟩ <;>
-    · rw [hb] at h; cases h
+  rcases body_principal hD hw hΓ ht (fun _ h => by cases h) hlit with ⟨t', h | h⟩ | ⟨o, S, ρ, h, -⟩ <;>
+    rw [hb] at h <;> cases h
+  · exact hr trivial
+  · exact hr trivial
 
 /-- A body's types depend on the signatures of the items that it uses, never on another body: two
 programs with the same types and the same signatures, whatever the bodies of their functions, give

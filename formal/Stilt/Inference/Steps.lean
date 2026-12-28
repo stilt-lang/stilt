@@ -79,9 +79,10 @@ theorem Are.append {τs τs' σs σs' : List Ty} (h : Are S ρ τs τs') (hs : A
 
 end
 
-/-- The two ways in which inference stops at an expression whose type isn't known yet. -/
+/-- The ways in which inference stops at an expression whose type isn't known yet: one whose type
+must be, or a key path, whose expected type must be a function's. -/
 def Reason.Early : Reason → Prop
-  | .unknown _ | .defaulted _ => True
+  | .unknown _ | .defaulted _ | .noFunction _ => True
   | _ => False
 
 /-- A step that keeps the instantiation `ρ`, extended, and gives a result with the property `P`,

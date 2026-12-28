@@ -12,9 +12,8 @@ the error of a type that stays undecided (types.undecided-type-location).
 
 The terms are those whose types the paragraphs on inference speak of. Two parts of the checker
 are taken as done: the row of a closure and of a call of a function of unknown type
-(effects.inference), which a term carries, and the types of fields read through an `Option`, of
-`match` and of trait methods, which no term here has. A function used is one without row
-variables.
+(effects.inference), which a term carries, and the types of `match` and of trait methods, which no
+term here has. A function used is one without row variables.
 -/
 
 namespace Stilt.Inference
@@ -84,6 +83,14 @@ def BinOp.result : BinOp → Ty → Ty
   | .arith _, τ => τ
   | .compare _, _ => .bool
 
+/-- Whether an arithmetic operator isn't defined on its left operand, of a type that is known, which
+is E0317 before the right operand is checked against that type (expressions.left-operand-first). A
+type parameter, `Never` and a comparison are left to what the operation asks once every type is
+decided. -/
+def BinOp.undefinedAt : BinOp → Ty → Bool
+  | .compare _, _ | .arith _, .int _ | .arith _, .float _ | .arith _, .param _ | .arith _, .never => false
+  | .arith _, _ => true
+
 mutual
 
 /-- An expression as a program writes it. -/
@@ -102,6 +109,9 @@ inductive Term where
   body starts, which introduces the closure's result type where the body has type `Never`
   (types.undecided-type-location). -/
   | closure (at' atBody : Nat) (ps : List (Name × Option Ty)) (row : Row) (body : Term)
+  /-- A key path, which means `|x| xK`: `body` is `xK`, for a name `x` that the program doesn't
+  write (expressions.key-paths and `Term.key`). -/
+  | keyPath (at' atBody : Nat) (row : Row) (x : Name) (body : Term)
   /-- `f(e, …)`; `row` is the row of `f`, which inference of effects gives. -/
   | call (row : Row) (f : Term) (es : Terms)
   /-- `let x: T = e`, or `var`, and the rest of its block. -/
@@ -109,7 +119,7 @@ inductive Term where
   | seq (a rest : Term)
   | ite (c a b : Term)
   | binary (o : BinOp) (a b : Term)
-  /-- `e.f`, a field of a record or, as `e.0`, of a tuple. -/
+  /-- `e.f`, a field of a record or, as `e.0`, of a tuple, or one read through an `Option`. -/
   | field (e : Term) (f : Name)
   | index (e i : Term)
   /-- `e.len()` on a list. -/
@@ -120,8 +130,12 @@ inductive Term where
   | forIn (x : Name) (e body : Term)
   /-- `for x in a..b { body }`, or `a..=b`. -/
   | range (x : Name) (inclusive : Bool) (a b body : Term)
+  /-- `p = e`. -/
+  | assign (p e : Term)
   /-- `unreachable()`, of type `Never`. -/
   | stop
+  /-- `?`, a hole, of the type that its context expects (declarations.typed-holes). -/
+  | hole (at' : Nat)
 
 /-- Expressions in a row, as arguments and elements are written. -/
 inductive Terms where
@@ -134,6 +148,23 @@ end
 def Terms.length : Terms → Nat
   | .nil => 0
   | .cons _ es => es.length + 1
+
+/-- A step of a key path's chain: `.f`, `[i]` or the call `.len()`. -/
+inductive Step where
+  | field (f : Name)
+  | index (i : Term)
+  | len
+
+/-- `eK`, the chain `K` followed from the expression `e`. -/
+def Term.along (e : Term) : List Step → Term
+  | [] => e
+  | .field f :: K => (Term.field e f).along K
+  | .index i :: K => (Term.index e i).along K
+  | .len :: K => (Term.len e).along K
+
+/-- The key path `K`, which means `|x| xK` (expressions.key-paths). -/
+abbrev Term.key (at' atBody : Nat) (row : Row) (x : Name) (K : List Step) : Term :=
+  .keyPath at' atBody row x ((Term.var x).along K)
 
 /-! ## What inference reads and carries -/
 
@@ -164,6 +195,10 @@ inductive Reason where
   /-- A literal took its default type at an expression whose type must be known; inference stops
   there only when it is asked to (`infer`). -/
   | defaulted (at' : Term)
+  /-- E0324 at a key path where no function type is expected (expressions.key-paths). -/
+  | noFunction (at' : Term)
+  /-- E0401 at an expression that is no place, where one is needed (modes.places). -/
+  | notPlace (at' : Term)
   /-- Another error at an expression: a name that isn't declared, a field that the type doesn't
   have, a count that is wrong, or an operation that the type doesn't have. -/
   | wrong (at' : Term)

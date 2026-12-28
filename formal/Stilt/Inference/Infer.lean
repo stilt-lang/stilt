@@ -1,4 +1,4 @@
-import Stilt.Inference.Terms
+import Stilt.Inference.Fields
 
 /-!
 # Inference
@@ -81,6 +81,41 @@ def finish (t : Term) (h : Option Ty) (o : Out) : M Out :=
   | none => pure o
   | some τ => do fits t τ o.type; pure ⟨o.expr, τ⟩
 
+/-- The parameter type and the result of the function type `fn(T) -> U` that a key path needs
+(expressions.key-paths). -/
+def keyParts : Ty → Option (List Ty)
+  | .fn [(.let, τ)] r _ => some [τ, r]
+  | _ => none
+
+/-- Infers a closure's type, where `body` infers its body at the types of its parameters and its
+result. -/
+def closureOf (scope : RowScope) (h : Option Ty) (p q : Nat) (ps : List (Name × Option Ty)) (row : Row)
+    (b : Term) (body : List Ty → Ty → M Out) : M Out :=
+  if (ps.map Prod.fst).Nodup then do
+    let τs ← freshes p ps.length
+    let r ← fresh q .any
+    let hs ← parts? h (signature ps.length)
+    sames (.closure p q ps row b) hs (τs ++ [r])
+    annotate (.closure p q ps row b) ps τs
+    let o ← body τs r
+    let σ := Ty.fn ((closureParams ps τs).map Param.sig) r row
+    later fun _ ρ => (σ.substTys ρ).WellFormed scope
+    finish (.closure p q ps row b) h
+      ⟨fun ρ => .closure ((closureParams ps τs).map (Param.substTys ρ)) (r.substTys ρ) row (o.expr ρ), σ⟩
+  else fail (.wrong (.closure p q ps row b))
+
+/-- What a closure's body may do. -/
+def bodyFx (row : Row) (fx : TySubst → Effects) (r : Ty) : TySubst → Effects :=
+  fun ρ => ⟨row, (fx ρ).marked, false, r.substTys ρ, false, false⟩
+
+/-- A place, for each instantiation of the unknowns, and its type. -/
+structure PlaceOut where
+  place : TySubst → Place
+  type : Ty
+
+/-- The place `P` followed by one more projection. -/
+def follow (P : Place) (q : Projection) : Place := ⟨P.root, P.path ++ [q]⟩
+
 /-- An operation that takes operands of the types `τs` and gives a `τ`. -/
 def OpFits (D : Decls) (scope : RowScope) (o : Op) (τs : List Ty) (τ : Ty) : Prop :=
   o.Sig τs τ ∧ o.KeysIn D τs τ ∧ o.BoundsIn D scope τs ∧ o.io = false
@@ -137,19 +172,12 @@ def infer (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty) : Term → M Out
       | none => fail (.wrong (.variant p T C es))
     | none => fail (.wrong (.variant p T C es))
   | .closure p q ps row b =>
-    if (ps.map Prod.fst).Nodup then do
-      let τs ← freshes p ps.length
-      let r ← fresh q .any
-      let hs ← parts? h (signature ps.length)
-      sames (.closure p q ps row b) hs (τs ++ [r])
-      annotate (.closure p q ps row b) ps τs
-      let o ← infer (Γ.freeze.params (closureParams ps τs))
-        (fun ρ => ⟨row, (fx ρ).marked, false, r.substTys ρ, false, false⟩) (some r) b
-      let σ := Ty.fn ((closureParams ps τs).map Param.sig) r row
-      later fun _ ρ => (σ.substTys ρ).WellFormed scope
-      finish (.closure p q ps row b) h
-        ⟨fun ρ => .closure ((closureParams ps τs).map (Param.substTys ρ)) (r.substTys ρ) row (o.expr ρ), σ⟩
-    else fail (.wrong (.closure p q ps row b))
+    closureOf scope h p q ps row b fun τs r =>
+      infer (Γ.freeze.params (closureParams ps τs)) (bodyFx row fx r) (some r) b
+  | .keyPath p q row x b => do
+    if (← parts? h keyParts) = [] then fail (.noFunction (.keyPath p q row x b)) else
+      closureOf scope h p q [(x, none)] row b fun τs r =>
+        infer (Γ.freeze.params (closureParams [(x, none)] τs)) (bodyFx row fx r) (some r) b
   | .call row f es => do
     let o ← infer Γ fx none f
     let (ps, r, σ) ← callee f es.length row o.type
@@ -175,6 +203,7 @@ def infer (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty) : Term → M Out
     pure ⟨fun ρ => .if (oc.expr ρ) (ob.type.substTys ρ) (oa.expr ρ) (ob.expr ρ), ob.type⟩
   | .binary o a b => do
     let oa ← infer Γ fx none a
+    if o.undefinedAt (← resolve oa.type) then fail (.wrong (.binary o a b)) else
     let ob ← infer Γ fx (some oa.type) b
     let op := fun ρ => (o.at? (oa.type.substTys ρ)).getD .not
     later fun D ρ => OpFits D scope (op ρ) [oa.type.substTys ρ, oa.type.substTys ρ]
@@ -182,14 +211,8 @@ def infer (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty) : Term → M Out
     finish (.binary o a b) h ⟨fun ρ => .op (op ρ) [oa.expr ρ, ob.expr ρ], o.result oa.type⟩
   | .field e f => do
     let o ← infer Γ fx none e
-    let τ? := match ← known strict e o.type with
-      | .record R args => ((Sg.record R).filter (args.length = ·.typeParams.length)).bind
-          fun r => (r.fieldsAt args).lookup f
-      | .tuple τs => (positions τs).lookup f
-      | _ => none
-    match τ? with
-    | some τ => finish (.field e f) h ⟨fun ρ => .field (o.expr ρ) f, τ⟩
-    | none => fail (.wrong (.field e f))
+    let r ← reads Sg scope strict e f (← resolve o.type)
+    finish (.field e f) h ⟨fun ρ => r.expr f ρ (o.expr ρ), r.type⟩
   | .index e i => do
     let o ← infer Γ fx none e
     match ← known strict e o.type with
@@ -226,7 +249,14 @@ def infer (Γ : Ctx) (fx : TySubst → Effects) (h : Option Ty) : Term → M Out
     later fun _ ρ => ∃ k, oa.type.substTys ρ = .int k
     finish (.range x i a b body) h
       ⟨fun ρ => .for x (oa.type.substTys ρ) (.op (.list (.range i)) [oa.expr ρ, ob.expr ρ]) (o.expr ρ), .unit⟩
+  | .assign p e => do
+    let P ← inferPlace Γ fx p
+    let o ← infer Γ fx (some P.type) e
+    finish (.assign p e) h ⟨fun ρ => .assign (P.place ρ) (o.expr ρ), .unit⟩
   | .stop => finish .stop h ⟨fun _ => .op (.panic .unreachable) [], .never⟩
+  | .hole p => do
+    let τ ← fresh p .any
+    finish (.hole p) h ⟨fun _ => .op (.panic .hole) [], τ⟩
 
 /-- Infers expressions in order, each checked against the type at its place in `hs`, as far as
 `hs` goes. -/
@@ -236,6 +266,33 @@ def inferAll (Γ : Ctx) (fx : TySubst → Effects) : List Ty → Terms → M Out
     let o ← infer Γ fx hs.head? e
     let os ← inferAll Γ fx hs.tail es
     pure ⟨fun ρ => o.expr ρ :: os.exprs ρ, o.type :: os.types⟩
+
+/-- Infers an expression that must be a place that can be modified: a `var`, a field of a record or
+a tuple that is a place, or an element of a list that is one (modes.places). A field read through an
+`Option` is a copy of a value inside it, so it is no place, and neither is a field or an element of
+one: each is E0401, where the field exists (types.option-field-not-place). An index is an expression of its own, whose
+fields read through an `Option` as any does. -/
+def inferPlace (Γ : Ctx) (fx : TySubst → Effects) : Term → M PlaceOut
+  | .var x => match Γ.lookup x with
+    | some ⟨τ, true⟩ => pure ⟨fun _ => ⟨x, []⟩, τ⟩
+    | _ => fail (.wrong (.var x))
+  | .field e f => do
+    let P ← inferPlace Γ fx e
+    let σ ← known strict e P.type
+    match Ty.option? σ, Sg.fieldOf f σ with
+    | some _, _ => do
+      let _ ← reads Sg scope strict e f σ
+      fail (.notPlace (.field e f))
+    | none, some τ => pure ⟨fun ρ => follow (P.place ρ) (.field f), τ⟩
+    | none, none => fail (.wrong (.field e f))
+  | .index e i => do
+    let P ← inferPlace Γ fx e
+    match ← known strict e P.type with
+    | .list τ => do
+      let oi ← infer Γ fx (some .i64) i
+      pure ⟨fun ρ => follow (P.place ρ) (.index (oi.expr ρ)), τ⟩
+    | _ => fail (.wrong (.index e i))
+  | t => fail (.notPlace t)
 
 end
 

@@ -24,7 +24,7 @@ def items : Sigs where
     else none
   record R := if R = "R" then some ⟨"R", [("x", .i64), ("y", .str)], [], []⟩ else none
   variant T :=
-    if T = "Option" then some ⟨"Option", [("None", []), ("Some", [.param "T"])], ["T"], []⟩
+    if T = optionName then some ⟨optionName, [("None", []), ("Some", [.param "T"])], ["T"], []⟩
     else if T = "Cache" then
       some ⟨"Cache", [("Cache", [.map (.param "K") (.param "V")])], ["K", "V"], []⟩
     else none
@@ -64,7 +64,7 @@ abbrev var' (x : Name) (e rest : Term) : Term := .bind true x none e rest
 abbrev fn (p : Nat) (x : Name) (body : Term) : Term := .closure p (p + 1) [(x, none)] noRow body
 /-- `Map.new()` at `p`. -/
 abbrev newMap (p : Nat) : Term := call (.use p "Map.new") []
-abbrev some' (p : Nat) (e : Term) : Term := .variant p "Option" "Some" (row [e])
+abbrev some' (p : Nat) (e : Term) : Term := .variant p optionName "Some" (row [e])
 /-- The end of a block without a final expression, whose type is `()`. -/
 abbrev done : Term := .const .unit
 
@@ -166,8 +166,9 @@ example : undecided [9] (of [] (let' "xs" (.list 9 .nil) done)) = true := by dec
 example : undecided [9] (of [] (let' "xs" (.list 9 .nil) (let' "n" (.len (.var "xs")) done))) = true := by
   decide +kernel
 
-/-- The error is reported only when the body has no other error (types.undecided-types). -/
-example : fails (fun | .mismatch (.lit _ (.int _)) .str _ => true | _ => false)
+/-- The error is reported only when the body has no other error (types.undecided-types): here `"s" + 1`,
+an operator that `str` doesn't have (expressions.left-operand-first). -/
+example : fails (fun | .wrong (.binary ..) => true | _ => false)
     (of [] (let' "xs" (.list 9 .nil) (.binary (.arith .add) text (int 1)))) = true := by decide +kernel
 
 /-- `Some(Map.new())` is an error at `Map.new()`, because the type parameter of `Some` is decided
@@ -194,6 +195,9 @@ is where the error is: `let f = |x: i64| unreachable()`. A use that decides the 
 (types.undecided-type-location). -/
 def neverEnds : Term := .closure 4 5 [("x", some .i64)] noRow .stop
 example : undecided [5] (of [] (let' "f" neverEnds done)) = true := by decide +kernel
+
+/-- Such a closure whose parameter has no annotation is two errors, at the closure and at its body. -/
+example : undecided [4, 5] (of [] (let' "f" (fn 4 "x" .stop) done)) = true := by decide +kernel
 example : typed .bool (of [] (let' "f" neverEnds (.ite (call (.var "f") [int 1]) (.const (.bool true)) (.const (.bool false))))) =
     true := by decide +kernel
 
@@ -215,10 +219,10 @@ has one type in its whole block (types.closures-not-generalized). -/
 theorem idTwice_untyped (D : Decls) (scope : RowScope) (Γ : Ctx) (fx : Effects) (τ : Ty) :
     ¬ Types D scope Γ fx (idTwice text) τ := by
   intro h
-  obtain _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨-, -, -, h⟩ := h
-  obtain _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨-, -, h₁, h₂⟩ := h
-  obtain _ | _ | _ | _ | _ | _ | _ | _ | ⟨hf, hes, -⟩ := h₁
-  obtain _ | _ | _ | _ | _ | _ | _ | _ | ⟨hf', hes', -⟩ := h₂
+  obtain _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨-, -, -, h⟩ := h
+  obtain _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨-, -, h₁, h₂⟩ := h
+  obtain _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨hf, hes, -⟩ := h₁
+  obtain _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨hf', hes', -⟩ := h₂
   obtain ⟨hx⟩ := hf
   obtain ⟨hx'⟩ := hf'
   obtain _ | ⟨he, hn⟩ := hes

@@ -19,6 +19,19 @@ def Annotated : List (Name × Option Ty) → List Ty → Prop
   | (_, a) :: ps, τ :: τs => (∀ σ, a = some σ → σ = τ) ∧ Annotated ps τs
   | _, _ => False
 
+/-- The `U` of the `Option<U>` that a read through an `Option` gives, where the field has the type
+`τ`: a field that is an `Option` already adds no level (types.option-field-types). -/
+def Ty.inOption (τ : Ty) : Ty := (Ty.option? τ).getD τ
+
+/-- `Reads D scope f σ τ`: the access to the field `f` on a value of the type `σ` has the type `τ`.
+On a record or a tuple it is the field's (types.field-access), and on an `Option` it is what the
+access gives on the value inside, in an `Option` once (types.fields-through-option and
+types.option-field-types). -/
+inductive Reads (D : Decls) (scope : RowScope) (f : Name) : Ty → Ty → Prop
+  | here {σ τ} : (sigs D).fieldOf f σ = some τ → Reads D scope f σ τ
+  | option {σ τ} : D.IsOption optionName → Reads D scope f σ τ → (Ty.inOption τ).WellFormed scope →
+      Reads D scope f σ.option (Ty.inOption τ).option
+
 section
 
 variable (D : Decls) (scope : RowScope)
@@ -43,6 +56,9 @@ inductive Types : Ctx → Effects → Term → Ty → Prop
       (Ty.fn (τs.map (.let, ·)) r row).WellFormed scope →
       Types (Γ.freeze.params (closureParams ps τs)) ⟨row, fx.marked, false, r, false, false⟩ b r →
       Types Γ fx (.closure p q ps row b) (.fn (τs.map (.let, ·)) r row)
+  /-- A key path is the closure it means (expressions.key-paths). -/
+  | keyPath {Γ fx p q row x b τ} : Types Γ fx (.closure p q [(x, none)] row b) τ →
+      Types Γ fx (.keyPath p q row x b) τ
   | call {Γ fx row f es τs r} : Types Γ fx f (.fn (τs.map (.let, ·)) r row) → TypesAll Γ fx es τs →
       CallAllowed scope fx row → Types Γ fx (.call row f es) r
   | bind {Γ fx m x ann e b τ τ'} : τ.WellFormed scope → (∀ σ, ann = some σ → σ = τ) →
@@ -53,11 +69,7 @@ inductive Types : Ctx → Effects → Term → Ty → Prop
   | binary {Γ fx o a b τ} : Types Γ fx a τ → Types Γ fx b τ →
       OpFits D scope ((o.at? τ).getD .not) [τ, τ] (o.result τ) →
       Types Γ fx (.binary o a b) (o.result τ)
-  | field {Γ fx e f R args r τ} : Types Γ fx e (.record R args) → D.record? R = some r →
-      args.length = r.typeParams.length → (r.fieldsAt args).lookup f = some τ →
-      Types Γ fx (.field e f) τ
-  | elem {Γ fx e f τs τ} : Types Γ fx e (.tuple τs) → (positions τs).lookup f = some τ →
-      Types Γ fx (.field e f) τ
+  | field {Γ fx e f σ τ} : Types Γ fx e σ → Reads D scope f σ τ → Types Γ fx (.field e f) τ
   | index {Γ fx e i τ} : Types Γ fx e (.list τ) → Types Γ fx i .i64 → Types Γ fx (.index e i) τ
   | len {Γ fx e τ} : Types Γ fx e (.list τ) → Types Γ fx (.len e) .i64
   | push {Γ fx x e τ} : Γ.lookup x = some ⟨.list τ, true⟩ → Types Γ fx e τ →
@@ -66,13 +78,25 @@ inductive Types : Ctx → Effects → Term → Ty → Prop
       Types (Γ.bind x ⟨τ, false⟩) fx.inLoop b .unit → Types Γ fx (.forIn x e b) .unit
   | range {Γ fx x i a b body k} : Types Γ fx a (.int k) → Types Γ fx b (.int k) →
       Types (Γ.bind x ⟨.int k, false⟩) fx.inLoop body .unit → Types Γ fx (.range x i a b body) .unit
+  | assign {Γ fx p e τ} : PlaceTypes Γ fx p τ → Types Γ fx e τ → Types Γ fx (.assign p e) .unit
   | stop {Γ fx} : Types Γ fx .stop .never
+  /-- A hole has whatever type its context expects (declarations.typed-holes). -/
+  | hole {Γ fx p τ} : Types Γ fx (.hole p) τ
 
 /-- Each expression has the type at its place. -/
 inductive TypesAll : Ctx → Effects → Terms → List Ty → Prop
   | nil {Γ fx} : TypesAll Γ fx .nil []
   | cons {Γ fx e es τ τs} : Types Γ fx e τ → TypesAll Γ fx es τs →
       TypesAll Γ fx (.cons e es) (τ :: τs)
+
+/-- `PlaceTypes D scope Γ fx t τ`: `t` is a place of the type `τ` that can be modified: a `var`, a
+field of a place that is a record or a tuple, or an element of one that is a list (modes.places).
+No rule goes through an `Option` (types.option-field-not-place). -/
+inductive PlaceTypes : Ctx → Effects → Term → Ty → Prop
+  | var {Γ fx x τ} : Γ.lookup x = some ⟨τ, true⟩ → PlaceTypes Γ fx (.var x) τ
+  | field {Γ fx e f σ τ} : PlaceTypes Γ fx e σ → (sigs D).fieldOf f σ = some τ →
+      PlaceTypes Γ fx (.field e f) τ
+  | index {Γ fx e i τ} : PlaceTypes Γ fx e (.list τ) → Types Γ fx i .i64 → PlaceTypes Γ fx (.index e i) τ
 
 end
 
