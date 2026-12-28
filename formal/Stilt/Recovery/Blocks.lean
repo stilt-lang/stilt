@@ -1,16 +1,12 @@
 import Stilt.Recovery.OneForEach
 
 /-!
-# A bracket left out in a member hides the members after it
+# A bracket left out in a member
 
-The block of a trait or an impl that breaks is cut into its members as a file is into its parts,
-without resuming (errors.broken-blocks). `members_read` proves that a block whose members close
-their brackets gives each of them. `members_hidden` proves that one member that leaves a bracket
-open takes every member after it into its own part, so the block declares none of them.
-
-So a `}` left out in a method is one mistake with more than one diagnostic, against
-errors.root-causes: this program has E0100 at `fn name`, and E0314 at `s.name()`, since
-`Square` has no method `name`.
+The block of a trait or an impl that breaks is cut into its members (errors.broken-blocks). It is
+cut as a file is. Inside a bracket that a member leaves open, and after it, it is also cut before
+each line that starts in the members' column with a word that begins a member. In this program,
+`area` breaks at `fn name`, and `name` is read:
 
 ```stilt
 type Square = { side: i64 }
@@ -25,82 +21,194 @@ impl Square {
 fn main() / io { print(Square { side: 2 }.name()) }
 ```
 
-Outside a block, `one_for_each` proves that the same mistake costs one diagnostic: reading resumes at
-the next declaration in the first column. The column is a mark on a token in the model, so the same
-theorem holds of a block whose reading resumes at the column of its members.
+`one_for_each_member` proves that a block gives each of its members, whichever of them leave a
+bracket open. `members_closed` proves that a bracket too many closes the block, so that it declares
+no member after that one.
+
+The members are those of `Stilt.Recovery.Resuming`, `Written`. The mark `Token.first`, which says
+of a file's token that it starts in the first column, says here that it starts in the members'
+column.
 -/
 
 namespace Stilt.Recovery
 
-/-- A declaration that closes its brackets leaves as many open as it finds. -/
-theorem after_of_scan : ∀ {ts : List Token} {n l : Nat}, scan n l ts = none →
-    ∀ k, after (k + n) ts = k
-  | [], n, l, h, k => by
-    simp only [scan] at h
-    split at h
-    · subst_vars; rfl
-    · cases h
-  | t :: ts, n, l, h, k => by
+/-- Whether a token starts a line in the members' column with a word that begins a member, or is a
+doc comment just above such a line. -/
+def Token.resumes (t : Token) : Bool := t.first && (t.kind = .begins || t.kind = .doc)
+
+/-- Whether a block is cut before `t`, before which `n` brackets are open inside the block, `left`
+says whether a member left one open, and the token before is of kind `prev`. -/
+def cutsBlock (n : Nat) (left : Bool) (prev : Kind) (t : Token) : Bool :=
+  (n = 0 && prev = .sep && t.cuts) || ((n ≠ 0 || left) && t.resumes && prev ≠ .doc)
+
+/-- Cuts a block's tokens: the rest of the member they start in, and the members after it, up to
+the bracket that closes the block. -/
+def cutMembers (n : Nat) (left : Bool) (prev : Kind) :
+    List Token → List Token × List (List Token)
+  | [] => ([], [])
+  | t :: ts =>
+    if cutsBlock n left prev t then
+      let r := cutMembers (t.depth 0) (left || n ≠ 0) t.kind ts
+      ([], (t :: r.1) :: r.2)
+    else if t.kind = .closes && n = 0 then ([], [])
+    else
+      let r := cutMembers (t.depth n) left t.kind ts
+      (t :: r.1, r.2)
+
+/-- The members of a block, given the tokens after its `{` (errors.broken-blocks).
+
+Missing from errors.broken-blocks: which words begin a member and which column is the members',
+which the tokens say, what a member that breaks declares, and a trait or an impl that breaks before
+its block. -/
+def members (ts : List Token) : List (List Token) :=
+  (cutMembers 0 false .other ts).1 :: (cutMembers 0 false .other ts).2
+
+/-- Whether tokens before which `n` brackets are open close no bracket but those and their own. -/
+def staysInside (n : Nat) : List Token → Bool
+  | [] => true
+  | t :: ts => !(t.kind = .closes && n = 0) && staysInside (t.depth n) ts
+
+/-- A member that closes its brackets closes none of the block's. -/
+theorem staysInside_of_scan : ∀ {ts : List Token} {n l : Nat}, scan n l ts = none →
+    staysInside n ts = true
+  | [], _, _, _ => rfl
+  | t :: ts, n, l, h => by
     simp only [scan] at h
     split at h
     · cases h
     · rename_i ht
-      have hd : t.depth (k + n) = k + t.depth n := by
-        simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, not_or, not_and] at ht
-        unfold Token.depth
-        cases hk : t.kind <;> simp only
-        · omega
-        · have := ht.2 hk; omega
-      rw [after, List.foldl_cons, hd]
-      exact after_of_scan h k
+      simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at ht
+      simp only [staysInside, ht.2, Bool.not_false, Bool.true_and]
+      exact staysInside_of_scan h
 
-theorem Written.after_closed {d : Written} (h : d.closed = true) (k : Nat) : after k d.body = k :=
-  after_of_scan (n := 0) (by simpa [Written.closed] using h) k
+theorem Token.not_resumes {t : Token} (h : t.cuts = false) : t.resumes = false := by
+  simp only [Token.cuts, Bool.or_eq_false_iff] at h
+  simp [Token.resumes, h.1.1, h.1.2]
 
-/-- Inside an open bracket, no member begins a part. -/
-theorem cut_open {last : Nat} {k : Nat} (hk : k ≠ 0) : ∀ {ds : List Written} (s : Bool),
-    Good last ds → (∀ d ∈ ds, d.closed = true) →
-      cut k s (ds.flatMap Written.tokens) = (ds.flatMap Written.tokens, [])
-  | [], _, _, _ => rfl
-  | d :: ds, s, hg, hc => by
-    have ih := fun s => cut_open hk (ds := ds) s hg.2 fun e he => hc e (List.mem_cons_of_mem _ he)
-    have hb := fun s => cut_plain (ds.flatMap Written.tokens) d.body k s hg.1.plain
-    simp only [d.after_closed (hc d List.mem_cons_self), ih] at hb
+theorem cutsBlock_plain {t : Token} (h : t.cuts = false) (n : Nat) (left : Bool) (prev : Kind) :
+    cutsBlock n left prev t = false := by
+  simp [cutsBlock, h, Token.not_resumes h]
+
+/-- Nothing cuts inside a member. -/
+theorem cutMembers_plain (left : Bool) (rest : List Token) : ∀ (ts : List Token) n prev,
+    (∀ t ∈ ts, t.cuts = false) → staysInside n ts = true →
+      cutMembers n left prev (ts ++ rest) =
+        let r := cutMembers (after n ts) left (ts.getLast?.elim prev Token.kind) rest
+        (ts ++ r.1, r.2)
+  | [], _, _, _, _ => rfl
+  | t :: ts, n, prev, h, hw => by
+    have ht := cutsBlock_plain (h t List.mem_cons_self) n left prev
+    simp only [staysInside, Bool.and_eq_true, Bool.not_eq_true'] at hw
+    have ih := cutMembers_plain left rest ts (t.depth n) t.kind
+      (fun u hu => h u (List.mem_cons_of_mem _ hu)) hw.2
+    simp only [List.cons_append, cutMembers, hw.1, ht, Bool.false_eq_true, ite_false, ih, after,
+      List.foldl_cons]
+    cases ts with
+    | nil => rfl
+    | cons u us => simp [List.getLast?_cons]
+
+/-- What a block's members are: none has a word that begins a member inside it, or closes a bracket
+that it doesn't open. The newline after a member is a separator, unless a bracket is left open
+before it, as after `fn area(self -> i64 { 3 }`. `left` says whether a member before these left one
+open. -/
+def Members (left : Bool) : List Written → Prop
+  | [] => True
+  | d :: ds => (∀ t ∈ d.body, t.cuts = false) ∧ staysInside 0 d.body = true ∧
+      (left = true ∨ after 0 d.body ≠ 0 ∨ d.body.getLast?.elim Kind.begins Token.kind = .sep) ∧
+      Members (left || after 0 d.body ≠ 0) ds
+
+/-- A member that is cut from what comes before it is read to its end, and so are those after it. -/
+theorem cutMembers_next : ∀ {ds : List Written} {left : Bool} {n : Nat} {prev : Kind},
+    Members (left || n ≠ 0) ds → (left = true ∨ n ≠ 0 ∨ prev = .sep) → prev ≠ .doc →
+      cutMembers n left prev (ds.flatMap Written.tokens) = ([], ds.map Written.tokens)
+  | [], _, _, _, _, _, _ => rfl
+  | d :: ds, left, n, prev, h, hl, hp => by
+    obtain ⟨hc, hw, he, hr⟩ := h
+    have hk : ∀ {k : Kind}, (d.body.getLast?.elim Kind.begins Token.kind) = k →
+        k ≠ .doc := by
+      rintro _ rfl
+      cases hg : d.body.getLast? with
+      | none => simp
+      | some t =>
+        have := hc t (List.mem_of_getLast? hg)
+        intro hd
+        simp only [Option.elim_some] at hd
+        simp [Token.cuts, hd] at this
+    have ih := cutMembers_next (left := left || n ≠ 0) hr
+      (by rcases he with he | he | he
+          · exact .inl he
+          · exact .inr (.inl he)
+          · exact .inr (.inr he)) (hk rfl)
+    have hb := cutMembers_plain (left || n ≠ 0) (ds.flatMap Written.tokens) d.body 0 .begins hc hw
+    simp only [ih, List.append_nil] at hb
+    have first : ∀ t : Token, t.first = true → (t.kind = .begins ∨ t.kind = .doc) →
+        cutsBlock n left prev t = true := by
+      intro t h1 h2
+      have : t.cuts = true := by rcases h2 with h2 | h2 <;> simp [Token.cuts, h2]
+      have : t.resumes = true := by rcases h2 with h2 | h2 <;> simp [Token.resumes, h1, h2]
+      rcases hl with hl | hl | hl <;> by_cases hn : n = 0 <;> simp_all [cutsBlock]
+    cases hdoc : d.doc with
+    | none =>
+      simp only [List.flatMap_cons, Written.tokens, hdoc, Option.elim_none, List.nil_append,
+        List.cons_append, cutMembers, first ⟨.begins, d.line, true, ()⟩ rfl (.inl rfl), ite_true,
+        Token.depth, hb, List.map_cons]
+    | some l =>
+      have second : cutsBlock 0 (left || n ≠ 0) .doc ⟨.begins, d.line, true, ()⟩ = false := by
+        simp [cutsBlock]
+      simp only [List.flatMap_cons, Written.tokens, hdoc, Option.elim_some, List.cons_append,
+        List.nil_append, cutMembers, first ⟨.doc, l, true, ()⟩ rfl (.inr rfl), ite_true, second,
+        Token.depth, hb, List.map_cons, Bool.false_eq_true, ite_false, reduceCtorEq, decide_false,
+        Bool.false_and]
+
+/-- **A block gives each of its members, whichever of them leave a bracket open**
+(errors.broken-blocks): each is a part of its own, with its own tokens.
+
+Missing from errors.broken-blocks: a member that shares its first line with another, and one whose
+word isn't in the members' column. -/
+theorem one_for_each_member {d : Written} {ds : List Written} (h : Members false (d :: ds)) :
+    members ((d :: ds).flatMap Written.tokens) = (d :: ds).map Written.tokens := by
+  -- The first member isn't cut from what comes before it, but is read as one that is.
+  have key : ∀ ts : List Token, members ((d.tokens ++ ts)) = (cutMembers 0 false .sep
+      (d.tokens ++ ts)).2 := by
+    intro ts
     cases hdoc : d.doc <;>
-      simp [Written.tokens, hdoc, cut, Token.depth, hk, hb]
+      simp [members, Written.tokens, hdoc, cutMembers, cutsBlock, Token.cuts, Token.depth]
+  rw [List.flatMap_cons, key, ← List.flatMap_cons,
+    cutMembers_next (left := false) (n := 0) (by simpa using h) (.inr (.inr rfl)) (by simp)]
 
-/-- **A member that leaves a bracket open hides every member after it** (errors.broken-blocks): the
-block's members from it on are one part, which declares the first alone. -/
-theorem members_hidden {last : Nat} {d : Written} {ds : List Written} (h : Good last (d :: ds))
-    (ho : after 0 d.body ≠ 0) (hc : ∀ e ∈ ds, e.closed = true) :
-    parts ((d :: ds).flatMap Written.tokens) = [(d :: ds).flatMap Written.tokens] := by
-  rw [List.flatMap_cons, parts_written h.1, cut_open ho true h.2 hc]
+/-- **A bracket too many closes the block** (errors.broken-blocks): the member that has it ends
+there, and the block declares none after it. -/
+theorem members_closed {d : Written} {before rest : List Token} {t : Token}
+    (hb : d.body = before ++ t :: rest) (hp : ∀ u ∈ before, u.cuts = false)
+    (hw : staysInside 0 before = true) (h0 : after 0 before = 0) (ht : t.kind = .closes)
+    (ds : List Written) :
+    members ((d :: ds).flatMap Written.tokens) =
+      [(d.doc.elim [] fun l => [⟨.doc, l, true, ()⟩]) ++
+        ⟨.begins, d.line, true, ()⟩ :: before] := by
+  have h := cutMembers_plain false (t :: (rest ++ ds.flatMap Written.tokens)) before 0 .begins hp hw
+  have hc : ∀ prev, cutMembers 0 false prev (t :: (rest ++ ds.flatMap Written.tokens)) =
+      ([], []) := by
+    intro prev; simp [cutMembers, cutsBlock, Token.cuts, ht]
+  simp only [h0, hc, List.append_nil] at h
+  cases hdoc : d.doc <;>
+    simp [members, Written.tokens, hdoc, hb, cutMembers, cutsBlock, Token.cuts, Token.depth, h]
 
-/-- **A block whose members close their brackets gives each of them** (errors.broken-blocks).
-
-Missing from errors.broken-blocks: which words begin a member, which the tokens say, what a member
-that breaks declares, and a trait or an impl that breaks before its block. -/
-theorem members_read {last : Nat} : ∀ {ds : List Written}, Good last ds → ds ≠ [] →
-    (∀ d ∈ ds, d.closed = true) → parts (ds.flatMap Written.tokens) = ds.map Written.tokens
-  | d :: ds, h, _, hc => by
-    rw [List.flatMap_cons, parts_written h.1, d.after_closed (hc d List.mem_cons_self),
-      cut_next h.2]
-    cases ds with
-    | nil => simp
-    | cons e es =>
-      simp only [reduceCtorEq, ite_false, List.append_nil, List.map_cons]
-      rw [members_read h.2 (by simp) fun x hx => hc x (List.mem_cons_of_mem _ hx)]
-      rfl
-
-/-- `fn area(self) -> i64 { …`, with its `}` or without it, and `fn name(self) -> str { … }` after
-it. -/
+/-- `fn area(self) -> i64 { …`, with its `}`, without it and with two, and
+`fn name(self) -> str { … }` after it. -/
 example :
     let nl (l : Nat) : Token := ⟨.sep, l, false, ()⟩
-    let name : Written := ⟨none, 7, [⟨.opens, 7, false, ()⟩, ⟨.closes, 7, false, ()⟩, nl 7]⟩
-    let whole : Written := ⟨none, 4, [⟨.opens, 4, false, ()⟩, nl 5, ⟨.closes, 6, false, ()⟩, nl 6]⟩
+    let close (l : Nat) : Token := ⟨.closes, l, false, ()⟩
+    let name : Written := ⟨none, 7, [⟨.opens, 7, false, ()⟩, close 7, nl 7]⟩
+    let whole : Written := ⟨none, 4, [⟨.opens, 4, false, ()⟩, nl 5, close 6, nl 6]⟩
     let broken : Written := ⟨none, 4, [⟨.opens, 4, false, ()⟩, nl 5]⟩
-    (parts ([whole, name].flatMap Written.tokens)).length = 2 ∧
-      (parts ([broken, name].flatMap Written.tokens)).length = 1 := by
+    let excess : Written := ⟨none, 4, [⟨.opens, 4, false, ()⟩, close 5, close 6, nl 6]⟩
+    -- `fn area(self -> i64 { }`, after which no newline is a separator.
+    let paren : Written := ⟨none, 4, [⟨.opens, 4, false, ()⟩, ⟨.opens, 4, false, ()⟩, close 4]⟩
+    let bare : Written := ⟨none, 5, [⟨.opens, 5, false, ()⟩, close 6]⟩
+    (members ([whole, name].flatMap Written.tokens)).length = 2 ∧
+      (members ([broken, name].flatMap Written.tokens)).length = 2 ∧
+      (members ([paren, bare, name].flatMap Written.tokens)).length = 3 ∧
+      (members ([excess, name].flatMap Written.tokens)).length = 1 := by
   decide
 
 end Stilt.Recovery

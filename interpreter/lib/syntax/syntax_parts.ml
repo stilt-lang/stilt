@@ -3,6 +3,7 @@
    tells which body an error lies in (program.errors-in-bodies). *)
 
 open Ast
+open Syntax_cuts
 
 type token = Lexer.token
 
@@ -30,53 +31,6 @@ type extent = {
 let loc_of (t : token) = { line = t.line; col = t.col }
 let synthetic token (at : token) = { at with token }
 
-(* The tokens that begin a part, given the token after them: [macro] and a
-   [meta] that [use] follows among them (errors.parts, macros.procedural-declarations and
-   macros.meta-use). [meta] is a contextual keyword, so the lexer gives it as a name
-   (lexical.contextual-keywords). *)
-let item_start (token : Token.t) (next : Token.t option) =
-  Syntax_foreign.starts ~block:false token next
-  ||
-  match (token, next) with
-  | ( ( USE | IMPL | PUB | EXTERN | FN | TYPE | TRAIT | CONST | TEST | SYNTAX
-      | EFFECT | MACRO | DOC _ | MISPLACED_DOC ),
-      _ )
-  | (META | LIDENT "meta"), Some USE ->
-      true
-  | _ -> false
-
-let member_start (token : Token.t) (next : Token.t option) =
-  Syntax_foreign.starts ~block:true token next
-  ||
-  match token with
-  | FN | CONST | PUB | DOC _ | MISPLACED_DOC -> true
-  | _ -> false
-
-(* The bracket depth after [t]: a closing bracket closes the innermost open
-   bracket, whatever its kind. *)
-let step depth (t : token) =
-  match t.token with
-  | LPAREN | LBRACKET | LBRACE -> depth + 1
-  | RPAREN | RBRACKET | RBRACE -> max 0 (depth - 1)
-  | _ -> depth
-
-(* The parts of the tokens from [lo] to [hi], as ranges: a part ends at each
-   separator outside brackets that a token accepted by [starts] follows. *)
-let cut ~starts (ts : token array) lo hi =
-  let rec go i depth start acc =
-    if i >= hi then List.rev ((start, hi) :: acc)
-    else
-      let t = ts.(i) in
-      let next j = if j < hi then Some ts.(j).token else None in
-      if
-        t.token = SEP && depth = 0
-        && i + 1 < hi
-        && starts ts.(i + 1).token (next (i + 2))
-      then go (i + 1) depth (i + 1) ((start, i) :: acc)
-      else go (i + 1) (step depth t) start acc
-  in
-  if lo >= hi then [] else go lo 0 lo []
-
 (* The first token from [lo] to [hi] outside brackets that [opens] accepts,
    given the token before it. *)
 let opener (ts : token array) lo hi opens =
@@ -94,16 +48,6 @@ let body_opener ts lo hi =
       token = EQ || (token = LBRACE && previous <> Some SLASH))
 
 let block_opener ts lo hi = opener ts lo hi (fun _ token -> token = LBRACE)
-
-(* The index of the bracket that closes the [{] at [b], or [hi]. *)
-let block_close (ts : token array) b hi =
-  let rec go i depth =
-    if i >= hi then hi
-    else
-      let d = step depth ts.(i) in
-      if d = 0 then i else go (i + 1) d
-  in
-  go (b + 1) 1
 
 (* The first token after the doc comments from [lo]. *)
 let rec after_docs (ts : token array) lo hi =
@@ -157,7 +101,8 @@ let classify (ts : token array) lo hi =
       in
       (first, kw, kind)
 
-let rec extent (ts : token array) (lo, hi) =
+(* The extent of the item from [lo] to [hi], [broken] if its part breaks. *)
+let rec extent ?(broken = false) (ts : token array) (lo, hi) =
   let first, kw, kind = classify ts lo hi in
   let name =
     match kind with
@@ -170,10 +115,11 @@ let rec extent (ts : token array) (lo, hi) =
     | Impl | Trait -> (
         match block_opener ts kw hi with
         | Some b ->
-            let close = block_close ts b hi in
-            ( Some (loc_of ts.(b)),
-              List.map (extent ts) (cut ~starts:member_start ts (b + 1) close)
-            )
+            let members =
+              if broken then fst (cut_members ts b hi)
+              else cut ~starts:member_start ts (b + 1) (block_close ts b hi)
+            in
+            (Some (loc_of ts.(b)), List.map (fun m -> extent ts m) members)
         | None -> (None, []))
     | Fn | Const | Type | Test | Syntax | Effect | Macro | Other -> (None, [])
   in
@@ -196,7 +142,7 @@ let code (lexed : Lexer.output) =
 
 let extents (lexed : Lexer.output) =
   let ts, hi = code lexed in
-  List.map (extent ts) (cut ~starts:item_start ts 0 hi)
+  List.map (fun part -> extent ts part) (cut ~starts:item_start ts 0 hi)
 
 (* {1 Reading parts} *)
 
@@ -393,15 +339,15 @@ let rec recovered r place lo hi (d : Diagnostic.t) =
   Option.iter (mark_broken r) found;
   found
 
-(* The members that the parts of a block declare, from [lo] to [hi]. *)
-and members r header (lbrace : token) lo hi =
+(* The members that the parts of a block declare. *)
+and members r header (lbrace : token) parts =
   let place = in_block header lbrace in
   List.filter_map
     (fun (ml, mh) ->
       match parse_part r place ml mh with
       | Ok m -> place.extract m
       | Error d -> recovered r place ml mh d)
-    (cut ~starts:member_start r.ts lo hi)
+    parts
 
 (* A trait or an impl whose error comes after the [{] of its block: its
    header, completed by an empty block, then the members of its block. *)
@@ -410,7 +356,7 @@ and with_block r first kw hi (d : Diagnostic.t) =
   | Some b when after d r.ts.(b) -> (
       let lbrace = r.ts.(b) in
       let header = slice r.ts first b in
-      let members = members r header lbrace (b + 1) (block_close r.ts b hi) in
+      let members = members r header lbrace (fst (cut_members r.ts b hi)) in
       let empty = header @ [ lbrace; synthetic RBRACE lbrace ] in
       match parse r (empty @ [ synthetic EOF lbrace ]) with
       | Ok { items = [ item ]; _ } -> Some (item, members)

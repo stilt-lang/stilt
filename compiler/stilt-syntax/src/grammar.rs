@@ -51,7 +51,7 @@ pub(crate) enum Entry {
 /// The parts of a file's tokens before `end`, cut before each token that begins an item and
 /// follows a separator outside every bracket (errors.parts).
 pub(crate) fn parts(tokens: &[Sig], end: usize) -> Vec<(usize, usize)> {
-    recovery::parts(tokens, (0, end), 0, recovery::begins_item)
+    recovery::parts(tokens, (0, end), recovery::begins_item)
 }
 
 /// Parses a part alone, as a file, up to the parser's limit, and gives the error at which it

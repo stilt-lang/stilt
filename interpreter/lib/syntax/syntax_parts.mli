@@ -32,23 +32,9 @@ val extents : Lexer.output -> extent list
 (** The items of a file, from its tokens with doc comments in place
     ({!Syntax.placed}), in order. *)
 
-val item_start : Token.t -> Token.t option -> bool
-(** Whether a token, given the token after it, begins a part: [use], [impl],
-    [pub], [fn], [type], [trait], [const], [test], [syntax], [effect], [macro],
-    a [meta] that [use] follows, or a doc comment. *)
-
-val cut :
-  starts:(Token.t -> Token.t option -> bool) ->
-  Lexer.token array ->
-  int ->
-  int ->
-  (int * int) list
-(** [cut ~starts ts lo hi] cuts the tokens from [lo] to [hi] into parts, as
-    ranges: before each token that [starts] accepts, given the token after it,
-    and that follows a separator outside brackets, which is in neither part. *)
-
-val extent : Lexer.token array -> int * int -> extent
-(** The extent of the item that the tokens of a range make. *)
+val extent : ?broken:bool -> Lexer.token array -> int * int -> extent
+(** The extent of the item that the tokens of a range make. The block of a trait
+    or an impl of a [broken] part is cut as errors.broken-blocks says. *)
 
 val code : Lexer.output -> Lexer.token array * int
 (** The tokens of a lexer's output, and where its code ends: before its [EOF],

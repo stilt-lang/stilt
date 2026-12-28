@@ -185,9 +185,10 @@ let rec section ~file t acc line =
     | [] -> keep_until None
     | (lo, hi) :: rest -> (
         let from, until = bounds ts lexed.error (lo, hi) rest in
-        let declared items (lo, hi) =
+        let declared ?broken items (lo, hi) =
           acc.items <- items :: acc.items;
-          if lo < hi then acc.extents <- P.extent ts (lo, hi) :: acc.extents
+          if lo < hi then
+            acc.extents <- P.extent ?broken ts (lo, hi) :: acc.extents
         in
         let ended = rest = [] && Option.is_some lexed.error in
         match P.parse_alone r (lo, hi) with
@@ -202,17 +203,17 @@ let rec section ~file t acc line =
             | Some resume ->
                 let cut = cut_at ts lo hi resume in
                 let until = Some { line = resume; col = 1 } in
-                declared (P.declare_broken r (lo, cut) d) (lo, cut);
+                declared ~broken:true (P.declare_broken r (lo, cut) d) (lo, cut);
                 report acc examples ~from ~until (Some d);
                 keep_until until;
                 section ~file t acc resume
             | None ->
-                declared (P.declare_broken r (lo, hi) d) (lo, hi);
+                declared ~broken:true (P.declare_broken r (lo, hi) d) (lo, hi);
                 report acc examples ~from ~until (Some d);
                 walk false rest))
   in
   let parts =
-    match P.cut ~starts:P.item_start ts 0 hi with
+    match Syntax_cuts.(cut ~starts:item_start) ts 0 hi with
     | [] when Option.is_some lexed.error -> [ (0, 0) ]
     | parts -> parts
   in
