@@ -1437,6 +1437,7 @@ covered: build
 [doc('Build the Lean model, and run the conformance suite in it.')]
 [group('test')]
 formal: build
+    python3 tools/proof-map/reached.py formal
     cd formal && lake build --wfail Stilt stilt-model stilt-syntax
     if git grep -nwE 'axiom' -- 'formal/*.lean'; then \
         echo "ERROR the model above declares an axiom"; exit 1; \

@@ -57,3 +57,4 @@ The same doc comment must cite the paragraph, and the words after the colon are 
 | [`ProofMap/Outside.lean`](ProofMap/Outside.lean), [`outside.txt`](outside.txt) | The paragraphs that no theorem could state, by reason |
 | [`ProofMap/Output.lean`](ProofMap/Output.lean), [`ProofMap/Map.lean`](ProofMap/Map.lean) | The JSON and the problems |
 | [`tables.py`](tables.py) | The Modules and Theorems tables of [`formal/README.md`](../../formal/README.md), written from `map.json` by `just proof-map`, and checked current by `just formal` |
+| [`reached.py`](reached.py) | The check that a root of the model imports every file of it, without which Lean compiles nothing of the file; `just formal` runs it first |
