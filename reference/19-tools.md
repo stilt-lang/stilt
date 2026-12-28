@@ -49,10 +49,11 @@ Tests: [properties/generable.lt](../conformance/properties/generable.lt), [prope
 Whether a type holds infinitely many types is decided on a graph, without expanding any type. `Grow<i64>` holds infinitely many with `type Grow<T> = | Stop | More(Grow<List<T>>)`. The graph is this:
 
 - **Nodes.** Each type parameter of each type declaration that the type holds, directly or through other declarations.
+- **Held parameters.** What a field or a payload holds is read from its type as it is written: that type, its elements, and each argument that it gives to a parameter that its declaration holds. A declaration holds a parameter when one of its fields or payloads does. `type Tag<T> = | Tag` holds none, so `Tag<List<T>>` holds no `List<T>`.
 - **Edges.** Take a declaration `D<p1, …, pn>` whose fields or payloads hold `E<a1, …, am>`. For each argument `aj` and each parameter `pi` that occurs in `aj`, it gives an edge from `D.pi` to `E.j`. The edge **grows** when `pi` occurs strictly inside `aj`, as `T` does in `List<T>` or `(T, T)`, and doesn't when `aj` is `pi` itself. An argument that mentions no parameter gives no edge, so `type A<T> = | X | Y(A<i64>)` holds finitely many types.
 - **The test.** A type holds infinitely many types exactly when this graph has a cycle with a growing edge.
 
-Tests: [properties/generable.lt](../conformance/properties/generable.lt), [properties/ungenerable.lt](../conformance/properties/ungenerable.lt).
+Tests: [properties/generable.lt](../conformance/properties/generable.lt), [properties/ungenerable.lt](../conformance/properties/ungenerable.lt), [reflection/growing_types.lt](../conformance/reflection/growing_types.lt), [reflection/growing_types_accepted.lt](../conformance/reflection/growing_types_accepted.lt).
 
 ## Cases
 

@@ -1,0 +1,78 @@
+//~ tier: meta
+//~ rule: meta.types-without-shape, tests.growth-test
+//~ stdout:
+//~ | {"name":"h","inner":"nested"}
+//~ | {"Turn":[{"Turn":[{"Stop":[1]}]}]}
+//~ | {"More":["Again"]}
+//~ | {"v":1,"next":{"v":2,"next":null}}
+//~ | {"Marked":["Tag"]}
+//~ | {"Ends":["tail"]}
+//~ | Nested<i64> of 2 variants: Nest(Flat([1]))
+//~ | Twice<str> of 2 variants: Two(One(One(["a"])))
+
+use std.json
+use std.meta
+
+// A type that grows needs no shape where it has an impl of the guard.
+type Nested<T> = | Flat(T) | Nest(Nested<List<T>>)
+
+impl<T> json.ToJson for Nested<T> {
+  fn to_json(self) -> json.Value { json.Text("nested") }
+}
+
+type Holder = { name: str, inner: Nested<i64> }
+
+// Its arguments change places as it holds itself, and none grows: `Swap<i64, str>` holds
+// `Swap<str, i64>`, which holds `Swap<i64, str>`.
+type Swap<A, B> = | Stop(A) | Turn(Swap<B, A>)
+
+// Its argument inside itself mentions no parameter.
+type Once<T> = | Again | More(Once<List<i64>>)
+
+// It holds itself at its own argument, through a type that grows nothing.
+type Chain<T> = { v: T, next: Option<Chain<T>> }
+
+// A tag holds nothing of its argument, so this type holds two types, and doesn't grow.
+type Tag<T> = | Tag
+
+type Tagged<T> = | Plain(T) | Marked(Tag<Tagged<List<T>>>)
+
+// The walk skips `Tail`, whose impl of a guard serves every argument, so it goes no further than
+// `Ending<i64>`.
+type Ending<T> = | Here(T) | Ends(Tail<T>)
+
+type Tail<T> = { rest: Ending<List<T>> }
+
+impl<T> json.ToJson for Tail<T> {
+  fn to_json(self) -> json.Value { json.Text("tail") }
+}
+
+// It holds itself inside itself.
+type Twice<T> = | One(T) | Two(Twice<Twice<List<T>>>)
+
+// Reflects on `T` alone, and reads nothing of what `T` holds. A structural impl reaches only the
+// values there are, so a type that grows has it.
+fn summary<T>(value: T) -> str {
+  let kind = match T.shape() {
+    Variants(cases) => "{cases.len()} variants"
+    _ => "no variants"
+  }
+  if T: Show { "{T.name()} of {kind}: {value.show()}" } else { "{T.name()} of {kind}" }
+}
+
+fn main() / io {
+  let n: Nested<i64> = Nest(Flat([1]))
+  print(json.to_text(Holder { name: "h", inner: n }))
+  let s: Swap<i64, str> = Turn(Turn(Stop(1)))
+  print(json.to_text(s))
+  let o: Once<str> = More(Again)
+  print(json.to_text(o))
+  print(json.to_text(Chain { v: 1, next: Some(Chain { v: 2, next: None }) }))
+  let g: Tagged<i64> = Marked(Tag)
+  print(json.to_text(g))
+  let e: Ending<i64> = Ends(Tail { rest: Here([1]) })
+  print(json.to_text(e))
+  print(summary(n))
+  let t: Twice<str> = Two(One(One(["a"])))
+  print(summary(t))
+}

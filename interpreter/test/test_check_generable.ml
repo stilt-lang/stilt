@@ -11,6 +11,8 @@ let%expect_test "a type that grows through itself is E0333" =
   prop "type Grow<T> = | Stop | More(Grow<List<T>>)" "Grow<i64>";
   [%expect {| main.lt:2: E0333 |}];
   prop "type P<T> = | Z | S(P<(T, T)>)" "P<bool>";
+  [%expect {| main.lt:2: E0333 |}];
+  prop "type R<T> = | Z | S({ next: R<List<T>> })" "R<bool>";
   [%expect {| main.lt:2: E0333 |}]
 
 let%expect_test "types that grow through each other are E0333" =

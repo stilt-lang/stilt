@@ -16,6 +16,12 @@ type Wrap<T> = | Wrap(List<T>)
 
 type Outer<T> = | Outer(Wrap<List<T>>)
 
+// A tag holds nothing of its argument, so `Tagged<i64>` holds two types, itself and
+// `Tag<Tagged<List<i64>>>`.
+type Tag<T> = | Tag
+
+type Tagged<T> = | Plain | Marked(Tag<Tagged<List<T>>>)
+
 type Key = { k: str }
 
 impl Eq for Key {
@@ -31,7 +37,7 @@ impl Hash for Key {
 /// prop: |t: (i64, str, (bool,)), xs: List<List<u8>>, m: Map<str, List<i64>>| true //~ PASS
 /// prop: |o: Option<i64>, r: Result<str, Ordering>, e: Empty| true //~ PASS
 /// prop: |t: Tree, k: Kids, m: Map<Key, Tree>| size(t) >= 0 && k.kids.len() >= 0 && m.len() >= 0 //~ PASS
-/// prop: |t: Bin<str>, a: A<bool>, s: Swap<i64, str>, o: Outer<u8>| true //~ PASS
+/// prop: |t: Bin<str>, a: A<bool>, s: Swap<i64, str>, o: Outer<u8>, m: Tagged<i64>| true //~ PASS
 fn size(t: Tree) -> i64 {
   match t {
     Leaf => 0,

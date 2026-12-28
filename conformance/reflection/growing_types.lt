@@ -1,0 +1,59 @@
+//~ tier: meta
+//~ rule: meta.types-without-shape, tests.growth-test
+
+// A type that grows as it holds itself has no shape for a function that reflects on its parts:
+// the walk of the types it holds would have no end.
+
+use std.json
+use std.meta
+
+type Nested<T> = | Flat(T) | Nest(Nested<List<T>>)
+
+// Two declarations that grow through each other.
+type Ping<T> = | End | Ping(Pong<List<T>>)
+
+type Pong<T> = { next: Ping<T>, done: bool }
+
+type Pairs<T> = | Leaf(T) | Node({ both: Pairs<(T, T)> })
+
+// Each of its pack's elements grows, in the tuple that spreads the pack.
+type Packed<..Ts> = | Bare | More((..Packed<List<Ts>>))
+
+type Holder = { name: str, inner: Option<Nested<i64>> }
+
+// Its first payload has no shape, and its declaration grows: it fails before what it holds.
+type Runs<T> = | Run(fn(T) -> T) | Rest(Runs<List<T>>)
+
+// Reflects on the parts of `T`.
+fn count<T>(value: T) -> i64 {
+  match T.shape() {
+    Record(fields) => {
+      var n = 1
+      for f in fields { n += count(f.get(value)) }
+      n
+    }
+    _ => 1
+  }
+}
+
+fn second<A, B>(a: A, b: B) -> i64 { count(b) }
+
+fn main() / io {
+  let n: Nested<i64> = Flat(1)
+  print(json.to_text(n)) //~ ERROR E0350
+  let p: Ping<str> = End
+  print(json.to_text(p)) //~ ERROR E0350
+  print(json.to_text(Leaf(1))) //~ ERROR E0350
+  let k: Packed<i64> = Bare
+  print(json.to_text(k)) //~ ERROR E0350
+  print(json.to_text(Holder { name: "h", inner: None })) //~ ERROR E0350
+  let r: Runs<i64> = Run(|x| x)
+  print("{count(r)}") //~ ERROR E0350
+  let read: Result<Nested<i64>, json.Error> = Result.of(|| try json.from_text("1")) //~ ERROR E0350
+
+  // The error is at the argument that holds the function type, and `n` holds none.
+  let two = second(
+    n,
+    || 1, //~ ERROR E0350
+  )
+}

@@ -1,6 +1,7 @@
 (* meta.types-without-shape: the walk of a type that a function that reflects is given,
    depth first in the order of meta.shapes, each type once, skipping a type with
-   an impl of a guard and what it holds. *)
+   an impl of a guard and what it holds. A type that grows fails there, so the
+   walk ends. *)
 
 module T = Types
 module S = Meta_shapes
@@ -23,8 +24,9 @@ type scope = {
   met : T.ty -> Hir.item -> (need * T.ty) list;
 }
 
-(* A type without a shape, with the types that hold it, outermost first. *)
-type failure = { missing : T.ty; held : string list }
+(* A type without a shape, whether that is because it grows, and the types that
+   hold it, outermost first. *)
+type failure = { missing : T.ty; grows : bool; held : string list }
 
 let show = S.describe
 
@@ -78,18 +80,22 @@ let rec walk sc ~param (need : need) seen held ty =
       | Param p -> (
           match origin sc p with
           | Some o -> walk sc ~param { need with parts = true } seen held o
-          | None -> Some { missing = ty; held })
+          | None -> Some { missing = ty; grows = false; held })
       (* A type left unknown, by an earlier error or one that nothing
          solved, which E0312 reports, fails nothing here, since only root
          causes are reported (errors.root-causes). *)
       | Var _ | Error -> None
       | _ -> (
           match S.case_of sc.env ty with
-          | None -> Some { missing = ty; held }
+          | None -> Some { missing = ty; grows = false; held }
           | Some _
             when (not need.parts) || List.exists (Env_signatures.equal ty) !seen
             ->
               None
+          | Some _
+            when Prop_growth.grows sc.env ty ~shut:(fun t ->
+                     guard sc need t <> None) ->
+              Some { missing = ty; grows = true; held }
           | Some case ->
               seen := ty :: !seen;
               List.find_map
@@ -98,13 +104,15 @@ let rec walk sc ~param (need : need) seen held ty =
 
 let first sc ~param need ty = walk sc ~param need (ref []) [] ty
 
-(* Whether a value of type [ty] holds a value of type [missing]. *)
+(* Whether a value of type [ty] holds a value of type [missing], without looking
+   into a type that grows. *)
 let holds env ty missing =
   let seen = ref [] in
   let rec go ty =
     let ty = T.resolve ty in
     Env_signatures.equal ty missing
     || (not (List.exists (Env_signatures.equal ty) !seen))
+       && (not (Prop_growth.grows env ~shut:(fun _ -> false) ty))
        &&
        (seen := ty :: !seen;
         let args =
@@ -145,4 +153,6 @@ let message (f : failure) (need : need) =
           "`%s` reflects on it, through %s, which names `T.shape()`" first
           (String.concat ", then " (List.map (fun n -> "`" ^ n ^ "`") rest))
   in
-  Printf.sprintf "`%s` has no shape%s, but %s" (show f.missing) held chain
+  Printf.sprintf "`%s` %shas no shape%s, but %s" (show f.missing)
+    (if f.grows then "holds infinitely many types, so it " else "")
+    held chain

@@ -5,6 +5,7 @@
 
 use stilt_hir::decls::{Lookup, TypeDefInfo};
 use stilt_hir::hir::{Item, Name};
+use stilt_types::generable::grows;
 use stilt_types::ty::{FLOAT_TYPES, INTEGER_TYPES, SHAPE_CASES, Ty, instantiate, is_array};
 
 use super::{DESC_LEN, IDENT, IMPLS, desc_ty};
@@ -92,11 +93,41 @@ pub(crate) fn describe(cx: &Cx<'_>, f: &FnRef, d: &Described) -> Option<Function
         }
         _ => {
             let ty = d.ty()?;
-            l.describe_ty(&ty)
+            match own_form(&l.decls(), d, &ty) {
+                Some((form, args)) => {
+                    let thunk = l.closure_of_form(FnRef::Describe(Box::new(form)), &args);
+                    l.force(thunk)
+                }
+                None => l.describe_ty(&ty),
+            }
         }
     };
     l.return_(vec![desc]);
     Some(l.into_function())
+}
+
+/// For a type of a declaration that grows as it holds itself (tests.growth-test), as `Nested<T>`
+/// that holds `Nested<List<T>>`: the form of its declaration at its own parameters, whose code
+/// serves the type at every argument, and the types that its parameters stand for, unless `d` is
+/// that form. The forms of the types it holds are then those that declarations write, where
+/// forms of their own arguments would have no end. The arguments of a pack stay in the form.
+fn own_form(decls: &dyn Lookup, d: &Described, ty: &Ty) -> Option<(Described, Vec<Ty>)> {
+    let (Described::Con(item, held), Ty::Con(_, args)) = (d, ty) else {
+        return None;
+    };
+    if held.is_empty() || decls.type_info(item)?.pack || !grows(decls, &|_| false, item) {
+        return None;
+    }
+    let mut params = Vec::new();
+    let form = held.iter().zip(args).map(|(h, a)| match h {
+        Described::Value(v) => Described::Value(*v),
+        _ => {
+            params.push(a.clone());
+            Described::Param(u32::try_from(params.len() - 1).expect("under 4G parameters"))
+        }
+    });
+    let form = Described::Con(item.clone(), form.collect());
+    (form != *d).then_some((form, params))
 }
 
 impl Lower<'_> {

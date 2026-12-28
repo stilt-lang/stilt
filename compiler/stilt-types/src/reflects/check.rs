@@ -2,16 +2,19 @@
 //! instantiated, the type given for it must have a shape, unless it has an impl of one of the
 //! function's guards, and when the function reflects on its parts, so must each type its fields,
 //! elements and payloads hold, at any depth, walked depth first in the order of meta.shapes, each
-//! type once.
+//! type once. A type that grows fails there, so the walk ends.
+
+use std::collections::HashMap;
 
 use stilt_diag::{Diagnostic, codes};
 use stilt_hir::decls::Lookup;
-use stilt_hir::hir::{GenericId, Name};
+use stilt_hir::hir::{GenericId, Item, Name};
 use stilt_syntax::TextRange;
 
 use super::shapes::{Held, has_shape, parts};
 use super::summary::{Use, params_of};
 use super::{Key, Reflections, Reflects, Summary, own, root_param};
+use crate::generable::grows;
 use crate::implements::implements_trait;
 use crate::ty::{Table, Ty};
 
@@ -49,7 +52,62 @@ impl Names<'_> {
 /// A type without a shape that a walk found, with the types that hold it, outermost first.
 struct Failure {
     ty: Ty,
+    /// Whether it grows, rather than having no case in meta.shapes.
+    grows: bool,
     holders: Vec<(Ty, Held)>,
+}
+
+/// The declarations met, each with whether it grows (tests.growth-test), when those with an impl of
+/// one of `guards` for every argument hold nothing.
+struct Growing<'a> {
+    decls: &'a dyn Lookup,
+    guards: &'a [Item],
+    known: HashMap<Item, bool>,
+}
+
+/// Whether a type has an impl of one of the guards of a function that reflects.
+fn guarded(decls: &dyn Lookup, guards: &[Item], t: &Ty) -> bool {
+    guards
+        .iter()
+        .any(|tr| implements_trait(decls, (&Vec::new(), &[]), t, tr))
+}
+
+impl<'a> Growing<'a> {
+    fn new(decls: &'a dyn Lookup, guards: &'a [Item]) -> Self {
+        Self {
+            decls,
+            guards,
+            known: HashMap::new(),
+        }
+    }
+
+    /// Whether a type is one of a declaration that grows as it holds itself, whose parts, and
+    /// theirs, have no end.
+    fn has(&mut self, t: &Ty) -> bool {
+        let Ty::Con(item, _) = t else {
+            return false;
+        };
+        let (decls, guards) = (self.decls, self.guards);
+        *self
+            .known
+            .entry(item.clone())
+            .or_insert_with(|| grows(decls, &|t| guarded(decls, guards, t), item))
+    }
+
+    /// Whether a type holds another, as itself or in its shape's parts, at any depth, without
+    /// looking into a type that grows.
+    fn holds(&mut self, t: &Ty, inner: &Ty, seen: &mut Vec<Ty>) -> bool {
+        if t == inner {
+            return true;
+        }
+        if seen.contains(t) || self.has(t) {
+            return false;
+        }
+        seen.push(t.clone());
+        parts(self.decls, t)
+            .iter()
+            .any(|(part, _)| self.holds(part, inner, seen))
+    }
 }
 
 /// The walk of the types given for a type parameter that a function reflects on.
@@ -58,6 +116,7 @@ struct Walk<'a> {
     s: &'a Summary,
     with: &'a Reflects,
     seen: Vec<Ty>,
+    growing: Growing<'a>,
 }
 
 impl Walk<'_> {
@@ -71,22 +130,19 @@ impl Walk<'_> {
             Ty::Var(_) | Ty::Error | Ty::SelfTy => return None,
             _ => {}
         }
-        let guarded = self
-            .with
-            .guards
-            .iter()
-            .any(|tr| implements_trait(self.decls, (&Vec::new(), &[]), t, tr));
-        if guarded {
+        if guarded(self.decls, &self.with.guards, t) {
             return None;
         }
-        if !has_shape(self.decls, t) {
+        let shaped = has_shape(self.decls, t);
+        if shaped && top && !self.with.parts {
+            return None;
+        }
+        if !shaped || self.growing.has(t) {
             return Some(Failure {
                 ty: t.clone(),
+                grows: shaped,
                 holders: holders.clone(),
             });
-        }
-        if top && !self.with.parts {
-            return None;
         }
         for (part, held) in parts(self.decls, t) {
             if self.seen.contains(&part) {
@@ -204,33 +260,21 @@ fn use_error(
             s,
             with,
             seen: vec![x.clone()],
+            growing: Growing::new(decls, &with.guards),
         };
         let Some(failure) = walk.first(x, true, &mut Vec::new()) else {
             continue;
         };
+        let mut growing = Growing::new(decls, &[]);
         let at = u
             .args
             .iter()
-            .find(|(_, t)| holds_part(decls, t, &failure.ty, &mut Vec::new()))
+            .find(|(_, t)| growing.holds(t, &failure.ty, &mut Vec::new()))
             .map_or(u.at, |(at, _)| *at);
         let message = failed(names, (cg, with), &failure);
         return Some(Diagnostic::new(codes::E0350, at, message));
     }
     None
-}
-
-/// Whether a type holds another, as itself or in its shape's parts, at any depth.
-fn holds_part(decls: &dyn Lookup, t: &Ty, inner: &Ty, seen: &mut Vec<Ty>) -> bool {
-    if t == inner {
-        return true;
-    }
-    if seen.contains(t) {
-        return false;
-    }
-    seen.push(t.clone());
-    parts(decls, t)
-        .iter()
-        .any(|(part, _)| holds_part(decls, part, inner, seen))
 }
 
 /// Whether a type holds another, as itself or among its arguments.
@@ -243,7 +287,7 @@ fn holds(t: &Ty, inner: &Ty) -> bool {
 }
 
 /// E0350's message: the type without a shape, the types that hold it, and the chain of
-/// functions that reflect.
+/// functions that reflect. A type that grows has none because it holds types without end.
 fn failed(names: &Names<'_>, (param, with): (&GenericId, &Reflects), f: &Failure) -> String {
     let mut held = String::new();
     for (holder, how) in f.holders.iter().rev() {
@@ -280,8 +324,13 @@ fn failed(names: &Names<'_>, (param, with): (&GenericId, &Reflects), f: &Failure
             .collect();
         format!(", nor an impl of {}", traits.join(" or "))
     };
+    let grows = if f.grows {
+        "holds infinitely many types, so it "
+    } else {
+        ""
+    };
     format!(
-        "`{}` has no shape{guards}{held}, and `{first}` reflects on {what}{through}",
+        "`{}` {grows}has no shape{guards}{held}, and `{first}` reflects on {what}{through}",
         names.ty(&f.ty)
     )
 }

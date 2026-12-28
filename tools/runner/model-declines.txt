@@ -140,6 +140,7 @@ conformance/protocol/working_directory.lt
 conformance/reflection/bound_tests.lt
 conformance/reflection/build.lt
 conformance/reflection/fresh_types.lt
+conformance/reflection/growing_types_accepted.lt
 conformance/reflection/impl_of_an_unknown_type.lt
 conformance/reflection/impl_params.lt
 conformance/reflection/let_else_on_a_shape.lt
