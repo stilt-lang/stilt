@@ -61,9 +61,10 @@ A loop that assigns a variable a list which something else holds, then writes it
 | The source loses one reference | `lt_copy_list` | `lists_copied_in_quiet_turns` |
 | A kept list serves one copy | `lt_copy_list` | `lists_copied_in_quiet_turns` |
 | Keeping a second list releases the first | `lt_keep_list` | `lists_copied_in_quiet_turns` |
+| A list that threads share is the runtime's to count | `lt_copy_list` | `lists_copied_on_threads` |
 | The function releases the list that it still keeps, once | `lt_free_spare`, and `releases` in `spares.rs` | `lists_copied_in_quiet_turns` |
 
-`spares.h` and `spares.rs` are in `compiler/stilt-codegen-c/src/`. No test fails without two more conditions of `lt_copy_list`: that a list which threads share is the runtime's to count, and that a constant source keeps its count of 0. Nor without that of `lt_keep_list` on a variable that holds no list.
+`spares.h` and `spares.rs` are in `compiler/stilt-codegen-c/src/`. No test fails without two more conditions: that a constant source keeps its count of 0 (`lt_copy_list`), and that a variable which holds no list keeps none (`lt_keep_list`).
 
 ## Values freed by their layouts
 
@@ -76,10 +77,11 @@ A release build frees a value of a recursive type in a function written for the 
 | A list or a string goes to the runtime | `lt_is_own_data`, in `releases.h` | `released_parts`, `lists_copied_to_tasks`, `released_large` |
 | So does everything on a thread that doesn't own the pool | `lt_release`, in `releases.rs` | `released_on_threads` |
 | So does an object too large for its layout word | `lt_release_by_layout`, in `releases.h` | `released_large` |
+| So is an object in a field that threads share | `lt_let_go`, in `releases.h` | `released_on_threads` |
 | Each field that may hold an object is released | `define`, in `releases.rs` | `released_deep_left`, `released_parts`, `released_large` |
 | A field that holds no object is passed over | `lt_let_go`, in `releases.h` | `released_deep_left`, `released_deep_right`, `released_parts` |
 
-`releases.h` and `releases.rs` are in `compiler/stilt-codegen-c/src/`. No test fails without two more conditions: that an object which threads share is the runtime's to count (`lt_let_go`), and that one with a tag of the runtime's own goes to the runtime (`LT_RUNTIME_TAGS`).
+`releases.h` and `releases.rs` are in `compiler/stilt-codegen-c/src/`. No test fails without one more condition: that an object with a tag of the runtime's own goes to the runtime (`LT_RUNTIME_TAGS`).
 
 ## Checks left out
 

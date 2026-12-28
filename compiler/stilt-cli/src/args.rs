@@ -194,7 +194,8 @@ pub(crate) enum Command {
         expanded: bool,
         /// Print the release build's performance report of a function: the instantiations it
         /// is compiled for, the calls left on dictionaries, the reference counts its code still
-        /// performs, the checks proved and kept, and the lines of the profile it dropped.
+        /// performs, what it allocates, the checks proved and kept, and the lines of the profile it
+        /// dropped.
         #[arg(long, conflicts_with = "expanded")]
         release: bool,
         /// A diagnostic code, such as E0404; a module, such as main; or a part: a declaration by

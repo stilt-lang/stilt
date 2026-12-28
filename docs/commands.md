@@ -296,7 +296,7 @@ Options:
           Print each macro use's expansion in its place, each name its template binds written with `#` and a number, as `tmp#1`
 
       --release
-          Print the release build's performance report of a function: the instantiations it is compiled for, the calls left on dictionaries, the reference counts its code still performs, the checks proved and kept, and the lines of the profile it dropped
+          Print the release build's performance report of a function: the instantiations it is compiled for, the calls left on dictionaries, the reference counts its code still performs, what it allocates, the checks proved and kept, and the lines of the profile it dropped
 
   -h, --help
           Print help
