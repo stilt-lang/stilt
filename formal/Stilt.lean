@@ -453,6 +453,7 @@ import Stilt.Natives.Theorem
 import Stilt.Names
 import Stilt.Lexical
 import Stilt.Grammar
+import Stilt.Recovery
 
 /-!
 # Stilt

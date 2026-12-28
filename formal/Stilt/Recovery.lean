@@ -1,0 +1,47 @@
+import Stilt.Recovery.Clean
+import Stilt.Recovery.Mutations
+import Stilt.Recovery.Facts
+import Stilt.Recovery.Lacking
+import Stilt.Recovery.Order
+import Stilt.Recovery.OneForEach
+import Stilt.Recovery.Blocks
+import Stilt.Recovery.Running
+import Stilt.Recovery.Generated
+import Stilt.Recovery.Depth
+import Stilt.Recovery.Chains
+import Stilt.Recovery.Infinite
+import Stilt.Recovery.EditExamples
+import Stilt.Recovery.Canonical
+import Stilt.Recovery.Session
+import Stilt.Recovery.Suite
+import Stilt.Recovery.Quoted
+
+/-!
+# Programs with errors, and the tools
+
+What chapters 18 and 19 of the Reference promise, and the part of chapter 1 that says when a test
+passes.
+
+* **Programs with errors.** `Stilt.Recovery.Marking` checks a body that may have mistakes, and
+  `Stilt.Recovery.Report` chooses what it reports. No diagnostic arises from the error type
+  (`Stilt.Recovery.Blurring`), a body without errors never meets it (`Stilt.Recovery.Clean`), and
+  mistakes of phase 1 in different bodies give one diagnostic each, for the class of mistakes that
+  `Stilt.Recovery.TotalRecovery` states. A bracket left out costs one diagnostic
+  (`Stilt.Recovery.OneForEach`), but in a trait or an impl it hides the members after it
+  (`Stilt.Recovery.Blocks`). A run that reaches no body with an error is that of
+  the corrected program (`Stilt.Recovery.Running`).
+* **Properties.** A case is made from its number alone, with values of the parameters' types
+  (`Stilt.Recovery.Generated`). Shrinking ends, on values that fail as the case did
+  (`Stilt.Recovery.Shrink`, `Stilt.Recovery.Chains`).
+* **Edits.** An address names one part or the edit is refused, an edit that applies was made for the
+  text that the part has, up to a collision of its hash, and edits of different parts commute
+  (`Stilt.Recovery.Resolve`, `Stilt.Recovery.Edits`).
+* **The REPL.** Every binding keeps its type across inputs, and across edits that keep the signatures
+  of functions (`Stilt.Recovery.Session`). Without that condition a binding is kept at a type that its
+  value no longer has (`Stilt.Recovery.Kept`).
+* **Conformance.** A test passes when its entries are the diagnostics reported, each as many times
+  (`Stilt.Recovery.Suite`).
+
+The checker of this directory is one of its own, of a small language with mistakes. It is not
+proved to accept what the typing of `Stilt.Typing` accepts.
+-/
