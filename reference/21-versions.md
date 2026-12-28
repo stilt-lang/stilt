@@ -7,17 +7,17 @@ A package's versions follow its API. This chapter defines a package's API, with 
 <a id="versions.api"></a>
 A package's **API** is what another package can use. It is what the package's check gives when the package is the root of a program, with the versions that its own manifest selects. It is the `pub` items of its modules ([program.visibility](04-programs.md#program.visibility)), with these parts:
 
-- **Functions and methods:** each one's generics with their bounds, its parameters' modes and types, which parameters are `escaping`, its return type, its row, and its limitable facts ([versions.limitable-facts](#versions.limitable-facts)). The names of its generics and parameters, and the order of its row, are not part of it. A `pub` foreign function is part of the API with its signature ([c.unsafe-in-api](20-builds.md#c.unsafe-in-api)).
+- **Functions and methods:** whether each one takes `self`, its generics with their bounds, its parameters' modes and types, which parameters are `escaping`, its return type, its row, and its limitable facts ([versions.limitable-facts](#versions.limitable-facts)). The names of its generics and parameters, and the order of its row, are not part of it. A `pub` foreign function is part of the API with its signature ([c.unsafe-in-api](20-builds.md#c.unsafe-in-api)).
 - **Types:** each one's parameters, and its fields or its variants, in order, with their types.
-- **Traits:** each one's methods' signatures, which of them have a default body, and the limitable facts of each default body.
+- **Traits:** each one's parameters, and its functions and constants, with their signatures, which of them have a default, and the limitable facts of each default body.
 - **Constants:** each one's type.
 - **Effects:** each one's type parameters, and its operations, in order, each with its parameters, its result and its row ([handlers.declaring-effect](12-effects.md#handlers.declaring-effect)).
 - **Pattern macros:** each one's patterns, as a function's signature is, while its templates are its body ([macros.syntax-declarations](16-meta.md#macros.syntax-declarations)).
 - **Procedural macros:** each one's signature, which decides which uses check, while what it expands to is its body ([macros.procedural-declarations](16-meta.md#macros.procedural-declarations)).
-- **Trait impls** that another package can see ([program.visibility](04-programs.md#program.visibility)): each one's trait, type and bounds, and the limitable facts of each of its methods.
-- **The package:** each module's tier ([program.module-tier](04-programs.md#program.module-tier)), whether the package's own code performs `io` ([packages.own-effects](04-programs.md#packages.own-effects)), and whether its own code holds an `unsafe` block ([c.unsafe-in-api](20-builds.md#c.unsafe-in-api)).
+- **Trait impls** that another package can see ([program.visibility](04-programs.md#program.visibility)): each one's trait with its arguments, its type and bounds, and the limitable facts of each of its methods, its trait's default body where it writes none.
+- **The package:** each module's tier ([program.module-tier](04-programs.md#program.module-tier)), each capability of the package's own code, whether that code performs `io` without a capability ([facts.own-capabilities](15-facts.md#facts.own-capabilities)), and whether it holds an `unsafe` block ([c.unsafe-in-api](20-builds.md#c.unsafe-in-api)).
 
-Checked by: the toolchain's tests of versions (`compiler/stilt-cli/tests/versions.rs` and `api_versions.rs`) and `compiler/stilt-pkg/src/api/tests.rs`, since only repositories have versions.
+Checked by: the toolchain's tests of versions (`compiler/stilt-cli/tests/versions.rs`, `api_versions.rs` and `api_names.rs`) and `compiler/stilt-pkg/src/api/tests.rs`, since only repositories have versions.
 
 <a id="versions.limitable-facts"></a>
 The **limitable facts** of a function, a method or a default body are the inferred facts that a `without` can name and that its callers inherit: `panic`, `overflow`, `alloc`, `div`, `copy`, `locks` and each of the eight capabilities ([facts.inferred-facts](15-facts.md#facts.inferred-facts)). `unsafe` and `foreign` are not limitable facts, because no caller inherits them. Whether a package's own code holds an `unsafe` block is part of its API instead ([versions.api](#versions.api)). So is each limit for which a function has a stored call open ([facts.stored-calls](15-facts.md#facts.stored-calls)), since a function named as a value of a type that names the limit needs none ([facts.limited-function-values](15-facts.md#facts.limited-function-values)). The limits written on a function type are part of the signatures that hold it, as the rest of the type is.
@@ -55,7 +55,7 @@ So a version whose functions gain or lose one of them needs no new version numbe
 Checked by: the toolchain's tests of versions (`compiler/stilt-cli/tests/versions.rs`): a change in which parameters a function consumes, and a function newly exported to C, need no new version.
 
 <a id="versions.outside-api"></a>
-Function bodies, what a procedural macro expands to, the values of constants, private items, doc comments and tests aren't part of a package's API.
+Function bodies, what a procedural macro expands to, the values of constants, private items, doc comments and tests aren't part of a package's API. Nor are the methods of a private trait, which a call in another package finds only when it finds nothing else ([traits.private-traits](11-traits.md#traits.private-traits)).
 
 Checked by: the toolchain's tests of versions (`compiler/stilt-cli/tests/versions.rs`) and `compiler/stilt-pkg/src/api/tests.rs`.
 
@@ -70,35 +70,43 @@ Checked by: the toolchain's tests of versions (`compiler/stilt-cli/tests/version
 From one version of a package to a later one, the change in its API needs:
 
 - **A new major version** when anything another package uses can break:
-  - a module, item, impl, member or trait method removed;
-  - a signature, a type's fields or variants, a trait method's signature or an impl's bounds changed;
-  - a method added to a trait, or a trait's method that loses its default body;
+  - a module, item, impl, member, or function or constant of a trait removed;
+  - a signature, a type's fields or variants, or an impl's bounds or its trait's arguments changed;
+  - a function or a constant added to a trait, or one of a trait that loses its default;
+  - a type, a trait or an effect added with the name of a `pub` constant or variant of its module, which it comes before in `a.Name.f` ([declarations.name-lookup](10-declarations.md#declarations.name-lookup));
+  - a method that a type gains from an inherent block or from an impl, with the name of a field of the type whose type is a function type or a type parameter, since `x.f(…)` then calls the method and not the field ([traits.method-resolution](11-traits.md#traits.method-resolution));
+  - a function without `self` named `shape` or `name` that a type gains so, since it comes before the `T.shape()` or `T.name()` of `std.meta` ([meta.shape-and-name](16-meta.md#meta.shape-and-name));
   - an operation added to an effect, removed or changed ([handlers.handler-literals](12-effects.md#handlers.handler-literals));
   - a function, method or default body that gains a limitable fact, or a stored call open for a limit that it had none open for ([facts.stored-calls](15-facts.md#facts.stored-calls));
   - a module whose tier rises;
-  - the package's own code performing `io` when it didn't, or holding an `unsafe` block when it held none.
+  - the package's own code gaining a capability, performing `io` without a capability when it didn't, or holding an `unsafe` block when it held none.
 - **A new minor version** for every other change in the API, as when:
   - a module, an item, an inherent member or an impl is added;
   - a function loses a limitable fact, or its last stored call open for a limit;
-  - a trait's method gains a default body;
+  - a function or a constant of a trait gains a default;
   - a module's tier falls;
-  - the package's own code stops performing `io` or holding an `unsafe` block.
+  - the package's own code loses a capability, or stops performing `io` or holding an `unsafe` block.
 - **Nothing** when the API is the same, so a new patch version is enough.
 
-A new major version raises the major number. A new minor version raises the minor number and keeps the major. A new patch version raises the patch number alone ([packages.versions](04-programs.md#packages.versions)). So no new patch version can give a function a limitable fact that a caller's `without` rules out.
+A trait or a type that a version adds is one addition, whatever functions, constants and fields it has. A new major version raises the major number. A new minor version raises the minor number and keeps the major. A new patch version raises the patch number alone ([packages.versions](04-programs.md#packages.versions)). So no new patch version can give a function a limitable fact that a caller's `without` rules out.
 
-Checked by: the toolchain's tests of versions (`compiler/stilt-cli/tests/versions.rs`), which classify each change.
+Checked by: the toolchain's tests of versions (`compiler/stilt-cli/tests/versions.rs` and `api_names.rs`), which classify each change.
 
 <a id="versions.minor-changes-that-break"></a>
 Some changes that need only a new minor version can break a dependent:
 
 - an added impl can make a method call ambiguous ([traits.ambiguous-methods](11-traits.md#traits.ambiguous-methods));
-- an added inherent member can clash with a method of a trait that a dependent implements for the type ([traits.method-resolution](11-traits.md#traits.method-resolution));
+- an added impl can replace a structural one, whose methods may lack a fact that a dependent's limit bars, and a written `Eq` leaves the type without a structural `Hash` ([traits.hash-follows-written-eq](11-traits.md#traits.hash-follows-written-eq));
+- an added inherent member can clash with one of a trait that a dependent implements for the type ([traits.name-clashes](11-traits.md#traits.name-clashes));
+- an added function without `self` can take the calls of a field of its name, which are then an error ([traits.method-resolution](11-traits.md#traits.method-resolution));
+- an added method named `shape` or `name` can take the `T.shape()` or `T.name()` of a dependent, which then lacks an argument ([meta.shape-and-name](16-meta.md#meta.shape-and-name));
 - an added item can hide a child module of its name ([program.child-modules](04-programs.md#program.child-modules)).
 
-Every package of a program is checked against the versions selected for it ([packages.dependencies-with-errors](04-programs.md#packages.dependencies-with-errors)). So a dependent that such a change breaks fails at its check, never while it runs.
+Every package of a program is checked against the versions selected for it ([packages.dependencies-with-errors](04-programs.md#packages.dependencies-with-errors)). Each of these changes is an error in the dependent that it breaks, and never another meaning of the dependent's code. So the dependent fails at its check, never while it runs.
 
-Checked by: the toolchain's tests of versions, a dependency that a selected version breaks through an added item (`compiler/stilt-cli/tests/versions.rs`).
+Two additions can change what a dependent's code does without an error, because the code asks what the version selected has. A bound test `if T: Show` is true once an impl is added ([meta.bound-tests](16-meta.md#meta.bound-tests)). And `b.name!`, where `meta use` and `use` bind `b` to two modules, names a procedural macro added to the first before a pattern macro of the second ([macros.meta-use](16-meta.md#macros.meta-use)).
+
+Checked by: the toolchain's tests of versions, a dependency that a selected version breaks through an added item (`compiler/stilt-cli/tests/versions.rs`), and each of these changes against a dependent (`compiler/stilt-cli/tests/api_names.rs`).
 
 <a id="versions.checked-versions"></a>
 Before a version of a repository is written into a manifest ([packages.filling-in](04-programs.md#packages.filling-in)), its number is checked against the change in the API since the repository's previous version. The previous version is the repository's highest lower version that has no error. The number must change at least as [versions.change-needed](#versions.change-needed) asks. A version that changes less is E0604, *version that understates its API change*, at the entry's key, and isn't written. The error names the first change that needs more, by its address ([edits.paths](19-tools.md#edits.paths)), and offers the repository's highest version that passes. A repository's first version without errors needs no check.

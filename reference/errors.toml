@@ -2835,7 +2835,7 @@ title = "version that understates its API change"
 reference = "versions.checked-versions"
 tier = "core"
 phase = "items"
-help = "A release that removes or changes what other packages use needs a new major version, and one that only adds needs a new minor one. Nothing was written to stilt.toml."
+help = "A release that removes or changes what other packages use needs a new major version, and one that only adds usually needs a new minor one. Nothing was written to stilt.toml."
 span = "The entry's key."
 
 [E0605]

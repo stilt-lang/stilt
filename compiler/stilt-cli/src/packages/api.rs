@@ -1,20 +1,25 @@
 //! A package's API, as its check gives it when the package is the root of a program (versions.api):
-//! its modules and their tiers, its `pub` items, members, trait methods and visible trait impls by
-//! their addresses, each with a signature written without the names of its generics and parameters,
-//! and its limitable facts, those of its inferred facts that a `without` can name; each `pub`
-//! effect with its operations, and each `pub` macro with its patterns or its signature; whether the
-//! package's own code performs `io`; and whether it holds an `unsafe` block (c.unsafe-in-api).
+//! its modules and their tiers, its `pub` items, members, trait members and visible trait impls by
+//! their addresses, each with a signature written without the names of its generics and parameters
+//! ([`signatures`]), and its limitable facts, those of its inferred facts that a `without` can name;
+//! each `pub` effect with its operations, and each `pub` macro with its patterns or its signature;
+//! what the package's own code needs a grant for (facts.own-capabilities); and whether it holds an
+//! `unsafe` block (c.unsafe-in-api).
+
+mod signatures;
 
 use std::collections::{HashMap, HashSet};
 
 use stilt_db::{Database, Program, SourceFile};
-use stilt_hir::decls::{Declarations, FnSig, TypeDefInfo};
-use stilt_hir::hir::{Decl, DeclKind, FnTy, GenericId, Item, ItemHir, Name, Row, TraitRef, Ty};
+use stilt_hir::decls::{Declarations, MemberKindInfo, TypeDefInfo, TypeInfo};
+use stilt_hir::hir::{Decl, DeclKind, Item, ItemHir, Name, Ty};
 use stilt_hir::scope::{Kind, Value};
 use stilt_ide::show::facts::SHOWN;
 use stilt_mir::{Code, FnRef};
-use stilt_pkg::api::{self, Api, Entry};
+use stilt_pkg::api::{self, Api, Entry, MODULE, Place, TYPE, Taken, Takes, VALUE};
 use stilt_types::packages::Need;
+
+use signatures::{bounds, effect_shape, list, member, sig, ty};
 
 /// The API of the root package of `program`, whose name is `name`, with each address as a program
 /// that depends on the package names it: `name` for its module `main`, and `name.a.b` for its
@@ -27,10 +32,13 @@ pub(crate) fn extract(db: &Database, program: Program, name: &str) -> Api {
         .filter(|&f| stilt_db::package_of(db, program, f) == 0)
         .collect();
     let decls = stilt_hir::decls::declarations(db, program);
-    let facts = (facts(db, program, &files), stored(db, program, &files));
-    let fact = |f: &FnRef| -> Facts {
-        let of = |m: &HashMap<FnRef, Vec<String>>| m.get(f).cloned().unwrap_or_default();
-        (of(&facts.0), of(&facts.1))
+    let code = &stilt_mir::bodies(db, program).code;
+    let fact = |f: &FnRef| match code.get(f) {
+        Some(&Code::Body(file, index)) => (
+            limitable(db, program, file, index),
+            open_stored(db, program, file, index),
+        ),
+        Some(Code::Native) | None => Facts::default(),
     };
     let mut out = Api::default();
     let mut modules = HashSet::new();
@@ -48,39 +56,56 @@ pub(crate) fn extract(db: &Database, program: Program, name: &str) -> Api {
             format!("{name}.{}", module.name)
         };
         out.entries.insert(
-            home.clone(),
+            place(home.clone(), MODULE),
             item(
                 api::Kind::Module,
                 stilt_types::facts::tier(db, program, file).into(),
             ),
         );
         let scope = &stilt_hir::module_scope(db, program, file).scope;
-        let at = |name: &Name| Item {
-            home: module.name,
-            name: *name,
-        };
         for (name, e) in scope.types.iter().filter(|(_, e)| e.is_pub) {
-            let it = at(name);
+            let it = Item {
+                home: module.name,
+                name: *name,
+            };
             types(&mut out, decls, (&home, &it), e.kind, &fact);
         }
-        for (name, v) in &scope.values {
-            let Value::Item(e) = v else { continue };
-            let it = at(name);
-            let shape = e
-                .is_pub
-                .then(|| value_shape(db, program, (file, &it), e.kind));
-            if let Some(shape) = shape.flatten() {
-                // A macro runs as the program is built, so no `without` of a caller limits it.
-                let proc = e.kind == Kind::Proc;
-                let facts = (!proc).then(|| fact(&FnRef::Function(it.clone())));
-                let entry = with(item(api::Kind::Item, shape), facts.unwrap_or_default());
-                out.entries.insert(format!("{home}.{name}"), entry);
-            }
-        }
+        values(&mut out, (db, program, file), (&home, module.name), &fact);
     }
     impls(&mut out, decls, (&modules, name), &fact);
     own_code(db, program, &mut out);
     out
+}
+
+/// The functions, constants and macros of the module `module` of `file`, whose items' addresses
+/// start with `home`.
+fn values(
+    out: &mut Api,
+    (db, program, file): (&Database, Program, SourceFile),
+    (home, module): (&str, Name),
+    fact: &dyn Fn(&FnRef) -> Facts,
+) {
+    for (name, v) in &stilt_hir::module_scope(db, program, file).scope.values {
+        let Value::Item(e) = v else { continue };
+        if !e.is_pub {
+            continue;
+        }
+        let it = Item {
+            home: module,
+            name: *name,
+        };
+        if matches!(e.kind, Kind::Const | Kind::Variant) {
+            out.values.insert(format!("{home}.{name}"));
+        }
+        if let Some(shape) = value_shape(db, program, (file, &it), e.kind) {
+            // A macro runs as the program is built, so no `without` of a caller limits it.
+            let proc = e.kind == Kind::Proc;
+            let facts = (!proc).then(|| fact(&FnRef::Function(it.clone())));
+            let entry = with(item(api::Kind::Item, shape), facts.unwrap_or_default());
+            out.entries
+                .insert(place(format!("{home}.{name}"), VALUE), entry);
+        }
+    }
 }
 
 /// The shape of the `pub` value item `it` of `file`, of kind `kind`: a function's or a
@@ -103,12 +128,17 @@ fn value_shape(
     }
 }
 
-/// Whether the package's own code performs `io` (packages.own-effects), and whether it holds an
-/// `unsafe` block (c.unsafe-in-api).
+/// The capabilities of the package's own code, and `io` when it performs `io` without one
+/// (facts.own-capabilities), and whether it holds an `unsafe` block (c.unsafe-in-api).
 fn own_code(db: &Database, program: Program, out: &mut Api) {
-    let calls = stilt_types::packages::io_calls(db, program, 0);
-    out.io = calls.iter().any(|c| c.need != Need::Unsafe);
-    out.unsafe_code = calls.iter().any(|c| c.need == Need::Unsafe);
+    for call in stilt_types::packages::io_calls(db, program, 0) {
+        match call.need {
+            Need::Unsafe => out.unsafe_code = true,
+            need => {
+                out.needs.insert(need.text().to_owned());
+            }
+        }
+    }
 }
 
 /// A `pub` macro's shape: its patterns, which are part of its module's API, while its
@@ -133,7 +163,36 @@ fn item(kind: api::Kind, shape: String) -> Entry {
         facts: Vec::new(),
         stored: Vec::new(),
         default: false,
+        takes: None,
     }
+}
+
+fn place(address: String, of: &str) -> Place {
+    Place {
+        address,
+        of: of.to_owned(),
+    }
+}
+
+/// What a function `name` of the type `owner`, one that takes `self` or not, takes over when a
+/// version adds it (versions.change-needed): a method, the calls of a field of its name, whose type
+/// is a function type or one that can stand for one, and a function without `self`, the queries of
+/// `std.meta` (meta.shape-and-name).
+fn takes(owner: &TypeInfo, of: &Place, name: &str, kind: MemberKindInfo) -> Option<Takes> {
+    let field = match &owner.def {
+        TypeDefInfo::Record(fields) => fields.iter().find(|(n, _)| &**n == name),
+        TypeDefInfo::Variants(_) | TypeDefInfo::Builtin => None,
+    };
+    let callable = |(_, t): &(Name, Ty)| matches!(t, Ty::Fn(_) | Ty::Param(_) | Ty::App(..));
+    let what = match kind {
+        MemberKindInfo::Method(_) if field.is_some_and(callable) => Taken::Field,
+        MemberKindInfo::Function if matches!(name, "shape" | "name") => Taken::Reflection,
+        _ => return None,
+    };
+    Some(Takes {
+        of: of.clone(),
+        what,
+    })
 }
 
 /// A function's limitable facts, and the limits for which it has a stored call open.
@@ -147,7 +206,7 @@ fn with(entry: Entry, (facts, stored): Facts) -> Entry {
     }
 }
 
-/// A type with its members, or a trait with its methods.
+/// A type with its members, or a trait with its functions and constants.
 fn types(
     out: &mut Api,
     decls: &Declarations,
@@ -156,65 +215,83 @@ fn types(
     fact: &dyn Fn(&FnRef) -> Facts,
 ) {
     let address = format!("{home}.{}", it.name);
+    let at = place(address.clone(), TYPE);
     if kind == Kind::Trait {
-        out.entries
-            .insert(address.clone(), item(api::Kind::Item, "trait".into()));
-        for m in decls.traits.get(it).map_or(&[][..], |t| &t.methods) {
+        let Some(info) = decls.traits.get(it) else {
+            return;
+        };
+        let shape = format!("trait<{}; {}>", info.params.len(), info.arity);
+        out.entries.insert(at, item(api::Kind::Item, shape));
+        for m in &info.methods {
             let facts = fact(&FnRef::DefaultMethod(it.clone(), m.name));
+            let shape = member(m.kind, &m.signature);
             let entry = Entry {
                 default: m.has_default,
-                ..with(item(api::Kind::TraitMethod, sig(&m.signature)), facts)
+                ..with(item(api::Kind::TraitMember, shape), facts)
             };
-            out.entries.insert(format!("{address}.{}", m.name), entry);
+            let at = place(format!("{address}.{}", m.name), TYPE);
+            out.entries.insert(at, entry);
         }
         return;
     }
     if kind == Kind::Effect {
         let shape = decls.effects.get(it).map_or_else(String::new, effect_shape);
-        out.entries.insert(address, item(api::Kind::Item, shape));
+        out.entries.insert(at, item(api::Kind::Item, shape));
         return;
     }
-    let shape = decls.types.get(it).map_or_else(String::new, |t| {
-        let params = t.params.len();
-        match &t.def {
-            TypeDefInfo::Record(fields) => format!(
-                "<{params}> {{{}}}",
-                list(fields.iter().map(|(n, t)| format!("{n}: {}", ty(t))))
-            ),
-            TypeDefInfo::Variants(vs) => format!(
-                "<{params}> {}",
-                list(
-                    vs.iter()
-                        .map(|(n, ts)| format!("{n}({})", list(ts.iter().map(ty))))
-                )
-            ),
-            TypeDefInfo::Builtin => "builtin".to_owned(),
-        }
-    });
+    let Some(info) = decls.types.get(it) else {
+        return;
+    };
     out.entries
-        .insert(address.clone(), item(api::Kind::Item, shape));
-    for m in decls
-        .inherent
-        .get(it)
-        .into_iter()
-        .flatten()
-        .filter(|m| m.is_pub)
-    {
+        .insert(at.clone(), item(api::Kind::Item, type_shape(info)));
+    let members = decls.inherent.get(it).into_iter().flatten();
+    for m in members.filter(|m| m.is_pub) {
         let facts = fact(&FnRef::Member(it.clone(), m.name));
-        let entry = with(item(api::Kind::Member, sig(&m.signature)), facts);
-        out.entries.insert(format!("{address}.{}", m.name), entry);
+        let entry = Entry {
+            takes: takes(info, &at, &m.name, m.kind),
+            ..with(item(api::Kind::Member, member(m.kind, &m.signature)), facts)
+        };
+        let at = place(format!("{address}.{}", m.name), TYPE);
+        out.entries.insert(at, entry);
     }
 }
 
-/// The trait impls of the package's modules, each with its methods' implicit effects.
+/// A type's parameters, the types of the value parameters among them, and its fields or its
+/// variants, in order.
+fn type_shape(t: &TypeInfo) -> String {
+    let values = list(t.values.iter().map(|(i, t)| format!("{i}: {}", ty(t))));
+    let pack = if t.pack { ".." } else { "" };
+    let params = format!("<{}{pack}; {values}>", t.params.len());
+    match &t.def {
+        TypeDefInfo::Record(fields) => format!(
+            "{params} {{{}}}",
+            list(fields.iter().map(|(n, t)| format!("{n}: {}", ty(t))))
+        ),
+        TypeDefInfo::Variants(vs) => format!(
+            "{params} {}",
+            list(
+                vs.iter()
+                    .map(|(n, ts)| format!("{n}({})", list(ts.iter().map(ty))))
+            )
+        ),
+        TypeDefInfo::Builtin => "builtin".to_owned(),
+    }
+}
+
+/// The trait impls of the package's modules that another package can see, those of a trait and a
+/// type that are both `pub` (program.visibility), each with its methods' implicit effects.
 fn impls(
     out: &mut Api,
     decls: &Declarations,
     (modules, name): (&HashSet<Name>, &str),
     fact: &dyn Fn(&FnRef) -> Facts,
 ) {
-    for ((tr, owner), info) in &decls.trait_impls {
-        if !modules.contains(&info.module) {
+    let visible = |(tr, owner): &(Item, Item)| {
+        decls.traits.get(tr).is_some_and(|t| t.is_pub)
+            && decls.types.get(owner).is_some_and(|t| t.is_pub)
+    };
+    for (key @ (tr, owner), info) in &decls.trait_impls {
+        if !modules.contains(&info.module) || !visible(key) {
             continue;
         }
         let home = if &*info.module == "main" {
@@ -223,65 +300,89 @@ fn impls(
             format!("{name}.{}", info.module)
         };
         let address = format!("{home}.{}.{}", owner.name, tr.name);
-        let bounds = list(info.generics.iter().map(|(g, traits)| {
-            format!(
-                "{}: {}",
-                g.index,
-                list(traits.iter().map(|t| format!("{}.{}", t.home, t.name)))
-            )
-        }));
+        let trait_args = list(info.trait_args.iter().map(ty));
         let shape = format!(
-            "impl<{bounds}> {}.{} for {}",
+            "impl<{}> {}.{}<{trait_args}> for {}",
+            bounds(&info.generics, &info.values, &info.bound_args),
             tr.home,
             tr.name,
             ty(&info.self_ty)
         );
-        out.entries
-            .insert(address.clone(), item(api::Kind::Impl, shape));
-        for m in &info.members {
-            let f = FnRef::ImplMethod(tr.clone(), owner.clone(), m.name);
-            let entry = with(item(api::Kind::Member, String::new()), fact(&f));
-            out.entries.insert(format!("{address}.{}", m.name), entry);
+        let of = format!("{}.{} for {}.{}", tr.home, tr.name, owner.home, owner.name);
+        let entry = Entry {
+            takes: impl_takes(decls, (modules, name), tr, owner),
+            ..item(api::Kind::Impl, shape)
+        };
+        out.entries.insert(place(address.clone(), &of), entry);
+        // An impl has each member of its trait, the trait's default where it writes none.
+        let members = decls.traits.get(tr).into_iter().flat_map(|t| &t.methods);
+        for m in members {
+            let written = info.members.iter().any(|w| w.name == m.name);
+            let f = if written {
+                FnRef::ImplMethod(tr.clone(), owner.clone(), m.name)
+            } else {
+                FnRef::DefaultMethod(tr.clone(), m.name)
+            };
+            let entry = Entry {
+                default: !written,
+                ..with(item(api::Kind::Member, String::new()), fact(&f))
+            };
+            let at = place(format!("{address}.{}", m.name), &of);
+            out.entries.insert(at, entry);
         }
     }
 }
 
-/// The limitable facts of each function of the package's files, as `without` names them, in
-/// the order that `stilt show` prints them: those that `stilt-types` infers as they are when
-/// verification proves nothing (versions.limitable-facts; versions.facts-without-proofs), and the
-/// `copy` and `alloc` of the writes to shared data (facts.copy).
+/// What the functions of the trait `tr` take over when a version adds its impl for `owner`: a type
+/// of the package, whose place is that of its entry, or one of another package.
+fn impl_takes(
+    decls: &Declarations,
+    (modules, name): (&HashSet<Name>, &str),
+    tr: &Item,
+    owner: &Item,
+) -> Option<Takes> {
+    let home = match &*owner.home {
+        "main" if modules.contains(&owner.home) => name.to_owned(),
+        _ if modules.contains(&owner.home) => format!("{name}.{}", owner.home),
+        // Another package's, whose address is no entry's.
+        _ => format!("/{}", owner.home),
+    };
+    let of = place(format!("{home}.{}", owner.name), TYPE);
+    let (info, tr) = (decls.types.get(owner)?, decls.traits.get(tr)?);
+    (tr.methods.iter()).find_map(|m| takes(info, &of, &m.name, m.kind))
+}
+
+/// The limitable facts of each function of the package's files (versions.limitable-facts).
 pub(crate) fn facts(
     db: &Database,
     program: Program,
     files: &[SourceFile],
 ) -> HashMap<FnRef, Vec<String>> {
-    let mut found = HashMap::new();
-    for (f, file, index) in bodies(db, program, files) {
-        let mut has = stilt_types::facts::api_effects(db, program, file, index);
-        has.extend(
-            stilt_rc::copy_causes(db, program, file, index)
-                .into_iter()
-                .map(|c| c.0),
-        );
-        let shown = SHOWN.iter().filter(|e| has.contains(e));
-        found.insert(f, shown.map(|e| e.word().to_owned()).collect());
-    }
-    found
+    (bodies(db, program, files).into_iter())
+        .map(|(f, file, index)| (f, limitable(db, program, file, index)))
+        .collect()
 }
 
-/// The limits for which each function of the package's files has a stored call open, as
-/// `without` names them, in the order that `stilt show` prints facts (facts.stored-calls;
-/// versions.limitable-facts).
-fn stored(db: &Database, program: Program, files: &[SourceFile]) -> HashMap<FnRef, Vec<String>> {
-    let mut found = HashMap::new();
-    for (f, file, index) in bodies(db, program, files) {
-        let calls = stilt_types::facts::api_stored(db, program, file, index);
-        let open = SHOWN
-            .iter()
-            .filter(|e| calls.iter().any(|&l| !e.limited(l)));
-        found.insert(f, open.map(|e| e.word().to_owned()).collect());
-    }
-    found
+/// The limitable facts of a function's body, as `without` names them, in the order that `stilt show`
+/// prints them: those that `stilt-types` infers as they are when verification proves nothing
+/// (versions.limitable-facts; versions.facts-without-proofs), and the `copy` and `alloc` of the
+/// writes to shared data (facts.copy).
+fn limitable(db: &Database, program: Program, file: SourceFile, index: u32) -> Vec<String> {
+    let mut has = stilt_types::facts::api_effects(db, program, file, index);
+    let copies = stilt_rc::copy_causes(db, program, file, index);
+    has.extend(copies.into_iter().map(|c| c.0));
+    let shown = SHOWN.iter().filter(|e| has.contains(e));
+    shown.map(|e| e.word().to_owned()).collect()
+}
+
+/// The limits for which a function's body has a stored call open, as `without` names them, in the
+/// order that `stilt show` prints facts (facts.stored-calls; versions.limitable-facts).
+fn open_stored(db: &Database, program: Program, file: SourceFile, index: u32) -> Vec<String> {
+    let calls = stilt_types::facts::api_stored(db, program, file, index);
+    let open = SHOWN
+        .iter()
+        .filter(|e| calls.iter().any(|&l| !e.limited(l)));
+    open.map(|e| e.word().to_owned()).collect()
 }
 
 /// The functions of the package's files, each with its body's file and index.
@@ -307,131 +408,4 @@ fn bodies(db: &Database, program: Program, files: &[SourceFile]) -> Vec<(FnRef, 
         }
     }
     found
-}
-
-/// An effect's type parameters and its operations, in order, each with its parameters, result
-/// and row: a handler implements every operation, so adding one breaks the handlers of other
-/// packages as changing one breaks their performances (handlers.declaring-effect and
-/// handlers.handler-literals).
-fn effect_shape(e: &stilt_hir::decls::EffectInfo) -> String {
-    let ops = list(e.ops.iter().map(|o| {
-        let params = list(
-            o.params
-                .iter()
-                .map(|(mode, t)| format!("{mode:?} {}", ty(t))),
-        );
-        format!("{}({params}) -> {} / {}", o.name, ty(&o.ret), row(&o.row))
-    }));
-    format!("effect <{}> {{{ops}}}", e.params.len())
-}
-
-fn list(items: impl Iterator<Item = String>) -> String {
-    items.collect::<Vec<_>>().join(", ")
-}
-
-/// A signature, without the names of its generics and parameters: each generic by its place.
-fn sig(s: &FnSig) -> String {
-    let bounds = list(s.type_params.iter().map(|(g, traits)| {
-        format!(
-            "{}: {}",
-            g.index,
-            list(traits.iter().map(|t| format!("{}.{}", t.home, t.name)))
-        )
-    }));
-    let params = list(s.params.iter().zip(&s.passing).map(|((mode, t), passing)| {
-        let escaping = if *passing { "" } else { "escaping " };
-        format!("{escaping}{mode:?} {}", ty(t))
-    }));
-    // A projection's result is written `inout T`, which changes what type-checks at its callers
-    // (projections.declaring-projection), and a foreign function's calls stand only in `unsafe`
-    // blocks (c.unsafe-operations and c.unsafe-in-api).
-    let inout = if s.projection { "inout " } else { "" };
-    let foreign = if s.foreign { "extern " } else { "" };
-    format!(
-        "{foreign}<{bounds}; {}> ({params}) -> {inout}{} / {}",
-        s.row_params.len(),
-        ty(&s.ret),
-        row(&s.row)
-    )
-}
-
-fn row(r: &Row) -> String {
-    let mut parts = Vec::new();
-    if r.io {
-        parts.push("io".to_owned());
-    }
-    if let Some(e) = &r.raise {
-        parts.push(format!("raise<{}>", ty(e)));
-    }
-    for e in &r.effects {
-        parts.push(effect(e));
-    }
-    if let Some(v) = &r.var {
-        parts.push(format!("'{}", v.index));
-    }
-    parts.join(" ")
-}
-
-fn ty(t: &Ty) -> String {
-    match t {
-        Ty::Con(item, args) if args.is_empty() => format!("{}.{}", item.home, item.name),
-        Ty::Con(item, args) => {
-            format!("{}.{}<{}>", item.home, item.name, list(args.iter().map(ty)))
-        }
-        Ty::Param(g) if g.is_poly() => format!("'p{}", g.declared().index - GenericId::POLY),
-        Ty::Param(g) => format!("'{}", g.index),
-        Ty::SelfTy => "Self".to_owned(),
-        Ty::App(head, args) => format!("{}<{}>", ty(head), list(args.iter().map(ty))),
-        Ty::Tuple(ts) => format!("({})", list(ts.iter().map(ty))),
-        Ty::Fn(f) => fn_ty(f),
-        Ty::Spread(p, t) => format!("..'{}:{}", p.index, ty(t)),
-        Ty::Handler(h) => {
-            let answer = h.answer.as_ref().map(|t| format!(" -> {}", ty(t)));
-            let answer = answer.unwrap_or_default();
-            format!("handler {}{answer} / {}", effect(&h.effect), row(&h.row))
-        }
-        Ty::Value(v) => format!("#{v}"),
-        Ty::Error => "{error}".to_owned(),
-    }
-}
-
-/// An effect with its type arguments (handlers.effects-in-rows).
-fn effect(e: &stilt_hir::hir::EffectInst) -> String {
-    let (home, name) = (&e.effect.home, &e.effect.name);
-    if e.args.is_empty() {
-        format!("{home}.{name}")
-    } else {
-        format!("{home}.{name}<{}>", list(e.args.iter().map(ty)))
-    }
-}
-
-fn fn_ty(f: &FnTy) -> String {
-    // A polymorphic function type's parameters, with their bounds (polymorphism.function-types).
-    let generics = if f.generics.is_empty() {
-        String::new()
-    } else {
-        let each = f.generics.iter().map(|(g, bounds)| {
-            let traits = bounds.iter().map(|b| match b {
-                TraitRef::Trait(item, args) if args.is_empty() => {
-                    format!("{}.{}", item.home, item.name)
-                }
-                TraitRef::Trait(item, args) => {
-                    format!("{}.{}<{}>", item.home, item.name, list(args.iter().map(ty)))
-                }
-                TraitRef::Error => "{error}".to_owned(),
-            });
-            format!("{}: {}", ty(&Ty::Param(g.clone())), list(traits))
-        });
-        format!("<{}>", list(each))
-    };
-    let params = list(f.params.iter().map(|(m, t)| format!("{m:?} {}", ty(t))));
-    let ret = f.ret.as_ref().map_or_else(|| "()".to_owned(), ty);
-    // A function type's limits are part of it (versions.limitable-facts).
-    let names = f.limits.names();
-    let limits = if names.is_empty() {
-        String::new()
-    } else {
-        format!(" without {{{}}}", names.join(", "))
-    };
-    format!("fn{generics}({params}) -> {ret} / {}{limits}", row(&f.row))
 }

@@ -344,7 +344,7 @@ A module is in the systems tier ([program.module-tier](04-programs.md#program.mo
 Checked by: the facts suite, whose `tests/facts/foreign.lt` carries `//~ tier: systems`, which `just facts` checks.
 
 <a id="c.unsafe-in-api"></a>
-`unsafe` and `foreign` are no limitable facts of a package's API, since no caller inherits them ([versions.limitable-facts](21-versions.md#versions.limitable-facts)). A `pub` foreign function is part of the API with its signature. Whether the package's own code holds an `unsafe` block is part of the API, as whether it performs `io` is. It is counted as [packages.own-effects](04-programs.md#packages.own-effects) counts calls: test bodies, doc examples and bodies with errors hold none. A version that starts to hold one needs a new major version, and one that stops needs a new minor version ([versions.change-needed](21-versions.md#versions.change-needed)).
+`unsafe` and `foreign` are no limitable facts of a package's API, since no caller inherits them ([versions.limitable-facts](21-versions.md#versions.limitable-facts)). A `pub` foreign function is part of the API with its signature. Whether the package's own code holds an `unsafe` block is part of the API, as each of its capabilities is ([facts.own-capabilities](15-facts.md#facts.own-capabilities)). It is counted as [packages.own-effects](04-programs.md#packages.own-effects) counts calls: test bodies, doc examples and bodies with errors hold none. A version that starts to hold one needs a new major version, and one that stops needs a new minor version ([versions.change-needed](21-versions.md#versions.change-needed)).
 
 Tests: [foreign/ungranted/main.lt](../conformance/foreign/ungranted/main.lt).
 

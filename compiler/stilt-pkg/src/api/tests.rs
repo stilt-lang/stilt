@@ -1,4 +1,4 @@
-use super::{Api, Entry, Kind, changes, needed};
+use super::{Api, Entry, Kind, MODULE, Place, TYPE, Taken, Takes, VALUE, changes, needed};
 use crate::version::Change;
 
 fn entry(kind: Kind, shape: &str) -> Entry {
@@ -8,18 +8,42 @@ fn entry(kind: Kind, shape: &str) -> Entry {
         facts: Vec::new(),
         stored: Vec::new(),
         default: false,
+        takes: None,
     }
+}
+
+fn at(address: &str, of: &str) -> Place {
+    Place {
+        address: address.to_owned(),
+        of: of.to_owned(),
+    }
+}
+
+/// The place of an entry in these tests: a module, a trait or its member, or else a value.
+fn place(address: &str, entry: &Entry) -> Place {
+    let of = match entry.kind {
+        Kind::Module => MODULE,
+        Kind::TraitMember | Kind::Member => TYPE,
+        _ if entry.shape.starts_with("fn") || entry.shape.starts_with('<') => VALUE,
+        _ => TYPE,
+    };
+    at(address, of)
 }
 
 fn api(entries: &[(&str, Entry)]) -> Api {
     Api {
         entries: entries
             .iter()
-            .map(|(a, e)| ((*a).to_owned(), e.clone()))
+            .map(|(a, e)| (place(a, e), e.clone()))
             .collect(),
-        io: false,
-        unsafe_code: false,
+        ..Api::default()
     }
+}
+
+/// The entry of `json.parse`.
+fn parse(api: &mut Api) -> &mut Entry {
+    let place = at("json.parse", VALUE);
+    api.entries.get_mut(&place).expect("json.parse")
 }
 
 /// What going from `old` to `new` needs, and the address of its first change.
@@ -54,7 +78,7 @@ fn classifies_each_change_of_rule_10() {
         "panic", "overflow", "alloc", "div", "copy", "locks", "clock",
     ] {
         let mut gained = base.clone();
-        gained.entries.get_mut("json.parse").unwrap().facts = vec![fact.to_owned()];
+        parse(&mut gained).facts = vec![fact.to_owned()];
         assert_eq!(verdict(&base, &gained).0, Change::Major, "gains `{fact}`");
         assert_eq!(verdict(&gained, &base).0, Change::Minor, "loses `{fact}`");
         let what: Vec<String> = changes(&base, &gained)
@@ -63,24 +87,18 @@ fn classifies_each_change_of_rule_10() {
             .collect();
         assert_eq!(what, [format!("gains `{fact}` in `json.parse`")]);
     }
-    let method = |default| Entry {
-        default,
-        ..entry(Kind::TraitMethod, "fn(Self) -> str")
-    };
-    let with = api(&[("json.Pretty.pretty", method(false))]);
-    let defaulted = api(&[("json.Pretty.pretty", method(true))]);
-    assert_eq!(verdict(&api(&[]), &with).0, Change::Major);
-    assert_eq!(verdict(&with, &defaulted).0, Change::Minor);
-    assert_eq!(verdict(&defaulted, &with).0, Change::Major);
     let tier = |t| api(&[("json", entry(Kind::Module, t))]);
     assert_eq!(verdict(&tier("core"), &tier("advanced")).0, Change::Major);
     assert_eq!(verdict(&tier("advanced"), &tier("core")).0, Change::Minor);
-    let io = Api {
-        io: true,
+    let needs = |needs: &[&str]| Api {
+        needs: needs.iter().map(|n| (*n).to_owned()).collect(),
         ..base.clone()
     };
-    assert_eq!(verdict(&base, &io).0, Change::Major);
-    assert_eq!(verdict(&io, &base).0, Change::Minor);
+    let console = needs(&["console"]);
+    for gained in [needs(&["console", "io"]), needs(&["clock", "console"])] {
+        assert_eq!(verdict(&console, &gained).0, Change::Major);
+        assert_eq!(verdict(&gained, &console).0, Change::Minor);
+    }
     let wraps = Api {
         unsafe_code: true,
         ..base.clone()
@@ -89,13 +107,60 @@ fn classifies_each_change_of_rule_10() {
     assert_eq!(verdict(&wraps, &base).0, Change::Minor);
 }
 
+/// A trait that the version adds is one addition. Each impl of an older trait lacks a member that
+/// the trait gains, whether or not it has a default (versions.change-needed).
+#[test]
+fn a_member_that_a_trait_gains_is_major() {
+    let method = |default| Entry {
+        default,
+        ..entry(Kind::TraitMember, "method (Self) -> str")
+    };
+    let pretty = || ("json.Pretty", entry(Kind::Item, "trait<0; 0>"));
+    let with = api(&[pretty(), ("json.Pretty.pretty", method(false))]);
+    let defaulted = api(&[pretty(), ("json.Pretty.pretty", method(true))]);
+    assert_eq!(verdict(&api(&[]), &with).0, Change::Minor);
+    assert_eq!(verdict(&api(&[pretty()]), &with).0, Change::Major);
+    assert_eq!(verdict(&api(&[pretty()]), &defaulted).0, Change::Major);
+    assert_eq!(verdict(&with, &defaulted).0, Change::Minor);
+    assert_eq!(verdict(&defaulted, &with).0, Change::Major);
+}
+
+/// What an addition takes over from calls that named something else makes it major, unless the
+/// version adds the type as well, whose name no earlier call has (versions.change-needed).
+#[test]
+fn additions_that_take_over_calls_are_major() {
+    let job = || ("json.Job", entry(Kind::Item, "{run: fn}"));
+    let run = |what| Entry {
+        takes: Some(Takes {
+            of: at("json.Job", TYPE),
+            what,
+        }),
+        ..entry(Kind::Member, "method (Self) -> i64")
+    };
+    for what in [Taken::Field, Taken::Reflection] {
+        let with = api(&[job(), ("json.Job.run", run(what))]);
+        assert_eq!(verdict(&api(&[job()]), &with).0, Change::Major);
+        assert_eq!(verdict(&api(&[]), &with).0, Change::Minor);
+    }
+    let value = Api {
+        values: ["json.Job".to_owned()].into(),
+        ..api(&[])
+    };
+    let both = Api {
+        values: value.values.clone(),
+        ..api(&[job()])
+    };
+    assert_eq!(verdict(&value, &both).0, Change::Major);
+    assert_eq!(verdict(&both, &both).0, Change::Patch);
+}
+
 /// A function that opens a stored call for a limit breaks the values of function types that name
 /// it, as gaining the fact does, and one that closes it breaks none (versions.limitable-facts).
 #[test]
 fn stored_calls_open_for_a_limit_are_part_of_the_api() {
     let base = api(&[("json.parse", entry(Kind::Item, "fn(i64) -> i64"))]);
     let mut opened = base.clone();
-    opened.entries.get_mut("json.parse").unwrap().stored = vec!["alloc".to_owned()];
+    parse(&mut opened).stored = vec!["alloc".to_owned()];
     assert_eq!(verdict(&base, &opened).0, Change::Major);
     assert_eq!(verdict(&opened, &base).0, Change::Minor);
     let what: Vec<String> = changes(&base, &opened)

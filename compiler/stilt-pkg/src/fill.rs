@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use stilt_diag::{Code, codes};
 
-use crate::api::{Apis, changes, needed};
+use crate::api::{Apis, changes, first, needed};
 use crate::fetch::{Cache, Failure};
 use crate::graph::manifest_in;
 use crate::manifest::{Entry, Fill, Source};
@@ -170,14 +170,11 @@ impl Checker<'_> {
             if previous.change_to(version) >= needs {
                 return Ok(());
             }
-            let first = steps
-                .iter()
-                .find(|s| s.needs == needs)
-                .expect("a step needs it");
+            let first = first(&steps, needs).expect("a step needs it");
             return Err(Problem::Understates {
                 previous,
                 needs,
-                what: first.described(),
+                what: first.against(&previous.to_string()),
             });
         }
         Ok(())
@@ -227,8 +224,7 @@ impl Checker<'_> {
                     "minor"
                 };
                 let message = format!(
-                    "{which} {what}, which {previous} has, so it needs a new {kind} version, \
-                     {}{offer}",
+                    "{which} {what}, so it needs a new {kind} version, {}{offer}",
                     previous.next(needs)
                 );
                 (codes::E0604, message)
