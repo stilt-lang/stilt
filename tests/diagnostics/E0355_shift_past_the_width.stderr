@@ -1,6 +1,6 @@
 ── CONSTANT THAT HAS NO VALUE ────── E0355_shift_past_the_width.lt:1:22  [E0355]
 
-This shifts a `i32` by 32, and it shifts by 0 to 31:
+This shifts an `i32` by 32, and it shifts by 0 to 31:
 
   1 │ const TOP_BIT: i32 = 1 << 32
     │                      ^^^^^^^

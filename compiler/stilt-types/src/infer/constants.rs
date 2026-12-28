@@ -21,9 +21,20 @@ impl State<'_> {
         let mut v = self.check(&mut cx, &ty, value);
         self.finish();
         if let Some(part) = self.non_constant(&v, false) {
-            let message = "a constant's value is built only from literals, constants, integer \
-                           operators, tuples, lists, records and variants";
-            self.error(codes::E0326, part.at, message.to_owned());
+            let message = match &part.kind {
+                ExprKind::Call(callee @ Callee::TraitMethod(_, name, _), ..)
+                    if self.is_trait_constant(callee) =>
+                {
+                    format!(
+                        "`Self.{name}` has a value for each impl, so a constant of the trait can't \
+                         compute with it"
+                    )
+                }
+                _ => "a constant's value is built only from literals, constants, integer \
+                      operators, tuples, lists, records and variants"
+                    .to_owned(),
+            };
+            self.error(codes::E0326, part.at, message);
         }
         self.outcome(body, |f| {
             f.expr(&mut v);

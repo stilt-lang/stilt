@@ -56,6 +56,11 @@ let check_constant ?(bounds = []) ?self env m (c : Hir.const_decl)
         finish st;
         (match non_constant v with
         | None -> ()
+        | Some { desc = Trait_constant (_, name, _); loc; _ } ->
+            error st Code.e0326 loc
+              "`Self.%s` has a value for each impl, so a constant of the trait \
+               can't compute with it"
+              name
         | Some part ->
             error st Code.e0326 part.loc
               "a constant's value is built only from literals, constants, \

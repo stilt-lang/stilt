@@ -51,16 +51,17 @@ pub(crate) fn operands(e: &Expr) -> Option<Vec<&Expr>> {
 /// The error of an operation of the type named `ty` that would panic.
 fn describe(fault: Fault, ty: &str, int: IntType) -> String {
     let (low, high) = int.range();
+    let a = if low < 0 { "an" } else { "a" };
     match fault {
         Fault::Overflow(Some(n)) if n > high => {
-            format!("this is {n}, and a `{ty}` holds at most {high}")
+            format!("this is {n}, and {a} `{ty}` holds at most {high}")
         }
-        Fault::Overflow(Some(n)) => format!("this is {n}, and a `{ty}` holds at least {low}"),
+        Fault::Overflow(Some(n)) => format!("this is {n}, and {a} `{ty}` holds at least {low}"),
         Fault::Overflow(None) => format!("this overflows `{ty}`"),
         Fault::DivideByZero => "this divides by zero".to_owned(),
         Fault::ShiftAmount(n) => {
             let most = int.bits() - 1;
-            format!("this shifts a `{ty}` by {n}, and it shifts by 0 to {most}")
+            format!("this shifts {a} `{ty}` by {n}, and it shifts by 0 to {most}")
         }
     }
 }
@@ -98,9 +99,9 @@ impl Compute<'_> {
             ExprKind::Int(text) => int_literal(text, false).ok_or(Stop::Reported),
             ExprKind::Unary(UnaryOp::Neg, x) => checked(int.negated(self.operand(x)?)),
             ExprKind::Unary(UnaryOp::Not, x) => Ok(int.complement(self.operand(x)?)),
-            ExprKind::Binary(op, x, y) => {
-                let (a, b) = (self.operand(x)?, self.operand(y)?);
-                checked(int.operate(*op, a, b).ok_or(Stop::Reported)?)
+            ExprKind::Binary(op, left, right) => {
+                let (left, right) = (self.operand(left)?, self.operand(right)?);
+                checked(int.operate(*op, left, right).ok_or(Stop::Reported)?)
             }
             ExprKind::Constant(item) => self.named(e, Constant::Global(item.clone())),
             ExprKind::MemberConstant(owner, name, _) => {
