@@ -232,7 +232,7 @@ theorem derive_total (F : Derived R) (hO : OptionDeclared D) (hA : D.Arrays) : �
         (l := s.parts S) (fun hn h => F.run_mono hn h) fun p hp => by
           have hp' := parts_typed hst p hp
           exact ih (Nat.lt_of_lt_of_le (parts_smaller hs p hp) (Nat.le_of_lt_succ hk)) hp'.1
-            fun σ hσ => hτ σ (.step hg hS hp'.2 hσ)
+            fun σ hσ => hτ σ (.step hg (shapeParts_of hS) hp'.2 hσ)
       exact ⟨n + 1, F.combine S s rs, by
         simp only [Derived.run, hf, hS, Option.bind_eq_bind, Option.bind_some, hs, hrs]; rfl⟩
 

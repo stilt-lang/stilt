@@ -54,9 +54,10 @@ theorem level_lt {H : Heads} (hc : ¬GrowingCycle H) {u v : Node} (hu : u ∈ H.
 
 /-! ## Bounded arguments -/
 
-/-- Every argument written in a type is at most as deep as the level of its parameter allows. -/
+/-- Every argument of a type that a type holds as it is written is at most as deep as the level of
+its parameter allows. -/
 def Bounded (H : Heads) (m c : Nat) (τ : GTy) : Prop :=
-  ∀ e as, Occurs (.app e as) τ → ∀ j a, as[j]? = some a → a.height ≤ m + c * (level H (e, j) + 1)
+  ∀ e as, Within H (.app e as) τ → ∀ j a, as[j]? = some a → a.height ≤ m + c * (level H (e, j) + 1)
 
 theorem fine_occurs {H : Heads} {n : Nat} {σ τ : GTy} (h : Occurs σ τ) (ht : Fine H n τ) :
     Fine H n σ := by
@@ -106,12 +107,12 @@ theorem bounded_part {H : Heads} (hH : H.Fine) (hc : ¬GrowingCycle H) {m c : Na
     (hh : ∀ h < H.count, ∀ fs, H.fields h = some fs → ∀ f ∈ fs, f.height ≤ c) {σ ρ : GTy}
     (hp : Part H σ ρ) (hf : Fine H 0 σ) (hb : Bounded H m c σ) : Bounded H m c ρ := by
   cases hp with
-  | arg _ ha => exact fun e as ho => hb e as (.arg ha ho)
+  | arg hn ha => exact fun e as ho => hb e as (.arg hn ha ho)
   | @field h as fs f hfs hfm =>
     cases hf with
     | app hcount hlen has =>
       intro e bs ho j a ha
-      rcases occurs_subst ho with ⟨ρ, h1, h2, h3⟩ | ⟨i, b, hi, ho⟩ | ⟨i, hi⟩
+      rcases within_subst ho with ⟨ρ, h1, h2, h3⟩ | ⟨i, b, hp, hi, ho⟩ | ⟨i, hi⟩
       · cases ρ with
         | scalar => cases h3
         | param i => exact absurd rfl (h2 i)
@@ -139,18 +140,18 @@ theorem bounded_part {H : Heads} (hH : H.Fine) (hc : ¬GrowingCycle H) {m c : Na
           | app g gs =>
             have h6 : (GTy.app g gs).height ≤ c := by
               refine Nat.le_trans (occurs_height ?_) (hh h hcount fs hfs f hfm)
-              exact Occurs.trans (.arg (List.mem_of_getElem? hbj) .self) h1
+              exact Occurs.trans (.arg (List.mem_of_getElem? hbj) .self) h1.occurs
             refine Nat.le_trans (height_subst (n := m + c * level H (e, j)) fun i x hi hx => ?_)
               (by rw [Nat.mul_succ]; omega)
             have hin : i < H.arity h := by
               have hx := fine_occurs hi (fine_occurs (.arg (List.mem_of_getElem? hbj) .self)
-                (fine_occurs h1 hfine))
+                (fine_occurs h1.occurs hfine))
               cases hx with | param hx => exact hx
             have h7 := level_lt hc (mem_nodes hcount hin) (.grows hcount hfs hfm h1 hbj hi)
             have h8 := harg i x hx
             have := Nat.mul_le_mul_left c (Nat.succ_le_of_lt h7)
             simp only [Nat.succ_eq_add_one] at this; omega
-      · exact hb e bs (.arg (List.mem_of_getElem? hi) ho) j a ha
+      · exact hb e bs (.given hfs hfm hp hi ho) j a ha
       · cases hi
 
 /-! ## Finitely many types of a bounded depth -/
@@ -214,7 +215,7 @@ theorem finite_of_no_growing_cycle {H : Heads} (hH : H.Fine) (hc : ¬GrowingCycl
     induction hσ with
     | self =>
       refine ⟨hτ, fun e as ho j a ha => ?_, by omega⟩
-      have h1 := occurs_height ho
+      have h1 := occurs_height ho.occurs
       have h2 := height_le_heights (List.mem_of_getElem? ha)
       simp only [GTy.height] at h1; omega
     | part _ hp ih =>

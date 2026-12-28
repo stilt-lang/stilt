@@ -6,52 +6,57 @@ import Stilt.Staging.Shapes
 A function that reflects on the parts of `T` reaches each type that `T` holds, at any depth, and
 each must have a shape (meta.types-without-shape). `walk` is the check of that paragraph: depth
 first in the order of meta.shapes, each type once, skipping a type that has an impl of a guard
-and what it holds, up to the first type without a shape.
+and what it holds, up to the first type that fails. It is written over any kind of type, from
+what gives a type's parts, or nothing for a type that fails.
 
 `walk_accepts` and `walk_rejects`: the check answers right. It accepts `T` only when every type
-that `T` holds has a shape or a guard's impl, and the type it rejects is one that `T` holds and
+that `T` holds has parts or a guard's impl, and the type it rejects is one that `T` holds and
 that has neither. `walk_ends`: it answers when `T` holds finitely many types.
 
-And it answers in no other case: `nested_never_ends` is a type that a program can declare,
-`type Nested<T> = | Flat(T) | Nest(Nested<List<T>>)`, on which "each type once" never ends,
-since each `Nested<List<…>>` holds one more. The paragraph gives no answer for such a type.
+A type that grows holds infinitely many. `nested_never_ends`: on `Nested<i64>`, with
+`type Nested<T> = | Flat(T) | Nest(Nested<List<T>>)`, "each type once" alone never ends, since each
+`Nested<List<…>>` holds one more. So the paragraph has a rule for such a type, and
+`Stilt.Staging.WalkEnds` proves that the walk then ends on every type.
 -/
 
 namespace Stilt.Staging
 
-variable {D : Decls} {guarded : Ty → Bool}
+/-! ## The walk -/
+
+section
+
+variable {α : Type} {parts : α → Option (List α)} {guarded : α → Bool}
 
 /-- `τ` holds `σ`, itself or through the parts of types that have no impl of a guard. -/
-inductive Reaches (D : Decls) (guarded : Ty → Bool) : Ty → Ty → Prop
-  | refl {τ} : Reaches D guarded τ τ
-  | step {τ ρ σ S} : guarded τ = false → τ.shape D = some S → ρ ∈ S.parts → Reaches D guarded ρ σ →
-      Reaches D guarded τ σ
+inductive Reaches (parts : α → Option (List α)) (guarded : α → Bool) : α → α → Prop
+  | refl {τ} : Reaches parts guarded τ τ
+  | step {τ ρ σ ps} : guarded τ = false → parts τ = some ps → ρ ∈ ps → Reaches parts guarded ρ σ →
+      Reaches parts guarded τ σ
 
-theorem Reaches.trans {τ ρ σ : Ty} (h : Reaches D guarded τ ρ) (h' : Reaches D guarded ρ σ) :
-    Reaches D guarded τ σ := by
+theorem Reaches.trans {τ ρ σ : α} (h : Reaches parts guarded τ ρ) (h' : Reaches parts guarded ρ σ) :
+    Reaches parts guarded τ σ := by
   induction h with
   | refl => exact h'
   | step hg hS hp _ ih => exact .step hg hS hp (ih h')
 
-/-- Every type that `τ` holds can be reflected on: it has an impl of a guard, or a shape. -/
-def Reflectable (D : Decls) (guarded : Ty → Bool) (τ : Ty) : Prop :=
-  ∀ σ, Reaches D guarded τ σ → guarded σ = true ∨ (σ.shape D).isSome = true
-
 /-- The walk, from the types still to visit and those visited: `none` when it has no fuel left,
-and otherwise the first type without a shape, if there is one. -/
-def walk (D : Decls) (guarded : Ty → Bool) : Nat → List Ty → List Ty → Option (Option Ty)
+and otherwise the first type that fails, if there is one. -/
+def walk [DecidableEq α] (parts : α → Option (List α)) (guarded : α → Bool) :
+    Nat → List α → List α → Option (Option α)
   | 0, _, _ => none
   | _ + 1, [], _ => some none
   | fuel + 1, τ :: todo, seen =>
-    if guarded τ = true ∨ τ ∈ seen then walk D guarded fuel todo seen
-    else match τ.shape D with
+    if guarded τ = true ∨ τ ∈ seen then walk parts guarded fuel todo seen
+    else match parts τ with
       | none => some (some τ)
-      | some S => walk D guarded fuel (S.parts ++ todo) (τ :: seen)
+      | some ps => walk parts guarded fuel (ps ++ todo) (τ :: seen)
 
-/-- **The type that the check rejects** is held, has no shape, and has no impl of a guard. -/
-theorem walk_rejects : ∀ {fuel : Nat} {todo seen : List Ty} {σ : Ty},
-    walk D guarded fuel todo seen = some (some σ) →
-    (∃ τ ∈ todo, Reaches D guarded τ σ) ∧ guarded σ = false ∧ σ.shape D = none
+variable [DecidableEq α]
+
+/-- **The type that the check rejects** is held, fails, and has no impl of a guard. -/
+theorem walk_rejects : ∀ {fuel : Nat} {todo seen : List α} {σ : α},
+    walk parts guarded fuel todo seen = some (some σ) →
+    (∃ τ ∈ todo, Reaches parts guarded τ σ) ∧ guarded σ = false ∧ parts σ = none
   | 0, _, _, _, h => by cases h
   | _ + 1, [], _, _, h => by cases h
   | fuel + 1, τ :: todo, seen, σ, h => by
@@ -73,11 +78,11 @@ theorem walk_rejects : ∀ {fuel : Nat} {todo seen : List Ty} {σ : Ty},
         · exact ⟨ρ, List.mem_cons_of_mem _ hρ, hr⟩
 
 /-- A walk that rejects nothing has gone over a finite set that holds what its types hold. -/
-theorem walk_closed : ∀ {fuel : Nat} {todo seen : List Ty}, walk D guarded fuel todo seen = some none →
-    (∀ σ ∈ seen, guarded σ = false → ∃ S, σ.shape D = some S ∧
-      ∀ ρ ∈ S.parts, guarded ρ = true ∨ ρ ∈ seen ∨ ρ ∈ todo) →
-    ∃ U : List Ty, (∀ τ ∈ todo, guarded τ = true ∨ τ ∈ U) ∧ (∀ τ ∈ seen, τ ∈ U) ∧
-      ∀ σ ∈ U, guarded σ = false → ∃ S, σ.shape D = some S ∧ ∀ ρ ∈ S.parts, guarded ρ = true ∨ ρ ∈ U
+theorem walk_closed : ∀ {fuel : Nat} {todo seen : List α}, walk parts guarded fuel todo seen = some none →
+    (∀ σ ∈ seen, guarded σ = false → ∃ S, parts σ = some S ∧
+      ∀ ρ ∈ S, guarded ρ = true ∨ ρ ∈ seen ∨ ρ ∈ todo) →
+    ∃ U : List α, (∀ τ ∈ todo, guarded τ = true ∨ τ ∈ U) ∧ (∀ τ ∈ seen, τ ∈ U) ∧
+      ∀ σ ∈ U, guarded σ = false → ∃ S, parts σ = some S ∧ ∀ ρ ∈ S, guarded ρ = true ∨ ρ ∈ U
   | 0, _, _, h, _ => by cases h
   | _ + 1, [], seen, _, hs => ⟨seen, by simp, fun _ h => h, fun σ hσ hg => by
       obtain ⟨S, hS, hp⟩ := hs σ hσ hg
@@ -120,15 +125,15 @@ theorem walk_closed : ∀ {fuel : Nat} {todo seen : List Ty}, walk D guarded fue
 
 /-- A finite set of types that holds each type which one of its types without a guard's impl has
 as a part, or whose part has such an impl. -/
-def FinitelyMany (D : Decls) (guarded : Ty → Bool) (τ : Ty) : Prop :=
-  ∃ U : List Ty, ∀ σ, Reaches D guarded τ σ → guarded σ = true ∨ σ ∈ U
+def FinitelyMany (parts : α → Option (List α)) (guarded : α → Bool) (τ : α) : Prop :=
+  ∃ U : List α, ∀ σ, Reaches parts guarded τ σ → guarded σ = true ∨ σ ∈ U
 
 /-- **The check accepts a type only when each type that it holds can be reflected on**, and then
 it holds finitely many. -/
-theorem walk_accepts {fuel : Nat} {τ : Ty} (h : walk D guarded fuel [τ] [] = some none) :
-    Reflectable D guarded τ ∧ FinitelyMany D guarded τ := by
+theorem walk_accepts {fuel : Nat} {τ : α} (h : walk parts guarded fuel [τ] [] = some none) :
+    (∀ σ, Reaches parts guarded τ σ → guarded σ = true ∨ (parts σ).isSome = true) ∧ FinitelyMany parts guarded τ := by
   obtain ⟨U, h₁, -, h₃⟩ := walk_closed h (by simp)
-  have hin : ∀ {ρ σ}, Reaches D guarded ρ σ → guarded ρ = true ∨ ρ ∈ U → guarded σ = true ∨ σ ∈ U := by
+  have hin : ∀ {ρ σ}, Reaches parts guarded ρ σ → guarded ρ = true ∨ ρ ∈ U → guarded σ = true ∨ σ ∈ U := by
     intro ρ σ hr
     induction hr with
     | refl => exact id
@@ -145,7 +150,7 @@ theorem walk_accepts {fuel : Nat} {τ : Ty} (h : walk D guarded fuel [τ] [] = s
     | true => exact .inl rfl
     | false => obtain ⟨S, hS, -⟩ := h₃ σ h hg; exact .inr (by rw [hS]; rfl)
 
-theorem fewer {U seen : List Ty} {ρ : Ty} (hρ : ρ ∈ U) (hs : ρ ∉ seen) :
+theorem fewer {U seen : List α} {ρ : α} (hρ : ρ ∈ U) (hs : ρ ∉ seen) :
     (U.filter (· ∉ ρ :: seen)).length < (U.filter (· ∉ seen)).length := by
   induction U with
   | nil => cases hρ
@@ -159,11 +164,11 @@ theorem fewer {U seen : List Ty} {ρ : Ty} (hρ : ρ ∈ U) (hs : ρ ∉ seen) :
       by_cases hm : σ ∈ seen <;> simp [hσ, hm] <;> simpa using this
 
 /-- **The check answers when a type holds finitely many types** (meta.types-without-shape). -/
-theorem walk_ends {τ : Ty} (h : FinitelyMany D guarded τ) :
-    ∃ fuel, (walk D guarded fuel [τ] []).isSome = true := by
+theorem walk_ends {τ : α} (h : FinitelyMany parts guarded τ) :
+    ∃ fuel, (walk parts guarded fuel [τ] []).isSome = true := by
   obtain ⟨U, hU⟩ := h
-  suffices hs : ∀ (n : Nat) (todo seen : List Ty), (U.filter (· ∉ seen)).length ≤ n →
-      (∀ ρ ∈ todo, Reaches D guarded τ ρ) → ∃ fuel, (walk D guarded fuel todo seen).isSome = true from
+  suffices hs : ∀ (n : Nat) (todo seen : List α), (U.filter (· ∉ seen)).length ≤ n →
+      (∀ ρ ∈ todo, Reaches parts guarded τ ρ) → ∃ fuel, (walk parts guarded fuel todo seen).isSome = true from
     hs _ [τ] [] (Nat.le_refl _) (by simpa using .refl)
   intro n
   induction n with
@@ -191,11 +196,11 @@ theorem walk_ends {τ : Ty} (h : FinitelyMany D guarded τ) :
         exact ⟨fuel + 1, by rw [walk, ite_eq_left hin]; exact h⟩
       · have hin' := hin
         rw [not_or, Bool.not_eq_true] at hin'
-        cases hS : ρ.shape D with
+        cases hS : parts ρ with
         | none => exact ⟨1, by rw [walk, ite_eq_right hin]; simp [hS]⟩
         | some S =>
           have hρ : ρ ∈ U := (hU ρ (hr ρ (by simp))).resolve_left (by simp [hin'.1])
-          obtain ⟨fuel, h⟩ := ihn (S.parts ++ todo) (ρ :: seen) (by
+          obtain ⟨fuel, h⟩ := ihn (S ++ todo) (ρ :: seen) (by
               have := fewer hρ hin'.2
               omega) fun σ hσ => by
             rcases List.mem_append.1 hσ with hσ | hσ
@@ -203,7 +208,29 @@ theorem walk_ends {τ : Ty} (h : FinitelyMany D guarded τ) :
             · exact hr σ (List.mem_cons_of_mem _ hσ)
           exact ⟨fuel + 1, by rw [walk, ite_eq_right hin]; simp only [hS]; exact h⟩
 
-/-! ## A type on which the walk never ends -/
+end
+
+/-! ## The types of the calculus -/
+
+/-- The parts of a type's shape, or nothing for a type without one. -/
+def _root_.Stilt.Decls.shapeParts (D : Decls) (τ : Ty) : Option (List Ty) := (τ.shape D).map Shape.parts
+
+variable {D : Decls} {guarded : Ty → Bool}
+
+theorem shapeParts_of {τ : Ty} {S : Shape} (h : τ.shape D = some S) : D.shapeParts τ = some S.parts := by
+  rw [Decls.shapeParts, h]; rfl
+
+/-- Every type that `τ` holds can be reflected on: it has an impl of a guard, or a shape. -/
+def Reflectable (D : Decls) (guarded : Ty → Bool) (τ : Ty) : Prop :=
+  ∀ σ, Reaches D.shapeParts guarded τ σ → guarded σ = true ∨ (σ.shape D).isSome = true
+
+/-- **The check accepts a type of the calculus only when each type that it holds can be reflected
+on** (meta.types-without-shape). -/
+theorem walk_reflectable {fuel : Nat} {τ : Ty} (h : walk D.shapeParts guarded fuel [τ] [] = some none) :
+    Reflectable D guarded τ := fun σ hσ =>
+  ((walk_accepts h).1 σ hσ).imp_right fun h => by simpa [Decls.shapeParts] using h
+
+/-! ## A type on which the walk never ends without the rule on types that grow -/
 
 /-- `type Nested<T> = | Flat(T) | Nest(Nested<List<T>>)`. -/
 def nestedDecl : VariantDecl where
@@ -224,10 +251,10 @@ theorem nested_shape (h : D.variant? "Nested" = some nestedDecl) (τ : Ty) :
   rfl
 
 theorem nested_reaches (h : D.variant? "Nested" = some nestedDecl) :
-    ∀ n, Reaches D (fun _ => false) (.variant "Nested" [.i64]) (.variant "Nested" [lists n])
+    ∀ n, Reaches D.shapeParts (fun _ => false) (.variant "Nested" [.i64]) (.variant "Nested" [lists n])
   | 0 => .refl
   | n + 1 => (nested_reaches h n).trans
-      (.step rfl (nested_shape h _) (by simp [Shape.parts, lists]) .refl)
+      (.step rfl (shapeParts_of (nested_shape h _)) (by simp [Shape.parts, lists]) .refl)
 
 theorem lists_inj : ∀ {m n : Nat}, lists m = lists n → m = n
   | 0, 0, _ => rfl
@@ -248,9 +275,9 @@ theorem length_le_of_nodup : ∀ {l U : List Ty}, l.Nodup → (∀ τ ∈ l, τ 
 
 /-- Every type that `Nested<i64>` holds has a shape. -/
 theorem nested_reflectable (h : D.variant? "Nested" = some nestedDecl) {σ : Ty}
-    (hr : Reaches D (fun _ => false) (.variant "Nested" [.i64]) σ) :
+    (hr : Reaches D.shapeParts (fun _ => false) (.variant "Nested" [.i64]) σ) :
     (∃ n, σ = lists n) ∨ ∃ n, σ = .variant "Nested" [lists n] := by
-  suffices hs : ∀ {τ σ : Ty}, Reaches D (fun _ => false) τ σ →
+  suffices hs : ∀ {τ σ : Ty}, Reaches D.shapeParts (fun _ => false) τ σ →
       ((∃ n, τ = lists n) ∨ ∃ n, τ = .variant "Nested" [lists n]) →
       (∃ n, σ = lists n) ∨ ∃ n, σ = .variant "Nested" [lists n] from hs hr (.inr ⟨0, rfl⟩)
   intro τ σ hr
@@ -261,7 +288,7 @@ theorem nested_reflectable (h : D.variant? "Nested" = some nestedDecl) {σ : Ty}
     · cases n with
       | zero => cases hS; cases hp
       | succ n => cases hS; exact ih (.inl ⟨n, by simpa [Shape.parts] using hp⟩)
-    · rw [nested_shape h] at hS
+    · rw [shapeParts_of (nested_shape h _)] at hS
       cases hS
       simp only [Shape.parts, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.cons_append,
         List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hp
@@ -269,11 +296,11 @@ theorem nested_reflectable (h : D.variant? "Nested" = some nestedDecl) {σ : Ty}
       · exact ih (.inl ⟨n, rfl⟩)
       · exact ih (.inr ⟨n + 1, rfl⟩)
 
-/-- **The walk of meta.types-without-shape never ends on `Nested<i64>`**: each type that it holds
-has a shape, and it holds infinitely many. -/
+/-- **Without the rule on types that grow, the walk of meta.types-without-shape never ends on
+`Nested<i64>`**: each type that it holds has a case in meta.shapes, and it holds infinitely many. -/
 theorem nested_never_ends (h : D.variant? "Nested" = some nestedDecl) (fuel : Nat) :
-    walk D (fun _ => false) fuel [.variant "Nested" [.i64]] [] = none := by
-  cases hw : walk D (fun _ => false) fuel [.variant "Nested" [.i64]] [] with
+    walk D.shapeParts (fun _ => false) fuel [.variant "Nested" [.i64]] [] = none := by
+  cases hw : walk D.shapeParts (fun _ => false) fuel [.variant "Nested" [.i64]] [] with
   | none => rfl
   | some r =>
     exfalso
@@ -284,7 +311,7 @@ theorem nested_never_ends (h : D.variant? "Nested" = some nestedDecl) (fuel : Na
       subst hτ
       rcases nested_reflectable h hr with ⟨n, rfl⟩ | ⟨n, rfl⟩
       · cases n <;> cases hS
-      · rw [nested_shape h] at hS; cases hS
+      · rw [shapeParts_of (nested_shape h _)] at hS; cases hS
     | none =>
       obtain ⟨-, U, hU⟩ := walk_accepts hw
       have hin : ∀ n, Ty.variant "Nested" [lists n] ∈ U := fun n =>

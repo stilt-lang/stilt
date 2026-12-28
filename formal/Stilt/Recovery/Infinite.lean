@@ -1,20 +1,11 @@
 import Stilt.Recovery.Bounded
 
 /-!
-# Types that hold infinitely many types, and one that the growth test refuses for nothing
+# Types that hold infinitely many types
 
 `infinite_of_growth` proves the other half of tests.growth-test for edges between types that are
-held: a cycle of them with a growing edge gives types without end. An edge of the test is
-between types that are written, and `phantom_refused` shows that this makes a difference. In
-
-```stilt
-type Ph<T> = | U
-type D<T> = | S | M(Ph<D<List<T>>>)
-```
-
-`D<i64>` holds two types, itself and `Ph<D<List<i64>>>`, since `Ph` holds none of its argument.
-The test finds a growing edge from `D.T` to `D.T`, and refuses the type. Both implementations
-do: `|d: D<i64>|` in a property is E0333.
+held: a cycle of them with a growing edge gives types without end. `Stilt.Recovery.Exact` proves
+that each edge of the test is one, since an edge is of a type that a field holds as it is written.
 -/
 
 namespace Stilt.Recovery.Growth
@@ -106,37 +97,5 @@ theorem grow_infinite : ¬∃ l : List GTy, ∀ σ, Holds grow (.app 0 [.scalar]
     .arg List.mem_cons_self .self, by simp, fun args _ => ?_⟩) (args := [.scalar]) rfl (by decide)
     .self
   exact .part .self (.field (fs := [.app 0 [.app 1 [.param 0]]]) rfl List.mem_cons_self)
-
-/-- `type Ph<T> = | U` and `type D<T> = | S | M(Ph<D<List<T>>>)`, with `Ph` as the head 0, `D` as 1
-and `List` as 2. -/
-def phantom : Heads where
-  count := 3
-  arity _ := 1
-  fields h :=
-    if h = 0 then some [] else if h = 1 then some [.app 0 [.app 1 [.app 2 [.param 0]]]] else none
-
-/-- **The growth test refuses a type that holds two types**: "exactly when" in
-tests.growth-test is true in one direction only, for the graph of the types that are written. -/
-theorem phantom_refused : GrowingCycle phantom ∧
-    ∀ σ, Holds phantom (.app 1 [.scalar]) σ →
-      σ = .app 1 [.scalar] ∨ σ = .app 0 [.app 1 [.app 2 [.scalar]]] := by
-  constructor
-  · exact ⟨(1, 0), .edge (.grows (d := 1) (by decide) rfl List.mem_cons_self
-      (.arg List.mem_cons_self .self) rfl (.arg List.mem_cons_self .self))⟩
-  · intro σ h
-    induction h with
-    | self => exact .inl rfl
-    | part _ hp ih =>
-      rcases ih with rfl | rfl
-      · cases hp with
-        | arg h _ => simp [phantom] at h
-        | field h hf =>
-          simp only [phantom] at h
-          cases h
-          rw [List.mem_singleton.1 hf]
-          exact .inr rfl
-      · cases hp with
-        | arg h _ => simp [phantom] at h
-        | field h hf => simp only [phantom] at h; cases h; cases hf
 
 end Stilt.Recovery.Growth

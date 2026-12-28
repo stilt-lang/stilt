@@ -9,7 +9,8 @@ Three facts hold of every order. Expansion ends, after a number of steps that th
 tokens bounds (`steps_bounded`). Two orders that finish give the same code (`finish_unique`).
 And when one finishes, none fails (`finish_or_fail`). Which of the two limits a use breaks first
 does depend on the order: `code_depends_on_order`, in `Stilt.Staging.Order`, gives a use that is
-E0224 in one order and E0231 in another.
+E0224 in one order and E0231 in another. So macros.expansion-size fixes the order, and there each
+use has one answer (`source_answers`, `source_error_unique`).
 
 What a macro is stays a parameter, `Macros`: what a use expands to, as a function of the use. A
 use that no arm matches, or whose macro fails, stands as one token.

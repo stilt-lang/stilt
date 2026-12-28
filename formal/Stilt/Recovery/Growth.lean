@@ -4,15 +4,15 @@
 The test of tests.growth-test, on types with one form: a head applied to arguments. The heads
 of tuples, lists and maps hold their arguments; a declared type holds the types of its fields
 and payloads at its arguments. The graph has a node for each parameter of each head, and an edge
-from `D.i` to `E.j` for each `E<…>` written in the fields of `D` whose argument `j` mentions the
-parameter `i`; it grows when the argument is more than the parameter.
+from `D.i` to `E.j` for each `E<…>` that a field of `D` holds as it is written (`Within`) and
+whose argument `j` mentions the parameter `i`; it grows when the argument is more than the
+parameter. A field holds what stands in an argument only where the declaration that takes the
+argument holds its parameter: `Ph<D<List<T>>>` holds no `D<…>` when `Ph` is `type Ph<T> = | U`.
 
-`finite_of_no_growing_cycle` proves half of the test: without a cycle that has a growing edge, a
-type holds finitely many types, so a type that the test accepts is one that the rule wants. The
-other half is false of this graph, which is the one that both implementations build: `phantom`
-is a type that holds two types, and has a growing cycle, because a parameter that no field uses
-is given a growing argument. `infinite_of_growth` proves the other half when each edge is one of
-types that are held, and not only written.
+`finite_of_no_growing_cycle` (`Stilt.Recovery.Bounded`) proves half of the test: without a cycle
+that has a growing edge, a type holds finitely many types. `finite_iff_none_grows`
+(`Stilt.Recovery.Exact`) proves the test, for each type: it holds finitely many types exactly
+when none of them is of a declaration on such a cycle.
 -/
 
 namespace Stilt.Recovery.Growth
@@ -64,6 +64,21 @@ inductive Occurs (σ : GTy) : GTy → Prop
   | self : Occurs σ σ
   | arg {h as a} : a ∈ as → Occurs σ a → Occurs σ (.app h as)
 
+/-- `Within H σ τ`: the type `τ` holds `σ` as it is written: itself, in an argument of a tuple, a
+list or a map, or in an argument for a parameter that a declaration holds, which is one that a
+field of it holds (tests.growth-test). -/
+inductive Within (H : Heads) : GTy → GTy → Prop
+  | self {τ} : Within H τ τ
+  | arg {σ h as a} : H.fields h = none → a ∈ as → Within H σ a → Within H σ (.app h as)
+  | given {σ h fs f j as a} : H.fields h = some fs → f ∈ fs → Within H (.param j) f →
+      as[j]? = some a → Within H σ a → Within H σ (.app h as)
+
+theorem Within.occurs {H : Heads} {σ τ : GTy} (h : Within H σ τ) : Occurs σ τ := by
+  induction h with
+  | self => exact .self
+  | arg _ ha _ ih => exact .arg ha ih
+  | given _ _ _ ha _ _ ih => exact .arg (List.mem_of_getElem? ha) ih
+
 /-- A type written with the heads there are, each with its number of arguments, and the first `n`
 parameters. -/
 inductive Fine (H : Heads) (n : Nat) : GTy → Prop
@@ -94,10 +109,10 @@ abbrev Node := Nat × Nat
 (tests.growth-test). -/
 inductive Edge (H : Heads) : Bool → Node → Node → Prop
   | same {d fs f e as i j} :
-      d < H.count → H.fields d = some fs → f ∈ fs → Occurs (.app e as) f → as[j]? = some (.param i) →
+      d < H.count → H.fields d = some fs → f ∈ fs → Within H (.app e as) f → as[j]? = some (.param i) →
       Edge H false (d, i) (e, j)
   | grows {d fs f e as i j h bs} :
-      d < H.count → H.fields d = some fs → f ∈ fs → Occurs (.app e as) f →
+      d < H.count → H.fields d = some fs → f ∈ fs → Within H (.app e as) f →
       as[j]? = some (.app h bs) → Occurs (.param i) (.app h bs) → Edge H true (d, i) (e, j)
 
 /-- A path of the graph: whether it has a growing edge, and its ends. -/
@@ -181,40 +196,60 @@ theorem heights_subst {args : List GTy} {n : Nat} : ∀ {as : List GTy},
 
 end
 
-/-- What is written in a type at arguments is written in the type, or in an argument. -/
-theorem occurs_subst {args : List GTy} {σ τ : GTy} (h : Occurs σ (τ.subst args)) :
-    (∃ ρ, Occurs ρ τ ∧ (∀ i, ρ ≠ .param i) ∧ σ = ρ.subst args) ∨
-      (∃ (i : Nat) (a : GTy), args[i]? = some a ∧ Occurs σ a) ∨ ∃ i, σ = .param i := by
+/-- What a type at arguments holds as it is written, the type holds, or an argument for a parameter
+that the type holds. -/
+theorem within_subst {H : Heads} {args : List GTy} {σ τ : GTy} (h : Within H σ (τ.subst args)) :
+    (∃ ρ, Within H ρ τ ∧ (∀ i, ρ ≠ .param i) ∧ σ = ρ.subst args) ∨
+      (∃ (i : Nat) (a : GTy), Within H (.param i) τ ∧ args[i]? = some a ∧ Within H σ a) ∨
+        ∃ i, σ = .param i := by
   generalize hu : τ.subst args = u at h
+  -- A parameter of the type stands for an argument, which holds what `u` does.
+  have param : ∀ {σ u : GTy} {i : Nat}, Within H σ u → (GTy.param i).subst args = u →
+      (∃ (k : Nat) (a : GTy), Within H (.param k) (.param i) ∧ args[k]? = some a ∧ Within H σ a) ∨
+        ∃ k, σ = .param k := by
+    intro σ u i h hu
+    simp only [GTy.subst] at hu
+    cases hi : args[i]? with
+    | none =>
+      rw [hi] at hu
+      simp only [Option.getD_none] at hu
+      subst hu
+      cases h with | self => exact .inr ⟨i, rfl⟩
+    | some a =>
+      rw [hi] at hu
+      simp only [Option.getD_some] at hu
+      subst hu
+      exact .inl ⟨i, _, .self, hi, h⟩
   induction h generalizing τ with
   | self =>
     cases τ with
     | scalar => exact .inl ⟨.scalar, .self, by simp, hu.symm⟩
-    | param i =>
-      simp only [GTy.subst] at hu
-      cases ha : args[i]? with
-      | none => rw [ha] at hu; exact .inr (.inr ⟨i, hu.symm⟩)
-      | some a => rw [ha] at hu; subst hu; exact .inr (.inl ⟨i, _, ha, .self⟩)
+    | param i => exact .inr (param .self hu)
     | app h as => exact .inl ⟨_, .self, by simp, hu.symm⟩
-  | @arg h as a ha ho ih =>
+  | @arg σ h as a hn ha ho ih =>
     cases τ with
     | scalar => cases hu
-    | param i =>
-      simp only [GTy.subst] at hu
-      cases hi : args[i]? with
-      | none => rw [hi] at hu; cases hu
-      | some b =>
-        rw [hi] at hu
-        simp only [Option.getD_some] at hu
-        subst hu
-        exact .inr (.inl ⟨i, _, hi, .arg ha ho⟩)
+    | param i => exact .inr (param (.arg hn ha ho) hu)
     | app h' as' =>
       simp only [GTy.subst, GTy.app.injEq] at hu
       obtain ⟨rfl, rfl⟩ := hu
       obtain ⟨b, hb, rfl⟩ := mem_substAll ha
-      rcases ih rfl with ⟨ρ, h1, h2, h3⟩ | h | h
-      · exact .inl ⟨ρ, .arg hb h1, h2, h3⟩
-      · exact .inr (.inl h)
+      rcases ih rfl with ⟨ρ, h1, h2, h3⟩ | ⟨i, x, h1, h2, h3⟩ | h
+      · exact .inl ⟨ρ, .arg hn hb h1, h2, h3⟩
+      · exact .inr (.inl ⟨i, x, .arg hn hb h1, h2, h3⟩)
+      · exact .inr (.inr h)
+  | @given σ h fs f j as a hfs hf hj ha ho _ ih =>
+    cases τ with
+    | scalar => cases hu
+    | param i => exact .inr (param (.given hfs hf hj ha ho) hu)
+    | app h' as' =>
+      simp only [GTy.subst, GTy.app.injEq] at hu
+      obtain ⟨rfl, rfl⟩ := hu
+      rw [substAll_getElem?] at ha
+      obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.1 ha
+      rcases ih rfl with ⟨ρ, h1, h2, h3⟩ | ⟨i, x, h1, h2, h3⟩ | h
+      · exact .inl ⟨ρ, .given hfs hf hj hb h1, h2, h3⟩
+      · exact .inr (.inl ⟨i, x, .given hfs hf hj hb h1, h2, h3⟩)
       · exact .inr (.inr h)
 
 end Stilt.Recovery.Growth

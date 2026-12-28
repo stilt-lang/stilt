@@ -9,7 +9,7 @@ import Stilt.Recovery.Reached
 import Stilt.Recovery.Generated
 import Stilt.Recovery.Depth
 import Stilt.Recovery.Chains
-import Stilt.Recovery.Infinite
+import Stilt.Recovery.Exact
 import Stilt.Recovery.EditExamples
 import Stilt.Recovery.Canonical
 import Stilt.Recovery.Session

@@ -32,17 +32,17 @@ private def decls : Decls where
 
 private def noGuard : Ty → Bool := fun _ => false
 
-example : walk decls noGuard 10 [.list (.record "Point" [])] [] = some none := by decide +kernel
+example : walk decls.shapeParts noGuard 10 [.list (.record "Point" [])] [] = some none := by decide +kernel
 
 /-- The type that the message of E0350 names is the function's. -/
-example : walk decls noGuard 10 [.list (.record "Button" [])] [] = some (some (.fn [] .unit Row.pure)) := by
+example : walk decls.shapeParts noGuard 10 [.list (.record "Button" [])] [] = some (some (.fn [] .unit Row.pure)) := by
   decide +kernel
 
 /-- With an impl of the guard, `Button` and what it holds are skipped. -/
-example : walk decls (· == .record "Button" []) 10 [.list (.record "Button" [])] [] = some none := by
+example : walk decls.shapeParts (· == .record "Button" []) 10 [.list (.record "Button" [])] [] = some none := by
   decide +kernel
 
-example : walk decls noGuard 10 [.variant "Tree" []] [] = some none := by decide +kernel
+example : walk decls.shapeParts noGuard 10 [.variant "Tree" []] [] = some none := by decide +kernel
 
 /-- `View`, `Shared` and a type parameter have no shape. -/
 example : (Ty.view .str).shape decls = none ∧ (Ty.shared .i64).shape decls = none ∧
