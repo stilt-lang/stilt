@@ -9,8 +9,8 @@ program finds the kind of the panic and its place there, so this file proves tha
 
 - a panic's message is quoted (program.panic-detail), so its detail is one line whatever the
   message holds (`quoted_line`);
-- so the report is the last two lines of stderr (`last_two`), when what the program wrote there
-  ended its line. It isn't otherwise (`unfinished`), and the Reference says that it always is;
+- so the report is the last two lines of stderr (`last_two`), since it starts on a line of its own
+  where the program left one open (`needs_newline`);
 - the two lines give back the kind, the detail, the path, the line and the column
   (`read_back`), whatever the path holds but a newline.
 -/
@@ -134,29 +134,48 @@ theorem second_line {p : Panic} (ok : p.Ok) : '\n' ∉ p.second := by
   simp only [Panic.second, List.mem_append, List.mem_cons, not_or]
   exact ⟨by decide, ok.path, by decide, (digits_chars _).2, by decide, (digits_chars _).2⟩
 
-/-- The report is the last two lines of stderr, after `before`, when the last thing that the
-program wrote there ended its line (program.panic-report).
+/-- Whether what the program wrote to stderr leaves a line open. -/
+def leavesOpen (before : List Char) : Bool :=
+  match before.getLast? with
+  | none => false
+  | some c => c != '\n'
 
-Missing from program.panic-report: the exit status, and what stderr holds when the program left
-a line unfinished, where the paragraph is wrong (`unfinished`). -/
-theorem last_two {p : Panic} (ok : p.Ok) {before : List Char}
-    (h : before = [] ∨ ∃ b, before = b ++ ['\n']) :
-    ∃ l, lines (before ++ p.text) = l ++ [p.first, p.second, []] := by
-  have report : lines p.text = [p.first, p.second, []] := by
+/-- What a panic writes after `before`: the two lines, on lines of their own. -/
+def Panic.report (p : Panic) (before : List Char) : List Char :=
+  if leavesOpen before then '\n' :: p.text else p.text
+
+/-- The report is the last two lines of stderr, whatever the program wrote there before it
+(program.panic-report).
+
+Missing from program.panic-report: the exit status, and what C code or another process writes to
+the same stream. -/
+theorem last_two {p : Panic} (ok : p.Ok) (before : List Char) :
+    ∃ l, lines (before ++ p.report before) = l ++ [p.first, p.second, []] := by
+  have two : lines p.text = [p.first, p.second, []] := by
     rw [Panic.text, lines_append, lines_append, lines_one (first_line ok),
       lines_one (second_line ok)]
     rfl
-  rcases h with rfl | ⟨b, rfl⟩
-  · exact ⟨[], by simpa using report⟩
-  · refine ⟨lines b, ?_⟩
-    rw [List.append_assoc, List.singleton_append, lines_append, report]
+  rcases List.eq_nil_or_concat before with rfl | ⟨b, c, rfl⟩
+  · exact ⟨[], by simpa [Panic.report, leavesOpen] using two⟩
+  · rw [List.concat_eq_append]
+    by_cases hc : c = '\n'
+    · subst hc
+      have ended : p.report (b ++ ['\n']) = p.text := by simp [Panic.report, leavesOpen]
+      exact ⟨lines b, by
+        rw [ended, List.append_assoc, List.singleton_append, lines_append, two]⟩
+    · have left : p.report (b ++ [c]) = '\n' :: p.text := by simp [Panic.report, leavesOpen, hc]
+      exact ⟨lines (b ++ [c]), by rw [left, lines_append, two]⟩
 
-/-- After `io.ewrite("x")` and `panic("")`, the line before the last is `xpanic: explicit: ""`,
-so no line of stderr starts with `panic:`. Both implementations write it so. -/
-theorem unfinished :
+/-- The newline is needed: after `io.ewrite("x")`, the two lines alone would make the line before
+the last `xpanic: explicit: ""`, and no line of stderr would start with `panic:`. A newline before
+every report would do too, and leave an empty line after a text that ended its own. -/
+theorem needs_newline :
     let p : Panic := ⟨"explicit".toList, (quoted "").toList, "main.lt".toList, 3, 3⟩
     lines ("x".toList ++ p.text) =
-      ["xpanic: explicit: \"\"".toList, "  at main.lt:3:3".toList, []] := by decide +kernel
+        ["xpanic: explicit: \"\"".toList, "  at main.lt:3:3".toList, []] ∧
+      lines ("x".toList ++ p.report "x".toList) = ["x".toList, p.first, p.second, []] ∧
+      lines ("x\n".toList ++ p.report "x\n".toList) = ["x".toList, p.first, p.second, []] := by
+  decide +kernel
 
 /-! ## Reading it back -/
 

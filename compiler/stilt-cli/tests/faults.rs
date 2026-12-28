@@ -10,21 +10,22 @@ use std::process::{Command, Output};
 mod common;
 
 /// A handler's body that resumes, so that it runs on a stack of its own, then calls itself
-/// without end.
-const DEEP: &str = "effect Ask {\n  fn ask() -> i64\n}\n\n\
+/// without end, once the program left a line open on standard error.
+const DEEP: &str = "use std.io\n\neffect Ask {\n  fn ask() -> i64\n}\n\n\
                     fn deep(n: i64) -> i64 { if n == 0 { 0 } else { 1 + deep(n + 1) } }\n\n\
                     fn asked() -> i64 {\n  let h = handler Ask -> i64 {\n    \
                     fn ask() -> i64 {\n      let r = resume(1)\n      r + deep(1)\n    }\n  }\n  \
                     with h { Ask.ask() + 1 }\n}\n\n\
-                    fn main() / io {\n  print(\"before\")\n  print(\"{asked()}\")\n}\n\n\
-                    test \"asks\" { assert asked() == 2 }\n";
+                    fn main() / io {\n  print(\"before\")\n  io.ewrite(\"half\")\n  \
+                    print(\"{asked()}\")\n}\n\n\
+                    test \"asks\" {\n  io.write(\"half\")\n  assert asked() == 2\n}\n";
 
-/// Checks that a stack overflow ended `ran`.
+/// Checks that a stack overflow ended `ran`, with its report on a line of its own.
 fn overflowed(how: &str, ran: &Output) {
     assert_eq!(ran.status.code(), Some(134), "{how}: {ran:?}");
     let stderr = common::stderr(ran);
     assert!(
-        stderr.ends_with("fatal: stack overflow\n"),
+        stderr.ends_with("half\nfatal: stack overflow\n"),
         "{how}: {stderr}"
     );
 }

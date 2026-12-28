@@ -125,7 +125,7 @@ let test json std path =
   match verdicts with
   | Error reason ->
       (* program.exit-statuses *)
-      prerr_endline ("fatal: " ^ reason);
+      Stilt.Error_stream.report ("fatal: " ^ reason ^ "\n");
       134
   | Ok verdicts ->
       let line (v : Stilt.Eval.verdict) =

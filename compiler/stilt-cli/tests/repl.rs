@@ -249,11 +249,12 @@ fn inputs_it_refuses() {
     assert_eq!(s.end(), 0);
 }
 
-/// repl.running-inputs: a raise or a panic ends only its input, which binds nothing; a panic in the
-/// program's code keeps its place; `exit` ends the session with its status.
+/// repl.running-inputs: a raise or a panic ends only its input, which binds nothing, and is
+/// reported on a line of its own; a panic in the program's code keeps its place; `exit` ends the
+/// session with its status.
 #[test]
 fn raises_and_panics_end_only_their_input() {
-    let main = "fn check(n: i64) -> i64 / raise<str> {\n  if n < 0 { raise \"negative\" }\n  n\n}\n\nfn main() {}\n";
+    let main = "use std.io\n\nfn check(n: i64) -> i64 / raise<str> {\n  if n < 0 { raise \"negative\" }\n  n\n}\n\nfn main() {}\n";
     let mut s = Session::start("ended", &[("main.lt", main), ("orders.lt", ORDERS)]);
     s.reports("try check(-1)", "error: negative\n");
     s.answers("try check(4)", "4: i64");
@@ -263,6 +264,10 @@ fn raises_and_panics_end_only_their_input() {
     s.reports("let n = try check(-2)", "error: negative\n");
     s.reports("let n: i64 = [][0]", "panic: bounds:");
     s.answers("n + 1", "6: i64");
+    s.reports(
+        "{ io.ewrite(\"half\"); try check(-3) }",
+        "half\nerror: negative\n",
+    );
     s.input(":module orders");
     s.reports("first([])", "  at orders.lt:8:3\n");
     s.input("exit(3)");

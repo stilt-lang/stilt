@@ -95,6 +95,7 @@ conformance/process/children.lt
 conformance/process/errors.lt
 conformance/process/output.lt
 conformance/process/status.lt
+conformance/program/check_error_after_an_open_line.lt
 conformance/program/empty_panic.lt
 conformance/program/error_in_constant.lt
 conformance/program/error_in_main.lt
@@ -109,6 +110,8 @@ conformance/program/flush_with_errors.lt
 conformance/program/limit_error_in_a_body.lt
 conformance/program/missing_method_reached.lt
 conformance/program/package
+conformance/program/panic_after_an_ended_line.lt
+conformance/program/panic_after_an_open_line.lt
 conformance/program/panic_in_operator.lt
 conformance/program/panic_in_std.lt
 conformance/program/panic_location_columns.lt

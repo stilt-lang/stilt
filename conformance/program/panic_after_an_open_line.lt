@@ -1,0 +1,17 @@
+//~ rule: program.panic-report, program.panic-detail
+//~ stderr:
+//~ | first
+//~ | second
+//~ | panic: explicit: "boom\nagain"
+//~ |   at panic_after_an_open_line.lt:16:3
+//~ panic: explicit
+//~ panic-at: panic_after_an_open_line.lt:16:3
+
+// The report starts on a line of its own after text that leaves one open.
+
+use std.io
+
+fn main() / io {
+  io.ewrite("first\nsecond")
+  panic("boom\nagain")
+}

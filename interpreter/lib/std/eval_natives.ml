@@ -24,11 +24,10 @@ let native_function t home name args =
       output_string t.out (str 0);
       output_char t.out '\n';
       flush t.out;
+      Error_stream.wrote t.out "\n";
       unit
   | "std.prelude", "eprint" ->
-      prerr_string (str 0);
-      prerr_char '\n';
-      flush stderr;
+      Error_stream.write (str 0 ^ "\n");
       unit
   | "std.prelude", "panic" ->
       Fault.panic "explicit" "%s" (Strings.quote (str 0))

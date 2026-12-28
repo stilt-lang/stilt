@@ -219,6 +219,7 @@ pub(crate) fn run_main(entry: Entry, check_leaks: bool) -> i32 {
         let message = unsafe { text::bytes(&ended.value) };
         let mut line = b"error: ".to_vec();
         line.extend_from_slice(message);
+        io::end_line();
         io::eprint(&line);
         // SAFETY: as above, the string is owned here.
         unsafe { object::drop(ended.value) };
@@ -280,6 +281,7 @@ pub(crate) fn fatal(reason: &str) -> ! {
     crate::workers::end(|| crate::workers::Ending::Fatal(reason.to_owned()));
     crate::tasks::turn();
     io::flush();
+    io::end_line();
     let _ = writeln!(std::io::stderr(), "fatal: {reason}");
     if TESTING.load(Ordering::Relaxed) {
         exit_process(134);

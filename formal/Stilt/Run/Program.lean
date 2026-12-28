@@ -147,16 +147,21 @@ which the model can't tell (program.exit-statuses). -/
 def panicReport (k : PanicKind) : String :=
   s!"panic: {k.name}: the model keeps no message\n  at no place: the model has no source locations\n"
 
+/-- `report` after what the run wrote to standard error, on a line of its own
+(program.panic-report and program.exit-statuses). -/
+def onItsLine (err report : String) : String :=
+  if err.isEmpty || err.endsWith "\n" then err ++ report else err ++ "\n" ++ report
+
 /-- What a run shows: the output and standard error of the world it ends in, and for a
 raise that escapes `main` and a panic, their report after them, with status 1 and 101
 (program.exit-statuses). -/
 def shown {σ : Type} : Outcome (σ × World) Value → Except Problem Shown
   | .done _ s => pure ⟨s.2.out, s.2.err, 0⟩
   | .raised e s => match shownError e with
-    | some m => pure ⟨s.2.out, s.2.err ++ s!"error: {m}\n", 1⟩
+    | some m => pure ⟨s.2.out, onItsLine s.2.err s!"error: {m}\n", 1⟩
     | none => throw (.declines "a raise escaped main with a value whose `Show` the model lacks")
   | .jumped _ _ => throw (.fails "a `break`, `continue` or `return` escaped main's body")
-  | .panicked k s => pure ⟨s.2.out, s.2.err ++ panicReport k, 101⟩
+  | .panicked k s => pure ⟨s.2.out, onItsLine s.2.err (panicReport k), 101⟩
   | .performed .. => throw (.fails "a performance escaped main")
   | .outOfFuel => throw (.declines "a run nested deeper than the model's fuel")
   | .stuck => throw (.fails "the run got stuck")

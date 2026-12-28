@@ -88,8 +88,8 @@ fn place(loc: u64) -> Option<(String, u64, u64)> {
 }
 
 /// Ends the program with a panic of kind `kind` at `loc` (program.panic-report): writes what it
-/// printed, then the report, and ends with status 101. A task panics in its turn, where the
-/// sequential run does, and never in code that the sequential run doesn't reach
+/// printed, then the report, on lines of its own, and ends with status 101. A task panics in its
+/// turn, where the sequential run does, and never in code that the sequential run doesn't reach
 /// (tasks.same-output-under-every-handler).
 pub(crate) fn panic(loc: u64, kind: u64, detail: &str) -> ! {
     // The report may allocate wherever the panic is.
@@ -114,6 +114,7 @@ pub(crate) fn panic(loc: u64, kind: u64, detail: &str) -> ! {
         };
         let report = format!("panic: {}: {detail}\n{at}", KINDS[index]);
         if !crate::watch::test_panic(&report) {
+            io::end_line();
             let _ = std::io::stderr().write_all(report.as_bytes());
         }
     }

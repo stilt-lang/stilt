@@ -134,6 +134,7 @@ extern "C" fn on_fault(
     if overflow(address) {
         // A task's report waits for its turn, as a panic does.
         crate::tasks::fault_turn();
+        end_line();
         write(b"fatal: stack overflow\n");
         // SAFETY: `_exit` is async-signal-safe, and `status` loads an atomic.
         unsafe { libc::_exit(crate::entry::status(134)) };
@@ -178,7 +179,15 @@ fn report(name: &str, address: usize, code: libc::c_int) {
         }
     }
     line.push(b"\n");
+    end_line();
     write(line.written());
+}
+
+/// Ends the line that the program left open on standard error, if it did.
+fn end_line() {
+    if crate::io::take_open_line() {
+        write(b"\n");
+    }
 }
 
 /// A line made without allocating, which drops what it has no room for.

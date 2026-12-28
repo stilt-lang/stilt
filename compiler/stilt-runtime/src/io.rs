@@ -5,7 +5,8 @@
 //! writes after its last newline waits for the next newline, for `io.flush()`, for a read of
 //! standard input or for the program's end, however it ends but by an abort
 //! (program.output-flushing). Text that fills [`HELD`] without a newline is written out, so the
-//! wait holds no more. Standard error is written at once.
+//! wait holds no more. Standard error is written at once, and a report of how the program ends
+//! starts on a line of its own there ([`end_line`]).
 //!
 //! Under `task.threads()` a write of a task that isn't at the front of the run's order waits in
 //! its segment (`crate::tasks`), which passes it on here, in that order, as [`emit`].
@@ -70,6 +71,32 @@ fn ended_if(closed: bool) {
     }
 }
 
+/// Whether what the program wrote last to standard error leaves a line open there. What C code or
+/// another process writes to it isn't seen.
+static LINE_OPEN: AtomicBool = AtomicBool::new(false);
+
+/// Writes `bytes` of the program to standard error, at once.
+fn error_now(bytes: &[u8]) {
+    let _ = std::io::stderr().write_all(bytes);
+    if let Some(&last) = bytes.last() {
+        LINE_OPEN.store(last != b'\n', Ordering::Relaxed);
+    }
+}
+
+/// Whether the program left a line of standard error open, which the caller ends. It loads and
+/// stores an atomic alone, as a signal's handler may.
+pub(crate) fn take_open_line() -> bool {
+    LINE_OPEN.swap(false, Ordering::Relaxed)
+}
+
+/// Ends the line that the program left open on standard error, if it did, so that a report of how
+/// it ends starts on a line of its own (program.panic-report).
+pub(crate) fn end_line() {
+    if take_open_line() {
+        let _ = std::io::stderr().write_all(b"\n");
+    }
+}
+
 /// What a write does, which a task's segment keeps until it goes out.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Kind {
@@ -86,9 +113,7 @@ pub(crate) fn emit(kind: Kind, bytes: &[u8]) {
         Kind::Print => print_now(bytes),
         Kind::Write => write_now(bytes),
         Kind::Eprint => eprint_now(bytes),
-        Kind::Ewrite => {
-            let _ = std::io::stderr().write_all(bytes);
-        }
+        Kind::Ewrite => error_now(bytes),
         Kind::Flush => flush_now(),
     }
 }
@@ -142,8 +167,7 @@ fn print_now(bytes: &[u8]) {
 
 fn write_now(bytes: &[u8]) {
     if PRINT_TO_STDERR.load(Ordering::Relaxed) {
-        let _ = std::io::stderr().write_all(bytes);
-        return;
+        return error_now(bytes);
     }
     let closed = {
         let mut pending = pending();
@@ -163,7 +187,7 @@ fn eprint_now(bytes: &[u8]) {
     let mut line = Vec::with_capacity(bytes.len() + 1);
     line.extend_from_slice(bytes);
     line.push(b'\n');
-    let _ = std::io::stderr().write_all(&line);
+    error_now(&line);
 }
 
 fn flush_now() {

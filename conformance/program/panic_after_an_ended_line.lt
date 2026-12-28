@@ -1,0 +1,20 @@
+//~ rule: program.panic-report
+//~ stderr:
+//~ | first
+//~ | second
+//~ | panic: explicit: "boom"
+//~ |   at panic_after_an_ended_line.lt:19:3
+//~ panic: explicit
+//~ panic-at: panic_after_an_ended_line.lt:19:3
+
+// No empty line comes before the report where the program ended its last line, whether `eprint`
+// or `io.ewrite` did, and text of no character leaves the line as it was.
+
+use std.io
+
+fn main() / io {
+  eprint("first")
+  io.ewrite("second\n")
+  io.ewrite("")
+  panic("boom")
+}

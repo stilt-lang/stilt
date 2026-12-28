@@ -572,7 +572,7 @@ A bug isn't an error for the caller to handle. A **panic** ends the program, or 
 
 [Panics](../../reference/12-effects.md#effects.panic-kinds) lists the others, such as `deadlock`. `panic(msg)` and `unreachable()` have type `Never`. `unwrap()` and `expect(msg)` give the value inside a `Some` or an `Ok`, for code that knows it is there. A hole `?` stands for code not written yet, and checks with the warning W0300, *hole* (see [Declaring types](04-declarations.md)).
 
-A panic writes two lines to stderr and exits with status 101. Everything the program printed before it reaches its stream first:
+A panic writes two lines to stderr, on lines of their own, and exits with status 101. Everything the program printed before it reaches its stream first:
 
 ```stilt exit:101
 fn main() / io {
