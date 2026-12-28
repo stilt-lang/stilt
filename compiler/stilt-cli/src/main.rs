@@ -107,7 +107,12 @@ fn run(command: Command) -> ExitCode {
         } => test_command(&path, json, (std, profile), &edit),
         Command::Fmt { path } => fmt::command(&path),
         Command::Migrate { path } => migrate::command(&path).print(),
-        Command::New { lib, path } => new::command(&path, lib).print(),
+        Command::New {
+            lib,
+            header,
+            link,
+            path,
+        } => new::command(&path, lib, header.map(|h| (h, link))).print(),
         Command::Doc { o, json, std, path } => api_docs::command(&path, o.as_deref(), json, std),
         Command::Diff { from, old, new } => diff::command(&old, &new, from.as_deref()).print(),
         engine @ Command::Engine { .. } => engine_command(engine),

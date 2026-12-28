@@ -102,6 +102,16 @@ The facts of [the table of facts](../reference/15-facts.md#facts.inferred-facts)
 
 The clang is the one `STILT_CC` names or the toolchain's (`stilt-cli/src/release/compiler.rs`). `STILT_C_DIR` keeps a build's C in a directory, to read it.
 
+## Packages from C headers
+
+`stilt new --header` (`stilt-cli/src/new/header.rs`) runs the same clang on the header three times, and reads what it prints:
+
+1. the text after the preprocessor, with each `#define` in its place (`source.rs`), which gives the macros, the files that each file includes, and one order for macros and declarations;
+2. the syntax tree as JSON (`tree.rs`, `decls.rs`), or the error that the command reports;
+3. the tree again, with questions written in C after the header (`probes.rs`): the type of each function and member, the offset of each member, the size of each struct and number, and the value of each macro. Clang answers in the tree, so `stilt` computes no C expression, and a struct is a C record only when each offset is the one that a record gives (`records.rs`).
+
+`items.rs` chooses the declarations and the reasons of what is left out, `names.rs` and `docs.rs` give the names and the doc comments, and `module.rs` writes the module. The archive of clang holds no header, so `new/header/include/` holds those that come with a C compiler.
+
 ## Where to start
 
 - **Build and test.** `cargo build --workspace`, then `just test`, `just conformance` and `just check`; `just ci` before calling a change done. `STILT_DUMP_MIR=1 stilt run main.lt` prints the counted MIR of every function it compiles.

@@ -21,7 +21,7 @@ use stilt_mir::mir::Function;
 use crate::link::Linking;
 use crate::report::{self, Report};
 
-mod compiler;
+pub(crate) mod compiler;
 mod objects;
 
 /// What a release build reads of the environment of the command that asked for it, which an

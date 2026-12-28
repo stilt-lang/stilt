@@ -42,12 +42,24 @@ pub(crate) enum Command {
     /// Start a package in a new directory.
     ///
     /// It writes the package's manifest, a program with a test, and a README, or with `--lib`
-    /// a library with a test and a doc example. The directory's name is the package's.
-    #[command(after_help = "Examples:\n  stilt new hello\n  stilt new --lib sums")]
+    /// a library with a test and a doc example. With `--header` it writes a library that declares
+    /// what a C header declares. The directory's name is the package's.
+    #[command(
+        after_help = "Examples:\n  stilt new hello\n  stilt new --lib sums\n  \
+                      stilt new zlib --header zlib.h --link z"
+    )]
     New {
         /// Write a library, with no `main`.
         #[arg(long)]
         lib: bool,
+        /// Write a library that declares the functions, the types and the constants of the C
+        /// header FILE, for this machine: a path, or a name that `#include <FILE>` finds. Clang
+        /// reads the header once, and the package needs neither afterwards.
+        #[arg(long, value_name = "FILE")]
+        header: Option<PathBuf>,
+        /// Link the C library NAME, which the linker finds as `-lNAME`. It can be repeated.
+        #[arg(long, value_name = "NAME", requires = "header")]
+        link: Vec<String>,
         /// The directory, which must not exist or must be empty. Its name is the package's.
         path: PathBuf,
     },

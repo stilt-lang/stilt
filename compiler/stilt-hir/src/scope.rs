@@ -427,7 +427,7 @@ pub fn module_scope(db: &dyn Db, program: Program, file: SourceFile) -> ModuleSc
 /// The public names of the prelude in each namespace, which a program's own items can't take
 /// in the same namespace (program.prelude-names).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct PreludeNames {
+pub struct PreludeNames {
     /// Its types and traits.
     pub(crate) types: HashSet<Name>,
     /// Its variants and functions.
@@ -436,7 +436,8 @@ pub(crate) struct PreludeNames {
 
 impl PreludeNames {
     /// The names of one namespace.
-    pub(crate) fn of(&self, namespace: Namespace) -> &HashSet<Name> {
+    #[must_use]
+    pub fn of(&self, namespace: Namespace) -> &HashSet<Name> {
         match namespace {
             Namespace::Types => &self.types,
             Namespace::Values => &self.values,
@@ -444,8 +445,9 @@ impl PreludeNames {
     }
 }
 
+/// The names of the prelude, as `program` sees them.
 #[salsa::tracked(returns(ref))]
-fn prelude_names(db: &dyn Db, program: Program) -> PreludeNames {
+pub fn prelude_names(db: &dyn Db, program: Program) -> PreludeNames {
     let Some(prelude) = std_def_map(db, program).module(PRELUDE) else {
         return PreludeNames::default();
     };

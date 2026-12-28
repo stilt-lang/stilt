@@ -378,9 +378,50 @@ A dependency whose own code holds an `unsafe` block, counted as [c.unsafe-in-api
 Tests: [foreign/granted/main.lt](../conformance/foreign/granted/main.lt), [foreign/io_grant/main.lt](../conformance/foreign/io_grant/main.lt), [foreign/link_names/main.lt](../conformance/foreign/link_names/main.lt), [foreign/ungranted/main.lt](../conformance/foreign/ungranted/main.lt).
 
 <a id="c.linking"></a>
-`[package]` takes a key `link`, a list of the names of the C libraries that the package's foreign functions need, as `link = ["z"]`. Each is a library that the system's linker finds as `-lz` ([packages.package-table](04-programs.md#packages.package-table)). A name that isn't a string of one or more letters, digits, `_`, `-` and `.` is E0600, *malformed manifest*, at the string.
+`[package]` takes a key `link`, a list of the names of the C libraries that the package's foreign functions need, as `link = ["z"]`. Each is a library that the system's linker finds as `-lz` ([packages.package-table](04-programs.md#packages.package-table)). `stilt new --link` writes the key ([c.package-from-header](#c.package-from-header)). A name that isn't a string of one or more letters, digits, `_`, `-` and `.` is E0600, *malformed manifest*, at the string.
 
 Tests: [foreign/link_names/main.lt](../conformance/foreign/link_names/main.lt).
+
+<a id="c.package-from-header"></a>
+`stilt new PATH --header FILE` writes a library package whose one module declares what a C header declares ([c.header-declarations](#c.header-declarations)). `FILE` is the path of a file or, when no file has that path, a name that is looked up as `#include <FILE>` looks it up in the host's C include directories. Each `--link NAME` adds `NAME` to the manifest's `link` ([c.linking](#c.linking)), and a `NAME` that `link` can't hold is an error. The declarations are the host's: `long` is the integer of its width there. The module's first line names the header and the host, as in ``// The declarations of <zlib.h> for aarch64-macos, written by `stilt new`.``
+
+The package is source like any other. It is checked and built with no header and no C compiler, and it holds no `unsafe` block, so a dependent grants it nothing ([c.granting-unsafe](#c.granting-unsafe)). The same header and the same `stilt` give the same bytes.
+
+The clang of release builds reads the header ([builds.finding-clang](#builds.finding-clang)), as C17 with GNU's extensions, and the command fetches that clang as a release build does. `stilt` holds the headers that come with a C compiler and not with a C library, such as `stddef.h` and `stdarg.h`. The header is read as on a machine without vector instructions, since no declaration holds a vector. A header that isn't found, or that clang rejects, is an error that gives clang's first error and ends the command with status 2. The command then writes nothing.
+
+Checked by: the toolchain's tests of new packages (`compiler/stilt-cli/tests/new.rs`), and its tests of headers (`compiler/stilt-cli/src/new/header/tests.rs`), which read one header for two targets.
+
+<a id="c.header-files"></a>
+The module declares what `FILE` declares, and what the headers of its directory and of the directories below it declare, when `FILE` includes them. Symbolic links are followed first. Two rules change which headers count:
+
+- A directory that `#include <FILE>` searches, such as `/usr/include`, holds the headers of many libraries. When `FILE` is directly in one, `FILE` counts alone.
+- A header that declares no function, variable or type stands for the headers that it includes itself. Each of those counts as `FILE` would, but the C standard's headers count only when it includes no other. The header's own macros count too. So macOS's `time.h`, which only includes `_time.h`, gives the functions of `_time.h`. When a library's header needs macros or `stdio.h` before it, `FILE` can be a header of your own that defines the macros, includes `stdio.h` and then the library's.
+
+Checked by: the toolchain's tests of new packages (`compiler/stilt-cli/tests/new.rs`).
+
+<a id="c.header-declarations"></a>
+The module holds these, in the order in which C reads them:
+
+- a foreign function for each function that a declaration can give ([c.types-c-takes](#c.types-c-takes)), with a symbol ([c.foreign-symbols](#c.foreign-symbols)) when its Stilt name differs from it;
+- a C record for each struct that one of those functions reaches and that is one ([c.records](#c.records)), and a handle type for every other struct and union that one reaches. A function reaches the types that its signature names, and those that the fields of a C record it reaches name;
+- a constant for each enumeration constant, and for each macro without parameters whose value is an integer constant.
+
+A number, a `bool` or an enumeration has the type of its width and sign on the host. `const char *` is `c.Str`, and any other pointer is a `c.Ptr` to what it points at: `()` for `void`, and the element for an array. The address of a function is a `c.Ptr<()>` in a member or behind another pointer. An enumeration constant has its enumeration's type, and so has a macro that only names one. The constants of an enumeration with neither a tag, a `typedef` nor a member of its type have C's own type for each, and a macro has the type of its expression.
+
+A declaration has the doc comment that the header gives it: a `/**`, `/*!`, `///` or `//!` comment. The doc of a type starts with its C name, and says why a struct that the header shows is a handle type. The doc of a function or a C record also names each parameter, result and member that points at `const` values in C, which a `c.Ptr` doesn't show. A `c.Str` always points at them. A function has no row and no `without` clause, since a header says neither.
+
+A last comment names what is left out, each with its reason: a function that takes a callback, a variable number of arguments, a struct by value or another type that no declaration gives, an inline function, a function whose symbol a declaration can't give, a name with no letter, a variable, a macro with parameters, and a macro whose value isn't an integer constant.
+
+Checked by: the toolchain's tests of new packages (`compiler/stilt-cli/tests/new.rs`), one of which reads a header that has each of these.
+
+<a id="c.header-names"></a>
+The Stilt name of a function, a parameter or a member is its C name in snake case, a constant's is in capitals, and a type's is in camel case. A type is named after its `typedef`, or else its tag, and one with neither after the struct and the member that hold it. A parameter without a name is `arg1`, `arg2` and so on, by its position, and a member whose name has no letter is `member1` and so on.
+
+A name is divided into words at each `_`. When it holds a small letter, a word also starts at a capital that follows a small letter or a digit, and at the last capital of a run when a small letter follows it that no digit follows. So `XML_ParserCreateNS` is `xml_parser_create_ns`, `XOpenDisplay` is `x_open_display`, `getIPv6` is `get_ipv6`, and the struct `gz_header_s` with the typedef `gz_header` is `GzHeader`.
+
+A name that the module can't give ends with `_`: a keyword, a primitive type name ([lexical.primitive-type-names](02-lexical.md#lexical.primitive-type-names)), a name of the prelude ([program.prelude-names](04-programs.md#program.prelude-names)), one that the module imports, or one that an earlier declaration took. So a parameter `type` is `type_`, and one named `escaping` is `escaping_`.
+
+Checked by: the toolchain's tests of new packages (`compiler/stilt-cli/tests/new.rs`) and of names (`compiler/stilt-cli/src/new/header/names.rs`).
 
 <a id="c.finding-libraries"></a>
 Every command that checks a program looks for each library of each of its packages as the system's dynamic loader finds one, by the bare name: `libz.dylib` on macOS and `libz.so` elsewhere. It looks without loading the library, so no code of it runs until the program does. A library that isn't found is E0611, *C library that isn't found*, at its string.

@@ -466,7 +466,7 @@ Every option of a formatter would make another canonical form, with noisier diff
 
 ## Packages and dependencies
 
-A **package** is a directory with a manifest, `stilt.toml`, and its modules under `src/`. `stilt new arena` writes one, with a `main` and a test, and `stilt new --lib roster` writes a library. The manifest names the package and the packages it depends on ([Packages](../../reference/04-programs.md#packages)):
+A **package** is a directory with a manifest, `stilt.toml`, and its modules under `src/`. `stilt new arena` writes one, with a `main` and a test, `stilt new --lib roster` writes a library, and `stilt new zlib --header zlib.h` a library that declares what a C header does ([Calling C](#calling-c)). The manifest names the package and the packages it depends on ([Packages](../../reference/04-programs.md#packages)):
 
 ```toml
 [package]
@@ -718,7 +718,7 @@ fn main() / io { print(date(1_700_000_000)) }
 2023-11-14
 ```
 
-Write the fields in the order of the C header, with its types: no check compares them. A list of C records is lent as a copy, so `with_ptr` of one allocates. A record with no fields, as `type Database = {}`, stands for a struct that C doesn't show, and `c.Ptr<Database>` is its address.
+Write the fields in the order of the C header, with its types: no check compares them. `stilt new --header` writes such records from the header itself, as the end of this section shows. A list of C records is lent as a copy, so `with_ptr` of one allocates. A record with no fields, as `type Database = {}`, stands for a struct that C doesn't show, and `c.Ptr<Database>` is its address.
 
 **What C code may do.** A call of a C function counts as one that can panic, allocates and might not end, and that has every capability when it performs `io`, since nothing reads C code. A wrapper has those facts, and so has each of its callers, so `without alloc` rejects a call of `c_length`. A declaration that ends with a `without` clause says what its C code doesn't do, and its calls then add none of it. That statement is trusted, not checked, and `stilt show` says so at each call ([Foreign functions](../../reference/20-builds.md#c.effects)):
 
@@ -740,6 +740,34 @@ fn main() / io { print("{distance(3, 10)}") }
 **Facts.** A function whose own code holds an `unsafe` block has the fact `unsafe`, and the C functions it calls are its fact `foreign`. A caller of that function inherits neither, so a safe wrapper keeps its callers safe. `stilt show` prints both, with each block's reason. `without unsafe` on a module or a function makes each `unsafe` block of its own code E0204 ([The facts of unsafe code](../../reference/20-builds.md#the-facts-of-unsafe-code)).
 
 **Libraries.** `link` in the manifest's `[package]` names the C libraries that the foreign functions need, as `link = ["z"]`. A library that the system's loader doesn't find is E0611, *C library that isn't found*; checking looks for it without loading it, so none of its code runs until the program does. A dependency whose own code holds an `unsafe` block needs `unsafe` in its `may`, which `io` doesn't grant, or it is E0608. A program that links a library builds only for the machine's own target, and a build for another is E0612, *C libraries for another target* ([Packages that call C](../../reference/20-builds.md#packages-that-call-c)).
+
+**Declarations from a C header.** `stilt new` can write the declarations of a C library from its header ([A package from a C header](../../reference/20-builds.md#c.package-from-header)). `--header` takes the header's path, or a name that C's `#include <zlib.h>` finds, and each `--link` adds a library to the manifest's `link`:
+
+```sh
+stilt new zlib --header zlib.h --link z
+```
+
+The package's module declares the header's functions under Stilt names. It declares the structs they use as C records, or as types with no fields when a record can't hold them, and it makes a constant of each enumeration constant and each integer macro. It has declarations such as these:
+
+```text
+// The declarations of <zlib.h> for aarch64-macos, written by `stilt new`.
+
+/// C's `gz_header`.
+pub type GzHeader = {
+  text: i32,
+  time: u64,
+  …
+}
+
+pub const Z_OK: i32 = 0
+
+pub extern fn compress_bound(source_len: u64) -> u64 = "compressBound"
+
+// Left out:
+// - `gzprintf` takes a variable number of arguments.
+```
+
+The comment at its end lists what the module leaves out, such as a function that takes a callback, each with its reason. A doc comment says which addresses C declares `const`, so `with_ptr` can lend them. The types are those of the machine that runs the command, where a C `long` may be an `i64` or an `i32`. The package is yours to change: no later command reads the header again. Write its safe wrappers there. Then add what a header doesn't say: `/ io` to the functions that perform it, and a `without` clause to those that can't panic or allocate.
 
 ## Addresses and edits
 
