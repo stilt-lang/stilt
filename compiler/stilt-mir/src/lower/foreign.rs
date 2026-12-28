@@ -22,6 +22,7 @@ impl Lower<'_> {
         let decls = self.decls();
         let sig = decls.function(item).filter(|s| s.foreign)?;
         Some(Foreign {
+            item: item.clone(),
             name: (sig.symbol.clone()).unwrap_or_else(|| item.name.to_string()),
             params: (sig.params.iter().filter_map(|(_, t)| CType::passed(t))).collect(),
             result: CType::passed(&sig.ret),

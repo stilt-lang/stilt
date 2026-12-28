@@ -228,10 +228,12 @@ pub enum FnRef {
     Foreign(Box<Foreign>),
 }
 
-/// A foreign function: its C symbol, and the C types of its parameters and of its result, none
-/// for `()` (c.foreign-functions and c.types-c-takes).
+/// A foreign function: its declaration, its C symbol, and the C types of its parameters and of its
+/// result, none for `()` (c.foreign-functions and c.types-c-takes).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Foreign {
+    /// Its declaration, by which a build names it (c.linked-functions).
+    pub item: Item,
     /// Its C symbol.
     pub name: String,
     /// The C types of its parameters.

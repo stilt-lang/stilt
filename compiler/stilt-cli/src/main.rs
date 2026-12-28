@@ -23,6 +23,7 @@ mod errors;
 mod fmt;
 mod library;
 mod link;
+mod linked;
 mod lsp;
 mod migrate;
 mod new;

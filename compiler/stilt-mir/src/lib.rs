@@ -54,6 +54,7 @@ pub use opt::inline::user::{Named, inline_calls};
 pub use opt::inline::{inline_reached, inlined};
 pub use print::print;
 pub use stilt_hir::exports::{CType, Export};
+pub use stilt_hir::hir::Item;
 pub use synth::input::{Input, layouts_of, lower_input};
 pub use synth::props::{Property, property};
 pub use walk::{Reached, Renewed, Walk, Walked, reached, reached_from, referenced};

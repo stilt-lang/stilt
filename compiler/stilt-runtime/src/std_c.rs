@@ -4,7 +4,8 @@
 //! (`crate::c_layout`). A list of numbers holds its elements as C does, one after the other, so it
 //! lends C the address of its first element. A list of C records, or of addresses narrower than a
 //! word, lends a copy. `with_c_str` lends a NUL-terminated copy too. A copy is freed when the
-//! closure returns.
+//! closure returns. The ends of a program that calls a C function which isn't there, or which has
+//! other types, are here too.
 
 use crate::abi::{Ret, call1, call1_out};
 use crate::c_layout::Layout;
@@ -326,6 +327,32 @@ pub(crate) unsafe extern "C" fn stilt_std_c_Str_to_str(_loc: u64, s: u64) -> Ret
     Ret::ok(text::from(&String::from_utf8_lossy(bytes.to_bytes())))
 }
 
+/// Ends the program at a call of the C function `name`, which nothing that it runs with defines
+/// (c.finding-functions and c.linked-functions).
+///
+/// # Safety
+///
+/// `name` is a live string.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn stilt_rt_c_absent(name: u64) -> ! {
+    // SAFETY: as the caller guarantees.
+    let name = unsafe { text::text(&name) };
+    crate::entry::fatal(&format!("no C function {name}"))
+}
+
+/// Ends the program at a call of the C function `name` with a type that WebAssembly doesn't give it
+/// (c.linked-functions).
+///
+/// # Safety
+///
+/// `name` is a live string.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn stilt_rt_c_other_types(name: u64) -> ! {
+    // SAFETY: as the caller guarantees.
+    let name = unsafe { text::text(&name) };
+    crate::entry::fatal(&format!("the C function {name} has other types"))
+}
+
 pub(crate) fn symbols() -> Vec<(&'static str, *const u8)> {
     crate::exports![
         stilt_std_prelude_List_with_ptr,
@@ -340,5 +367,7 @@ pub(crate) fn symbols() -> Vec<(&'static str, *const u8)> {
         stilt_std_c_Ptr_read_list,
         stilt_std_c_Str_is_null,
         stilt_std_c_Str_to_str,
+        stilt_rt_c_absent,
+        stilt_rt_c_other_types,
     ]
 }

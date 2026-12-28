@@ -35,6 +35,9 @@ pub(crate) enum Asked {
     Import(String, Signature),
     /// A foreign function, imported when first asked (c.build-targets).
     Foreign(String, Signature),
+    /// Whether the target's C library lacks a foreign function, with the answer
+    /// (c.linked-functions).
+    Lacks(String, bool),
     /// The cell of a constant's value, of these words, declared when first asked.
     Constant(FnRef, Box<[Repr]>),
     /// The runtime's stop flag, imported when first asked.
@@ -82,6 +85,7 @@ impl Registry {
         draft.known = Some(Arc::clone(known));
         (draft.watched, draft.object, draft.debug) = (self.watched, self.object, self.debug);
         draft.guards = Arc::clone(&self.guards);
+        draft.missing = Arc::clone(&self.missing);
         draft
     }
 
@@ -104,6 +108,7 @@ impl Registry {
                 Asked::Stop => Answer::Data(self.stop_flag(module)?),
                 Asked::Compiled(f, compiled) if self.compiled(f) == *compiled => Answer::None,
                 Asked::Guard(f, guard) if self.guard(f) == *guard => Answer::None,
+                Asked::Lacks(name, lacks) if self.lacks(name) == *lacks => Answer::None,
                 Asked::Slot(f, owned) => match self.slot(module, f, owned) {
                     Ok(id) => Answer::Data(id),
                     Err(_) => return Ok(None),
@@ -115,7 +120,9 @@ impl Registry {
                 {
                     Answer::None
                 }
-                Asked::Compiled(..) | Asked::Constants(_) | Asked::Guard(..) => return Ok(None),
+                Asked::Compiled(..) | Asked::Constants(_) | Asked::Guard(..) | Asked::Lacks(..) => {
+                    return Ok(None);
+                }
             };
             answers.push(answer);
         }

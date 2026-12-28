@@ -450,6 +450,17 @@ Under `run` and `test`, and on a target whose executables load libraries, a fore
 
 Tests: [foreign/missing.lt](../conformance/foreign/missing.lt), [foreign/symbol_missing.lt](../conformance/foreign/symbol_missing.lt), [foreign/symbols.lt](../conformance/foreign/symbols.lt), [foreign/zlib/main.lt](../conformance/foreign/zlib/main.lt).
 
+<a id="c.linked-functions"></a>
+On a target whose executables load no library ([c.build-targets](#c.build-targets)), `stilt build` links each foreign function from the target's C library. A name that this library doesn't define ends the program at the first call, with `fatal: no C function NAME` on stderr and status 134, as under `run` ([c.finding-functions](#c.finding-functions)).
+
+A function of WebAssembly takes and gives values of four types. An address, a `bool` and an integer of at most 32 bits are its `i32`, an `i64` and a `u64` are its `i64`, and `f32` and `f64` have their own. C's `size_t` and `long` are `i32` there. A variadic C function, such as `printf`, takes one more `i32`, the address of its further arguments.
+
+In a build for `wasm32-wasip1`, a call passes the arguments that both the declaration and the C function have, in order, and `0` for each parameter that only the function has. It drops a result that the declaration doesn't have, and gives `0` for one that the function doesn't have. When an argument or a result that both have is of another WebAssembly type in each, the call ends the program, with `fatal: the C function NAME has other types` on stderr and status 134. No other declaration of the same function changes what a call does.
+
+The build of a program with such calls succeeds. It writes one line on stderr for each foreign function whose calls end the program, when a function of the executable calls it, whether a run reaches that call or not. The line names the function and the place of its declaration, and when the types differ, both types.
+
+Checked by: the toolchain's tests of foreign functions (`compiler/stilt-cli/tests/linked.rs`), since the command-line protocol gives no target: a missing function on x86-64 Linux and for WebAssembly, and for WebAssembly, one symbol declared with other types, fewer and more parameters, and a result that one of the two lacks, in both orders.
+
 <a id="c.both-implementations"></a>
 The reference interpreter calls C as the compiler does, through the platform's foreign-function interface. It copies a lent list into a C buffer and, for `with_mut_ptr`, back into the list when the call ends. So a program that calls C means the same under both, and the conformance tests of this chapter run under both.
 
@@ -463,7 +474,7 @@ Tests: [foreign/address_traits.lt](../conformance/foreign/address_traits.lt), [f
 Checked by: the toolchain's tests of WebAssembly: both builds, a module's name and imports, and `--lib` refused (`compiler/stilt-cli/tests/wasm.rs`), since the command-line protocol gives no target.
 
 <a id="wasm.same-meaning"></a>
-A program built for `wasm32-wasip1` means what it means on every other target ([builds.same-meaning](#builds.same-meaning)). Its output, its status and its panics' reports are the same, except the statuses of [wasm.exit-statuses](#wasm.exit-statuses). The runtime that the module runs in gives it its arguments, environment, files and console. The transcendental functions of `std.math` are within the tolerance of [std.math](17-std.md#std.math), as on every target. The target's **reference runtime** is wasmtime, at the version that the conformance runs pin. The paragraphs below that depend on a runtime's choices are stated for it.
+A program built for `wasm32-wasip1` means what it means on every other target ([builds.same-meaning](#builds.same-meaning)). Its output, its status and its panics' reports are the same, except the statuses of [wasm.exit-statuses](#wasm.exit-statuses) and the calls that WebAssembly's C library changes ([c.linked-functions](#c.linked-functions)). The runtime that the module runs in gives it its arguments, environment, files and console. The transcendental functions of `std.math` are within the tolerance of [std.math](17-std.md#std.math), as on every target. The target's **reference runtime** is wasmtime, at the version that the conformance runs pin. The paragraphs below that depend on a runtime's choices are stated for it.
 
 Checked by: `just cross`, which runs the conformance suite's run tests as `wasm32-wasip1` modules under wasmtime.
 

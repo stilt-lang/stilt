@@ -181,10 +181,13 @@ pub(crate) fn build(
     if let Some(environment) = &request.environment {
         return through_c(db, program, (request, environment), (&linking, &at), kept);
     }
-    match object(db, program, &crate::run::paths(&at), (target, kept))
-        .and_then(|bytes| crate::link::link(&bytes, &linking))
+    match object(db, program, &crate::run::paths(&at), (&linking, kept))
+        .and_then(|(bytes, notes)| crate::link::link(&bytes, &linking).map(|()| notes))
     {
-        Ok(()) => Report::default(),
+        Ok(notes) => Report {
+            stderr: notes,
+            ..Report::default()
+        },
         Err(message) => Report::refuse(&message),
     }
 }
@@ -211,19 +214,19 @@ fn through_c(
         (functions, stilt_codegen_c::Hints::default())
     };
     let files = files_of(db, program);
+    let linked = match crate::linked::linked(&functions, linking) {
+        Ok(linked) => linked,
+        Err(message) => return Report::refuse(&message),
+    };
     let options = stilt_codegen_c::Options {
         proved: request.release,
         wasm: !linking.target.cranelift(),
         counts: !request.release,
-        c_functions: if linking.target.loads_libraries() {
-            stilt_codegen_c::CFunctions::Found
-        } else {
-            stilt_codegen_c::CFunctions::Linked
-        },
+        c_functions: linked.c_functions(linking.target),
     };
     match crate::release::build(&functions, &files, linking, (environment, &hints, options)) {
         Ok(fetched) => Report {
-            stderr: fetched,
+            stderr: fetched + &linked.notes(db, program, linking.target),
             ..Report::default()
         },
         Err(message) => Report::refuse(&message),
@@ -312,14 +315,15 @@ fn libraries_for(db: &Database, program: Program, target: Target) -> Option<Repo
     })
 }
 
-/// The program's object file for `target`, counting and compiling only the functions that
-/// changed since the build that `kept` holds, which then holds this one.
+/// The program's object file for the target of `linking`, counting and compiling only the functions
+/// that changed since the build that `kept` holds, which then holds this one, and what the build
+/// says of the foreign functions that it calls ([`crate::linked`]).
 fn object(
     db: &Database,
     program: Program,
     paths: &[PathBuf],
-    (target, kept): (Target, &Mutex<Kept>),
-) -> Result<Vec<u8>, String> {
+    (linking, kept): (&crate::link::Linking<'_>, &Mutex<Kept>),
+) -> Result<(Vec<u8>, String), String> {
     let functions = counted_from(db, program, ROOTS, (kept, false));
     if std::env::var_os("STILT_DUMP_MIR").is_some() {
         for f in &functions {
@@ -327,15 +331,17 @@ fn object(
         }
     }
     let files = files_of(db, program);
+    let linked = crate::linked::linked(&functions, linking)?;
     let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
     let guards = stilt_mir::guards(db, program, &functions);
-    stilt_codegen_clif::object(
+    let bytes = stilt_codegen_clif::object(
         (&functions, guards),
         &files,
-        paths,
-        (target, &mut kept.code),
+        (paths, linked.missing()),
+        (linking.target, &mut kept.code),
     )
-    .map_err(crate::bug::internal)
+    .map_err(crate::bug::internal)?;
+    Ok((bytes, linked.notes(db, program, linking.target)))
 }
 
 /// The functions that `roots` reach, with their reference counting, counting only those that

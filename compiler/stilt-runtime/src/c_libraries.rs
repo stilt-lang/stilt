@@ -128,17 +128,17 @@ pub(crate) unsafe extern "C" fn stilt_rt_c_load(names: u64) {
 /// The address of each C function found so far, by its name.
 static FOUND: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
 
-/// The address of the C function `name`, found among the C library and the libraries loaded at
+/// The address of the C function that `word` names, found among the C library and the libraries loaded at
 /// its first call; a name that none of them defines ends the program, as running out of memory
 /// does (c.finding-functions).
 ///
 /// # Safety
 ///
-/// `name` is a live string.
+/// `word`, the name, is a live string.
 #[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn stilt_rt_c_function(_loc: u64, name: u64) -> u64 {
+pub(crate) unsafe extern "C" fn stilt_rt_c_function(_loc: u64, word: u64) -> u64 {
     // SAFETY: as the caller guarantees.
-    let name = unsafe { text::text(&name) };
+    let name = unsafe { text::text(&word) };
     let mut found = FOUND.lock().unwrap_or_else(PoisonError::into_inner);
     let known = found.get_or_insert_with(HashMap::new);
     if let Some(&address) = known.get(name) {
@@ -150,7 +150,8 @@ pub(crate) unsafe extern "C" fn stilt_rt_c_function(_loc: u64, name: u64) -> u64
     });
     if address.is_null() {
         drop(found);
-        crate::entry::fatal(&format!("no C function {name}"));
+        // SAFETY: as the caller guarantees.
+        unsafe { crate::std_c::stilt_rt_c_absent(word) };
     }
     known.insert(name.to_owned(), address as u64);
     address as u64

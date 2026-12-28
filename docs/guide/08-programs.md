@@ -742,6 +742,8 @@ fn main() / io { print("{distance(3, 10)}") }
 
 **Libraries.** `link` in the manifest's `[package]` names the C libraries that the foreign functions need, as `link = ["z"]`. A library that the system's loader doesn't find is E0611, *C library that isn't found*; checking looks for it without loading it, so none of its code runs until the program does. A dependency whose own code holds an `unsafe` block needs `unsafe` in its `may`, which `io` doesn't grant, or it is E0608. A program that links a library builds only for the machine's own target, and a build for another is E0612, *C libraries for another target* ([Packages that call C](../../reference/20-builds.md#packages-that-call-c)).
 
+**Other targets.** A program that links no library calls the C library of the target it is built for. On Linux and WebAssembly, `stilt build` names each function that your program calls and that this library lacks. The program runs until it calls one, and then ends with `fatal: no C function NAME`. On WebAssembly, the types must match too: C's `size_t` and `long` have 32 bits there, so a `strlen` declared with a `u64` result ends the program at its call. The build names these functions as well, with both types ([c.linked-functions](../../reference/20-builds.md#c.linked-functions)).
+
 **Declarations from a C header.** `stilt new` can write the declarations of a C library from its header ([A package from a C header](../../reference/20-builds.md#c.package-from-header)). `--header` takes the header's path, or a name that C's `#include <zlib.h>` finds, and each `--link` adds a library to the manifest's `link`:
 
 ```sh
