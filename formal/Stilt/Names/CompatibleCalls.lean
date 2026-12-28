@@ -25,12 +25,12 @@ theorem ImplEntry.methods_keep {i j : ImplEntry S} (h : i.change j ≠ .major)
     hj hg' (List.mem_of_find?_eq_some hn) rfl
   exact congrArg Prod.snd this
 
-/-- A version leaves alone the calls of `m` on the type `ty`: it adds no function of that
-name to the type's inherent impls, `pub` or not, and no impl for the type of a trait in
-`scope` gives one that gave none (traits.method-resolution). -/
+/-- A version leaves alone the calls of `m` on the type `ty`: it adds no `pub` function of that
+name to the type's inherent impls, and no impl for the type of a trait in `scope` gives one
+that gave none (traits.method-resolution). -/
 structure Unmoved (A B : Package S) (scope : List (ModName × String))
     (ty : ModName × String) (m : String) : Prop where
-  inherent : named (A.membersOf ty) .value m = none → named (B.membersOf ty) .value m = none
+  inherent : A.NoneSeen ty m → B.NoneSeen ty m
   impl : ∀ k ∈ B.impls, k.trait ∈ scope → k.type = ty → m ∈ k.entry.methods.map (·.1) →
     ∃ l ∈ A.impls, l.trait = k.trait ∧ l.type = k.type ∧ m ∈ l.entry.methods.map (·.1)
 
@@ -182,17 +182,17 @@ theorem ImplUse.kept {A B : Package S} (hA : A.Ok) (hB : B.Ok)
 that checked against `A` checks against `B`, and each of its paths and calls means what it
 did. The conditions are the exceptions of versions.minor-changes-that-break, and those that
 `Stilt.Names.Breaks` adds to them: `B` hides nothing, moves no call of the caller's, gives
-no type a function of the name of a method that the caller implements for it, and keeps the
-proofs that limits rely on (versions.change-needed, versions.lost-proofs). -/
+no type a `pub` function of the name of a method that the caller implements for it, and keeps
+the proofs that limits rely on (versions.change-needed, versions.lost-proofs). None of them is
+about what `B` keeps private, but for its proofs (versions.outside-api). -/
 theorem compatible {A B : Package S} (hA : A.Ok) (hB : B.Ok)
     (h : A.api.change B.api ≠ .major) (hh : HidesNothing A B) (hp : ProofsKept A B)
     (hq : CallProofsKept A B) {c : Caller S}
     (hu : ∀ u ∈ c.calls, Unmoved A B u.scope u.type u.method)
-    (ho : ∀ o ∈ c.own, named (A.membersOf o.type) .value o.method = none →
-      named (B.membersOf o.type) .value o.method = none)
+    (ho : ∀ o ∈ c.own, A.NoneSeen o.type o.method → B.NoneSeen o.type o.method)
     (hc : c.Checks A) : c.Checks B := by
   obtain ⟨_, hio, hun⟩ := Api.keeps_iff.mp h
-  refine ⟨fun u hm => PathUse.kept h hh hp hB (hc.paths u hm),
+  refine ⟨fun u hm => PathUse.kept hA h hh hp hB (hc.paths u hm),
     fun u hm => MemberUse.kept hB h hq (hc.members u hm),
     fun u hm => ImplUse.kept hA hB h hq (hc.bounds u hm),
     fun u hm => MethodUse.kept hA hB h hq (hu u hm) (hc.calls u hm),

@@ -219,6 +219,8 @@ theorem variant_named {P : Modules α} {m : Module α} (hP : P.Ok) (hm : m ∈ P
     | some j =>
         obtain ⟨a, b, d⟩ := named_mem hf
         rw [hP.one a hv b (d.trans hs.symm)]
+  have : named (seen m.name P.items n) .value v.name = some v :=
+    named_seen this (by simp [hpub])
   simp [walk, pick, this, ofItem, hpub]
 
 /-! ## Examples -/

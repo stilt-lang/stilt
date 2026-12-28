@@ -9,8 +9,9 @@ rely on. A caller is what another package's code read of it when it checked: the
 each path names and what it needs of the item, the callee of each method call, and what its
 manifest grants. `Caller.Checks` says when that code checks against a version of the
 package, by the rules for paths (`walk`) and for method calls (traits.method-resolution),
-which look at private items too. The API is defined from the package (`Package.api`), so
-that what the API leaves out can still break a caller, as `Stilt.Names.Breaks` shows.
+which pass over what the package keeps private (program.visibility). The API is defined from
+the package (`Package.api`), and `Stilt.Names.Breaks` shows what the API leaves out and a
+caller still relies on.
 
 A caller relies on exactly the signatures that it read. So a caller here is the least
 tolerant one: code that would check against a changed signature all the same is outside the
@@ -54,6 +55,11 @@ def membersOf (Q : Package S) (ty : ModName × String) : List (Item (Decl S)) :=
 /-- Whether a type is one that other packages see. -/
 def seesType (Q : Package S) (ty : ModName × String) : Bool :=
   (named (Q.modules.items ty.1) .type ty.2).any (·.isPub)
+
+/-- Whether other packages see no function or constant `m` of the type: the type has none, or
+only a private one, or they don't see the type itself (program.visibility). -/
+def NoneSeen (Q : Package S) (ty : ModName × String) (m : String) : Prop :=
+  ∀ i, named (Q.membersOf ty) .value m = some i → (i.isPub && Q.seesType ty) = false
 
 /-- What an item gives the API: its kind and what other packages can use of it, when it is
 `pub` (versions.outside-api). -/
@@ -133,9 +139,11 @@ def api (Q : Package S) : Api S where
   complete := Q.entry_mem
 
 /-- The checks of the package itself that callers rely on: a type implements a trait once
-(E0304, traits.coherence), a trait and an impl have a method once, and the members of a
-type are functions and constants. -/
+(E0304, traits.coherence), a module declares a name once in a namespace (E0201,
+declarations.defined-twice), a trait and an impl have a method once, and the members of a type
+are functions and constants. -/
 structure Ok (Q : Package S) : Prop where
+  names : ∀ n, (Q.modules.items n).Pairwise fun i j => ¬(i.name = j.name ∧ i.space = j.space)
   coherent : Q.impls.Pairwise fun k l => ¬(k.trait = l.trait ∧ k.type = l.type)
   methods : ∀ n, ∀ i ∈ Q.modules.items n, ∀ ms, i.decl = .trait ms →
     ms.Pairwise fun a b => ¬(a.name = b.name)
@@ -272,16 +280,21 @@ def Package.gives {S : Type} (Q : Package S) (own : List OwnImpl)
 
 /-- What the call `x.m(…)` runs, for a receiver of the type `ty` with the fields `fields`:
 an inherent function `m` first, then the method of the one trait in scope that gives one,
-then a field `m` (traits.method-resolution). Two traits that give one are E0319
-(traits.ambiguous-methods), and a private inherent function is E0213. -/
+then a field `m` (traits.method-resolution). The scope holds no trait that is private to another
+module, so such a trait takes no call from any of them (traits.private-traits). Two traits that
+give one are E0319 (traits.ambiguous-methods). A private inherent function takes no call from a trait or a field,
+and is E0213 where there is neither (program.visibility).
+
+Missing from traits.private-traits: a call that names the method of a private trait, which a
+caller can rely on in no version. -/
 inductive Calls {S : Type} (Q : Package S) (own : List OwnImpl)
     (scope : List (ModName × String)) (ty : ModName × String) (m : String)
     (fields : List String) : Callee → Prop
   | inherent {i} : named (Q.membersOf ty) .value m = some i → i.isPub = true →
       Q.seesType ty = true → Calls Q own scope ty m fields .inherent
-  | impl {t} : named (Q.membersOf ty) .value m = none → Q.gives own scope ty m t →
+  | impl {t} : Q.NoneSeen ty m → Q.gives own scope ty m t →
       (∀ t', Q.gives own scope ty m t' → t' = t) → Calls Q own scope ty m fields (.impl t)
-  | field : named (Q.membersOf ty) .value m = none → (∀ t, ¬Q.gives own scope ty m t) →
+  | field : Q.NoneSeen ty m → (∀ t, ¬Q.gives own scope ty m t) →
       m ∈ fields → Calls Q own scope ty m fields .field
 
 /-- A method call in a caller: the receiver's type, whose fields it knows, the traits in
@@ -322,14 +335,14 @@ structure Caller (S : Type) where
   grantsUnsafe : Bool := true
 
 /-- The caller checks against a version of the package. An impl of its own is E0308 when
-the type has an inherent function of its method's name, `pub` or not
-(traits.name-clashes). -/
+the type has an inherent function of its method's name that the caller sees: it passes over a
+private one (traits.name-clashes). -/
 structure Caller.Checks {S : Type} (c : Caller S) (Q : Package S) : Prop where
   paths : ∀ u ∈ c.paths, u.Checks Q
   members : ∀ u ∈ c.members, u.Checks Q
   bounds : ∀ u ∈ c.bounds, u.Checks Q
   calls : ∀ u ∈ c.calls, u.Checks c.own Q
-  own : ∀ o ∈ c.own, named (Q.membersOf o.type) .value o.method = none
+  own : ∀ o ∈ c.own, Q.NoneSeen o.type o.method
   imports : ∀ m ∈ c.imports, m ∈ Q.modules.map (·.name) ∧ Q.tier m ≤ c.supports
   io : Q.io = true → c.grantsIo = true
   unsafeCode : Q.unsafeCode = true → c.grantsUnsafe = true

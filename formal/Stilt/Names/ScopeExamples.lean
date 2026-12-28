@@ -134,20 +134,22 @@ theorem added_type_is_silent :
         ["geo", "Origin", "norm"] = .item ["geo"] (item "Origin" .type) ["norm"] := by
   decide
 
-/-- An added private function `text` hides the module `geo.text`, so a change that is no part
-of the API, and needs only a new patch version, breaks a dependent (versions.outside-api,
-versions.change-needed, program.child-modules). -/
-theorem added_private_function_breaks :
-    resolve geo user [] .value ["geo", "text", "show"] =
-        .item ["geo", "text"] (item "show" .fn) [] ∧
-      resolve (geo.addItem ["geo"] (item "text" .fn false)) user [] .value
-        ["geo", "text", "show"] = .hidden := by
+/-- An added function `text` hides the module `geo.text` when it is `pub`, and a private one
+hides nothing, so a change that is no part of the API breaks no dependent
+(versions.outside-api, program.child-modules, program.visibility). -/
+theorem added_function_hides :
+    let show_ (P : Modules Unit) := resolve P user [] .value ["geo", "text", "show"]
+    show_ geo = .item ["geo", "text"] (item "show" .fn) [] ∧
+      show_ (geo.addItem ["geo"] (item "text" .fn)) = .wrongKind ∧
+      show_ (geo.addItem ["geo"] (item "text" .fn false)) =
+        .item ["geo", "text"] (item "show" .fn) [] := by
   decide
 
-/-- So does an added private type of the name of a `pub` constant. -/
-theorem added_private_type_breaks :
+/-- Nor does an added private type of the name of a `pub` constant take the constant's
+members. -/
+theorem added_private_type_unseen :
     resolve (geo.addItem ["geo"] (item "Origin" .type false)) user [] .value
-      ["geo", "Origin", "norm"] = .hidden := by
+      ["geo", "Origin", "norm"] = .item ["geo"] (item "Origin" .const) ["norm"] := by
   decide
 
 end Stilt.Names.ScopeExamples

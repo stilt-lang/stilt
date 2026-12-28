@@ -11,13 +11,14 @@ that checks and means something else.
 versions.minor-changes-that-break lists three such changes: an added impl that makes a call
 ambiguous (`ambiguous_impl`), an added inherent member that clashes with a method of a trait
 that a dependent implements (`clashing_member`), and an added item that hides a child module
-(`hidden_child`). It says that a dependent that such a change breaks fails at its check,
-never while it runs. Three things here are not in it, the last two refute that sentence, and
-both implementations agree with each:
+(`hidden_child`). An item or a member that is private, which is no part of the API
+(versions.outside-api), does none of this: each theorem has the private one beside the `pub`
+one, and the caller checks against it with the meaning that it had (program.visibility).
 
-- two of the three breaks need no new minor version either, when the item or the member that
-  is added is private: private items are no part of the API (versions.outside-api), and yet
-  a path stops at one, and a type's private function clashes as a `pub` one does;
+The paragraph says that a dependent that such a change breaks fails at its check, never while
+it runs. Two things here are not in it and refute that sentence, and both implementations agree
+with them:
+
 - a type added beside a `pub` constant or variant of its name takes the paths that went on
   past it (`shadowed_constant`), and the dependent may check, and run something else;
 - a function added to a type, or an impl of a trait in scope, takes the calls of a field of
@@ -48,31 +49,31 @@ def child (items : List (Item (Decl String))) : Package String :=
 def childCaller : Caller String :=
   onePath ["geo"] ["geo", "flat"] ["flat", "area"] [] (pubFn "area" "fn()") (.fn "fn()" [] false)
 
-/-- A `pub` function `flat` in `geo` needs a new minor version, a private one needs nothing,
-and either breaks a caller of `geo.flat.area` (versions.minor-changes-that-break,
-versions.outside-api, program.child-modules). -/
+/-- A `pub` function `flat` in `geo` needs a new minor version and breaks a caller of
+`geo.flat.area`. A private one needs nothing, and the caller's path goes on past it
+(versions.minor-changes-that-break, versions.outside-api, program.child-modules). -/
 theorem hidden_child :
     (child []).api.change (child [pubFn "flat" "fn()"]).api = .minor ∧
       (child []).api.change (child [privateFn "flat" "fn()"]).api = .patch ∧
       childCaller.Checks (child []) ∧ ¬childCaller.Checks (child [pubFn "flat" "fn()"]) ∧
-      ¬childCaller.Checks (child [privateFn "flat" "fn()"]) := by
-  refine ⟨by decide, by decide, ⟨?_, by simp [childCaller, onePath], by
-    simp [childCaller, onePath], by simp [childCaller, onePath], by
-    simp [childCaller, onePath], by simp [childCaller, onePath], by decide, by decide⟩,
-    fun h => ?_, fun h => ?_⟩
-  · intro u hu
+      childCaller.Checks (child [privateFn "flat" "fn()"]) := by
+  have checks (Q : Package String) (hw : walk Q.modules.items Q.modules.isNamespace outside
+      .value ["geo"] ["flat", "area"] = .item ["geo", "flat"] (pubFn "area" "fn()") [])
+      (hio : Q.io = false) (hun : Q.unsafeCode = false) : childCaller.Checks Q := by
+    refine ⟨?_, by simp [childCaller, onePath], by simp [childCaller, onePath], by
+      simp [childCaller, onePath], by simp [childCaller, onePath], by
+      simp [childCaller, onePath], by simp [hio], by simp [hun]⟩
+    intro u hu
     simp only [childCaller, onePath, List.mem_singleton] at hu
     subst hu
-    exact ⟨pubFn "area" "fn()", by decide, rfl, rfl, rfl, by
+    exact ⟨pubFn "area" "fn()", hw, rfl, rfl, rfl, by
       simp [pubFn, Decl.meets, Facts.within]⟩
+  refine ⟨by decide, by decide, checks _ (by decide) rfl rfl, fun h => ?_,
+    checks _ (by decide) rfl rfl⟩
   · obtain ⟨i, hi, _⟩ := h.paths _ (List.mem_singleton.mpr rfl)
     exact absurd hi (by simp [show walk (child [pubFn "flat" "fn()"]).modules.items
       (child [pubFn "flat" "fn()"]).modules.isNamespace outside .value ["geo"]
       ["flat", "area"] = .wrongKind by decide])
-  · obtain ⟨i, hi, _⟩ := h.paths _ (List.mem_singleton.mpr rfl)
-    exact absurd hi (by simp [show walk (child [privateFn "flat" "fn()"]).modules.items
-      (child [privateFn "flat" "fn()"]).modules.isNamespace outside .value ["geo"]
-      ["flat", "area"] = .hidden by decide])
 
 /-! ## A type beside a constant of its name -/
 
@@ -82,8 +83,8 @@ def constant (items : List (Item (Decl String))) : Package String :=
 
 /-- An added type `Origin` needs a new minor version, and takes the path `geo.Origin.norm`
 from the constant: its member `norm` is then a function of the type. The path names an item
-both times, so nothing says that the program changed. A private type needs nothing, and
-breaks the path (declarations.name-lookup, versions.minor-changes-that-break).
+both times, so nothing says that the program changed. A private type needs nothing, and takes
+nothing (declarations.name-lookup, versions.minor-changes-that-break, program.visibility).
 
 Missing from versions.minor-changes-that-break: its last sentence, "a dependent that such a
 change breaks fails at its check, never while it runs", which this theorem and
@@ -96,7 +97,8 @@ theorem shadowed_constant :
       look (constant []) = .item ["geo"] (shape "Origin" .const "Point") ["norm"] ∧
       look (constant [shape "Origin" .type "{}"]) =
         .item ["geo"] (shape "Origin" .type "{}") ["norm"] ∧
-      look (constant [shape "Origin" .type "{}" false]) = .hidden := by
+      look (constant [shape "Origin" .type "{}" false]) =
+        .item ["geo"] (shape "Origin" .const "Point") ["norm"] := by
   decide
 
 /-! ## A method of the name of a field -/
@@ -121,29 +123,26 @@ theorem no_gives {Q : Package String} (h : Q.impls = []) {scope : List (ModName 
   · simp [h] at hk
   · cases h'
 
+/-- The type's members, where it has no `pub` function `run`. -/
+theorem job_unseen {members : List (Item (Decl String))} {impls : List (Impl String)}
+    (h : ∀ i ∈ (job members impls).membersOf jobType, i.name = "run" → i.isPub = false) :
+    (job members impls).NoneSeen jobType "run" := fun i hi => by
+  simp [h i (named_mem hi).1 (named_mem hi).2.1]
+
 /-- A caller's `j.run(3)` calls the field. An added inherent `run` needs a new minor
 version and takes the call: it checks, and runs something else. A private one needs
-nothing, and leaves the call nothing to run (traits.method-resolution,
-versions.minor-changes-that-break). -/
+nothing, and leaves the call to the field (traits.method-resolution,
+versions.minor-changes-that-break, program.visibility). -/
 theorem shadowed_field :
     (job []).api.change (job [pubFn "run" "fn(self, i64) -> i64"]).api = .minor ∧
       (job []).api.change (job [privateFn "run" "fn(self, i64) -> i64"]).api = .patch ∧
       Calls (job []) [] [] jobType "run" ["run"] .field ∧
       Calls (job [pubFn "run" "fn(self, i64) -> i64"]) [] [] jobType "run" ["run"] .inherent ∧
-      ∀ c, ¬Calls (job [privateFn "run" "fn(self, i64) -> i64"]) [] [] jobType "run" ["run"]
-        c := by
-  refine ⟨by decide, by decide, .field (by decide) (no_gives rfl) (by simp),
-    .inherent (i := pubFn "run" "fn(self, i64) -> i64") (by decide) rfl (by decide), ?_⟩
-  intro c h
-  have hp : named ((job [privateFn "run" "fn(self, i64) -> i64"]).membersOf jobType) .value
-    "run" = some (privateFn "run" "fn(self, i64) -> i64") := by decide
-  cases h with
-  | inherent hi hpub _ =>
-      rw [hp, Option.some.injEq] at hi
-      subst hi
-      cases hpub
-  | impl hn _ _ => rw [hp] at hn; cases hn
-  | field hn _ _ => rw [hp] at hn; cases hn
+      Calls (job [privateFn "run" "fn(self, i64) -> i64"]) [] [] jobType "run" ["run"]
+        .field :=
+  ⟨by decide, by decide, .field (job_unseen (by decide)) (no_gives rfl) (by simp),
+    .inherent (i := pubFn "run" "fn(self, i64) -> i64") (by decide) rfl (by decide),
+    .field (job_unseen (by decide)) (no_gives rfl) (by simp)⟩
 
 /-- An impl of a trait that the caller has in scope takes the call too, and needs a new
 minor version. -/
@@ -151,8 +150,9 @@ theorem shadowed_field_impl :
     (job []).api.change (job [] [runnerImpl]).api = .minor ∧
       Calls (job []) [] [runner] jobType "run" ["run"] .field ∧
       Calls (job [] [runnerImpl]) [] [runner] jobType "run" ["run"] (.impl runner) := by
-  refine ⟨by decide, .field (by decide) (no_gives rfl) (by simp), .impl (by decide)
-    ⟨by simp, .inl ⟨runnerImpl, by simp [job], rfl, rfl, by simp [runnerImpl]⟩⟩ ?_⟩
+  refine ⟨by decide, .field (job_unseen (by decide)) (no_gives rfl) (by simp),
+    .impl (job_unseen (by decide))
+      ⟨by simp, .inl ⟨runnerImpl, by simp [job], rfl, rfl, by simp [runnerImpl]⟩⟩ ?_⟩
   exact fun t h => by simpa using h.1
 
 /-! ## An impl that makes a call ambiguous -/
@@ -165,7 +165,7 @@ theorem ambiguous_impl :
     (job []).api.change (job [] [runnerImpl]).api = .minor ∧
       Calls (job []) own [mine, runner] jobType "run" [] (.impl mine) ∧
       ∀ c, ¬Calls (job [] [runnerImpl]) own [mine, runner] jobType "run" [] c := by
-  refine ⟨by decide, .impl (by decide) ⟨by simp, .inr (by simp)⟩ ?_, ?_⟩
+  refine ⟨by decide, .impl (job_unseen (by decide)) ⟨by simp, .inr (by simp)⟩ ?_, ?_⟩
   · rintro t ⟨_, ⟨k, hk, _⟩ | h⟩
     · simp [job] at hk
     · simpa using h
@@ -184,23 +184,27 @@ theorem ambiguous_impl :
 
 /-! ## A member that clashes with a caller's impl -/
 
-/-- The caller implements a trait of its own, with a method `run`, for `geo.Job`. An
-inherent `run` is E0308 at the caller's impl, whether it is `pub`, which needs a new minor
-version, or private, which needs nothing (traits.name-clashes,
-versions.minor-changes-that-break). -/
+/-- The caller implements a trait of its own, with a method `run`, for `geo.Job`. A `pub`
+inherent `run`, which needs a new minor version, is E0308 at the caller's impl. A private one,
+which needs nothing, clashes with nothing of another package's (traits.name-clashes,
+versions.minor-changes-that-break, program.visibility). -/
 theorem clashing_member :
     let c : Caller String := { own := [⟨(["main"], "Mine"), jobType, "run"⟩] }
     (job []).api.change (job [privateFn "run" "fn(self)"]).api = .patch ∧
       c.Checks (job []) ∧ ¬c.Checks (job [pubFn "run" "fn(self)"]) ∧
-      ¬c.Checks (job [privateFn "run" "fn(self)"]) := by
+      c.Checks (job [privateFn "run" "fn(self)"]) := by
   refine ⟨by decide, ⟨by simp, by simp, by simp, by simp, ?_, by simp, by decide, by decide⟩,
-    fun h => ?_, fun h => ?_⟩
+    fun h => ?_, ⟨by simp, by simp, by simp, by simp, ?_, by simp, by decide, by decide⟩⟩
   · intro o ho
     simp only [List.mem_singleton] at ho
     subst ho
-    decide
-  · exact absurd (h.own _ (List.mem_singleton.mpr rfl)) (by decide)
-  · exact absurd (h.own _ (List.mem_singleton.mpr rfl)) (by decide)
+    exact job_unseen (by decide)
+  · have := h.own _ (List.mem_singleton.mpr rfl) (pubFn "run" "fn(self)") (by decide)
+    exact absurd this (by decide)
+  · intro o ho
+    simp only [List.mem_singleton] at ho
+    subst ho
+    exact job_unseen (by decide)
 
 /-! ## A proof that a version loses -/
 

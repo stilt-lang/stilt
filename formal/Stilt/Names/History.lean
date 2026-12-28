@@ -96,8 +96,8 @@ theorem selected_checks {published : List Ask} {asks : Ask → List Ask} {root :
     {c : Caller S} (hh : HidesNothing (pkg asked) (pkg chosen))
     (hp : ProofsKept (pkg asked) (pkg chosen)) (hq : CallProofsKept (pkg asked) (pkg chosen))
     (hu : ∀ u ∈ c.calls, Unmoved (pkg asked) (pkg chosen) u.scope u.type u.method)
-    (ho : ∀ o ∈ c.own, named ((pkg asked).membersOf o.type) .value o.method = none →
-      named ((pkg chosen).membersOf o.type) .value o.method = none)
+    (ho : ∀ o ∈ c.own, (pkg asked).NoneSeen o.type o.method →
+      (pkg chosen).NoneSeen o.type o.method)
     (hc : c.Checks (pkg asked)) : asked ≤ chosen ∧ c.Checks (pkg chosen) :=
   ⟨(selected_iff.mp hs).2 _ hr,
     compatible (hok _) (hok _) (ha _ hr).2 hh hp hq hu ho hc⟩

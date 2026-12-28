@@ -6,8 +6,8 @@ import Stilt.Names.Releases
 Private items and members are no part of a package's API, so a version that adds, changes
 or removes one needs only a new patch version (versions.outside-api). This file proves it of
 `Package.api`, for a private item added to a module and a private function added to a type,
-and that what verification proves changes nothing either. `Stilt.Names.Breaks` shows that
-such a version can break a caller all the same.
+and that what verification proves changes nothing either. No path or call of another package
+stops at what is private (`Stilt.Names.Unseen`, `Stilt.Names.Breaks`).
 
 Bodies, constants' values, doc comments, tests and a package's edition are in no part of the
 model.

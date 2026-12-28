@@ -123,7 +123,8 @@ theorem loses_default_fact {ms ns : List (Method S)} {m n : Method S} {f g : Fac
 
 /-- An item that goes, or that loses something, breaks the caller that names it and needs
 that. -/
-theorem item_breaks {A B : Package S} {n : ModName} {x : String} {i : Item (Decl S)}
+theorem item_breaks {A B : Package S} (hB : B.Ok) {n : ModName} {x : String}
+    {i : Item (Decl S)}
     (hi : named (A.modules.items n) i.space x = some i) (hp : i.isPub = true)
     (h : ∀ j, named (B.modules.items n) i.space x = some j → j.isPub = true →
       j.kind = i.kind → i.decl.Loses j.decl)
@@ -131,7 +132,10 @@ theorem item_breaks {A B : Package S} {n : ModName} {x : String} {i : Item (Decl
   have one (Q : Package S) (k : Item (Decl S)) (hk : named (Q.modules.items n) i.space x =
       some k) (hkp : k.isPub = true) : walk Q.modules.items Q.modules.isNamespace outside
         i.space n [x] = .item n k [] := by
-    have : pick (Q.modules.items n) i.space [] x = some k := by simpa [pick] using hk
+    have : named (seen outside Q.modules.items n) i.space x = some k :=
+      named_seen hk (by simp [hkp])
+    have : pick (seen outside Q.modules.items n) i.space [] x = some k := by
+      simpa [pick] using this
     simp [walk, this, ofItem, hkp]
   have need : ∃ d, i.decl.meets d ∧ ∀ j, named (B.modules.items n) i.space x = some j →
       j.isPub = true → j.kind = i.kind → ¬j.decl.meets d := by
@@ -155,10 +159,11 @@ theorem item_breaks {A B : Package S} {n : ModName} {x : String} {i : Item (Decl
     split at hj
     · next k hk =>
         obtain ⟨_, rfl, _⟩ := ofItem_item hj
-        exact hno k (by simpa [pick] using hk) hjp hjk hjd
-    · split at hj
-      · cases hj
-      · split at hj <;> cases hj
+        have hk : named (seen outside B.modules.items n) i.space x = some k := by
+          simpa [pick] using hk
+        exact hno k (seen_named (hB.names n) hk) hjp hjk hjd
+    · repeat' split at hj
+      all_goals first | cases hj | simp_all
 
 /-- A function or a constant of a type that goes, or that loses something, breaks the caller
 that names it as `T.x` and needs that. So does a type that goes with its members. -/

@@ -130,18 +130,28 @@ def ofItem (me home : ModName) (i : Item α) (rest : List String) : Meaning α :
   else if rest ≠ [] ∧ i.kind.hasMembers = false then .wrongKind
   else .item home i rest
 
-/-- What a path names from the namespace `n`, where `look` gives the items of each module
-and `isNs` the namespaces: `n.x` names the item `x` of `n` when `n` declares one, and the
-namespace `n.x` otherwise (program.child-modules). -/
+/-- What the module `me` may name of each module: its own items, and the `pub` ones of the
+others (program.visibility). -/
+def seen (me : ModName) (look : ModName → List (Item α)) : ModName → List (Item α) :=
+  fun n => (look n).filter fun i => i.isPub || n == me
+
+/-- What a path names from the namespace `n`, written in the module `me`, where `look` gives
+the items of each module and `isNs` the namespaces: `n.x` names the item `x` of `n` when `n`
+declares one that `me` may name, and otherwise the namespace `n.x` when more names follow
+(program.child-modules). So a path passes over what another module keeps private, which it is
+an error about only where it names nothing else (program.visibility). A path that ends at a
+namespace names no item, and is one only where a `use` or the start of a longer path is read. -/
 def walk (look : ModName → List (Item α)) (isNs : ModName → Bool) (me : ModName)
     (s : Space) : ModName → List String → Meaning α
   | n, [] => .ns n
   | n, x :: rest =>
-      match pick (look n) s rest x with
+      match pick (seen me look n) s rest x with
       | some i => ofItem me n i rest
       | none =>
-          if (look n).any (·.name == x) then .wrongKind
-          else if isNs (n ++ [x]) then walk look isNs me s (n ++ [x]) rest
+          if rest ≠ [] ∧ isNs (n ++ [x]) = true then walk look isNs me s (n ++ [x]) rest
+          else if (pick (look n) s rest x).isSome then .hidden
+          else if (look n).any (·.name == x) then .wrongKind
+          else if isNs (n ++ [x]) then .ns (n ++ [x])
           else .unknown
 
 theorem ofItem_item {me home h : ModName} {i j : Item α} {rest r : List String}
@@ -179,16 +189,13 @@ theorem walk_address {look : ModName → List (Item α)} {isNs : ModName → Boo
       split at e
       · next j hj =>
           obtain ⟨rfl, rfl, rfl⟩ := ofItem_item e
-          refine ⟨by rw [(pick_mem hj).2], (pick_mem hj).1, fun hne => ?_⟩
-          unfold ofItem at e
-          cases hp : j.isPub with
-          | true => rfl
-          | false => simp [hne, hp] at e
+          obtain ⟨hm, hx⟩ := pick_mem hj
+          simp only [seen, List.mem_filter, Bool.or_eq_true, beq_iff_eq] at hm
+          exact ⟨by rw [hx], hm.1, fun hne => hm.2.resolve_right hne⟩
       · split at e
-        · simp at e
-        · split at e
-          · simpa using walk_address e
-          · simp at e
+        · simpa using walk_address e
+        · repeat' split at e
+          all_goals cases e
 
 /-! ## The names a module binds -/
 
@@ -424,7 +431,9 @@ own, with what follows it: an item has one home, which each path to it spells th
 since `use` renames nothing (program.what-use-binds). Another module's item is named only
 when it is `pub` (program.visibility).
 
-Missing from program.visibility: members of `impl` blocks, and methods of trait impls. -/
+Missing from program.visibility: members of `impl` blocks, and methods of trait impls. And a
+name that a macro's template writes, which sees what the macro's module keeps private
+(macros.hygiene). -/
 theorem resolve_address {P : Modules α} {m : Module α} (hP : P.Ok) (hm : m ∈ P)
     {locals : List String} {s : Space} {p : List String} {home : ModName} {i : Item α}
     {rest : List String} (h : resolve P m locals s p = .item home i rest) :
