@@ -28,9 +28,8 @@ pub(crate) struct Io<'a> {
     /// The texts of the files the use names, each with the index of the literal that names it.
     pub(crate) files: Vec<(Arc<str>, u32)>,
     pub(crate) fresh: u32,
-    pub(crate) quotes: u32,
-    /// The text of the last quote evaluated, which a note shows.
-    pub(crate) quote: String,
+    /// The text of each quote evaluated, whose index numbers its evaluation.
+    pub(crate) quotes: Vec<Name>,
 }
 
 impl<'a> Io<'a> {
@@ -40,8 +39,7 @@ impl<'a> Io<'a> {
             call: self.call,
             files: std::mem::take(&mut self.files),
             fresh: self.fresh,
-            quotes: self.quotes,
-            quote: std::mem::take(&mut self.quote),
+            quotes: std::mem::take(&mut self.quotes),
         }
     }
 
@@ -140,8 +138,7 @@ fn run_image(image: &Image<'_>, call: &Call, item: Item) -> Outcome {
             call,
             files: Vec::new(),
             fresh: 0,
-            quotes: 0,
-            quote: String::new(),
+            quotes: Vec::new(),
         },
         constants: HashMap::new(),
         fx: crate::fiber::Effects::default(),
@@ -156,7 +153,7 @@ fn run_image(image: &Image<'_>, call: &Call, item: Item) -> Outcome {
     };
     match result {
         Ok(Value::Meta(meta)) => match &*meta {
-            Meta::Code(c) => expanded(call, c, std::mem::take(&mut m.io.quote)),
+            Meta::Code(c) => expanded(call, c, std::mem::take(&mut m.io.quotes)),
             _ => unreachable!("a macro gives code of its result's form, as checking found"),
         },
         Err(Flow::Raise(Value::Meta(meta))) => match &*meta {
@@ -193,7 +190,7 @@ fn run_image(image: &Image<'_>, call: &Call, item: Item) -> Outcome {
 
 /// The expansion a run gave, with its parse, which the run's query keeps with it, or its size
 /// when it holds more tokens than any expansion may (macros.expansion-size).
-fn expanded(call: &Call, c: &Code, quote: String) -> Outcome {
+fn expanded(call: &Call, c: &Code, quotes: Vec<Name>) -> Outcome {
     if c.tokens.len() > stilt_hir::procs::EXPANSION_TOKENS {
         return Outcome::TooLarge(c.tokens.len());
     }
@@ -209,7 +206,7 @@ fn expanded(call: &Call, c: &Code, quote: String) -> Outcome {
     Outcome::Expanded {
         parsed: stilt_hir::procs::parsed(call, &tokens),
         tokens,
-        quote,
+        quotes,
     }
 }
 

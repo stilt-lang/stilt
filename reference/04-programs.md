@@ -601,8 +601,10 @@ Tests: [editions/added_method_ambiguous.lt](../conformance/editions/added_method
 `stilt migrate [PATH]` moves the package at `PATH`, by default the working directory, to the newest edition:
 
 - It checks the package as it is. With an error, it prints the errors, writes nothing and exits with status 1.
-- For each edition after the package's, in order, it rewrites each use of a method that the edition renames to its new name. It then writes the edition into the manifest: in place of the old value, or as a line `edition = "…"` after `name`, or after the `[package]` header.
-- It checks the rewritten package with its new edition. Its report names each file it rewrote, with the line and what it wrote, as `src/main.lt:14: index_of, for find`. The report ends with `csvq: edition 2027 → 2028, 1 file rewritten`.
+- For each edition after the package's, in order, it rewrites each use of a method that the edition renames to its new name, in tests and doc examples too. In a macro's template or quote, it rewrites the name where the macro writes it, when every use of the macro in the package gives that name the renamed method.
+- A call that names a trait's method, and that the new edition would give to an added method ([editions.added-methods](#editions.added-methods)), it writes in the qualified form, `Trait.m(recv, …)` ([traits.qualified-calls](11-traits.md#traits.qualified-calls)).
+- It then writes the edition into the manifest: in place of the old value, or as a line `edition = "…"` after `name`, or after the `[package]` header.
+- It checks the rewritten package with its new edition. Its report names each file it rewrote, with the line and what it wrote, as `src/main.lt:14: index_of, for find`. It then names each name that it left and that the new edition may read otherwise, with the reason, as `src/macros.lt:8: find, not rewritten: no use of first! says what it is called on`: one that a template or a quote writes and whose uses don't agree on what it names, or that no use reads, and a call that has no qualified form as it is written, as one in a key path or a template. The report ends with `csvq: edition 2027 → 2028, 1 file rewritten`.
 - A package at the newest edition is left as it is, with `csvq: edition 2028, the newest`. A program with no manifest is no package: `migrate` says so and exits with status 2.
 
 Checked by: the toolchain's tests of `stilt migrate` (`compiler/stilt-cli/src/migrate/tests.rs`).

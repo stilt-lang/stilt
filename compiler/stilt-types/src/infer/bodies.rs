@@ -104,7 +104,7 @@ pub(crate) fn check_body(
         passed,
         tested,
         staged: std::mem::take(&mut st.staged),
-        renamed: std::mem::take(&mut st.renamed),
+        dated: std::mem::take(&mut st.dated),
         code,
     };
     (typed, st.raised, st.errors)

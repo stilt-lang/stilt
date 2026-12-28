@@ -7,7 +7,7 @@ use stilt_syntax::TextRange;
 
 use super::fields::{checked_place, may_be_place, not_a_place};
 use super::lookup::Found;
-use super::members::Ambiguous;
+use super::members::Unqualified;
 use super::types::{Instance, Sig};
 use super::{Cx, State, error_node, node};
 use crate::tast::{self, Callee};
@@ -375,6 +375,7 @@ impl State<'_> {
             }
             return self.give_up(cx, at, args);
         };
+        self.dated_other(name);
         // A field of a polymorphic function type is instantiated at each call
         // (polymorphism.instantiation).
         let f = self.instantiated(node(kind, field_ty, receiver.at));
@@ -408,18 +409,21 @@ impl State<'_> {
         let Some(ty) = self.known(receiver.at, &r.ty) else {
             return self.give_up(cx, at, args);
         };
+        let call = Unqualified::Method {
+            at,
+            receiver: receiver.at,
+            args,
+        };
         match self.find_called(&ty, name) {
             Found::Inherent(m) => {
-                self.record_rename(name, m);
+                self.dated_method(name, m);
                 self.inherent_call(cx, at, receiver, r, &ty, name, m, args)
             }
-            Found::ViaTrait(t, m) => self.trait_call(cx, at, receiver, r, &ty, name, (t, m), args),
+            Found::ViaTrait(t, m) => {
+                self.dated_trait(name, &ty, (&t, m), &call);
+                self.trait_call(cx, at, receiver, r, &ty, name, (t, m), args)
+            }
             Found::Ambiguous(traits) => {
-                let call = Ambiguous::Method {
-                    at,
-                    receiver: receiver.at,
-                    args,
-                };
                 self.ambiguous(name, &traits, &call);
                 self.give_up(cx, at, args)
             }

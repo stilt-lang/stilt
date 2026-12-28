@@ -55,6 +55,7 @@ use stilt_hir::decls::Lookup;
 use stilt_hir::hir::{Body, Expansion, GenericId, Item, LocalId, Name, SignatureSpans};
 use stilt_syntax::TextRange;
 
+use crate::dated::Dated;
 use crate::implements::Bounds;
 use crate::params::BoundArgs;
 use crate::tast;
@@ -205,9 +206,8 @@ pub(crate) struct State<'a> {
     /// How many copies of the type parameters of polymorphic function types it made
     /// (polymorphism.arguments).
     poly_copies: u32,
-    /// Each use of a method by a name that a later edition than its package's renames, with the
-    /// new name (editions.migrate).
-    renamed: Vec<(TextRange, Name)>,
+    /// The uses of names that a later edition reads otherwise ([`crate::tast::TypedBody::dated`]).
+    dated: Vec<Dated>,
     /// What a `when` around a read of a `Shared<T>`'s field would hold, for E0313's fix: the
     /// statement being checked, or a binding's value; none in a closure or a `when`.
     wrap: Option<TextRange>,
@@ -297,7 +297,7 @@ impl<'a> State<'a> {
             bare: HashMap::new(),
             unknown_names: Vec::new(),
             poly_copies: 0,
-            renamed: Vec::new(),
+            dated: Vec::new(),
             wrap: None,
             fresh_count: 0,
             fresh_pending: Vec::new(),

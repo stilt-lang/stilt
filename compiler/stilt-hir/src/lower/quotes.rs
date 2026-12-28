@@ -11,7 +11,9 @@ use super::patterns::Binder;
 use super::poly::Spot;
 use super::{Ctx, Resolver};
 use crate::hir::walk::{Visitor, walk_block, walk_expr};
-use crate::hir::{CodeForm, Expr, ExprKind, Item, Name, Place, Quote, QuoteTok, Splice};
+use crate::hir::{
+    CodeForm, Expr, ExprKind, Item, Name, Place, Quote, QuoteTok, Source, Splice, Writer,
+};
 
 impl Resolver<'_> {
     /// A quote, whose module is in the meta tier (macros.meta-tier).
@@ -33,20 +35,16 @@ impl Resolver<'_> {
                 value: self.opt_expr(ctx, s.value()),
             })
             .collect();
-        let tokens = quote_tokens(q, &found);
-        let written = q
-            .syntax()
-            .text()
-            .to_string()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
+        let tokens = quote_tokens(q, &found)
+            .into_iter()
+            .map(|(token, _)| token)
+            .collect();
         ExprKind::Quote(Box::new(Quote {
             home: self.home(at).0,
             form,
             tokens,
             splices,
-            written,
+            written: written_text(q),
             names,
         }))
     }
@@ -136,9 +134,34 @@ fn place_of(s: &AnySplice) -> Place {
     }
 }
 
+/// A quote's text, its blanks each one space.
+fn written_text(q: &ast::QuoteExpr) -> Name {
+    let text = q.syntax().text().to_string();
+    Name::from(text.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// The names a quote writes after a `.`, each with its text and its place in the file, and where it
+/// is written ([`Source`]) in the quote of the module `module`.
+pub(super) fn member_names(module: Name, q: &ast::QuoteExpr) -> Vec<(Source, Name, TextRange)> {
+    let by = Writer::Quote(written_text(q));
+    let tokens = quote_tokens(q, &splices_of(q.syntax()));
+    let mut names = Vec::new();
+    for (i, pair) in tokens.windows(2).enumerate() {
+        if let [
+            (QuoteTok::Token(SyntaxKind::DOT, _), _),
+            (QuoteTok::Token(_, name), at),
+        ] = pair
+        {
+            let token = u32::try_from(i + 1).unwrap_or(u32::MAX);
+            names.push((Source { module, by, token }, *name, *at));
+        }
+    }
+    names
+}
+
 /// A quote's tokens, between the braces that hold its contents, as the parser reads them, each
-/// splice's tokens one [`QuoteTok::Splice`].
-fn quote_tokens(q: &ast::QuoteExpr, splices: &[(Place, AnySplice)]) -> Vec<QuoteTok> {
+/// splice's tokens one [`QuoteTok::Splice`], with the place of each in the file.
+fn quote_tokens(q: &ast::QuoteExpr, splices: &[(Place, AnySplice)]) -> Vec<(QuoteTok, TextRange)> {
     let Some((open, close)) = q.brackets() else {
         return Vec::new();
     };
@@ -170,7 +193,8 @@ fn quote_tokens(q: &ast::QuoteExpr, splices: &[(Place, AnySplice)]) -> Vec<Quote
             && !in_splice(range)
             && !in_splice(digits)
         {
-            tokens.push(QuoteTok::Negative(number, Name::from(&text[digits])));
+            let token = QuoteTok::Negative(number, Name::from(&text[digits]));
+            tokens.push((token, range.cover(digits) + start));
             read.next();
             last = None;
             continue;
@@ -178,7 +202,8 @@ fn quote_tokens(q: &ast::QuoteExpr, splices: &[(Place, AnySplice)]) -> Vec<Quote
         match ranges.iter().position(|r| r.contains(range.start())) {
             Some(i) if last == Some(i) => {}
             Some(i) => {
-                tokens.push(QuoteTok::Splice(u32::try_from(i).unwrap_or(u32::MAX)));
+                let token = QuoteTok::Splice(u32::try_from(i).unwrap_or(u32::MAX));
+                tokens.push((token, ranges[i] + start));
                 last = Some(i);
             }
             None => {
@@ -187,7 +212,7 @@ fn quote_tokens(q: &ast::QuoteExpr, splices: &[(Place, AnySplice)]) -> Vec<Quote
                 } else {
                     &text[range]
                 };
-                tokens.push(QuoteTok::Token(kind, Name::from(spelled)));
+                tokens.push((QuoteTok::Token(kind, Name::from(spelled)), range + start));
                 last = None;
             }
         }

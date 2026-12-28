@@ -65,7 +65,7 @@ pub(crate) fn check_input(
         passed,
         tested: Some(tested),
         staged: std::mem::take(&mut st.staged),
-        renamed: std::mem::take(&mut st.renamed),
+        dated: std::mem::take(&mut st.dated),
         code,
     };
     let ty = st.table.freeze(&ty);

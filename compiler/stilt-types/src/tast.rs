@@ -14,6 +14,7 @@ use stilt_hir::hir::{
 };
 use stilt_syntax::TextRange;
 
+use crate::dated::Dated;
 use crate::ty::{Row, RowParam, Ty};
 
 /// A function that a program can call by name.
@@ -224,7 +225,7 @@ pub struct Quote {
     /// Its splices, in the order written.
     pub splices: Vec<Splice>,
     /// Its text, as a note shows it.
-    pub written: String,
+    pub written: Name,
 }
 
 /// A splice of a quote: where it stands, whether it is a spread, its span, and its value.
@@ -457,9 +458,9 @@ pub struct TypedBody {
     /// `match` or `for` it marks: the body holds the form itself, which is what the annotation
     /// means (meta.staging-annotations and meta.erasure).
     pub staged: Vec<(TextRange, TextRange)>,
-    /// Each use of a method by a name that a later edition than its package's renames, with the
-    /// new name, which `stilt migrate` writes (editions.renames and editions.migrate).
-    pub renamed: Vec<(TextRange, Name)>,
+    /// The uses of names that a later edition than its package's reads otherwise
+    /// (editions.migrate).
+    pub dated: Vec<Dated>,
     /// Its code.
     pub code: Definition<Code>,
 }

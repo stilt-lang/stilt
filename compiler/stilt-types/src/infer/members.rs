@@ -2,7 +2,7 @@
 
 use stilt_diag::{Diagnostic, Edit, Fix, MAX_FIXES, codes};
 use stilt_hir::decls::{MemberInfo, MemberKindInfo, TraitMethod, TypeDefInfo};
-use stilt_hir::hir::{Arg, Ident, Item, MemberOwner, TypeRef};
+use stilt_hir::hir::{Arg, Ident, Item, MemberOwner, Mode, TypeRef};
 use stilt_syntax::{TextRange, TextSize};
 
 use super::lookup::Found;
@@ -11,8 +11,9 @@ use super::{Cx, State, error_node, node};
 use crate::tast::{self, Callee, ExprKind};
 use crate::ty::{Subst, Ty};
 
-/// How a call names a method that several traits have, which each fix rewrites to name one.
-pub(super) enum Ambiguous<'h> {
+/// How a call names a trait's method without its trait, which a fix or `stilt migrate` rewrites to
+/// name it (traits.qualified-calls).
+pub(super) enum Unqualified<'h> {
     /// The call `r.m(…)`, at `at`, of the receiver at `receiver`.
     Method {
         at: TextRange,
@@ -21,6 +22,40 @@ pub(super) enum Ambiguous<'h> {
     },
     /// `Type.m`, whose type is at the span.
     Member(TextRange),
+}
+
+impl Unqualified<'_> {
+    /// Whether the call by `name` is written with its receiver before the name, which a key path's
+    /// isn't.
+    pub(super) fn is_plain(&self, name: &Ident) -> bool {
+        match self {
+            Self::Method { receiver, .. } => receiver.end() <= name.at.start(),
+            Self::Member(_) => true,
+        }
+    }
+
+    /// The edits that write the call as `Trait.m(x, …)`, of the method `m` of the trait that the
+    /// module writes `tr`, with an `inout` receiver marked. None where a macro writes the parts of
+    /// the call in another order than the call's.
+    pub(super) fn qualified(&self, tr: &str, m: &TraitMethod) -> Option<Vec<Edit>> {
+        let span = |from, to| (from <= to).then(|| TextRange::new(from, to));
+        Some(match self {
+            Self::Method { at, receiver, args } => {
+                let mark = match m.kind {
+                    MemberKindInfo::Method(Mode::Inout) => "inout ",
+                    _ => "",
+                };
+                let rest = args.first().map_or(at.end(), |a| a.at.start());
+                let close = if args.is_empty() { ")" } else { ", " };
+                let before = span(at.start(), receiver.start())?;
+                vec![
+                    Edit::replace(before, format!("{tr}.{}({mark}", m.name)),
+                    Edit::replace(span(receiver.end(), rest)?, close),
+                ]
+            }
+            Self::Member(ty) => vec![Edit::replace(*ty, tr)],
+        })
+    }
 }
 
 impl State<'_> {
@@ -36,7 +71,7 @@ impl State<'_> {
     }
 
     /// traits.ambiguous-methods, with a fix for each of the first two traits, which names it.
-    pub(super) fn ambiguous(&mut self, name: &Ident, traits: &[Item], call: &Ambiguous<'_>) {
+    pub(super) fn ambiguous(&mut self, name: &Ident, traits: &[Item], call: &Unqualified<'_>) {
         let listed: Vec<String> = traits.iter().map(|t| format!("`{}`", t.name)).collect();
         let message = format!("`{}` is a method of {}", name.name, listed.join(" and "));
         // One that is private to another module can't be named (program.visibility).
@@ -46,24 +81,9 @@ impl State<'_> {
             .take(MAX_FIXES)
             .filter_map(|t| {
                 let tr = self.spelled(t)?;
-                let m = &name.name;
-                let edits = match call {
-                    Ambiguous::Method { at, receiver, args } => {
-                        let rest = args.first().map_or(at.end(), |a| a.at.start());
-                        let close = if args.is_empty() { ")" } else { ", " };
-                        // The use of a macro may give the receiver after the arguments.
-                        let span = |from, to| (from <= to).then(|| TextRange::new(from, to));
-                        vec![
-                            Edit::replace(
-                                span(at.start(), receiver.start())?,
-                                format!("{tr}.{m}("),
-                            ),
-                            Edit::replace(span(receiver.end(), rest)?, close),
-                        ]
-                    }
-                    Ambiguous::Member(ty) => vec![Edit::replace(*ty, tr.clone())],
-                };
-                Some(Fix::new(format!("call `{tr}`'s `{m}`"), edits))
+                let m = self.trait_methods(t, &name.name).first().copied()?;
+                let edits = call.qualified(&tr, m)?;
+                Some(Fix::new(format!("call `{tr}`'s `{}`", m.name), edits))
             })
             .collect();
         self.error_fixed(codes::E0319, name.at, message, fixes);
@@ -156,7 +176,7 @@ impl State<'_> {
         }
         match self.find_named(&resolved, name) {
             Found::Inherent(m) => {
-                self.record_rename(name, m);
+                self.dated_method(name, m);
                 self.require_visible(name, m);
                 let inst = self.instantiate(name.at, &Sig::of(&m.signature, None), None, at);
                 let impl_params: Vec<_> = m.impl_generics.iter().map(|(v, _)| v.clone()).collect();
@@ -173,6 +193,8 @@ impl State<'_> {
                 Some((Callee::Member(m.owner.clone(), m.name), inst))
             }
             Found::ViaTrait(trait_item, m) => {
+                let call = Unqualified::Member(t.at);
+                self.dated_trait(name, &resolved, (&trait_item, m), &call);
                 if m.kind == MemberKindInfo::Constant {
                     self.leave_undecided(&resolved);
                 }
@@ -184,7 +206,7 @@ impl State<'_> {
                 Some((Callee::TraitMethod(trait_item, m.name, resolved), inst))
             }
             Found::Ambiguous(traits) => {
-                self.ambiguous(name, &traits, &Ambiguous::Member(t.at));
+                self.ambiguous(name, &traits, &Unqualified::Member(t.at));
                 None
             }
             Found::Missing => {

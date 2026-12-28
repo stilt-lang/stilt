@@ -1,0 +1,14 @@
+// A method that an edition renames is written by the name that `std` declares, in a package of either
+// edition. Its old name isn't listed, though this program, of edition 2027, may write it
+// (editions.renames).
+
+fn place(line: str) -> Option<i64> {
+  ? //~ HOLE
+  //~ expects: Option<i64>
+  //~ effects: none
+  //~ in scope: line: str
+  //~ fits: str.index_of(self, sub: str) -> Option<i64>
+  //~ fits: str.last_index_of(self, sub: str) -> Option<i64>
+  //~ not: str.find(self, sub: str) -> Option<i64>
+  //~ not: str.rfind(self, sub: str) -> Option<i64>
+}

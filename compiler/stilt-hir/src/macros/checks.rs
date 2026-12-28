@@ -43,6 +43,7 @@ pub(super) fn check_arm(arm: &MacroArm, errors: &mut Vec<Diagnostic>) -> (bool, 
         at,
         user: false,
         mark: 0,
+        nth: 0,
     };
     let tokens = placeholders(&arm.template, &kinds, &own);
     let pieces: Vec<Piece<'_>> = tokens

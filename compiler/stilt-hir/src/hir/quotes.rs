@@ -101,7 +101,7 @@ pub struct Quote {
     pub splices: Vec<Splice>,
     /// Its text, its blanks each one space, as a note shows the quote that wrote an
     /// expansion's code.
-    pub written: String,
+    pub written: Name,
     /// The functions its contents name, as they resolve where it is written, those of the
     /// quotes inside it included, whose capabilities are its package's
     /// (macros.expansion-effects).

@@ -53,18 +53,19 @@ fn literal(s: &str) -> String {
 impl<'a> Machine<'a> {
     /// A quote's code: its splices evaluated left to right, and its tokens with them filled.
     pub(crate) fn quote(&mut self, fr: &mut Frame<'a>, quote: &'a tast::Quote) -> R<'a> {
-        let id = self.io.quotes;
-        self.io.quotes += 1;
-        self.io.quote.clone_from(&quote.written);
-        let origin = Origin::Quote {
-            home: quote.home,
-            id,
-        };
-        let own = |kind: SyntaxKind, text: Name| Lex {
+        let id = u32::try_from(self.io.quotes.len()).unwrap_or(u32::MAX);
+        self.io.quotes.push(quote.written);
+        let written = |kind: SyntaxKind, text: Name, token: usize| Lex {
             kind,
             text,
-            origin: origin.clone(),
+            origin: Origin::Quote {
+                home: quote.home,
+                id,
+                token: u32::try_from(token).unwrap_or(u32::MAX),
+            },
         };
+        // A bracket or a comma that filling the quote writes is none of its tokens.
+        let own = |kind: SyntaxKind, text: Name| written(kind, text, usize::MAX);
         let mut out = Vec::with_capacity(quote.tokens.len() + 2);
         if quote.form == CodeForm::Expr {
             out.push(own(L_CURLY, MARKS.l_curly));
@@ -72,7 +73,7 @@ impl<'a> Machine<'a> {
         let mut pos = 0;
         while pos < quote.tokens.len() {
             match &quote.tokens[pos] {
-                QuoteTok::Token(kind, text) => out.push(own(*kind, *text)),
+                QuoteTok::Token(kind, text) => out.push(written(*kind, *text, pos)),
                 QuoteTok::Negative(kind, digits) => {
                     out.extend(negative(*kind, digits, self.io.use_rel()));
                 }

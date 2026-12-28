@@ -119,6 +119,8 @@ pub enum Origin {
         home: Name,
         /// The number of the quote's evaluation in the run.
         id: u32,
+        /// The token's index among the quote's tokens.
+        token: u32,
     },
     /// A fresh name, by its number in the run (macros.tokens-and-code).
     Fresh(u32),
@@ -156,15 +158,16 @@ pub struct Place {
 /// How a run ends (macros.running, macros.raised-errors and macros.step-limits).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Outcome {
-    /// The expansion's tokens, their parse as the use's form ([`parsed`]), and the text of the
-    /// quote that wrote its code, which a note shows.
+    /// The expansion's tokens, their parse as the use's form ([`parsed`]), and the texts of the
+    /// quotes that wrote them, of which a note shows the last.
     Expanded {
         /// The expansion's tokens.
         tokens: Vec<OutTok>,
         /// Their parse as the use's form.
         parsed: FormParse,
-        /// The text of the quote that wrote its code.
-        quote: String,
+        /// The text of each quote the run evaluated, by the number of its evaluation. The last
+        /// one wrote the expansion's code.
+        quotes: Vec<Name>,
     },
     /// The macro raised an error: its place, its message and its notes.
     Raised {

@@ -1,8 +1,12 @@
 //! Names, and the types that signatures and bodies write.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 use stilt_syntax::TextRange;
 use stilt_syntax::ast::Mode;
+
+use super::Source;
 
 pub use super::name::Name;
 
@@ -240,6 +244,9 @@ pub struct Ident {
     /// The edition it is read with, for a name that a template or a quote of a package of another
     /// edition wrote (editions.what-an-edition-changes). None for its own package's.
     pub edition: Option<&'static str>,
+    /// Where a template or a quote writes it, for a name that an edition takes from a method of
+    /// `std` or gives to one (editions.migrate).
+    pub source: Option<Arc<Source>>,
 }
 
 impl Ident {
@@ -250,6 +257,7 @@ impl Ident {
             name,
             at,
             edition: None,
+            source: None,
         }
     }
 }
