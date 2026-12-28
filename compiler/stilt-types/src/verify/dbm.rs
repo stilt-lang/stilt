@@ -38,7 +38,9 @@ pub(crate) enum Key {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Facts {
     terms: Vec<Term>,
-    /// `m[i * n + j]` bounds `terms[i] − terms[j]`.
+    /// `m[i * n + j]` bounds `terms[i] − terms[j]`. Where only bounds are kept, `m[2 * i]` bounds
+    /// `terms[i]` from above and `m[2 * i + 1]` bounds `0 − terms[i]`, so a large body's facts
+    /// take a size in proportion to its terms, not to their square.
     m: Vec<i128>,
     nonzero: BTreeSet<Term>,
     pub(crate) present: BTreeSet<(Term, Key)>,
@@ -56,17 +58,40 @@ impl Facts {
     /// No facts on the terms `terms`, which are in increasing order, zero first.
     pub(crate) fn over(terms: Vec<Term>, capped: bool) -> Self {
         let n = terms.len();
-        let mut m = vec![INF; n * n];
-        for i in 0..n {
-            m[i * n + i] = 0;
-        }
-        Self {
+        let mut out = Self {
             terms,
-            m,
+            m: vec![INF; if capped { 2 * n } else { n * n }],
             nonzero: BTreeSet::new(),
             present: BTreeSet::new(),
             bottom: false,
             capped,
+        };
+        for k in 0..out.m.len() {
+            let (i, j) = out.pair(k);
+            if i == j {
+                out.m[k] = 0;
+            }
+        }
+        out
+    }
+
+    /// The positions of the two terms whose difference `m[k]` bounds.
+    fn pair(&self, k: usize) -> (usize, usize) {
+        match (self.capped, k % 2) {
+            (false, _) => (k / self.n(), k % self.n()),
+            (true, 0) => (k / 2, 0),
+            (true, _) => (0, k / 2),
+        }
+    }
+
+    /// What bounds `terms[i] − terms[j]`, or [`INF`].
+    fn bound(&self, i: usize, j: usize) -> i128 {
+        match (self.capped, i, j) {
+            (false, ..) => self.m[i * self.n() + j],
+            (true, _, _) if i == j => 0,
+            (true, _, 0) => self.m[2 * i],
+            (true, 0, _) => self.m[2 * j + 1],
+            (true, ..) => INF,
         }
     }
 
@@ -99,6 +124,11 @@ impl Facts {
     /// Adds a term newer than every term the set holds, with no facts.
     pub(crate) fn add_term(&mut self, t: Term) {
         debug_assert!(self.terms.last().is_none_or(|last| *last < t));
+        if self.capped {
+            self.terms.push(t);
+            self.m.extend([INF, INF]);
+            return;
+        }
         let n = self.n();
         let mut m = vec![INF; (n + 1) * (n + 1)];
         for i in 0..n {
@@ -112,7 +142,7 @@ impl Facts {
     /// The least `c` such that `t − u ≤ c` holds, or [`INF`].
     pub(crate) fn get(&self, t: Term, u: Term) -> i128 {
         match (self.at(t), self.at(u)) {
-            (Some(i), Some(j)) => self.m[i * self.n() + j],
+            (Some(i), Some(j)) => self.bound(i, j),
             _ => INF,
         }
     }
@@ -144,17 +174,58 @@ impl Facts {
             }
             return;
         }
-        if self.raw(t, u, c) {
+        if self.capped {
+            self.assume_bounds(t, u, c);
+        } else if self.raw(t, u, c) {
             self.tighten();
-            self.cap();
         }
     }
 
     /// Makes `t` non-zero, and closes the set again.
     pub(crate) fn mark_nonzero(&mut self, t: Term) {
-        if self.has(t) && self.nonzero.insert(t) {
-            self.tighten();
-            self.cap();
+        let Some(i) = self.at(t) else {
+            return;
+        };
+        if self.nonzero.insert(t) {
+            if self.capped {
+                self.settle(i);
+            } else {
+                self.tighten();
+            }
+        }
+    }
+
+    /// Adds `t − u ≤ c` where only bounds are kept (facts.large-bodies). Closing the set with this
+    /// fact gives `t` an upper bound from `u`'s and `u` a lower bound from `t`'s, and nothing to
+    /// any other term. The fact itself is then dropped, unless it is one of those bounds.
+    fn assume_bounds(&mut self, t: Term, u: Term, c: i128) {
+        let (Some(i), Some(j)) = (self.at(t), self.at(u)) else {
+            return;
+        };
+        let upper = plus(c, self.bound(j, 0));
+        let lower = plus(self.bound(0, i), c);
+        if i != 0 {
+            self.m[2 * i] = self.m[2 * i].min(upper);
+        }
+        if j != 0 {
+            self.m[2 * j + 1] = self.m[2 * j + 1].min(lower);
+        }
+        self.settle(i);
+        self.settle(j);
+    }
+
+    /// Closes the bounds of `terms[i]`, where only bounds are kept: a non-zero term steps past 0,
+    /// and bounds that cross make the set contradictory (facts.difference-facts).
+    fn settle(&mut self, i: usize) {
+        let nonzero = self.nonzero.contains(&self.terms[i]);
+        let bounds = &mut self.m[2 * i..2 * i + 2];
+        if nonzero {
+            for c in bounds.iter_mut().filter(|c| **c == 0) {
+                *c = -1;
+            }
+        }
+        if plus(bounds[0], bounds[1]) < 0 {
+            self.bottom = true;
         }
     }
 
@@ -210,25 +281,15 @@ impl Facts {
         }
     }
 
-    /// Past the count of facts.large-bodies, drops every fact between two terms neither of which is
-    /// zero, once the set is closed, so that each term keeps only its bounds.
-    fn cap(&mut self) {
-        if !self.capped {
-            return;
-        }
-        let n = self.n();
-        for i in 1..n {
-            for j in 1..n {
-                if i != j {
-                    self.m[i * n + j] = INF;
-                }
-            }
-        }
-    }
-
     /// Closes a set that isn't closed, as a widened one isn't (facts.widening).
     pub(crate) fn close(&mut self) {
         let n = self.n();
+        if self.capped {
+            for i in 1..n {
+                self.settle(i);
+            }
+            return;
+        }
         for k in 0..n {
             for i in 0..n {
                 let ik = self.m[i * n + k];
@@ -247,7 +308,6 @@ impl Facts {
             self.bottom = true;
         }
         self.tighten();
-        self.cap();
     }
 
     /// Keeps only the terms that `keep` names, and zero: every fact between them is already
@@ -259,16 +319,13 @@ impl Facts {
         if kept.len() == self.n() {
             return;
         }
-        let n = self.n();
-        let k = kept.len();
-        let mut m = vec![INF; k * k];
-        for (a, &i) in kept.iter().enumerate() {
-            for (b, &j) in kept.iter().enumerate() {
-                m[a * k + b] = self.m[i * n + j];
-            }
+        let mut out = Facts::over(kept.iter().map(|&i| self.terms[i]).collect(), self.capped);
+        for k in 0..out.m.len() {
+            let (i, j) = out.pair(k);
+            out.m[k] = self.bound(kept[i], kept[j]);
         }
-        self.terms = kept.iter().map(|&i| self.terms[i]).collect();
-        self.m = m;
+        self.terms = out.terms;
+        self.m = out.m;
         let terms = &self.terms;
         self.nonzero.retain(|t| terms.binary_search(t).is_ok());
     }
@@ -280,26 +337,24 @@ impl Facts {
     pub(crate) fn merge(target: Vec<Term>, paths: &[(&Facts, &dyn Fn(Term) -> Term)]) -> Facts {
         let capped = paths.iter().any(|(f, _)| f.capped);
         let mut out = Facts::over(target, capped);
-        let n = out.n();
         let at: Vec<Vec<Option<usize>>> = paths
             .iter()
             .map(|(f, own)| out.terms.iter().map(|t| f.at(own(*t))).collect())
             .collect();
-        for i in 0..n {
-            for j in 0..n {
-                if i == j {
-                    continue;
-                }
-                let mut c = i128::MIN;
-                for ((f, _), at) in paths.iter().zip(&at) {
-                    let v = match (at[i], at[j]) {
-                        (Some(a), Some(b)) => f.m[a * f.n() + b],
-                        _ => INF,
-                    };
-                    c = c.max(v);
-                }
-                out.m[i * n + j] = c;
+        for k in 0..out.m.len() {
+            let (i, j) = out.pair(k);
+            if i == j {
+                continue;
             }
+            let mut c = i128::MIN;
+            for ((f, _), at) in paths.iter().zip(&at) {
+                let v = match (at[i], at[j]) {
+                    (Some(a), Some(b)) => f.bound(a, b),
+                    _ => INF,
+                };
+                c = c.max(v);
+            }
+            out.m[k] = c;
         }
         out.nonzero = out
             .terms

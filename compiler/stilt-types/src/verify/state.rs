@@ -86,17 +86,20 @@ impl State {
     /// and of keys at such versions, then every term but those of `keep`, the bindings' current
     /// ones and the terms of the keys still present (facts.difference-facts).
     pub(crate) fn drop_terms(&mut self, keep: &BTreeSet<Term>) {
-        let live: BTreeSet<Term> = self.current().chain(keep.iter().copied()).collect();
+        // A sorted list, not a tree: a body of thousands of bindings makes it at each statement.
+        let mut live: Vec<Term> = self.current().chain(keep.iter().copied()).collect();
+        live.sort_unstable();
+        let lives = |t: &Term| live.binary_search(t).is_ok();
         self.facts.present.retain(|(version, key)| {
-            live.contains(version) && !matches!(key, Key::Version(v) if !live.contains(v))
+            lives(version) && !matches!(key, Key::Version(v) if !lives(v))
         });
-        let mut kept = live;
-        for (_, key) in &self.facts.present {
-            if let Key::Form(t, _) = key {
-                kept.insert(*t);
-            }
-        }
-        self.facts.keep(&|t| kept.contains(&t));
+        let keys: BTreeSet<Term> = (self.facts.present.iter())
+            .filter_map(|(_, key)| match key {
+                Key::Form(t, _) => Some(*t),
+                Key::Version(_) | Key::Text(_) => None,
+            })
+            .collect();
+        self.facts.keep(&|t| lives(&t) || keys.contains(&t));
     }
 }
 

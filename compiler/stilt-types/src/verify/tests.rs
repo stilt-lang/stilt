@@ -2,6 +2,7 @@
 //! bodies, which release builds read, each case taken from the record's required tests and the
 //! findings of its reviews, with the verdicts the record's rules give by reasoning.
 
+mod bounds;
 mod calls;
 mod conds;
 mod dbm;
