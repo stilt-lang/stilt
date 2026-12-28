@@ -135,15 +135,27 @@ impl Resolver<'_> {
 
 impl Resolver<'_> {
     pub(super) fn expr(&mut self, ctx: &Ctx, e: &ast::Expr) -> Expr {
-        use ast::Expr as E;
-        if let E::ParenExpr(p) = e {
+        if let ast::Expr::ParenExpr(p) = e {
             return self.opt_expr(ctx, p.expr());
         }
-        let at = self.at(e.syntax());
         if let Some(path) = self.path_of(e) {
+            let at = self.at(e.syntax());
             let missing = self.missing_value(ctx, e, &path);
             return missing.unwrap_or_else(|| self.value_path(ctx, at, &path));
         }
+        self.no_path(ctx, e)
+    }
+
+    /// An expression that isn't a path ([`Resolver::path_of`]).
+    fn no_path(&mut self, ctx: &Ctx, e: &ast::Expr) -> Expr {
+        use ast::Expr as E;
+        if let E::ParenExpr(p) = e {
+            return match p.expr() {
+                Some(e) => self.no_path(ctx, &e),
+                None => self.opt_expr(ctx, None),
+            };
+        }
+        let at = self.at(e.syntax());
         let kind = match e {
             E::Literal(l) => literal(l),
             E::Interp(i) => self.interpolated(ctx, i),
@@ -214,7 +226,12 @@ impl Resolver<'_> {
 
     /// A field of a value that isn't a path.
     fn field_of(&mut self, ctx: &Ctx, f: &ast::FieldExpr) -> ExprKind {
-        let base = self.boxed(ctx, f.base());
+        let base = match (f.base(), f.member()) {
+            // The field isn't a path, so what it is a field of isn't one either. Asking again at
+            // each field of a chain would cost the square of the chain's length.
+            (Some(base), Some(_)) => Box::new(self.no_path(ctx, &base)),
+            (base, _) => self.boxed(ctx, base),
+        };
         f.member()
             .map_or(ExprKind::Error, |m| ExprKind::Field(base, self.ident(&m)))
     }

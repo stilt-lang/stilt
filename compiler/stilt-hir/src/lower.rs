@@ -43,7 +43,8 @@ use std::sync::Arc;
 use rustc_hash::FxHashMap;
 use stilt_db::{Db, Program, SourceFile};
 use stilt_diag::{Code, Diagnostic};
-use stilt_syntax::{SyntaxNode, SyntaxToken, TextRange, TextSize, ast};
+use stilt_syntax::ast::{self, AstNode as _};
+use stilt_syntax::{SyntaxNode, SyntaxToken, TextRange, TextSize};
 
 use crate::Anchor;
 use crate::hir::{
@@ -426,6 +427,11 @@ impl<'a> Resolver<'a> {
     /// The span of a node: from its first token, after any doc comments, to its end.
     fn at(&self, node: &SyntaxNode) -> TextRange {
         let range = node.text_range();
+        // An expression starts at its first token. Going down to it from each call of a chain
+        // would cost the square of the chain's length.
+        if ast::Expr::cast(node.clone()).is_some() {
+            return self.in_file(range);
+        }
         let first = written_first(node).map_or(range.start(), |t| t.text_range().start());
         self.in_file(TextRange::new(first, range.end()))
     }

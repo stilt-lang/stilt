@@ -328,3 +328,17 @@ fn a_row_variable_that_says_something_of_a_kept_function_stays() {
         assert!(fixes[0].contains("escaping f"), "{text}");
     }
 }
+
+/// A chain, whose tree is as deep as it is long, is resolved in a time that grows with it: going
+/// down the chain again from each of its parts would take most of a minute.
+#[test]
+fn a_long_chain_is_resolved_in_linear_time() {
+    for (head, part) in [("1", ".max(2)"), ("1", " + 1"), ("f()", ".a")] {
+        let text = format!("fn f() -> i64 {{ {head}{} }}\n", part.repeat(16_000));
+        let started = std::time::Instant::now();
+        let found = stilt_db::parallel::deep(|| diagnostics(&[("main.lt", &text)]));
+        let took = started.elapsed();
+        assert_eq!(found, [""; 0]);
+        assert!(took.as_secs_f64() < 5.0, "{part}: {took:?}");
+    }
+}

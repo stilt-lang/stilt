@@ -179,3 +179,18 @@ fn an_impl_that_breaks_after_a_traits_impl_keeps_its_pub_members() {
     assert!(last(&alone).contains("(pub (fn a () () i64 (row) (block 1)))"));
     assert_eq!(last(&after), last(&alone));
 }
+
+/// An expression starts at a token that isn't trivia, so its range is its span: doc comments and
+/// the space before a node stand outside it, but for a declaration's.
+#[test]
+fn an_expression_starts_at_its_first_token() {
+    use crate::ast::{AstNode as _, Expr};
+    for text in texts(1000) {
+        for node in crate::parse(&text).syntax().descendants() {
+            let first = node.first_token();
+            if Expr::cast(node).is_some() {
+                assert!(first.is_some_and(|t| !t.kind().is_trivia()), "{text}");
+            }
+        }
+    }
+}
