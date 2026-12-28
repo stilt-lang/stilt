@@ -1,8 +1,5 @@
 import Stilt.Check.DeclsExamples
-import Stilt.Check.ExprEq
-import Stilt.Check.ExprOps
-import Stilt.Check.ExprShapes
-import Stilt.Check.ExprTraits
+import Stilt.Check.ExprExamples
 
 /-!
 # Checking programs

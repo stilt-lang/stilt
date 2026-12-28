@@ -67,6 +67,7 @@ def operandHint (o : Op) (want : Option Ty) (prev : List Ty) : Option Ty :=
   | .map .insert => if i = 0 then want else if i = 1 then keyOf first else valueOf first
   | .map .equal => first
   | .map _ => if i = 1 then keyOf first else if i = 2 then valueOf first else none
+  | .list .fromCodePoint => some (.int .u32)
   | .set .fromList => (elemOf want).map .list
   | .set .contains => if i = 1 then elemOf first else none
   | .set .insert | .set .remove => if i = 0 then want else elemOf first
