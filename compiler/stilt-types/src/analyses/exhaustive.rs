@@ -47,7 +47,7 @@ enum Ctor {
 }
 
 /// A pattern as the algorithm reads it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Pat {
     Wild,
     Ctor(Ctor, Vec<Pat>),

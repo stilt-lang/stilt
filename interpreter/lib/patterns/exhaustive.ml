@@ -255,53 +255,85 @@ let missing env ty ctors seen =
       | None -> Wild)
   | _ -> Wild
 
+(* The rows, each kept once: a row that comes again matches nothing more. *)
+let distinct rows =
+  let seen = Hashtbl.create 16 in
+  List.filter
+    (fun row ->
+      let first = not (Hashtbl.mem seen row) in
+      Hashtbl.replace seen row ();
+      first)
+    rows
+
+(* How many questions a search keeps, which bounds the memory it takes. A search that would keep
+   more forgets them all and starts again. *)
+let kept = 4096
+
+(* [answer tys rows q], unless [refused] holds the question, whose answer is then [None]. Two
+   constructors of one column often leave the same rows for the columns after it, and the answer
+   depends on nothing else, so it is found once: without this, the time can double with each
+   column. *)
+let once refused answer tys rows q =
+  let question = (tys, distinct rows, q) in
+  if Hashtbl.mem refused question then None
+  else
+    let found = answer tys rows q in
+    if Option.is_none found then (
+      if Hashtbl.length refused >= kept then Hashtbl.reset refused;
+      Hashtbl.replace refused question ());
+    found
+
 (* Whether [q] is useful with respect to [rows], all of types [tys]. If it
    is, the result is a value vector, as patterns, that [q] matches and no row
    does. A column of the error type matches anything, and tells nothing
    apart (errors.error-type). *)
-let rec useful env tys rows q =
-  let rows = expand rows in
-  if List.exists (List.for_all (( = ) Wild)) rows then None
-  else
-    match (tys, q) with
-    | [], [] -> Some []
-    | ty :: tys, _ :: rest when is_error ty ->
-        useful env tys (List.map List.tl rows) rest
-        |> Option.map (fun w -> Wild :: w)
-    | ty :: tys, head :: rest -> (
-        let try_ctor ctor =
-          let fields = field_types env ty ctor in
-          let n = List.length fields in
-          let q' =
-            match head with
-            | Ctor (_, ps) -> ps @ rest
-            | Prefix ps -> ps @ wilds (n - List.length ps) @ rest
-            | Wild | Or _ -> wilds n @ rest
+let useful env tys rows q =
+  let refused = Hashtbl.create 16 in
+  let rec useful tys rows q =
+    let rows = expand rows in
+    if List.exists (List.for_all (( = ) Wild)) rows then None
+    else
+      match (tys, q) with
+      | [], [] -> Some []
+      | ty :: tys, _ :: rest when is_error ty ->
+          useful tys (List.map List.tl rows) rest
+          |> Option.map (fun w -> Wild :: w)
+      | ty :: tys, head :: rest -> (
+          let try_ctor ctor =
+            let fields = field_types env ty ctor in
+            let n = List.length fields in
+            let q' =
+              match head with
+              | Ctor (_, ps) -> ps @ rest
+              | Prefix ps -> ps @ wilds (n - List.length ps) @ rest
+              | Wild | Or _ -> wilds n @ rest
+            in
+            once refused useful (fields @ tys) (specialize ctor n rows) q'
+            |> Option.map (fun w ->
+                Ctor (ctor, List.filteri (fun i _ -> i < n) w)
+                :: List.filteri (fun i _ -> i >= n) w)
           in
-          useful env (fields @ tys) (specialize ctor n rows) q'
-          |> Option.map (fun w ->
-              Ctor (ctor, List.filteri (fun i _ -> i < n) w)
-              :: List.filteri (fun i _ -> i >= n) w)
-        in
-        match head with
-        | Or alts ->
-            List.find_map
-              (fun alt -> useful env (ty :: tys) rows (alt :: rest))
-              alts
-        | (Ctor _ | Prefix _ | Wild) when is_list ty ->
-            List.find_map try_ctor
-              (List.filter (covers head) (list_cases rows head))
-        | Ctor (ctor, _) -> try_ctor ctor
-        | Prefix _ -> None
-        | Wild -> (
-            let seen = heads rows in
-            match all_ctors env ty with
-            | Some ctors when List.for_all (fun c -> List.mem c seen) ctors ->
-                List.find_map try_ctor ctors
-            | ctors ->
-                useful env tys (default rows) rest
-                |> Option.map (fun w -> missing env ty ctors seen :: w)))
-    | _ -> invalid_arg "Exhaustive.useful"
+          match head with
+          | Or alts ->
+              List.find_map
+                (fun alt -> useful (ty :: tys) rows (alt :: rest))
+                alts
+          | (Ctor _ | Prefix _ | Wild) when is_list ty ->
+              List.find_map try_ctor
+                (List.filter (covers head) (list_cases rows head))
+          | Ctor (ctor, _) -> try_ctor ctor
+          | Prefix _ -> None
+          | Wild -> (
+              let seen = heads rows in
+              match all_ctors env ty with
+              | Some ctors when List.for_all (fun c -> List.mem c seen) ctors ->
+                  List.find_map try_ctor ctors
+              | ctors ->
+                  useful tys (default rows) rest
+                  |> Option.map (fun w -> missing env ty ctors seen :: w)))
+      | _ -> invalid_arg "Exhaustive.useful"
+  in
+  useful tys rows q
 
 (* A witness, as a program of [module_] would write the pattern
    (patterns.non-exhaustive-matches). *)

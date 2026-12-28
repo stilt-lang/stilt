@@ -1,3 +1,5 @@
+mod columns;
+
 use stilt_diag::{Code, Diagnostic, codes};
 use stilt_hir::Declarations;
 use stilt_hir::decls::{TypeDefInfo, TypeInfo, VariantInfo};
