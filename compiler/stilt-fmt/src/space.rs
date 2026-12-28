@@ -338,7 +338,15 @@ fn wordish(class: Class) -> bool {
     use Class::*;
     matches!(
         class,
-        Word | Number | BasedField | Close | BraceClose | RowClose | AngleClose | StrOpen | StrClose | Format
+        Word | Number
+            | BasedField
+            | Close
+            | BraceClose
+            | RowClose
+            | AngleClose
+            | StrOpen
+            | StrClose
+            | Format
     )
 }
 
