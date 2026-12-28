@@ -1,12 +1,13 @@
 import Stilt.Accepted
+import Stilt.Check.DeclsLimits
 
 /-!
 # The checks that a program is run through
 
-Every check of `Program.Accepted` but typing is a computation, on a program none of whose
-functions keeps a limit that asks for a set of functions (`Program.unlimited`), as the export
-writes every program: `Program.failedChecks` names those that a program fails, and a well-typed
-program that fails none is accepted (`Program.WellTyped.accepted`), so `soundness` holds of it.
+Every check of `Program.Accepted` but typing is a computation, those of limits by the greatest set
+of functions that keeps each (`Check.limitsKept`): `Program.failedChecks` names those that a
+program fails, and a well-typed program that fails none is accepted (`Program.WellTyped.accepted`),
+so `soundness` holds of it.
 
 `stilt-model` runs them on each program that the reference interpreter exports, which its checker
 has accepted: one that fails a check is one on which the calculus and the checker disagree
@@ -23,68 +24,6 @@ What is left is `Program.WellTyped`, a derivation, for which there is no procedu
 -/
 
 namespace Stilt
-
-/-- Whether no function of a program and not `main` keeps a limit whose check asks for a set of
-functions: `panic`, `overflow`, `div`, `alloc` and `copy` (facts.without). The capabilities'
-limits are computed. -/
-def Program.unlimited (p : Program) : Bool :=
-  let free := fun l : Limits => !(l.panic || l.overflow || l.div || l.alloc || l.copy)
-  p.decls.fns.all (free ·.limits) && free p.limits
-
-namespace Program
-
-variable {p : Program}
-
-private theorem unlimited_fns (h : p.unlimited = true) {d : FnDecl} (hd : d ∈ p.decls.fns) :
-    d.limits.panic = false ∧ d.limits.overflow = false ∧ d.limits.div = false ∧
-      d.limits.alloc = false ∧ d.limits.copy = false := by
-  simp only [unlimited, Bool.and_eq_true, List.all_eq_true] at h
-  have := h.1 d hd
-  simp only [Bool.not_eq_true', Bool.or_eq_false_iff] at this
-  exact ⟨this.1.1.1.1, this.1.1.1.2, this.1.1.2, this.1.2, this.2⟩
-
-private theorem unlimited_main (h : p.unlimited = true) :
-    p.limits.panic = false ∧ p.limits.overflow = false ∧ p.limits.div = false ∧
-      p.limits.alloc = false ∧ p.limits.copy = false := by
-  simp only [unlimited, Bool.and_eq_true] at h
-  have := h.2
-  simp only [Bool.not_eq_true', Bool.or_eq_false_iff] at this
-  exact ⟨this.1.1.1.1, this.1.1.1.2, this.1.1.2, this.1.2, this.2⟩
-
-/-- The set of no function, which every limit that nothing asks for is kept by. -/
-private def none' (overflows panics : Bool) : Limited :=
-  ⟨fun _ => false, fun _ _ => false, overflows, panics⟩
-
-private theorem panicKept (limited : Limits → Bool) (overflows panics : Bool)
-    (hfns : ∀ d ∈ p.decls.fns, limited d.limits = false) (hmain : limited p.limits = false) :
-    p.PanicKeptBy limited overflows panics :=
-  ⟨none' overflows panics, rfl, rfl, ⟨fun _ _ h => (nomatch h), fun _ _ _ _ h => (nomatch h)⟩,
-    fun d hd h => absurd h (by simp [hfns d hd]), fun h => absurd h (by simp [hmain])⟩
-
-private theorem inPlace (h : p.unlimited = true) : p.decls.InPlaceParams fun _ _ => false :=
-  ⟨fun _ _ h => (nomatch h), fun d hd ha => absurd ha (by simp [(unlimited_fns h hd).2.2.2.1])⟩
-
-/-- A program in which nothing asks for them keeps the limits against `panic`, `overflow`, `div`,
-`alloc` and `copy` (facts.without). -/
-theorem limits_of_unlimited (h : p.unlimited = true) :
-    p.PanicLimited ∧ p.OverflowLimited ∧ p.OverflowAloneLimited ∧ p.DivLimited ∧ p.AllocLimited ∧
-      p.CopyLimited :=
-  ⟨panicKept _ _ _ (fun d hd => (unlimited_fns h hd).1) (unlimited_main h).1,
-    panicKept _ _ _ (fun d hd => by simp [(unlimited_fns h hd).1]) (by simp [(unlimited_main h).1]),
-    panicKept _ _ _ (fun d hd => (unlimited_fns h hd).2.1) (unlimited_main h).2.1,
-    ⟨none' true false, fun _ => 0, fun _ => .parts 0, fun _ => [], fun _ _ _ h => (nomatch h),
-      fun _ _ _ _ h => (nomatch h), fun d hd ha => absurd ha (by simp [(unlimited_fns h hd).2.2.1]),
-      fun ha => absurd ha (by simp [(unlimited_main h).2.2.1])⟩,
-    ⟨none' true false, fun _ _ => false, inPlace h,
-      ⟨fun _ _ h => (nomatch h), fun _ _ _ _ h => (nomatch h)⟩,
-      fun d hd ha => absurd ha (by simp [(unlimited_fns h hd).2.2.2.1]),
-      fun ha => absurd ha (by simp [(unlimited_main h).2.2.2.1])⟩,
-    ⟨none' true false, fun _ _ => false, inPlace h,
-      ⟨fun _ _ h => (nomatch h), fun _ _ _ _ h => (nomatch h)⟩,
-      fun d hd ha => absurd ha (by simp [(unlimited_fns h hd).2.2.2.2]),
-      fun ha => absurd ha (by simp [(unlimited_main h).2.2.2.2])⟩⟩
-
-end Program
 
 /-! ## Each check as a computation -/
 
@@ -217,7 +156,7 @@ def failedChecks (p : Program) : List String :=
   check "exclusive" (decide p.Exclusive) ++ (check "heldNames" (decide p.HeldNames) ++
   (check "viewsRead" (decide p.ViewsRead) ++ (check "viewsContained" (decide p.ViewsContained) ++
   (check "oneShot" (decide p.OneShot) ++ (check "locks" (decide p.Locks) ++
-  (check "limits" p.unlimited ++ (check "projections" (decide p.Projections) ++
+  (check "limits" (Check.limitsKept p).toBool ++ (check "projections" (decide p.Projections) ++
   (check "capLimits" (decide p.CapLimited) ++ (check "viewsWrite" (decide p.ViewsWrite) ++
   (check "demands" (decide p.Demands) ++ (check "parDemands" (decide p.ParDemands) ++
   (check "formsKnown" (decide p.FormsKnown) ++ (check "scopes" (decide p.ScopesKept) ++
@@ -258,7 +197,7 @@ theorem WellTyped.accepted {p : Program} (ht : p.WellTyped) (h : p.failedChecks 
   obtain ⟨h₁₉, h⟩ := pass h
   obtain ⟨h₂₀, h⟩ := pass h
   have h₂₁ := of_decide_eq_true (check_nil.1 h)
-  obtain ⟨l₁, l₂, l₃, l₄, l₅, l₆⟩ := limits_of_unlimited (check_nil.1 h₇)
+  obtain ⟨l₁, l₂, l₃, l₄, l₅, l₆⟩ := Check.Checked.holds (check_nil.1 h₇)
   exact ⟨ht, h₁, h₂, h₃, h₄, h₅, h₆, l₁, l₂, l₃, l₄, h₈, l₅, l₆, h₉, h₁₀, h₁₁, h₁₂, h₁₃, h₁₄, h₁₅,
     h₁₆, h₁₇, h₁₈, h₁₉, h₂₀, h₂₁⟩
 

@@ -463,6 +463,7 @@ import Stilt.Typing.ValueArgs
 import Stilt.Positions
 import Stilt.ValueParams.Theorem
 import Stilt.Unreachable.Arms
+import Stilt.Check
 import Stilt.Run.Checks
 import Stilt.Coverage
 import Stilt.Staging
