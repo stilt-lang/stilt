@@ -598,7 +598,7 @@ Checked by: `just parse`, which compares each file's first syntax errors under t
 ## The canonical format
 
 <a id="syntax.format"></a>
-There is one canonical format, which `stilt fmt` writes. The format depends on the syntax tree and the comments, never on where the source broke its lines. So two sources with one tree have one text, and path-and-hash edits hash one text ([edits.canonical-text](19-tools.md#edits.canonical-text)).
+There is one canonical format, which `stilt fmt` writes. The format depends on the syntax tree, the comments and the parentheses around one expression, type or pattern, which it keeps, and never on where the source broke its lines. So two sources with one tree, the same comments and the same parentheses have one text, and path-and-hash edits hash one text ([edits.canonical-text](19-tools.md#edits.canonical-text)).
 
 Tests: [lexical/six_constructs.lt](../conformance/lexical/six_constructs.lt).
 
