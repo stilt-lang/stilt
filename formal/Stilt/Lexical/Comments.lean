@@ -49,9 +49,10 @@ inductive OneToken : List Tok → Prop where
 
 /-- The tokens of a comment that are exempt from the warning: one token, inside at most one pair of
 parentheses, and after any number of `-`, before the parentheses, inside them, or both. `()` is
-exempt too (lexical.commented-out-code.single-token). -/
+exempt too, after any number of `-` (lexical.commented-out-code.single-token). -/
 inductive Exempt : List Tok → Prop where
-  | empty : Exempt [.punct .lparen, .punct .rparen]
+  | empty (n : Nat) :
+      Exempt (List.replicate n (.punct .minus) ++ [.punct .lparen, .punct .rparen])
   | bare (n : Nat) {ts : List Tok} : OneToken ts →
       Exempt (List.replicate n (.punct .minus) ++ ts)
   | parens (m n : Nat) {ts : List Tok} : OneToken ts →

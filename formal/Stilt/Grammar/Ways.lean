@@ -163,7 +163,10 @@ program, and with it no text does, whatever comes after it.
 
 Missing from syntax.grammar-errors: that a text has the tokens that go on, which are given by their
 classes, and where the error is in a file with doc comments, which `parseFile` finds in the same
-way. -/
+way. `Solve.words` picks a word for each point of the productions without looking at what is beside
+it, while `classify` gives a token its class from the token after it, as a name before a `:`, and
+from whether it is in a quote. So the last token before the error, each word and each two words side
+by side would have to be checked to have the classes that `classify` gives them. -/
 theorem error_first {n : Name} {eof : Nat × Nat} {ts : List Placed} {u : Seen} {r : List Seen}
     (h : parseTokens n (classify eof ts) = .error (u :: r)) :
     (∃ us, classify eof ts = us ++ u :: r

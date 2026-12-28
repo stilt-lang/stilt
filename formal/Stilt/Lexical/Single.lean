@@ -187,9 +187,9 @@ theorem parens?_eq {ts u : List Tok} :
     exact fun e => h _ e
 
 /-- Whether tokens are one, inside at most one pair of parentheses, after any number of `-` before
-the parentheses and inside them, or `()`. -/
+the parentheses and inside them, or `()` after any number of `-`. -/
 def exempt (ts : List Tok) : Bool :=
-  ts = [.punct .lparen, .punct .rparen] || signed oneToken ts
+  signed (· = [.punct .lparen, .punct .rparen]) ts || signed oneToken ts
     || signed (fun u => (parens? u).any (signed oneToken)) ts
 
 /-- `exempt` decides the exemption of a single token (lexical.commented-out-code.single-token). -/
@@ -197,13 +197,13 @@ theorem exempt_iff {ts : List Tok} : exempt ts ↔ Exempt ts := by
   simp only [exempt, Bool.or_eq_true, decide_eq_true_eq, signed_iff, Option.any_eq_true,
     parens?_eq, oneToken_iff]
   constructor
-  · rintro ((rfl | ⟨n, u, rfl, h⟩) | ⟨m, _, rfl, _, rfl, n, u, rfl, h⟩)
-    · exact .empty
+  · rintro ((⟨n, _, rfl, rfl⟩ | ⟨n, u, rfl, h⟩) | ⟨m, _, rfl, _, rfl, n, u, rfl, h⟩)
+    · exact .empty n
     · exact .bare n h
     · simpa using Exempt.parens m n h
   · intro h
     cases h with
-    | empty => exact .inl (.inl rfl)
+    | empty n => exact .inl (.inl ⟨n, _, rfl, rfl⟩)
     | bare n h => exact .inl (.inr ⟨n, _, rfl, h⟩)
     | parens m n h => exact .inr ⟨m, _, by simp, _, rfl, n, _, rfl, h⟩
 

@@ -121,7 +121,8 @@ example : (insert (placed (text% "ab\n\n c "))).map (fun t => (t.offset, t.line)
 
 /-- Comments that hold a single token (lexical.commented-out-code.single-token). -/
 example : Exempt [.punct .minus, .punct .lparen, .int ['1'], .punct .rparen]
-    ∧ Exempt [.punct .semi] ∧ Exempt [.punct .lparen, .punct .rparen] :=
-  ⟨.parens 1 0 (.token _ (by simp)), .bare 0 (.token _ (by simp)), .empty⟩
+    ∧ Exempt [.punct .semi] ∧ Exempt [.punct .lparen, .punct .rparen]
+    ∧ Exempt [.punct .minus, .punct .lparen, .punct .rparen] :=
+  ⟨.parens 1 0 (.token _ (by simp)), .bare 0 (.token _ (by simp)), .empty 0, .empty 1⟩
 
 end Stilt.Lexical.Examples

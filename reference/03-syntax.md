@@ -598,7 +598,15 @@ Checked by: `just parse`, which compares each file's first syntax errors under t
 ## The canonical format
 
 <a id="syntax.format"></a>
-There is one canonical format, which `stilt fmt` writes. The format depends on the syntax tree, the comments and the parentheses around one expression, type or pattern, which it keeps, and never on where the source broke its lines. So two sources with one tree, the same comments and the same parentheses have one text, and path-and-hash edits hash one text ([edits.canonical-text](19-tools.md#edits.canonical-text)).
+There is one canonical format, which `stilt fmt` writes. The format depends on the syntax tree, the comments, and these things that a source writes and its [tree form](#syntax.tree-form) leaves out:
+
+- The parentheses around one expression, type or pattern, which it keeps.
+- The parts that a program can leave out with no change of its tree, which it writes only where the source does: the `|` before a type's first variant, a result `()`, an empty row `{}`, the braces around a row of one element, and those around the one arm of a `catch`.
+- The blank lines before a line that it writes. It keeps one of them, but none right after an opening bracket, right before a closing one, or at the start or the end of the file.
+- How a literal is written, which it keeps: a number's digits, a string's escapes, and whether anything stands between a `-` and the number after it ([numbers.negative-literals](06-numbers.md#numbers.negative-literals)). It keeps the whole text of a string literal that interpolates a block, a `match` or a `catch` with braces around its arms.
+- The text of the groups of a macro's use ([macros.formatting](16-meta.md#macros.formatting)).
+
+It depends on nothing else. In particular, where the source broke its lines doesn't matter outside those groups. So two sources with one tree and the same comments that agree in these things have one text, and path-and-hash edits hash one text ([edits.canonical-text](19-tools.md#edits.canonical-text)).
 
 Tests: [lexical/six_constructs.lt](../conformance/lexical/six_constructs.lt).
 
@@ -667,7 +675,7 @@ A comment keeps its line, and breaks the construct that holds it.
 Checked by: the pairs `comments` and `commented_list` of `tests/format/`.
 
 <a id="syntax.format.separators"></a>
-The formatter never writes `;` ([lexical.explicit-separators](02-lexical.md#lexical.explicit-separators)) or a comma between arms. Every statement and arm it writes ends its line.
+The formatter never writes `;` ([lexical.explicit-separators](02-lexical.md#lexical.explicit-separators)) or a comma between arms, except in a macro's declaration and uses ([macros.formatting](16-meta.md#macros.formatting)). Every statement and arm it writes ends its line.
 
 Checked by: the pairs `separators`, `arms` and `module_header` of `tests/format/`.
 

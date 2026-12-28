@@ -252,7 +252,7 @@ Checked by: the toolchain's tests of paths that name two parts: a type and a con
 ## Hashes
 
 <a id="edits.canonical-text"></a>
-A part's **canonical text** is the text that `stilt fmt` writes for its syntax tree and its comments ([syntax.format](03-syntax.md#syntax.format)) when the part stands alone. It starts at column 0, at the outermost level of indentation, with `\n` ending each line but the last, and no newline after it. It depends on the part alone: never on where the source breaks lines, on the part's indentation in its file, or on anything outside the part. So formatting a file, moving a method into another block or changing a signature leaves the body's hash unchanged.
+A part's **canonical text** is the text that `stilt fmt` writes for it ([syntax.format](03-syntax.md#syntax.format)) when the part stands alone. It starts at column 0, at the outermost level of indentation, with `\n` ending each line but the last, and no newline after it. It depends on the part alone: never on where the source breaks lines outside the groups of a macro's use, on the part's indentation in its file, or on anything outside the part. So formatting a file, moving a method into another block or changing a signature leaves the body's hash unchanged.
 
 Checked by: the toolchain's tests of canonical text (`compiler/stilt-edit/src/tests.rs`, `compiler/stilt-cli/tests/edits.rs`).
 

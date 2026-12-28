@@ -32,6 +32,7 @@ import Stilt.Sharing.Agreement
 import Stilt.Names
 import Stilt.Lexical
 import Stilt.Grammar
+import Stilt.Format
 import Stilt.Recovery
 import Stilt.Edits
 import Stilt.Programs

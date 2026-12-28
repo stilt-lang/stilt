@@ -1,3 +1,4 @@
+import Stilt.Format.Walk
 import Stilt.Grammar.Parts
 
 /-!
@@ -7,7 +8,8 @@ The model's lexer and parser as a program, for `just formal-syntax`.
 
 `parse --sexp PATH` answers as the reference interpreter and the compiler do: the syntax tree
 of each file, or, with the status 1, the syntax errors of each on standard error
-(errors.part-reports). `productions` prints the productions of `Stilt.Grammar.production` in
+(errors.part-reports). `fmt FILE…` writes the canonical text of each file (syntax.format) beside
+it, as `FILE.model`, for the comparison with `stilt fmt`. `productions` prints the productions of `Stilt.Grammar.production` in
 the notation of the Reference's syntax chapter (syntax.notation), for `stilt-grammar model` to
 compare with the chapter's.
 -/
@@ -110,6 +112,35 @@ def parse (path : System.FilePath) : IO UInt32 := do
   if !failed then IO.print trees
   return if failed then 1 else 0
 
+/-! ## Formatting -/
+
+/-- What is wrong with the canonical text `out` of a source: that it has another tree, or that
+formatting it again changes it. -/
+def faults (cs out : Text) : List String :=
+  let tree := match parseFile cs, parseFile out with
+    | .tree f, .tree g => if printFile f = printFile g then [] else ["another tree"]
+    | _, _ => ["no tree"]
+  tree ++ if Stilt.Format.format out = some out then [] else ["a second pass changes it"]
+
+/-- Writes the canonical text of each file beside it, and says what is wrong with it. A file with a
+syntax error has none. -/
+def formatFiles (paths : List String) : IO UInt32 := do
+  let mut failed := false
+  for path in paths do
+    let text := match Source.read (← IO.FS.readBinFile path) with
+      | .ok cs => (Stilt.Format.format cs).map fun out => (out, faults cs out)
+      | .error _ => none
+    match text with
+    | some (out, wrong) =>
+      IO.FS.writeFile (path ++ ".model") (String.ofList out)
+      for w in wrong do
+        failed := true
+        IO.eprintln s!"{path}: {w}"
+    | none =>
+      failed := true
+      IO.eprintln s!"{path}: a syntax error"
+  return if failed then 1 else 0
+
 /-! ## The productions -/
 
 /-- A level's number in the table of expressions.precedence. -/
@@ -169,10 +200,11 @@ def sideOf : Rx Term Name → String
 def main (args : List String) : IO UInt32 := do
   match args with
   | ["parse", "--sexp", path] => parse path
+  | "fmt" :: paths => formatFiles paths
   | ["productions"] =>
     for n in Name.all do
       IO.println s!"{nameOf n} = {sideOf (production n)} ;"
     return 0
   | _ =>
-    IO.eprintln "usage: stilt-syntax (parse --sexp PATH | productions)"
+    IO.eprintln "usage: stilt-syntax (parse --sexp PATH | fmt FILE… | productions)"
     return 2

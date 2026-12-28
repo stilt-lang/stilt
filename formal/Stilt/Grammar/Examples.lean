@@ -25,7 +25,7 @@ def inBody (e : Text) : Text := text% "fn f() {\n" ++ e ++ text% "\n}"
 def bodyErrorAt (e : Text) : Option Nat := (errorAt (inBody e)).map (·.2 - 9)
 
 /-- Both texts are bodies, and they have the same tree but for the places of their tokens and for
-parentheses around one expression, which the tree form leaves out (syntax.tree-form). -/
+parentheses around one expression, which the tree form leaves out. -/
 def same (a b : Text) : Bool :=
   match parseFile (inBody a), parseFile (inBody b) with
   | .tree f, .tree g => printFile f == printFile g
