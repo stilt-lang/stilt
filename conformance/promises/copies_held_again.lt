@@ -1,0 +1,75 @@
+//~ rule: modes.shared-writes, modes.shared-self-parts, modes.shared-holders, facts.copy, facts.without-copy
+
+// `o` takes back its first value, which `d` holds too, so a write to it is shared, though another
+// value came between.
+fn taken_back() -> List<i64> without copy {
+  var o = [1]
+  let c = o
+  let d = o
+  o = [7]
+  o = c
+  o[0] = 9 //~ ERROR E0204
+  d
+}
+
+// `o` reads that value again, so a write to `z`, which holds it, is shared.
+fn read_again() -> List<i64> without copy {
+  var o = [1]
+  var z = o
+  let c = o
+  o = [7]
+  o = c
+  z[0] = 9 //~ ERROR E0204
+  o
+}
+
+// So it is when the binding that takes the value back is itself a copy.
+fn another_holder() -> List<i64> without copy {
+  let o = [1]
+  var y = o
+  var z = o
+  let c = z
+  z = [7]
+  z = c
+  y[0] = 9 //~ ERROR E0204
+  z
+}
+
+// A path may take the value back in a later turn of a loop.
+fn in_a_loop() -> List<i64> without copy {
+  var o = [1]
+  let c = o
+  let d = o
+  o = [7]
+  for _ in 0..2 {
+    o[0] = 9 //~ ERROR E0204
+    o = c
+  }
+  d
+}
+
+// Another value ends the copies again.
+fn given_up() -> List<i64> without copy {
+  var o = [1]
+  let c = o
+  let d = o
+  o = [7]
+  o = c
+  o = [8]
+  o[0] = 9
+  d
+}
+
+type Tree = { items: List<i64>, kids: List<Tree> }
+
+// A part of the value that `x` has now is no part of its first one, which `d` holds.
+fn own_part() -> Tree without copy {
+  var x = Tree { items: [1], kids: [] }
+  let d = x
+  x = Tree { items: [2], kids: [Tree { items: [3], kids: [] }] }
+  x = x.kids[0]
+  x.items.push(9)
+  d
+}
+
+fn main() / io {}

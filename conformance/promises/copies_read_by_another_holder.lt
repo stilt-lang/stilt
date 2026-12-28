@@ -38,3 +38,34 @@ fn holder_replaced() -> List<i64> without copy {
   y[0] = 9
   w
 }
+
+// `z` holds a copy of a copy of `x`'s value, which is a copy of it too.
+fn copy_of_a_copy() -> List<i64> without copy {
+  let x = [5]
+  var y = x
+  let c = x
+  let z = c
+  y[0] = 9 //~ ERROR E0204
+  z
+}
+
+// So it does when the copy it was given is inside a tuple.
+fn copy_inside_a_copy() -> List<i64> without copy {
+  let x = [5]
+  var y = x
+  let p = (x, 1)
+  let z = p.0
+  y[0] = 9 //~ ERROR E0204
+  z
+}
+
+// `c` no longer holds a copy of `x`'s value when `z` is given its own.
+fn copy_of_another_value() -> List<i64> without copy {
+  let x = [5]
+  var y = x
+  var c = x
+  c = [7]
+  let z = c
+  y[0] = 9
+  z
+}

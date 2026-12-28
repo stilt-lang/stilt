@@ -45,14 +45,23 @@ let within (d : copy) (c : copy) =
       Some (c.path @ drop (List.length inner) d.path, d.at)
   | Some _ -> None
 
+(* What ends the copy [c] in its holder, the binding that [d] copies: an
+   assignment to the place that holds it, or a binding of the holder anew. *)
+let ends (c : copy) (d : copy) =
+  match c.at with
+  | Some at -> Modes_paths.Covering (d.binding, at)
+  | None -> Whole d.binding
+
 (* Every copy, with the copies of copies (modes.copies): a copy that a binding
    holds goes wherever a copy of that binding's part that holds it, made on a
    path after it, goes, and is a copy of the first binding there, held by what
    holds the later copy. A copy found again at another place inside its holder,
    or of a part inside a part it is a copy of already, is the same copy, so
    that copies passed around a cycle of bindings end; the copy found first may
-   then hold any part below its path (modes.shared-writes). *)
-let transitive paths (found : copy list) =
+   then hold any part below its path (modes.shared-writes). With [ended], a
+   copy goes on only from where its holder still holds it: an assignment to the
+   place that holds it, or a binding of the holder anew, ends it. *)
+let transitive ?(ended = false) paths (found : copy list) =
   let of_binding = Hashtbl.create 64 and known = Hashtbl.create 64 in
   List.iter
     (fun (d : copy) -> Hashtbl.add of_binding d.binding d)
@@ -69,7 +78,9 @@ let transitive paths (found : copy list) =
   in
   let carried (c : copy) (d : copy) =
     d.made.tick <> c.came
-    && Modes_paths.reaches paths c.came d.made.tick
+    && Modes_paths.reaches paths
+         ~kill:(if ended then ends c d else Nothing)
+         c.came d.made.tick
     && not (List.mem c.binding (held_ids d.holder))
   in
   let derive (c : copy) (d : copy) =
@@ -155,22 +166,44 @@ let reshaped paths own v from until =
       && Modes_paths.reaches paths tick until)
     own
 
+(* The assignments that give their binding back a part of a value it had before
+   another assignment of its whole, and the paths that no assignment ends. *)
+type back = {
+  taken : (int * Modes_places.step list * int * int) list;
+  all : Modes_paths.t;
+}
+
+(* The ticks where [v] may take back the value it had at the tick [from]: those
+   of [back] on a path from it with no binding of [v] anew on the way
+   (modes.shared-self-parts). *)
+let retaken back ?within v from =
+  let kill = Modes_paths.Whole v in
+  List.filter_map
+    (fun (u, _, _, tick) ->
+      if u = v && Modes_paths.reaches back.all ~kill ?within from tick then
+        Some tick
+      else None)
+    back.taken
+
 (* modes.shared-writes: a copy shares the part a write modifies when it copies
    the part and a path from where it was made reaches the write, while it lasts
    and with no assignment of the whole binding, and no binding of it anew, on
-   the way. *)
-let sharing paths flow escaped own (c : copy) (w : write) =
+   the way, or none since the binding took back the value that was copied. *)
+let sharing paths flow escaped (own, back) (c : copy) (w : write) =
   let kill = Modes_paths.Whole w.target in
   c.binding = w.target
-  && (overlap c.path w.wpath
-     || reshaped paths own w.target c.made.tick w.at.tick)
   &&
   match region flow escaped c with
   | None -> false
   | Some within ->
-      (c.made.tick = c.came
-      || Modes_paths.reaches paths ~kill c.made.tick c.came)
+      (overlap c.path w.wpath
+      || reshaped paths own w.target c.made.tick w.at.tick)
+      && (c.made.tick = c.came
+         || Modes_paths.reaches paths ~kill c.made.tick c.came)
       && Modes_paths.reaches paths ~kill ?within c.came w.at.tick
+      || List.exists
+           (fun tick -> Modes_paths.reaches paths ~kill ?within tick w.at.tick)
+           (retaken back ?within w.target c.came)
 
 (* modes.shared-writes: whether an assignment of the whole of a binding [u]
    holds a part of [u]'s own value, read from [u] or from another binding that
@@ -196,15 +229,37 @@ let holds_own paths flow copies (u, path, start, tick) =
             && holds_copy c.binding c.made.tick)
           flow.copies)
 
+(* Whether an assignment of the whole of a binding, among [own], gives it back
+   a part of a value it had before another, among [assigned], that ended it: its
+   value is read from a binding that holds a copy made before that other one. *)
+let takes_back paths flow copies assigned (u, _, start, tick) =
+  let reaches = Modes_paths.reaches paths ~kill:(Modes_paths.Whole u) in
+  let within k = k >= start && k <= tick in
+  let former (r : copy) (c : copy) =
+    c.binding = u
+    && List.mem r.binding (held_ids c.holder)
+    && List.exists
+         (fun (v, path, _, k) ->
+           v = u && path = [] && reaches c.came k && reaches k r.made.tick)
+         assigned
+  in
+  List.exists
+    (fun (r : copy) ->
+      List.mem u (held_ids r.holder)
+      && within r.made.tick
+      && List.exists (former r) copies)
+    flow.copies
+
 (* Whether [v] might still read the value it had at [from] after the write
-   [w]: a path from [from] reaches [w] with no assignment of [v]'s whole, and
-   no binding of it anew, on the way, and goes on to a read of [v], or [v] is
+   [w]: a path from [from], or from where [v] took that value back, among
+   [back], reaches [w] with no assignment of [v]'s whole, and no binding of it
+   anew, on the way, and goes on to a read of [v], or [v] is
    read when the body of [w] ends: an [inout] parameter of that body, which
    goes back to its caller, or a binding of an enclosing body that it
    captures, which the closure's next call reads; or [w] is a modification
    that starts a call, which reads [v] after it when [v] is the root of one of
    its [inout] arguments. *)
-let read_after paths flow v ~from (w : write) =
+let read_after paths flow back v ~from (w : write) =
   let kill = Modes_paths.Whole v in
   let frame id =
     Option.map (fun (d : decl) -> d.frame) (Hashtbl.find_opt flow.decls id)
@@ -218,7 +273,9 @@ let read_after paths flow v ~from (w : write) =
   let by_the_call (u, first, read) =
     u = v && first <= w.at.tick && w.at.tick < read
   in
-  Modes_paths.reaches paths ~kill from w.at.tick
+  List.exists
+    (fun tick -> Modes_paths.reaches paths ~kill tick w.at.tick)
+    (from :: retaken back v from)
   && (at_end
      || List.exists by_the_call flow.inout_reads
      || List.exists
@@ -253,11 +310,12 @@ let reached paths own (c : copy) (w : write) =
    that binding, or another binding that holds a copy of the part, might still
    read it. A copy made on a path through an assignment of the whole copied
    binding that holds a part of its own value, before or after the copy the
-   write reaches, may be of any part of it. *)
-let mirrored paths flow own c w =
+   write reaches, may be of any part of it. [readers] are the copies whose holders count, the
+   copies of copies among them. *)
+let mirrored paths flow readers (own, back) c w =
   match reached paths own c w with
   | None -> None
-  | Some _ when read_after paths flow c.binding ~from:c.made.tick w ->
+  | Some _ when read_after paths flow back c.binding ~from:c.made.tick w ->
       Some c.binding
   | Some part ->
       let any (d : copy) =
@@ -272,10 +330,10 @@ let mirrored paths flow own c w =
             && (overlap d.path part || any d)
           then
             List.find_opt
-              (fun h -> read_after paths flow h ~from:d.made.tick w)
+              (fun h -> read_after paths flow back h ~from:d.came w)
               (held_ids d.holder)
           else None)
-        flow.copies
+        (Lazy.force readers)
 
 type shared = {
   place : Tast.expr;
@@ -317,7 +375,14 @@ let shared (flow : t) =
   let own, assigned =
     List.partition (holds_own paths flow copies) flow.assigned
   in
+  let taken = List.filter (takes_back paths flow copies assigned) own in
+  let own = (own, { taken; all = paths }) in
   let paths = Modes_paths.ended_by paths assigned in
+  let readers =
+    lazy
+      (if List.compare_lengths copies flow.copies = 0 then copies
+       else transitive ~ended:true paths flow.copies)
+  in
   let var = var flow in
   List.filter_map
     (fun w ->
@@ -334,7 +399,9 @@ let shared (flow : t) =
                   holder = List.nth_opt (holders c.holder) 0;
                 }
           | None ->
-              List.find_map (fun c -> mirrored paths flow own c w) copies
+              List.find_map
+                (fun c -> mirrored paths flow readers own c w)
+                copies
               |> Option.map (fun id ->
                   { place = w.place; binding = var w.target; holder = var id }))
       | _ -> None)
