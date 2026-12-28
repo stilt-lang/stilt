@@ -1,6 +1,7 @@
 import Stilt.Counts.Examples
 import Stilt.Counts.Headers.Examples
 import Stilt.Counts.Leaks
+import Stilt.Counts.OwnedExamples
 import Stilt.Counts.Walk
 
 /-!
@@ -19,6 +20,9 @@ values gives.
 - `Machine`, `Registers`, `Steps`, `Runs`: programs of registers and calls, run over values and over
   the heap. Both show the same, whenever cycles are collected, and none meets a fault.
 - `Examples`: programs, and builds that break a rule.
+- `Alone`, `Own`, `Kept`, `Owned`, `Claimed`, `InPlace`: which registers hold storage of their own.
+  A claim of it that is right for each instruction holds at every step, a write to such a register
+  copies nothing, and a function limited so makes no object.
 - `Pointers`, `Headers`: the headers of lists that a release build keeps in C variables, and the
   writes through a pointer into a value of several words, after which it must give them up.
 
