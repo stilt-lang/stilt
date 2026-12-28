@@ -68,6 +68,18 @@ fn a_member_of_an_impl_kept_out_of_the_program_is_not_compared() {
     assert_eq!(found, ["1:6: E0211"]);
 }
 
+/// A long sum is checked in a time that grows with it: going down to its first operand from each
+/// `+` would take most of a minute.
+#[test]
+fn a_long_sum_is_checked_in_linear_time() {
+    let text = format!("fn f(a: i64) -> i64 {{ a{} }}\n", " + a".repeat(60_000));
+    let started = std::time::Instant::now();
+    let found = stilt_db::parallel::deep(|| diagnostics(&text));
+    let took = started.elapsed();
+    assert_eq!(found, [""; 0]);
+    assert!(took.as_secs_f64() < 10.0, "{took:?}");
+}
+
 #[test]
 fn literals_take_their_default_types() {
     let db = Database::recording();
