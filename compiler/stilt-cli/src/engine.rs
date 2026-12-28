@@ -46,6 +46,9 @@
 //!   unless `--idle` says otherwise, or when `stilt engine --stop` asks it to. A running
 //!   program looks at its files often, so its engine never idles while it runs; once the
 //!   engine is gone, the run goes on without patching its edits.
+//! - **Dying.** An engine that a fault or the system ends leaves its socket behind, which one that
+//!   stops removes. A command that it was answering says so on stderr, with what the engine's
+//!   log says of the fault, and runs in its own process.
 //! - **Memory.** After each command, when no other is being answered, an engine forgets the
 //!   syntax trees beyond those it read last, so that its cache stays bounded (goal
 //!   bounded-cache).

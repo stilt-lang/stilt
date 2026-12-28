@@ -27,7 +27,7 @@ const STOP: Duration = Duration::from_secs(10);
 /// The report of `command` on the program at `path`, from the program's engine, or `None`
 /// when no engine answers it, so that the command runs in this process.
 pub(crate) fn ask(path: &Path, command: &Command) -> Option<Report> {
-    match exchange(&connect(path)?, command) {
+    match exchange(path, &connect(path)?, command) {
         Some(Reply::Report(report)) => Some(report),
         _ => None,
     }
@@ -36,7 +36,7 @@ pub(crate) fn ask(path: &Path, command: &Command) -> Option<Report> {
 /// The answer of the program's engine to the language server's `query`, a program of one file
 /// included, with the engine's process id, or `None` when no engine answers.
 pub(crate) fn language(path: &Path, query: &Query) -> Option<(u32, Answer)> {
-    match exchange(&open(path)?, &Command::Language(query.clone())) {
+    match exchange(path, &open(path)?, &Command::Language(query.clone())) {
         Some(Reply::Language { engine, answer }) => Some((engine, answer)),
         _ => None,
     }
@@ -55,7 +55,7 @@ impl Remote {
     /// run holds the program itself.
     pub(crate) fn start(path: &Path) -> Option<(Self, Start)> {
         let stream = connect(path)?;
-        match exchange(&stream, &Command::Run) {
+        match exchange(path, &stream, &Command::Run) {
             Some(Reply::Started(start)) => Some((Self { stream }, start)),
             _ => None,
         }
@@ -82,7 +82,7 @@ impl Repl {
     /// session holds the program itself.
     pub(crate) fn open(path: &Path) -> Option<(Self, Opened)> {
         let stream = connect(path)?;
-        match exchange(&stream, &Command::Repl) {
+        match exchange(path, &stream, &Command::Repl) {
             Some(Reply::Opened(opened)) => Some((Self { stream }, opened)),
             _ => None,
         }
@@ -107,7 +107,7 @@ impl Tests {
     /// when no engine answers, so that `test` holds the program itself.
     pub(crate) fn plan(path: &Path, json: bool) -> Option<(Self, Plan)> {
         let stream = open(path)?;
-        match exchange(&stream, &Command::Test { json }) {
+        match exchange(path, &stream, &Command::Test { json }) {
             Some(Reply::Tested(plan)) => Some((Self { stream }, plan)),
             _ => None,
         }
@@ -143,13 +143,41 @@ fn open(path: &Path) -> Option<UnixStream> {
     place.connect().or_else(|| start(&place))
 }
 
-fn exchange(stream: &UnixStream, command: &Command) -> Option<Reply> {
+/// The reply of the engine of the program at `path` to `command`, or `None` when it gives none.
+/// An engine that died instead of answering is a bug in `stilt`, or was killed, so the command
+/// says so before it goes on without one.
+fn exchange(path: &Path, stream: &UnixStream, command: &Command) -> Option<Reply> {
     let request = Request {
         identity: identity(),
         command: command.clone(),
     };
-    send_request(stream, &request).ok()?;
-    receive(stream).ok()
+    let reply = send_request(stream, &request).and_then(|()| receive(stream));
+    if reply.is_err()
+        && let Some(place) = Place::of(path)
+        && place.abandoned()
+    {
+        eprint!("{}", died(&place));
+    }
+    reply.ok()
+}
+
+/// What a command says of an engine that died before it answered: the line of its log that tells
+/// of a fault, or where its log is, or that the log is empty, as when the system killed it.
+fn died(place: &Place) -> String {
+    let log = std::fs::read(&place.log).unwrap_or_default();
+    let log = String::from_utf8_lossy(&log);
+    let report = format!("; please report it at {}", crate::bug::ISSUES);
+    let at = place.log.display();
+    let why = match log.lines().rfind(|line| line.starts_with("fatal")) {
+        Some(fault) => format!("its log, {at}, says `{fault}`{report}"),
+        None if !log.trim().is_empty() => format!("its log, {at}, may say why{report}"),
+        None => "it wrote no error, as when the system kills a process to free memory".to_owned(),
+    };
+    format!(
+        "stilt: the engine of {} died before it answered, so the command runs without an \
+         engine\nnote: {why}\n",
+        place.program.display()
+    )
 }
 
 /// Starts an engine for the program, in a process group of its own so that it outlives the
@@ -225,7 +253,7 @@ pub(crate) fn stop(path: &Path) -> ExitCode {
         eprintln!("stilt: no engine holds {}", path.display());
         return ExitCode::from(1);
     };
-    let _ = exchange(&stream, &Command::Stop);
+    let _ = exchange(path, &stream, &Command::Stop);
     let since = Instant::now();
     while place.held() && since.elapsed() < STOP {
         std::thread::sleep(Duration::from_millis(5));
@@ -237,7 +265,8 @@ pub(crate) fn stop(path: &Path) -> ExitCode {
 /// asked, one a line. The status is 1 when no engine runs.
 pub(crate) fn ran(path: &Path) -> ExitCode {
     let stream = Place::of(path).and_then(|place| place.connect());
-    if let Some(Reply::Ran(queries)) = stream.and_then(|stream| exchange(&stream, &Command::Ran)) {
+    let reply = stream.and_then(|stream| exchange(path, &stream, &Command::Ran));
+    if let Some(Reply::Ran(queries)) = reply {
         for query in queries {
             println!("{query}");
         }
