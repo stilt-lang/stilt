@@ -32,7 +32,7 @@ let rec projection_root (e : expr) =
 (* The [inout] parameters of a closure, which its type gives (expressions.inout-closure-parameters). *)
 let closure_inouts (e : expr) params =
   match Types.resolve e.ty with
-  | Fn (modes, _, _) when List.length modes = List.length params ->
+  | Fn (modes, _, _, _) when List.length modes = List.length params ->
       List.concat
         (List.map2
            (fun (mode, _) (p : pattern) ->

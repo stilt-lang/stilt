@@ -81,7 +81,7 @@ impl Lower<'_> {
             "into" => {
                 // The storage is made unique where it was shared, the one work `into` does.
                 self.b
-                    .emit(Stmt::Effect(Runtime::Unique, vec![slot.clone()]));
+                    .emit(Stmt::Effect(Runtime::UniqueList, vec![slot.clone()]));
                 let list = self.b.define_op(Repr::Heap, Rvalue::Load(slot));
                 let args = vec![loc, list, a.clone(), b.clone()];
                 let source = self.rt(Repr::Heap, Runtime::Views(Views::Of), args);
@@ -115,7 +115,7 @@ impl Lower<'_> {
         writebacks: &[super::places::Writeback],
     ) {
         self.b
-            .emit(Stmt::Effect(Runtime::Unique, vec![slot.clone()]));
+            .emit(Stmt::Effect(Runtime::UniqueList, vec![slot.clone()]));
         let list = self.b.define_op(Repr::Heap, Rvalue::Load(slot));
         let len = self.rt(Repr::Scalar, Runtime::Views(Views::Len), vec![list.clone()]);
         // `at..at` is in bounds exactly when `0 <= at <= xs.len()`, and each part holds a

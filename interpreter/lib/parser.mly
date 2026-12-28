@@ -101,7 +101,7 @@ let segments head splices =
 %token EFFECT HANDLER WITH RESUME ASYNC AWAIT WHEN COMPTIME MACRO QUOTE EXTERN
 %token UNSAFE
 %token WITHOUT PANIC ALLOC DIV COPY BECAUSE IO ESCAPING META PATTERN FIELD
-%token FS NET CLOCK ENV CONSOLE RAND SPAWN EXEC LOCKS OVERFLOW
+%token FS NET CLOCK ENV CONSOLE RAND SPAWN EXEC LOCKS OVERFLOW WITHOUT_BRACE
 %token PLUS MINUS STAR SLASH PERCENT PLUS_WRAP MINUS_WRAP STAR_WRAP
 %token EQ_EQ BANG_EQ LT LT_EQ GT GT_EQ AMP_AMP PIPE_PIPE BANG AMP PIPE CARET
 %token LT_LT GT_GT
@@ -118,8 +118,11 @@ let segments head splices =
    name productions: a function type without a row gives way to the [/] of
    a row, and an [if] without [else] to an [else]. Then expressions.precedence table runs
    from level 14 up to level 3. [CATCH] sits between level 14 and [else], so
-   that a [catch] joins the innermost [try] still open. *)
+   that a [catch] joins the innermost [try] still open. A function type's
+   limits, like its row, go to the innermost function type that has none yet
+   (syntax.function-type-limits). *)
 %nonassoc below_slash below_else
+%nonassoc WITHOUT_BRACE
 %nonassoc LEVEL14
 %nonassoc CATCH
 %right ELSE
@@ -190,6 +193,13 @@ header_tail:
     { node limits $startpos }
 
 limit:
+  | l = type_limit { l }
+  (* c.without-unsafe: a keyword, not a contextual one *)
+  | UNSAFE { node (Unsafe : limit) $startpos }
+
+(* The limits that a function type's braces may hold: every limit but [unsafe]
+   (syntax.function-type-limits). *)
+%public type_limit:
   | PANIC { node Panic $startpos }
   | ALLOC { node Alloc $startpos }
   | DIV { node (Div : limit) $startpos }
@@ -207,8 +217,6 @@ limit:
   | LOCKS { node Locks $startpos }
   (* effects.without-overflow *)
   | OVERFLOW { node Overflow $startpos }
-  (* c.without-unsafe: a keyword, not a contextual one *)
-  | UNSAFE { node (Unsafe : limit) $startpos }
 
 item:
   | USE path = use_path { node (Use path) $startpos }

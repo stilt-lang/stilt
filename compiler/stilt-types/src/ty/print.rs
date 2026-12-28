@@ -5,6 +5,33 @@ use stilt_hir::hir::{GenericId, Mode, Name};
 use super::{Kind, Row, RowParam, Table, Ty};
 
 impl Table {
+    /// A function type as a program would write it, with its limits
+    /// (declarations.function-type-limits).
+    fn show_fn(&self, f: &super::FnTy, names: &dyn Fn(&GenericId) -> Name) -> String {
+        let params: Vec<String> = f
+            .params
+            .iter()
+            .map(|(m, t)| format!("{}{}", mode(*m), self.show(t, names)))
+            .collect();
+        let ret = match self.resolve(&f.ret) {
+            Ty::Tuple(ts) if ts.is_empty() => String::new(),
+            t => format!(" -> {}", self.show(t, names)),
+        };
+        let row = match self.show_row(&f.row, names) {
+            row if row.is_empty() => row,
+            row => format!(" / {row}"),
+        };
+        let limits = match self.limit_text(f) {
+            text if text.is_empty() => text,
+            text => format!(" without {text}"),
+        };
+        format!(
+            "fn{}({}){ret}{row}{limits}",
+            self.generics(f, names),
+            params.join(", ")
+        )
+    }
+
     /// The type as a program would write it. `names` gives the names of type parameters and
     /// row variables.
     #[must_use]
@@ -41,26 +68,7 @@ impl Table {
                 }
             }
             Ty::Spread(s) => format!("..{}", self.show(&s.elem, names)),
-            Ty::Fn(f) => {
-                let params: Vec<String> = f
-                    .params
-                    .iter()
-                    .map(|(m, t)| format!("{}{}", mode(*m), self.show(t, names)))
-                    .collect();
-                let ret = match self.resolve(&f.ret) {
-                    Ty::Tuple(ts) if ts.is_empty() => String::new(),
-                    t => format!(" -> {}", self.show(t, names)),
-                };
-                let row = match self.show_row(&f.row, names) {
-                    row if row.is_empty() => row,
-                    row => format!(" / {row}"),
-                };
-                format!(
-                    "fn{}({}){ret}{row}",
-                    self.generics(f, names),
-                    params.join(", ")
-                )
-            }
+            Ty::Fn(f) => self.show_fn(f, names),
             Ty::Var(_) => match self.unsolved(t).map(|v| v.kind) {
                 Some(Kind::IntLiteral) => "{integer}".to_owned(),
                 Some(Kind::FloatLiteral) => "{float}".to_owned(),

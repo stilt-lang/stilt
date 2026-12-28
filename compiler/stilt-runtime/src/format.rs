@@ -35,30 +35,63 @@ impl Spec {
     }
 }
 
-/// A splice formatted by its spec. `kind` is the kind of a number `value`, as `show` numbers
-/// them, or 255 for a value whose text is the string `shown`.
-///
-/// # Safety
-///
-/// `shown` is a live string when `kind` is 255.
+/// A splice of an integer `value` of kind `kind`, as `show` numbers them, formatted by its
+/// spec. The compiler picks an entry point by the splice's type and spec, so that a program
+/// that formats only integers links no float formatting, and one that formats floats only to a
+/// precision links none of the search for their shortest digits.
 #[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn stilt_rt_format(
+pub(crate) extern "C" fn stilt_rt_format_int(
     kind: u64,
     value: u64,
-    shown: u64,
     first: u64,
     second: u64,
 ) -> u64 {
-    let shown = if kind == NOT_A_NUMBER {
-        // SAFETY: the caller guarantees the text is a live string.
-        unsafe { text::text(&shown) }
-    } else {
-        ""
-    };
-    text::from(&formatted(kind, value, shown, first, second))
+    let spec = Spec::of(first, second);
+    text::from(&pad(&spec, true, &int(&spec, kind, value)))
 }
 
-/// A splice formatted by its spec, as [`stilt_rt_format`] gives it, of a number `value` of
+/// A splice of a float `value`, as its bits, of kind `kind`, formatted by a spec that gives no
+/// precision.
+#[unsafe(no_mangle)]
+pub(crate) extern "C" fn stilt_rt_format_float(
+    kind: u64,
+    value: u64,
+    first: u64,
+    second: u64,
+) -> u64 {
+    let spec = Spec::of(first, second);
+    let body = shortest_digits(&spec, kind, float_of(kind, value));
+    text::from(&pad(&spec, true, &body))
+}
+
+/// A splice of a float `value`, as its bits, of kind `kind`, formatted by a spec that gives a
+/// precision.
+#[unsafe(no_mangle)]
+pub(crate) extern "C" fn stilt_rt_format_float_exact(
+    kind: u64,
+    value: u64,
+    first: u64,
+    second: u64,
+) -> u64 {
+    let spec = Spec::of(first, second);
+    let precision = spec.precision.unwrap_or(0);
+    let body = exact_digits(&spec, precision, float_of(kind, value));
+    text::from(&pad(&spec, true, &body))
+}
+
+/// A splice of a value that is no number, whose text is the string `shown`, padded by its spec.
+///
+/// # Safety
+///
+/// `shown` is a live string.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn stilt_rt_format_text(shown: u64, first: u64, second: u64) -> u64 {
+    // SAFETY: the caller guarantees the text is a live string.
+    let shown = unsafe { text::text(&shown) };
+    text::from(&pad(&Spec::of(first, second), false, shown))
+}
+
+/// A splice formatted by its spec, as the entry points above give it, of a number `value` of
 /// kind `kind`, or of the text `shown` when `kind` is 255.
 pub(crate) fn formatted(kind: u64, value: u64, shown: &str, first: u64, second: u64) -> String {
     let spec = Spec::of(first, second);
@@ -93,36 +126,42 @@ fn int(spec: &Spec, kind: u64, value: u64) -> String {
 /// std.precision, std.scientific-notation and std.format-special-values: a float in scientific or
 /// fixed notation, or as `show` prints it.
 fn float(spec: &Spec, kind: u64, x: f64) -> String {
-    match (spec.kind, spec.precision) {
-        (b'e', precision) => scientific(kind, precision, x),
-        (_, Some(precision)) => match special(x) {
-            Some(s) => s.to_owned(),
-            None => format!("{x:.precision$}"),
-        },
-        _ => show::float(kind, x),
+    match spec.precision {
+        Some(precision) => exact_digits(spec, precision, x),
+        None => shortest_digits(spec, kind, x),
     }
 }
 
-/// std.scientific-notation: the form `d.ddde±k` of numbers.float-notation, with the shortest digits
-/// or exactly `precision` of them after the point, rounding the exact value half to even.
-fn scientific(kind: u64, precision: Option<usize>, x: f64) -> String {
+/// std.precision and std.scientific-notation: a float with exactly `precision` digits after the
+/// point, in scientific or fixed notation, rounding the exact value half to even.
+fn exact_digits(spec: &Spec, precision: usize, x: f64) -> String {
+    match special(x) {
+        Some(s) => s.to_owned(),
+        None if spec.kind == b'e' => format!("{x:.precision$e}"),
+        None => format!("{x:.precision$}"),
+    }
+}
+
+/// std.scientific-notation: a float with the shortest digits that read back as it, in the form
+/// `d.ddde±k` of numbers.float-notation, or as `show` prints it.
+fn shortest_digits(spec: &Spec, kind: u64, x: f64) -> String {
+    if spec.kind != b'e' {
+        return show::float(kind, x);
+    }
     if let Some(s) = special(x) {
         return s.to_owned();
     }
-    match precision {
-        Some(p) => format!("{x:.p$e}"),
-        None if x == 0.0 => format!("{}0e0", sign(x)),
-        None => {
-            let (digits, k) = shortest(kind, x.abs());
-            let (first, rest) = digits.split_at(1);
-            let point = if rest.is_empty() {
-                String::new()
-            } else {
-                format!(".{rest}")
-            };
-            format!("{}{first}{point}e{}", sign(x), k - 1)
-        }
+    if x == 0.0 {
+        return format!("{}0e0", sign(x));
     }
+    let (digits, k) = shortest(kind, x.abs());
+    let (first, rest) = digits.split_at(1);
+    let point = if rest.is_empty() {
+        String::new()
+    } else {
+        format!(".{rest}")
+    };
+    format!("{}{first}{point}e{}", sign(x), k - 1)
 }
 
 /// std.width-fill-and-alignment: the text padded to the spec's width, counted in Unicode scalar
@@ -148,7 +187,12 @@ fn pad(spec: &Spec, number: bool, body: &str) -> String {
 
 /// The functions of this module that compiled code calls, by name.
 pub(crate) fn symbols() -> Vec<(&'static str, *const u8)> {
-    crate::exports![stilt_rt_format,]
+    crate::exports![
+        stilt_rt_format_int,
+        stilt_rt_format_float,
+        stilt_rt_format_float_exact,
+        stilt_rt_format_text,
+    ]
 }
 
 #[cfg(test)]

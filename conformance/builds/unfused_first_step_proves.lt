@@ -1,0 +1,32 @@
+//~ rule: builds.fusion
+//~ args: 1000000000000
+//~ stdout:
+//~ | start
+//~ panic: bounds
+//~ panic-at: unfused_first_step_proves.lt:19:10
+
+// The first loop's `ys[k]` proves that the second's is in bounds, once the first has ended: as one
+// loop, the second's would run before the first's check, which panics.
+
+use std.cli
+
+fn proved(ys: List<i64>, k: i64) -> i64 {
+  var out = []
+  var i = 0
+  var t = 0
+  loop {
+    out.push(i)
+    t ^= ys[k]
+    i = i +% 1
+    if i > 3 { break }
+  }
+  var s = 0
+  for y in out { s ^= ys[k] ^ y }
+  s ^ t
+}
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 0
+  print("start")
+  print("{proved([1, 2, 4], k)}")
+}

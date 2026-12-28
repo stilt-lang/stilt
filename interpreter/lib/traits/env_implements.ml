@@ -85,7 +85,7 @@ let rec has_var t =
   | Record fields -> List.exists (fun (_, t) -> has_var t) fields
   | App (h, ts) -> List.exists has_var (h :: ts)
   | Spread (p, t) -> has_var p || has_var t
-  | Fn (ps, r, _) -> List.exists (fun (_, t) -> has_var t) ps || has_var r
+  | Fn (ps, r, _, _) -> List.exists (fun (_, t) -> has_var t) ps || has_var r
   | Handler h -> List.exists has_var (h.hargs @ Option.to_list h.answer)
   | Forall p -> has_var p.body
   | Param _ | Value _ | Error -> false

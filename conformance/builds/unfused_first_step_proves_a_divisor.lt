@@ -1,0 +1,30 @@
+//~ rule: builds.fusion
+//~ args: 0
+//~ stdout:
+//~ | start
+//~ panic: overflow
+//~ panic-at: unfused_first_step_proves_a_divisor.lt:19:9
+
+// The first loop ends only where `k` is positive, which proves that the second divides by no 0,
+// once it has ended. Here `k` is 0, and the first loop overflows: the division must not run first.
+
+use std.cli
+
+fn waits(k: i64) -> List<i64> {
+  var zs = [5]
+  var out = []
+  var i = 1
+  loop {
+    if i == 1 { out.push(i) }
+    i = i * 2
+    if k > 0 { break }
+  }
+  for y in out { zs.push(100 / k +% y) }
+  zs
+}
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 1
+  print("start")
+  print("{waits(k)}")
+}

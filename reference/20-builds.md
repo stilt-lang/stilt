@@ -20,7 +20,7 @@ Checked by: `just run`, which builds the conformance suite's run tests as releas
 <a id="builds.same-meaning"></a>
 A release build of a program prints what its debug build and the reference interpreter print, reads what they read, and ends as they do. It ends with the same status. After a panic, it ends with its debug build's report, which has the reference interpreter's kind and place ([program.panic-report](04-programs.md#program.panic-report), [effects.panic-kinds](12-effects.md#effects.panic-kinds)). Only these may differ: its speed, its memory, and the depth of calls at which its stack overflows, which is at least what [program.recursion-depth](04-programs.md#program.recursion-depth) requires. A call in tail position may become a jump. So a recursion that overflows the stack in one build may run on in the other. Running out of memory, too, may happen in one build and not in the other ([program.exit-statuses](04-programs.md#program.exit-statuses)).
 
-Tests: [builds/unfused_multiply_add.lt](../conformance/builds/unfused_multiply_add.lt).
+Tests: [builds/list_in_a_value_written.lt](../conformance/builds/list_in_a_value_written.lt), [builds/list_in_an_array_written.lt](../conformance/builds/list_in_an_array_written.lt), [builds/unfused_multiply_add.lt](../conformance/builds/unfused_multiply_add.lt).
 
 Checked by: also `just run`, which runs every run test of the conformance suite as a release build, and `just differential`, which compares generated programs under the reference interpreter, debug builds and release builds.
 
@@ -128,6 +128,22 @@ Checked by: the toolchain's tests of profiles, a release build with a profile an
 
 ## The performance report
 
+<a id="builds.fusion"></a>
+A release build may run two loops of a function, one after the other, as one loop, when the first appends to a list that is made new each time the two run and that only the second reads, each element once and in order, as `for` does. Each element then goes through the second loop's body as soon as the first appends it, and the list is never made. This is **fusion**. A chain of the standard library's operations, such as `xs.map(f).filter(g).fold(0, h)`, whose loops the build inlines into the function, is such loops. Fusion changes the order in which the two loops' code runs, so the build fuses them only where nothing the program does can tell ([builds.same-meaning](#builds.same-meaning)):
+
+- neither loop's code performs an effect, takes a lock, calls a function, or holds an inner loop;
+- at most one of them can panic, an integer's overflow among panics, counting only the checks that verification doesn't prove ([builds.dropped-checks](#builds.dropped-checks));
+- when the second can panic, or can stop before the end of the list, as `any` and `find` do, the first counts from a start to a bound that its body doesn't change, as `for` over a range or a list does, so that it ends;
+- when the second, or the code between the two, reads or writes an element, divides or shifts with no check, since a proof dropped it, the first can't panic, and it ends as above: the proof may rest on the first having ended, and as one loop, that code runs before it has;
+- when the second can stop before the end of the list, the first can't panic, and nothing that runs later reads what the first computed, the next turn of a loop around the two included;
+- the code between the two loops can't panic, and neither reads what the other writes.
+
+So a fused program panics where its debug build panics, with the same report, and makes fewer lists. Which loops fuse also depends on which functions the build inlines, which is the compiler's own, as where it counts references is ([builds.performance-report](#builds.performance-report)).
+
+Tests: [builds/fused_counted_panics.lt](../conformance/builds/fused_counted_panics.lt), [builds/fused_early_stop.lt](../conformance/builds/fused_early_stop.lt), [builds/fused_first_step_panics.lt](../conformance/builds/fused_first_step_panics.lt), [builds/fused_second_step_panics.lt](../conformance/builds/fused_second_step_panics.lt), [builds/unfused_early_stop_in_a_loop.lt](../conformance/builds/unfused_early_stop_in_a_loop.lt), [builds/unfused_first_step_proves.lt](../conformance/builds/unfused_first_step_proves.lt), [builds/unfused_first_step_proves_a_divisor.lt](../conformance/builds/unfused_first_step_proves_a_divisor.lt), [builds/unfused_first_step_proves_a_write.lt](../conformance/builds/unfused_first_step_proves_a_write.lt), [builds/unfused_list_kept_between_turns.lt](../conformance/builds/unfused_list_kept_between_turns.lt), [builds/unfused_list_read_again.lt](../conformance/builds/unfused_list_read_again.lt), [builds/unfused_shorter_list.lt](../conformance/builds/unfused_shorter_list.lt).
+
+Checked by: the costs suite, whose snapshots pin the loops that each function fuses (`compiler/stilt-cli/tests/costs.rs`), and `just run`, which builds the run tests of `builds/` as release builds.
+
 <a id="builds.performance-report"></a>
 `stilt show --release ADDRESS [PATH]` prints, for each function at the address that the release build compiles:
 
@@ -135,11 +151,12 @@ Checked by: the toolchain's tests of profiles, a release build with a profile an
 - each call left on a dictionary, with its reason ([builds.what-stays-generic](#builds.what-stays-generic));
 - the reference-count operations that its code still performs, and the copies among them ([modes.copies](13-modes.md#modes.copies)), each at its line;
 - the checks that verification proves, which the build drops, and those it keeps, by kind and line ([builds.dropped-checks](#builds.dropped-checks));
+- the loops that it runs as one, by the lines of the loops each is made of ([builds.fusion](#builds.fusion));
 - the lines of the profile that it drops ([builds.profile-use](#builds.profile-use)).
 
 `--json` gives the same as records.
 
-Checked by: the costs suite (`tests/costs/`), whose instantiations, dictionaries, checks and profile lines are derived from this chapter's rules, while where the counting of references falls is the compiler's own, so the suite pins those counts as reviewed snapshots, as diagnostics' renderings are pinned (`compiler/stilt-cli/tests/costs.rs`).
+Checked by: the costs suite (`tests/costs/`), whose instantiations, dictionaries, checks and profile lines are derived from this chapter's rules, while where the counting of references falls and which loops fuse are the compiler's own, so the suite pins those counts and loops as reviewed snapshots, as diagnostics' renderings are pinned (`compiler/stilt-cli/tests/costs.rs`).
 
 ## Exporting functions to C
 
@@ -178,9 +195,19 @@ A call from C runs the function as a call from Stilt does, on the calling thread
 Checked by: the toolchain's tests of libraries, which call each type from a C program that they build and link, from two threads at once, 10,000 calls deep, and into a panic (`compiler/stilt-cli/tests/library.rs`), since no Stilt program calls from C.
 
 <a id="c.static-library"></a>
-`stilt build --lib PATH`, with or without `--release`, writes a static library and a header. The library holds the program's exported functions and everything they reach, the runtime among it. With `-o DIR/NAME`, they are `DIR/libNAME.a` and `DIR/NAME.h`. Without `-o`, they are written in the current directory, and `NAME` is the program's name. A program built with `--lib` needs no `main`, and its `main`, if it has one, isn't exported. The archive holds its members in a fixed order, each with the time 0, the owner 0 and the mode 644. So [builds.same-bytes](#builds.same-bytes) holds of a release build's library as of its executable. The library defines `stilt_runtime_once`, so the linker of a C program that links two Stilt libraries rejects it. A C program links it with its C library, and on Linux with the math library too, `-lm`, which glibc keeps apart from it.
+`stilt build --lib PATH`, with or without `--release`, writes a static library and a header. The library holds the program's exported functions and everything they reach, the runtime among it. With `-o DIR/NAME`, they are `DIR/libNAME.a` and `DIR/NAME.h`. Without `-o`, they are written in the current directory, and `NAME` is the program's name. A program built with `--lib` needs no `main`, and its `main`, if it has one, isn't exported. The archive holds its members in a fixed order, each with the time 0, the owner 0 and the mode 644. So [builds.same-bytes](#builds.same-bytes) holds of a release build's library as of its executable. A C program links it with its C library, and on Linux with the math library too, `-lm`, which glibc keeps apart from it.
 
-Checked by: the toolchain's tests of libraries, the bytes of two release libraries built in different directories, and two libraries that don't link together (`compiler/stilt-cli/tests/library.rs`).
+Checked by: the toolchain's tests of libraries, and the bytes of two release libraries built in different directories (`compiler/stilt-cli/tests/library.rs`).
+
+<a id="c.library-names"></a>
+The names of a library's exported functions are the only names it defines that a C program can name. Every other name it defines, the runtime's included, starts with a prefix of its own: `stilt_`, 16 hexadecimal digits of a hash of the library's name and of the bytes of its program's code, and `_`, after the platform's leading `_` where it has one. A name the library uses and doesn't define, as the C library's are, keeps its own. So a C program may link any number of Stilt libraries, each with a runtime of its own, made ready at its first call ([c.calls-from-c](#c.calls-from-c)). Two libraries share no heap, no task and no shared value: a value made by one reaches the other only through an exported function's C types. Two libraries that export one name are rejected by the C program's linker, as two C libraries are.
+
+Checked by: the toolchain's tests of libraries, two libraries linked into one C program and each called from two threads, and the names each library defines (`compiler/stilt-cli/tests/library.rs`).
+
+<a id="c.shared-library"></a>
+`stilt build --lib PATH --shared` writes a shared library and a header: `DIR/libNAME.dylib` on macOS and `DIR/libNAME.so` on Linux, with the header of a static library ([c.library-header](#c.library-header)). The names of its exported functions are the only names it exports, and it needs no other Stilt file when it is loaded: the runtime is inside it. `--shared` without `--lib` is an error that names the flag, and so is `--shared` for `wasm32-wasip1`, whose modules load no library. [builds.same-bytes](#builds.same-bytes) holds of a release build's shared library as of its static one.
+
+Checked by: the toolchain's tests of libraries, two shared libraries loaded by one C program, one of them replaced between two runs, and the two refusals (`compiler/stilt-cli/tests/library.rs`).
 
 <a id="c.library-header"></a>
 The header is C11 and C++ alike. It holds these:

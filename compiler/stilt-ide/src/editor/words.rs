@@ -298,7 +298,7 @@ const EFFECTS: [Entry; 17] = [
     (
         "div",
         "without div",
-        "Rules out possible non-termination: a `loop`, a `while` and recursion that verification doesn't prove to end, and calls of stored function values. `without panic, div` means total (facts.div, facts.descending-self-calls and facts.without-div).",
+        "Rules out possible non-termination: a `loop`, a `while` and recursion that verification doesn't prove to end, and calls of stored function values whose type doesn't name `div`. `without panic, div` means total (facts.div, facts.descending-self-calls and facts.without-div).",
     ),
     (
         "copy",

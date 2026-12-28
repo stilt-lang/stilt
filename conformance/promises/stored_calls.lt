@@ -1,0 +1,18 @@
+//~ rule: facts.stored-calls, facts.limited-function-values
+
+type Hooks = { plain: fn(i64) -> i64 }
+
+type Limited = { f: fn(i64) -> i64 without {alloc} }
+
+// `inner` calls a stored value whose type names no limit, so the stored call is a fact of
+// every function that names `inner`.
+fn inner(h: Hooks, x: i64) -> i64 { h.plain(x) }
+
+fn via(h: Hooks) -> fn(i64) -> i64 without {alloc} {
+  |x| inner(h, x) //~ ERROR E0204
+}
+
+// `through` calls a stored value whose type names `alloc`, so its stored call isn't open for it.
+fn through(l: Limited, x: i64) -> i64 { l.f(x) }
+
+fn kept(l: Limited) -> fn(i64) -> i64 without {alloc} { |x| through(l, x) }

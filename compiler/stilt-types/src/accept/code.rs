@@ -279,6 +279,11 @@ pub(super) fn is_map_method(c: &Callee, name: &str) -> bool {
     matches!(c, Callee::Member(owner, n) if crate::ty::is_prelude(owner, "Map") && &**n == name)
 }
 
+/// Whether a callee is a member of the prelude's `Map`.
+pub(super) fn is_map_member(c: &Callee) -> bool {
+    matches!(c, Callee::Member(owner, _) if crate::ty::is_prelude(owner, "Map"))
+}
+
 pub(super) fn is_map(ty: &Ty) -> bool {
     ty.is_prelude("Map")
 }

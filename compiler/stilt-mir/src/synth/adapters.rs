@@ -450,7 +450,7 @@ pub(crate) fn constructor(cx: &Cx<'_>, f: &FnRef, item: &Item) -> Option<Functio
 /// words, writes them to the memory that its last parameter points to, which holds zeros. The
 /// closure holds, after the code and the closure it calls, the witness of each parameter's type
 /// and of the result's, which the code is compiled for the layouts of.
-pub(crate) fn lent(cx: &Cx<'_>, f: &FnRef, n: u32) -> Option<Function> {
+pub(crate) fn lent(cx: &Cx<'_>, f: &FnRef, n: u32, inout: u32) -> Option<Function> {
     let mut l = Lower::new(cx, f.clone(), true);
     let env = l.b.param(Repr::Heap, ParamMode::Borrowed, None);
     let len = n + 3;
@@ -463,9 +463,12 @@ pub(crate) fn lent(cx: &Cx<'_>, f: &FnRef, n: u32) -> Option<Function> {
         l.generic_from(ty.clone(), &[], env, len, &mut next);
     }
     let (params, ret) = types.split_at(n as usize);
-    let args: Vec<Arg> = params
-        .iter()
-        .flat_map(|ty| l.adapted_param(Mode::Let, ty, Form::Word, Form::Layout))
+    let mode = |i: usize| match inout >> i & 1 {
+        1 => Mode::Inout,
+        _ => Mode::Let,
+    };
+    let args: Vec<Arg> = (params.iter().enumerate())
+        .flat_map(|(i, ty)| l.adapted_param(mode(i), ty, Form::Word, Form::Layout))
         .collect();
     let ret = ret.first()?.clone();
     let out = (!l.one_word(&ret)).then(|| l.b.param(Repr::Scalar, ParamMode::Borrowed, None));

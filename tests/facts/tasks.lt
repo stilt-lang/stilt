@@ -8,12 +8,12 @@
 use std.task
 
 fn started() -> task.Task<i64> / async {
-  task.spawn(|| 1) //~ DIV SPAWN ALLOC
+  task.spawn(|| 1) //~ DIV STORED SPAWN ALLOC
 }
 
 fn both(xs: List<i64>) -> i64 / {io, async} {
-  let a = task.spawn(|| xs[0]) //~ CONSUMES xs DIV SPAWN ALLOC PANIC
-  let b = task.spawn(|| { //~ DIV SPAWN ALLOC
+  let a = task.spawn(|| xs[0]) //~ CONSUMES xs DIV STORED SPAWN ALLOC PANIC
+  let b = task.spawn(|| { //~ DIV STORED SPAWN ALLOC
     print("b") //~ CONSOLE ALLOC
     2
   })
@@ -25,8 +25,8 @@ fn both(xs: List<i64>) -> i64 / {io, async} {
 // which may capture a handle (par.atomic-sites). The first task above captures a list, the second
 // nothing, so neither does.
 fn chained(t: task.Task<i64>, f: fn() -> i64) -> i64 / {io, async} {
-  let u = task.spawn(|| t.await() + 1) //~ OVERFLOW CONSUMES t DIV SPAWN ALLOC ATOMIC
-  let v = task.spawn(f) //~ DIV SPAWN ATOMIC ALLOC
+  let u = task.spawn(|| t.await() + 1) //~ OVERFLOW CONSUMES t DIV STORED SPAWN ALLOC ATOMIC
+  let v = task.spawn(f) //~ DIV STORED SPAWN ATOMIC ALLOC
   u.await() + v.await() //~ OVERFLOW ALLOC
 }
 
@@ -41,6 +41,6 @@ fn waited(t: task.Task<i64>) -> i64 / async {
 type Pending = { t: task.Task<i64> }
 
 fn pending(p: Pending) -> i64 / async {
-  let u = task.spawn(|| p.t.await() + 1) //~ OVERFLOW CONSUMES p DIV SPAWN ALLOC ATOMIC
+  let u = task.spawn(|| p.t.await() + 1) //~ OVERFLOW CONSUMES p DIV STORED SPAWN ALLOC ATOMIC
   u.await() //~ ALLOC
 }

@@ -7,7 +7,7 @@ type ty =
   | Tuple of ty list
   | Record of (string * ty) list
   | Spread of ty * ty
-  | Fn of (mode * ty) list * ty * row
+  | Fn of (mode * ty) list * ty * row * limits
   | App of ty * ty list
   | Forall of forall
   | Handler of handler
@@ -51,7 +51,32 @@ and row_var = {
 }
 
 and row_state = Open of row | Link of row
+and limits = Limits of Ast.limit list | Limits_var of limits_var
+and limits_var = { mutable link : limits option }
 and handled = Nothing | Raise_of of ty | Effect_of of Hir.item * ty list
+
+(* declarations.function-type-limits: a function type's limits, a set, which a
+   variable stands for in the type of a closure literal or of a function named
+   as a value until unification gives it those of another type. *)
+
+let limits ls = Limits (List.sort_uniq compare ls)
+let no_limits = Limits []
+let fresh_limits () = Limits_var { link = None }
+
+let rec resolve_limits = function
+  | Limits_var { link = Some l } -> resolve_limits l
+  | l -> l
+
+let limits_of l =
+  match resolve_limits l with Limits ls -> ls | Limits_var _ -> []
+
+let unify_limits a b =
+  match (resolve_limits a, resolve_limits b) with
+  | Limits x, Limits y -> x = y
+  | Limits_var v, Limits_var w when v == w -> true
+  | Limits_var v, l | l, Limits_var v ->
+      v.link <- Some l;
+      true
 
 (* Built-in types *)
 
@@ -139,8 +164,8 @@ let rec replace pack by t =
     | Record fields -> Record (List.map (fun (f, t) -> (f, go t)) fields)
     | Spread (p, body) -> Spread (go p, go body)
     | App (h, ts) -> App (go h, List.map go ts)
-    | Fn (ps, ret, row) ->
-        Fn (List.map (fun (m, t) -> (m, go t)) ps, go ret, row_by go row)
+    | Fn (ps, ret, row, limits) ->
+        Fn (List.map (fun (m, t) -> (m, go t)) ps, go ret, row_by go row, limits)
     | Handler h ->
         Handler
           {
@@ -198,8 +223,9 @@ and resolve = function
       | Handler _ | Value _ | Error ->
           Error)
   | Tuple ts when List.exists solved_spread ts -> Tuple (expand ts)
-  | Fn (ps, ret, row) when List.exists (fun (_, t) -> solved_spread t) ps ->
-      Fn (expand_params ps, ret, row)
+  | Fn (ps, ret, row, limits)
+    when List.exists (fun (_, t) -> solved_spread t) ps ->
+      Fn (expand_params ps, ret, row, limits)
   | t -> t
 
 and expand_params ps =
@@ -272,7 +298,7 @@ let rec unsolved_vars f t =
   | Record fields -> List.iter (fun (_, t) -> unsolved_vars f t) fields
   | App (h, ts) -> List.iter (unsolved_vars f) (h :: ts)
   | Spread (p, t) -> List.iter (unsolved_vars f) [ p; t ]
-  | Fn (params, ret, row) ->
+  | Fn (params, ret, row, _) ->
       List.iter (fun (_, t) -> unsolved_vars f t) params;
       unsolved_vars f ret;
       row_vars f row
@@ -306,7 +332,7 @@ let rec type_params t =
   | Record fields -> inside (List.map snd fields)
   | App (h, ts) -> inside (h :: ts)
   | Spread (p, t) -> inside [ p; t ]
-  | Fn (params, ret, row) ->
+  | Fn (params, ret, row, _) ->
       let r = row_contents row in
       inside
         ((ret :: List.map snd params) @ Option.to_list r.raise @ effect_types r)
@@ -363,8 +389,12 @@ let rec zonk t =
   | Tuple ts -> Tuple (List.map zonk ts)
   | Record fields -> Record (List.map (fun (f, t) -> (f, zonk t)) fields)
   | Spread (p, t) -> Spread (zonk p, zonk t)
-  | Fn (params, ret, row) ->
-      Fn (List.map (fun (m, t) -> (m, zonk t)) params, zonk ret, zonk_row row)
+  | Fn (params, ret, row, limits) ->
+      Fn
+        ( List.map (fun (m, t) -> (m, zonk t)) params,
+          zonk ret,
+          zonk_row row,
+          resolve_limits limits )
   | Handler h ->
       Handler
         {
@@ -396,7 +426,7 @@ let rec occurs v t =
   | Record fields -> List.exists (fun (_, t) -> occurs v t) fields
   | App (h, ts) -> List.exists (occurs v) (h :: ts)
   | Spread (p, t) -> occurs v p || occurs v t
-  | Fn (params, ret, row) ->
+  | Fn (params, ret, row, _) ->
       List.exists (fun (_, t) -> occurs v t) params
       || occurs v ret
       || row_has (occurs v) row
@@ -418,7 +448,7 @@ let rec row_occurs rv t =
   | Record fields -> List.exists (fun (_, t) -> row_occurs rv t) fields
   | App (h, ts) -> List.exists (row_occurs rv) (h :: ts)
   | Spread (_, t) -> row_occurs rv t
-  | Fn (params, ret, row) ->
+  | Fn (params, ret, row, _) ->
       List.exists (fun (_, t) -> row_occurs rv t) params
       || row_occurs rv ret || row_mentions rv row
   | Handler h ->
@@ -442,7 +472,7 @@ let rec mentions_error t =
   | Record fields -> List.exists (fun (_, t) -> mentions_error t) fields
   | App (h, ts) -> List.exists mentions_error (h :: ts)
   | Spread (p, t) -> mentions_error p || mentions_error t
-  | Fn (params, ret, row) ->
+  | Fn (params, ret, row, _) ->
       List.exists (fun (_, t) -> mentions_error t) params
       || mentions_error ret || row_has mentions_error row
   | Handler h ->

@@ -40,7 +40,7 @@ let int n = tag "int" [ Str n ]
 (* The row of a consumer's callback, which its implicit row variable takes. *)
 let callback_row cx (f : Tast.expr) =
   match norm f.ty with
-  | Types.Fn (_, _, rw) -> row cx rw
+  | Types.Fn (_, _, rw, _) -> row cx rw
   | _ -> outside "a callback of a type the model lacks"
 
 (* [|a, b| a < b] at [t], [<] as [Ord] orders [t]: the comparison [max] and [min] take. *)

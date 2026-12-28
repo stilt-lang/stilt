@@ -58,7 +58,7 @@ let rec written_row_var (t : Ast.ty) =
   | Ty_record (fields, _) ->
       first (fun (f : Ast.field_decl) -> written_row_var f.ty) fields
   | Ty_spread t -> written_row_var t
-  | Ty_fn (_, params, ret, row) -> (
+  | Ty_fn (_, params, ret, row, _) -> (
       (* In the order they are written: the parameters, the result, then the
          row (E0509's span is the first written). *)
       match

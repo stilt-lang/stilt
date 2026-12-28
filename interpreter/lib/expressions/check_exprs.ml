@@ -37,7 +37,12 @@ let function_value st loc item =
         instantiate st loc s ~self:None ~use_at:loc
       in
       Check_foreign.used st loc (Function item) targs;
-      node (Callee (Function item, targs)) (T.Fn (params, ret, row)) loc
+      (* declarations.function-type-limits: a function named as a value has the
+         limits of the type it meets, which facts.limited-function-values checks. *)
+      node
+        (Callee (Function item, targs))
+        (T.Fn (params, ret, row, T.fresh_limits ()))
+        loc
   | None -> error_node loc
 
 let constant_value st loc item =
@@ -60,7 +65,11 @@ let variant_value st loc item =
       else
         node
           (Constructor (item, args))
-          (T.Fn (List.map (fun t -> (by_value, t)) payload, ty, T.empty_row))
+          (T.Fn
+             ( List.map (fun t -> (by_value, t)) payload,
+               ty,
+               T.empty_row,
+               T.no_limits ))
           loc
   | None -> error_node loc
 

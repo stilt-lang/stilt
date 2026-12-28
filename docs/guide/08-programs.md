@@ -546,6 +546,8 @@ fn largest<T: Ord>(xs: List<T>) -> T
 
 The bounds check stays, because `xs` could be empty.
 
+A release build may also run a chain such as `xs.map(f).filter(g)` as one loop, which makes no list between the steps. It does so only where nothing the program does can tell, so the program panics where its debug build would. The report then has a line such as `fused: 2 loops into one (lines 4 and 5)` ([Fusion](../../reference/20-builds.md#builds.fusion)).
+
 `stilt run --profile` and `stilt test --profile` count how often each body, branch and loop of the program runs, and add the counts to a **profile**, `largest.profile` beside `largest.lt`. A release build reads it to tell clang which branches are likely, and it changes nothing the program does. A profile is text, kept and reviewed with the code, and a line that isn't of its form is E0610, *malformed profile* ([Profiles](../../reference/20-builds.md#profiles)).
 
 ## WebAssembly
@@ -589,6 +591,8 @@ $ cc -o steps steps.c out/libcollatz.a        # on Linux, add -lm
 // How many steps the Collatz sequence takes from `n` down to 1.
 int64_t collatz_steps(uint64_t n);
 ```
+
+A C program may link several Stilt libraries: every name a library defines but its exported functions' carries a prefix of its own, so each keeps a runtime of its own ([Library names](../../reference/20-builds.md#c.library-names)). With `--shared`, the library is `libcollatz.dylib` on macOS and `libcollatz.so` on Linux, and a fix reaches the C program by replacing the file ([Shared libraries](../../reference/20-builds.md#c.shared-library)).
 
 An exported function takes no type, value or row parameter and no `inout` or `escaping` parameter. It performs no effect but `io`, because C couldn't see a `raise` or a handler. Each part of a signature that C can't take is E0352, *exported function C can't call*:
 

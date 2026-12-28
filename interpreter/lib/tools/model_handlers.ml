@@ -65,7 +65,7 @@ let clause cb cx (e : Tast.expr) answer (name, a, b) (f : Tast.expr) =
       let result = ty cx result_ty in
       let raising =
         match norm f.ty with
-        | Fn (_, _, r) -> raises_in cx r
+        | Fn (_, _, r, _) -> raises_in cx r
         | _ -> fun g -> g ()
       in
       let body = raising (fun () -> cb.expr body) in

@@ -142,6 +142,12 @@ impl FnType {
     pub fn row(&self) -> Option<Row> {
         child(&self.0)
     }
+
+    /// The limits in braces after `without` (syntax.function-type-limits).
+    #[must_use]
+    pub fn limits(&self) -> Option<super::Limits> {
+        child(&self.0)
+    }
 }
 
 impl ParamType {

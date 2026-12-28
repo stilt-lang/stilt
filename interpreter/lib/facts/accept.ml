@@ -1,4 +1,4 @@
-(* The rules of acceptance of one body (facts.rules-of-acceptance): six shapes
+(* The rules of acceptance of one body (facts.rules-of-acceptance): seven shapes
    of code, each with a name, that decide what [without panic] and [without
    div] accept. The reference interpreter keeps every check, so it reads these
    rules alone. *)

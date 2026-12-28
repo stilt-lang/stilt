@@ -177,6 +177,7 @@ impl Lower<'_> {
                             raise: raise.map(Box::new),
                             ..Row::EMPTY
                         },
+                        limits: stilt_types::ty::FnLimits::default(),
                     }))
                 };
                 let (ne, ue) = errs.map_or((None, None), |(n, u)| (Some(n), Some(u)));

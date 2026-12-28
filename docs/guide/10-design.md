@@ -97,6 +97,8 @@ The fill pads the shown text, sign included, so a negative number gets its zeros
 
 **Values are copied, never moved.** Assigning a value, passing it, binding it in a pattern and capturing it in a closure each make an independent copy, as the opening example shows ([Value semantics](../../reference/05-values.md#value-semantics)). Rust and Hylo use affine moves, which add a class of errors for a performance property the tools already show. In return, no other code can change a value you hold, and `core` is safe with no borrow checker. The cost is that speed rests on the compiler, and mutable state with one identity takes `Shared<T>`, from the advanced tier.
 
+**Resources are scoped, not linear.** A handle such as a connection is a value like any other, so nothing in its type says it is closed exactly once, which linear and affine types would. Those were rejected with moves. A handle's number is never reused, so a stale copy reaches nothing, and `net.with_connection` and its siblings close a handle however their callback ends ([Scoped handles](../../reference/17-std.md#std.net-scopes)). The cost is that a handle opened outside such a scope can still be left open, which the program's end then closes.
+
 **Which parameters a function consumes is inferred.** A function **consumes** a parameter when its body returns it, stores it, or passes it on to a callee that consumes it. A caller that passes its last use of a value to such a parameter gives it up, and the callee changes it in place. A caller that keeps the value gets a copy:
 
 ```stilt
@@ -174,6 +176,8 @@ Rolling `roster` back would mean copying every `inout` argument on entry to ever
 **Modules are imported whole, and names are written qualified.** `use std.fs` binds `fs`, and code calls `fs.read(…)`; there are no item imports, aliases or re-exports ([Imports](../../reference/04-programs.md#imports)). Importing `std.fs.read` would give a name two homes and make definitions harder to grep for, and a prelude that libraries extend would be a re-export by another name. The cost is qualified names everywhere, as `fs.read` and `f64.PI`.
 
 **Visibility is `pub`, and modules form no cycle.** Items are private unless marked `pub` ([Visibility](../../reference/04-programs.md#visibility)). Modules can't import each other in a cycle, as in Go, where each module exports a compact interface that its dependents compile against. Teams that work with agents report acyclic modules as one of the things that help. Two modules that need each other are merged, or split another way.
+
+**Modules are namespaces, not signatures.** A module has no separate interface type, and no module is a function of another, as OCaml's functors are. Code that works over any implementation is generic over a trait, which a release build instantiates as a functor would be applied, and code that changes behaviour at run time takes an effect handler. A second mechanism of abstraction beside traits would give each design two ways to be written. The cost is that a whole family of types and functions can't be passed as one argument; a trait with associated types and several methods stands in for it.
 
 **`main` and the exit status are fixed.** `main` takes nothing and can perform `io` and `raise<E>` for any `E` that has `Show` ([The entry point](../../reference/04-programs.md#the-entry-point)). An error that escapes `main` prints `error: ` and the error and exits with status 1, so most programs need no handler at the top. A panic exits with 101, and a stack overflow or running out of memory with 134 ([How a program ends](../../reference/04-programs.md#how-a-program-ends)).
 
@@ -310,7 +314,7 @@ error: Unreadable("port.txt")
 
 [Errors and effects](05-errors.md) teaches `without`, and the [rationale of facts](../../reference/rationale/15-facts.md) gives the full argument.
 
-**`panic` and `alloc` are inferred, never written.** The compiler infers whether a function can panic, overflow or allocate, and `stilt show` prints these **facts** after its signature, as the tour shows for `hit` ([Inferred facts](../../reference/15-facts.md#inferred-facts)). A required `/ alloc` would sit on almost every signature and tell you nothing. Facts stay out of types, so a change to them never checks a caller's types again. Effect variables hidden in function types would make `without alloc` exact for callbacks, but they would leak into type checking. A call through a function value adds no facts: they count where the closure is written.
+**`panic` and `alloc` are inferred, never written.** The compiler infers whether a function can panic, overflow or allocate, and `stilt show` prints these **facts** after its signature, as the tour shows for `hit` ([Inferred facts](../../reference/15-facts.md#inferred-facts)). A required `/ alloc` would sit on almost every signature and tell you nothing. Facts stay out of types, so a change to them never checks a caller's types again. Effect variables hidden in function types would make `without alloc` exact for callbacks, but they would leak into type checking. A call through a function value adds no facts: they count where the closure is written. Where a callback must stay within a limit wherever it came from, as on a real-time thread, its type says so, `fn() without {alloc}`: a limit written by the author who needs it, checked where each value is made, and never inferred into a type ([Limits on callbacks](05-errors.md#limits-on-callbacks)).
 
 **`without` turns a fact into a promise.** A module's header or a function can carry `without panic`, `overflow`, `alloc`, `div`, `copy` or a capability, and the compiler holds the code to it ([Limits](../../reference/15-facts.md#limits)):
 
@@ -318,14 +322,14 @@ error: Unreadable("port.txt")
 module main
 without panic
 
-fn wins(winners: List<str>) -> Map<str, i64> {
-  var counts = Map.with_default(0)
+fn wins(seen: Map<str, i64>, winners: List<str>) -> Map<str, i64> {
+  var counts = seen
   for name in winners { counts[name] += 1 }
   counts
 }
 ```
 
-Reading `m[k]` panics on a map without a default, and whether a map has one is known only at run time, so every map read counts. Line 6 gets E0204, *fact beyond a `without` limit*, and code under the limit writes `counts.insert(name, (counts.get(name) else 0) + 1)`. One clause serves every limit, where options such as `total` and `noalloc` would be two spellings of one check. Overflow is a fact of its own, since counting it as `panic` would force a checked form on every operation under the limit.
+Reading `m[k]` panics on a map without a default, and whether a map has one is known only at run time, so a map read counts unless a rule the reader can see proves it: the key was found, or the body declared the map with `Map.with_default` ([Defaults](../../reference/15-facts.md#facts.defaults)). Here `counts` comes from a parameter, so line 6 gets E0204, *fact beyond a `without` limit*, and code under the limit writes `counts.insert(name, (counts.get(name) else 0) + 1)`. One clause serves every limit, where options such as `total` and `noalloc` would be two spellings of one check. Overflow is a fact of its own, since counting it as `panic` would force a checked form on every operation under the limit.
 
 **Every limit reads a fact the compiler already infers.** Under `without alloc`, a function writes in place to a list whose storage it holds. A caller that keeps using the list pays for its copy at the call ([Updates in place](../../reference/15-facts.md#updates-in-place)). Koka's `fip` makes callers hand over unique values; Stilt's value semantics promise a copy, never an error. `div` marks a function that might not end: a `while` that isn't a counting loop, a call through a stored function, or a recursion that doesn't shrink ([Termination](../../reference/15-facts.md#termination)). So `without panic, div` means total, judged by two shapes a reader can see.
 
@@ -442,6 +446,8 @@ The `advanced` tier's chapters start at [Views and iterators](11-views.md).
 **C is reached through a safe wrapper, with the reason beside the call.** A foreign function takes numbers, `bool`, a `c.Ptr` and a `c.Str`, and each call stands in an `unsafe because "reason"` block ([Unsafe code](../../reference/20-builds.md#unsafe-code)). Rust's `unsafe` block gives no reason, where this one says why the call is sound. The function that holds the block has the facts `unsafe` and `foreign`, and no caller inherits them, or `without unsafe` would forbid every library that wraps C. `without` can't see into C, so a wrapper under `without alloc` can call C that allocates.
 
 **Libraries load when the program starts.** An executable loads the libraries it names before its code runs, as `run` does, so a C function is found the same way under every command ([Calls into C](../../reference/20-builds.md#calls-into-c)). Linking each library in, as `-lz` does, would need the system's SDK on macOS. A missing symbol is found at its first call.
+
+**C is the stable boundary between libraries.** A Stilt library exports C functions, and its other functions have no stable calling convention: which parameters a function consumes, which it updates in place and how a value is laid out are the compiler's choices, made from the bodies, and change when a body does ([Exported functions](../../reference/20-builds.md#c.exported-functions)). Swift's resilient ABI keeps such choices fixed across versions, at the price of a slower convention through every library boundary. Stilt keeps the choices free and puts the stable boundary where C already has one. The cost is that two Stilt libraries share no values but those C can carry.
 
 ## The standard library
 

@@ -1,0 +1,33 @@
+//~ rule: facts.limited-function-values, facts.stored-calls, facts.calls-through-function-values, facts.div
+//~ run-output: "7 12 5 40 50"
+
+type Engine = { gain: i64, on_sample: fn(i64) -> i64 without {alloc, locks, div} }
+
+// The call through the stored value is no site of `div`, since its type names `div`, and
+// every value of the type stays within `alloc` and `locks`.
+fn render(e: Engine, x: i64) -> i64 without alloc, locks, div { e.on_sample(x * e.gain) }
+
+fn offset(n: i64) -> fn(i64) -> i64 without {alloc, locks, div} { |x| x + n }
+
+fn clamp(x: i64) -> i64 { if x > 5 { 5 } else { x } }
+
+// A closure may call stored values whose types name the limits.
+fn chain(
+  escaping first: fn(i64) -> i64 without {alloc, locks, div},
+  escaping second: fn(i64) -> i64 without {alloc, locks, div},
+) -> fn(i64) -> i64 without {alloc, locks, div} {
+  |x| second(first(x))
+}
+
+// A closure of a limited type may call its own parameters: their arguments come from its caller.
+fn feed(g: fn(fn(i64) -> i64) -> i64 without {alloc}) -> i64 { g(|x| x * 10) }
+
+// It may also give a parameter of its own to a parameter that isn't marked `escaping`.
+fn apply(f: fn(i64) -> i64, x: i64) -> i64 { f(x) }
+
+fn main() / io {
+  let e = Engine { gain: 2, on_sample: offset(3) }
+  let f = chain(offset(1), offset(2))
+  let g = Engine { gain: 3, on_sample: clamp }
+  print("{render(e, 2)} {f(9)} {render(g, 4)} {feed(|h| h(4))} {feed(|h| apply(h, 5))}")
+}

@@ -19,7 +19,7 @@ fn deposit(a: sync.Shared<Account>, n: i64) {
 fn twice(a: sync.Shared<Account>) {
   deposit(a, 1) //~ OVERFLOW LOCKS
   let f = deposit //~ OVERFLOW LOCKS
-  f(a, 2) //~ DIV
+  f(a, 2) //~ DIV STORED
 }
 
 // The end of a `when` reads each name as it gives its value back to its handle, so a write to a
@@ -51,7 +51,7 @@ fn plain(n: i64) -> i64 { calm(n) } //~ OVERFLOW
 // `spawn` (tasks.implicit-effects-and-capabilities); `task.scope` adds nothing of its own.
 fn scoped() -> i64 / {io, async, raise<i64>} {
   try task.scope(|s| { //~ ALLOC
-    let t = try s.spawn(|| 1) //~ DIV SPAWN ALLOC
+    let t = try s.spawn(|| 1) //~ DIV STORED SPAWN ALLOC
     t.await() //~ ALLOC
   })
 }
@@ -61,7 +61,7 @@ fn scoped() -> i64 / {io, async, raise<i64>} {
 // handle may make its count atomic (par.atomic-sites).
 fn joined(t: task.Task<i64>) -> i64 / {io, async, raise<i64>} {
   try task.scope(|s| { //~ CONSUMES t ALLOC ATOMIC
-    let u = try s.spawn(|| 1) //~ DIV SPAWN ALLOC
+    let u = try s.spawn(|| 1) //~ DIV STORED SPAWN ALLOC
     t.await() + u.await() //~ OVERFLOW ALLOC
   })
 }

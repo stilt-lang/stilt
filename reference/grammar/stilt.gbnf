@@ -99,7 +99,8 @@ type-arg ::= type |
     op-minus? int |
     kw-true |
     kw-false
-fn-type ::= kw-fn (op-lt list1-fn-generic op-gt)? op-lparen list-param-type op-rparen (op-minus-gt type)? (op-slash row)?
+fn-type ::= kw-fn (op-lt list1-fn-generic op-gt)? op-lparen list-param-type op-rparen (op-minus-gt type)? (op-slash row)? type-limits?
+type-limits ::= kw-without op-lbrace sep? list1-type-limit sep? op-rbrace
 fn-generic ::= type-param |
     op-dot-dot type-param
 param-type ::= mode? type |
@@ -211,6 +212,7 @@ list1-elem-type ::= elem-type (op-comma elem-type)* op-comma?
 list1-fn-generic ::= fn-generic (op-comma fn-generic)* op-comma?
 list-param-type ::= list1-param-type?
 list1-param-type ::= param-type (op-comma param-type)* op-comma?
+list1-type-limit ::= type-limit (op-comma type-limit)* op-comma?
 list-row-elem ::= list1-row-elem?
 list1-row-elem ::= row-elem (op-comma row-elem)* op-comma?
 list1-pattern ::= pattern (op-comma pattern)* op-comma?
@@ -353,6 +355,8 @@ one-of-op-star-or-op-plus ::= nl* one-of-op-star-or-op-plus-lexeme blanks nl*
 one-of-op-star-or-op-plus-lexeme ::= "*" | "+"
 punctuation ::= nl* punctuation-lexeme blanks nl*
 punctuation-lexeme ::= "+" | "-" | "*" | "/" | "%" | "+%" | "-%" | "*%" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "&&" | "||" | "!" | "&" | "|" | "^" | "<<" | ">>" | "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "+%=" | "-%=" | "*%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" | "->" | "=>" | "." | ".." | "..=" | "," | ":" | "?" | "_"
+type-limit ::= type-limit-lexeme blanks nl*
+type-limit-lexeme ::= "panic" | "overflow" | "alloc" | "div" | "copy" | "fs" | "net" | "clock" | "env" | "console" | "rand" | "spawn" | "exec" | "locks"
 lower ::= lower-lexeme blanks
 lower-lexeme ::= ("_" [0-9_]*)? [a-z] [A-Za-z0-9_]*
 upper ::= upper-lexeme blanks

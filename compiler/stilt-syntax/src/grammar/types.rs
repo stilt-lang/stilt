@@ -1,9 +1,10 @@
 //! Types and rows.
 
 use super::decls::{Generics, generic_list, mode};
-use super::lists::{Parenthesized, comma_list, parenthesized};
+use super::lists::{Parenthesized, comma_list, nonempty_comma_list, parenthesized};
 use super::paths::{name, upper_path};
 use crate::SyntaxKind::*;
+use crate::lexer::is_limit;
 use crate::parser::{Expected, Parser};
 
 /// A type. Tells whether it is a path to a type, with or without type arguments, which is all
@@ -152,8 +153,9 @@ fn value_arg(p: &mut Parser<'_>) {
 
 /// A function type. Its `/` gives a row to the innermost function type that has none yet
 /// (declarations.function-type-rows), so a function type that is the return type takes the first
-/// `/`. Its generics, if any, are type parameters with bounds, never row variables
-/// (polymorphism.function-types).
+/// `/`, and a `without` followed by a `{` gives it limits the same way
+/// (syntax.function-type-limits). Its generics, if any, are type parameters with bounds, never row
+/// variables (polymorphism.function-types).
 pub(super) fn fn_type(p: &mut Parser<'_>) {
     let m = p.start();
     p.bump(FN_KW);
@@ -184,7 +186,30 @@ pub(super) fn fn_type(p: &mut Parser<'_>) {
     if p.at(SLASH) {
         row(p);
     }
+    if p.at_contextual(WITHOUT_KW) && p.nth(1) == L_CURLY {
+        type_limits(p);
+    }
     m.complete(p, FN_TYPE);
+}
+
+/// A function type's limits, always in braces: `without {alloc, locks}`. A `without` followed by a
+/// limit is a function's clause instead, and `unsafe` is no limit of a type
+/// (syntax.function-type-limits).
+fn type_limits(p: &mut Parser<'_>) {
+    let m = p.start();
+    p.bump_contextual(WITHOUT_KW);
+    p.bump(L_CURLY);
+    nonempty_comma_list(p, R_CURLY, |p| {
+        match p
+            .nth_contextual(0)
+            .filter(|k| is_limit(*k) && *k != UNSAFE_KW)
+        {
+            Some(limit) => p.bump_contextual(limit),
+            None => p.error_expecting(Expected::Form("a limit")),
+        }
+    });
+    p.expect(R_CURLY);
+    m.complete(p, LIMITS);
 }
 
 /// A row: one element, or a list of them in braces. In a row, `io` is the label, any other

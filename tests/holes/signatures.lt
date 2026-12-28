@@ -1,0 +1,38 @@
+// A hole that expects a function lists the functions whose own type fits it, named as values,
+// as a search by signature finds them: their parameters, result and row, and not only their
+// result, are what the hole expects.
+
+type Order = { name: str, qty: i64 }
+
+fn weight(o: Order) -> i64 { o.qty * 2 }
+
+fn label(o: Order) -> str { o.name }
+
+fn loud(o: Order) -> i64 / io {
+  print(o.name)
+  o.qty
+}
+
+fn share(o: Order) -> i64 { 100 / o.qty }
+
+fn scorer() -> fn(Order) -> i64 {
+  ? //~ HOLE
+  //~ expects: fn(Order) -> i64
+  //~ effects: none
+  //~ type: type Order = { name: str, qty: i64 }
+  //~ fits: weight(o: Order) -> i64
+  //~ fits: share(o: Order) -> i64
+  //~ not: label(o: Order) -> str
+  //~ not: loud(o: Order) -> i64 / io
+}
+
+// A function named as a value counts its facts where it is named, so a limit rules it out.
+fn safe() -> fn(Order) -> i64 without panic {
+  ? //~ HOLE
+  //~ expects: fn(Order) -> i64
+  //~ effects: none
+  //~ without: panic
+  //~ type: type Order = { name: str, qty: i64 }
+  //~ fits: weight(o: Order) -> i64
+  //~ not: share(o: Order) -> i64
+}

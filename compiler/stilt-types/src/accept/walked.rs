@@ -19,6 +19,9 @@ pub(super) enum WriteKind {
     Inout,
     /// The receiver of `Map.insert`, which stores into the map (facts.keys).
     Insert,
+    /// The receiver of another method of `Map`, which keeps its default (facts.defaults) and
+    /// changes it otherwise (facts.keys).
+    MapMethod,
     Yield,
 }
 

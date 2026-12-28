@@ -14,7 +14,7 @@ fn immediate() -> i64 {
 fn bound() -> i64 {
   let xs = [1] //~ ALLOC
   let f = || xs.len() //~ ONCE f ALLOC
-  f() //~ DIV
+  f() //~ DIV STORED
 }
 
 // A parameter called exactly once, outside every loop, is once.
@@ -30,22 +30,22 @@ fn passed_to_once() -> i64 {
 // A closure called twice is many.
 fn twice() -> i64 {
   let f = || 1 //~ ALLOC
-  f() + f() //~ OVERFLOW DIV
+  f() + f() //~ OVERFLOW DIV STORED
 }
 
 // A closure called in a loop is many.
 fn in_a_loop() -> i64 {
   let f = || 1 //~ ALLOC
   var n = 0
-  for i in 0..3 { n += f() } //~ OVERFLOW DIV
+  for i in 0..3 { n += f() } //~ OVERFLOW DIV STORED
   n
 }
 
 // A closure called inside another closure is many.
 fn in_a_closure() -> i64 {
   let f = || 1 //~ ALLOC
-  let g = || f() //~ ONCE g ALLOC DIV
-  g() //~ DIV
+  let g = || f() //~ ONCE g ALLOC DIV STORED
+  g() //~ DIV STORED
 }
 
 // A closure stored in a value is many.

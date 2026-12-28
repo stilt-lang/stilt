@@ -13,6 +13,7 @@ mod effects;
 mod parameters;
 mod polymorphism;
 mod shapes;
+mod stored;
 mod unsafe_code;
 mod views;
 
@@ -28,11 +29,12 @@ use crate::queries::{body_owner, generic_name, implicit_effects, infer_body, mod
 use crate::tast::walk::{iter, iter_block};
 use crate::tast::{Code, Definition, Stmt, StmtKind};
 use crate::ty::Table;
-pub use api::api_effects;
+pub use api::{api_effects, api_stored};
 pub use atomic::atomic_causes;
 pub use parameters::uses_parameters;
 pub use polymorphism::uses_polymorphism;
 pub use shapes::writes_shapes;
+pub use stored::{StoredCause, stored_causes};
 pub use unsafe_code::{foreign_uses, unsafe_blocks};
 pub use views::{Viewing, names_views, tier, views};
 

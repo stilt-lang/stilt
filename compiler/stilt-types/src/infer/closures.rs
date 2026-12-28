@@ -6,7 +6,7 @@ use stilt_syntax::TextRange;
 
 use super::{Cx, State, error_node, node};
 use crate::tast;
-use crate::ty::{Row, Ty};
+use crate::ty::{FnLimits, Row, Ty};
 
 /// Whether an expression is a key path: `.` followed by fields, indexes and calls.
 pub(super) fn key_path(e: &hir::Expr) -> bool {
@@ -31,8 +31,8 @@ fn rebase(e: &hir::Expr, v: LocalId) -> hir::Expr {
     hir::Expr { kind, at: e.at }
 }
 
-/// A function type's parameters, return type and row.
-type Parts = (Vec<(Mode, Ty)>, Ty, Row);
+/// A function type's parameters, return type, row and limits.
+type Parts = (Vec<(Mode, Ty)>, Ty, Row, FnLimits);
 
 impl State<'_> {
     /// expressions.key-paths: `.chain` means `|x| x.chain` where a function type of one parameter
@@ -53,7 +53,7 @@ impl State<'_> {
                     ty: param.clone(),
                     at: e.at,
                 };
-                let ty = Ty::func(vec![(Mode::Let, param)], f.ret, f.row);
+                let ty = Ty::limited_func(vec![(Mode::Let, param)], f.ret, f.row, f.limits);
                 node(tast::ExprKind::Closure(vec![p], Box::new(body)), ty, e.at)
             }
             Some(Ty::Error) => error_node(e.at),
@@ -110,6 +110,14 @@ impl State<'_> {
         inner
     }
 
+    /// The return type, row and limits of a closure checked against no function type: each to be
+    /// inferred, its limits those of the type it is unified with later, or none
+    /// (declarations.function-type-limits).
+    fn unexpected(&mut self, at: TextRange) -> (Ty, Row, FnLimits) {
+        let ret = self.fresh(at);
+        (ret, self.table.fresh_row(true), self.table.fresh_limits())
+    }
+
     pub(super) fn closure(
         &mut self,
         cx: &mut Cx,
@@ -135,7 +143,7 @@ impl State<'_> {
         let (arity_ok, expected_fn): (bool, Option<Parts>) =
             match expected.map(|t| self.resolved(t)) {
                 Some(Ty::Fn(f)) if f.params.len() == params.len() => {
-                    (true, Some((f.params, f.ret, f.row)))
+                    (true, Some((f.params, f.ret, f.row, f.limits)))
                 }
                 Some(Ty::Fn(f)) => {
                     let (n, m) = (params.len(), f.params.len());
@@ -146,11 +154,11 @@ impl State<'_> {
                     );
                     self.error(codes::E0315, at, message);
                     let (ps, ret) = unknown();
-                    (false, Some((ps, ret, unknown_row)))
+                    (false, Some((ps, ret, unknown_row, FnLimits::default())))
                 }
                 Some(Ty::Error) => {
                     let (ps, ret) = unknown();
-                    (true, Some((ps, ret, unknown_row)))
+                    (true, Some((ps, ret, unknown_row, FnLimits::default())))
                 }
                 _ => (true, None),
             };
@@ -158,13 +166,13 @@ impl State<'_> {
             .iter()
             .enumerate()
             .map(|(i, p)| {
-                let expected = expected_fn.as_ref().map(|(ps, _, _)| ps[i].1.clone());
+                let expected = expected_fn.as_ref().map(|(ps, ..)| ps[i].1.clone());
                 self.closure_param(cx, p, expected.as_ref())
             })
             .collect();
-        let (ret, row) = match expected_fn {
-            Some((_, ret, row)) => (ret, row),
-            None => (self.fresh(body.at), self.table.fresh_row(true)),
+        let (ret, row, limits) = match expected_fn {
+            Some((_, ret, row, limits)) => (ret, row, limits),
+            None => self.unexpected(body.at),
         };
         let mut inner = self.closure_cx(cx, &ret, &row);
         let b = self.check(&mut inner, &ret, body);
@@ -177,7 +185,7 @@ impl State<'_> {
                 .zip(&patterns)
                 .map(|(param, p)| (param.mode, p.ty.clone()))
                 .collect();
-            Ty::func(params, ret, row)
+            Ty::limited_func(params, ret, row, limits)
         } else {
             Ty::Error
         };

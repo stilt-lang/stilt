@@ -1,0 +1,52 @@
+//~ rule: facts.rules-of-acceptance, facts.defaults
+//~ run-output: "3 1 0 2 5 0"
+
+// A map that the body makes with a default can't miss a key.
+fn frequency(words: List<str>, w: str) -> i64 without panic {
+  var counts = Map.with_default(0)
+  for x in words { counts[x] += 1 }
+  counts[w]
+}
+
+// A `let` binding, read only.
+fn fallback(k: str) -> i64 without panic {
+  let m: Map<str, i64> = Map.with_default(1)
+  m[k]
+}
+
+// Methods of `Map` keep the default.
+fn after_clear(k: str) -> i64 without panic {
+  var m = Map.with_default(0)
+  m[k] = 7
+  m.clear()
+  m[k]
+}
+
+// A list default, written through.
+fn grouped(xs: List<i64>) -> i64 without panic {
+  var groups: Map<bool, List<i64>> = Map.with_default([])
+  for x in xs { groups[x % 2 == 0].push(x) }
+  groups[true].len()
+}
+
+// A removal and a retain keep it too.
+fn kept(k: str) -> i64 without panic {
+  var m = Map.with_default(5)
+  m["a"] = 1
+  let _ = m.remove("a")
+  m.retain(|key, v| v > 0)
+  m[k]
+}
+
+// A closure's own copy of the map is no binding that its body declares, but the body around it
+// keeps the rule.
+fn outer(k: str) -> i64 without panic {
+  var m = Map.with_default(0)
+  let f = || m.len()
+  m[k] + f()
+}
+
+fn main() / io {
+  let words = ["a", "b", "a", "c", "a"]
+  print("{frequency(words, "a")} {fallback("x")} {after_clear("q")} {grouped([1, 2, 3, 4])} {kept("z")} {outer("k")}")
+}

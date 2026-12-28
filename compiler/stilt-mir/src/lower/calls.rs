@@ -333,7 +333,7 @@ impl Lower<'_> {
                 Err((place, ty, self_words)) => {
                     let (slot, writeback) = self.inout(place);
                     if forms.unique(i) {
-                        self.unique_slot(&slot);
+                        self.unique_slot(&slot, ty);
                     }
                     let slot = if self_words {
                         self.words_pointer(slot, ty)

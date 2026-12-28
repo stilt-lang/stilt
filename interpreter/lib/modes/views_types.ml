@@ -105,7 +105,7 @@ let rec written report ~stored (t : Hir.ty) =
         (fun (f : Hir.field_decl) -> written report ~stored:true f.ty)
         fields
   | Ty_spread (_, t) -> written report ~stored t
-  | Ty_fn (_, params, ret, row) ->
+  | Ty_fn (_, params, ret, row, _) ->
       List.iter (fun (_, p) -> written report ~stored:false p) params;
       Option.iter (written report ~stored:false) ret;
       Option.iter (written report ~stored:true) row.raise

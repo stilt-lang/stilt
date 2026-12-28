@@ -1,0 +1,22 @@
+//~ rule: syntax.function-type-limits, declarations.function-type-limits, facts.limited-function-values
+//~ run-output: "3 8 12 7"
+
+type Engine = { step: fn(i64) -> i64 without {alloc, panic} }
+
+// A parameter may be named as a limit is, after a type whose limits are in braces.
+fn apply(f: fn(i64) -> i64 without {alloc}, alloc: i64) -> i64 { f(alloc) }
+
+// `without` and a brace give the result type its limits; `adder` itself has none.
+fn adder(n: i64) -> fn(i64) -> i64 without {alloc} { |x| x + n }
+
+fn double(x: i64) -> i64 { x * 2 }
+
+fn bump(x: i64) -> i64 without alloc { x + 4 }
+
+fn main() / io {
+  let e = Engine { step: double }
+  // The same limits in another order make the same type.
+  let step: fn(i64) -> i64 without {panic, alloc} = e.step
+  let add = adder(1)
+  print("{apply(add, 2)} {step(4)} {apply(|x| x * 3, 4)} {apply(bump, 3)}")
+}

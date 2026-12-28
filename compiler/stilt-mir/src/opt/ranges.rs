@@ -95,7 +95,9 @@ impl Cx {
     fn rvalue_effects(&self, facts: &mut Facts, r: &Rvalue) {
         let slot = match r {
             Rvalue::FieldSlot { slot, .. } => slot,
-            Rvalue::Runtime(Runtime::Unique | Runtime::ListSlotAt, args) => &args[0],
+            Rvalue::Runtime(Runtime::Unique | Runtime::UniqueList | Runtime::ListSlotAt, args) => {
+                &args[0]
+            }
             Rvalue::Runtime(Runtime::ListSlot, args) => &args[1],
             _ => return,
         };

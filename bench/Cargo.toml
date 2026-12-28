@@ -13,6 +13,8 @@ clap.workspace = true
 # The peak resident memory of a program, from the operating system's accounting of the
 # processes a helper waits for.
 nix = { workspace = true, features = ["resource"] }
+# The bytes of machine code in an executable, from its sections (code-size).
+object.workspace = true
 
 [lints]
 workspace = true

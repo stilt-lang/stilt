@@ -202,6 +202,8 @@ pub struct FnTy {
     pub ret: Option<Ty>,
     /// Its row.
     pub row: Row,
+    /// The limits it names, a set (declarations.function-type-limits).
+    pub limits: super::Limits,
 }
 
 /// An effect row (effects.rows). Each kind of element appears at most once, and each effect

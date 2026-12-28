@@ -39,8 +39,8 @@ let rec kty env arities names ctor (t : Hir.ty) =
       other (List.map (fun (f : Hir.field_decl) -> f.ty) fields)
   | Ty_spread (_, t) -> other [ t ]
   (* A polymorphic function type's parameters are a calculus of their own. *)
-  | Ty_fn (_ :: _, _, _, _) -> other []
-  | Ty_fn ([], ps, r, _) -> other (List.map snd ps @ Option.to_list r)
+  | Ty_fn (_ :: _, _, _, _, _) -> other []
+  | Ty_fn ([], ps, r, _, _) -> other (List.map snd ps @ Option.to_list r)
   | Ty_handler (_, r, _) -> other (Option.to_list r)
   | Ty_value _ | Ty_error -> other []
 

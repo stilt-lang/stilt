@@ -141,7 +141,10 @@ impl Cx {
                 self.made_unique(u, &args[1]);
             }
             Rvalue::Runtime(
-                Runtime::ListSlotAt | Runtime::ListElementAt | Runtime::Unique,
+                Runtime::ListSlotAt
+                | Runtime::ListElementAt
+                | Runtime::Unique
+                | Runtime::UniqueList,
                 args,
             ) => {
                 self.made_unique(u, &args[0]);
@@ -164,7 +167,9 @@ impl Cx {
     /// scalar writes through a pointer into an element; any other may change any place.
     fn effect(&self, u: &mut Unique, f: Runtime, args: &[Operand]) {
         let (slot, rest) = match f {
-            Runtime::ListAppend | Runtime::Unique => (args.first(), args.get(1..)),
+            Runtime::ListAppend | Runtime::Unique | Runtime::UniqueList => {
+                (args.first(), args.get(1..))
+            }
             Runtime::ListPut => (args.get(1), args.get(2..)),
             Runtime::ListPush | Runtime::StorePacked => (None, Some(args)),
             _ => {
@@ -273,7 +278,7 @@ fn held(f: &Function, ptrs: &[Ptr], slot: &[bool]) -> Vec<bool> {
                     .local()
                     .is_none_or(|l| ptrs[l.0 as usize] != Ptr::Interior),
                 Rvalue::Use(Operand::Local(s)) => slot[s.0 as usize] || held[s.0 as usize],
-                Rvalue::Runtime(Runtime::Unique, _) => true,
+                Rvalue::Runtime(Runtime::Unique | Runtime::UniqueList, _) => true,
                 _ => false,
             };
             if reads && !std::mem::replace(&mut held[d.0 as usize], true) {
@@ -326,7 +331,11 @@ fn rewrite(f: &mut Function) {
         let Some(mut u) = u else { continue };
         for mut s in std::mem::take(&mut block.stmts) {
             match &mut s {
-                Stmt::Effect(Runtime::Unique, args) if cx.known(&u, &args[0]) => continue,
+                Stmt::Effect(Runtime::Unique | Runtime::UniqueList, args)
+                    if cx.known(&u, &args[0]) =>
+                {
+                    continue;
+                }
                 Stmt::Assign(_, Rvalue::Runtime(f @ Runtime::ListSlot, args))
                     if cx.known(&u, &args[1]) =>
                 {
@@ -383,7 +392,7 @@ fn made_unique_by(s: &Stmt) -> Option<&Operand> {
     match s {
         Stmt::Assign(_, Rvalue::Runtime(Runtime::ListSlot, args)) => args.get(1),
         Stmt::Assign(_, Rvalue::Runtime(Runtime::ListSlotAt, args))
-        | Stmt::Effect(Runtime::Unique, args) => args.first(),
+        | Stmt::Effect(Runtime::Unique | Runtime::UniqueList, args) => args.first(),
         _ => None,
     }
 }
@@ -424,7 +433,7 @@ fn make_unique_at(f: &mut Function, b: usize, p: Place) {
     };
     f.blocks[b]
         .stmts
-        .push(Stmt::Effect(Runtime::Unique, vec![pointer]));
+        .push(Stmt::Effect(Runtime::UniqueList, vec![pointer]));
 }
 
 /// A new local, assigned the pointer `r` at the end of block `b`.

@@ -239,7 +239,10 @@ type        = lower
             | q_splice ;
 effect_ref  = upper_path [ "<" list1(type) ">" ] | "async" ;
 type_arg    = type | [ "-" ] INT | "true" | "false" ;
-fn_type     = "fn" [ "<" list1(fn_generic) ">" ] "(" list(param_type) ")" [ "->" type ] [ "/" row ] ;
+fn_type     = "fn" [ "<" list1(fn_generic) ">" ] "(" list(param_type) ")" [ "->" type ] [ "/" row ] [ type_limits ] ;
+type_limits = "without" "{" list1(type_limit) "}" ;
+type_limit  = "panic" | "overflow" | "alloc" | "div" | "copy"
+            | "fs" | "net" | "clock" | "env" | "console" | "rand" | "spawn" | "exec" | "locks" ;
 fn_generic  = type_param | ".." type_param ;
 param_type  = [ mode ] type | ".." type ;
 elem_type   = type | ".." type ;
@@ -283,6 +286,11 @@ Tests: [declarations/unit_and_tuples.lt](../conformance/declarations/unit_and_tu
 A `/` after a function type gives the row to the innermost function type or handler type that has none yet ([declarations.function-types](10-declarations.md#declarations.function-types), [handlers.handler-types](12-effects.md#handlers.handler-types)). So in `fn() -> fn() / io / e`, the inner function type has the row `io`, and the outer one has `e`. In a row, `io` is the label, and any other `lower` is a row variable ([effects.rows](12-effects.md#effects.rows)).
 
 Tests: [declarations/function_type_rows.lt](../conformance/declarations/function_type_rows.lt), [effects/rows.lt](../conformance/effects/rows.lt), [handlers/rows.lt](../conformance/handlers/rows.lt), [declarations/nested_function_type_rows.lt](../conformance/declarations/nested_function_type_rows.lt).
+
+<a id="syntax.function-type-limits"></a>
+A function type's limits are always written in braces, as `fn() without {alloc}` and `fn(i64) -> i64 / io without {alloc, locks}`, after its row if it has one. A `without` followed by a `{` gives them to the innermost function type that has none yet, as a `/` gives a row ([syntax.rows](#syntax.rows)). So in `fn() -> fn() without {alloc}`, the inner function type has the limit, and in `fn() -> (fn()) without {alloc}` the outer one has it. A `without` followed by a limit starts a function's clause, never a type's limits. So in `fn f() -> fn() without alloc { … }` the limit is `f`'s, and in `fn f() -> fn() without {alloc} { … }` it is the result type's. Every limit but `unsafe` may stand in the braces, so `unsafe` there is a syntax error (E0100). A limit named twice in them is an error after parsing ([declarations.function-type-limits](10-declarations.md#declarations.function-type-limits)).
+
+Tests: [declarations/function_type_limits.lt](../conformance/declarations/function_type_limits.lt), [declarations/function_type_limits_syntax.lt](../conformance/declarations/function_type_limits_syntax.lt).
 
 ## Patterns
 
@@ -725,7 +733,7 @@ Types print as this table says.
 | A named type | Its path, such as `i64` or `m.T`, or `(PATH T…)` with type arguments, such as `(List Order)`, where a literal argument is its atom, as in `(Mod 7)`, `(Array T -1)` and `(Flag true)` |
 | A tuple | `(tuple T…)`, and `(tuple)` for `()`, where an element is `T` or `(.. T)` for a spread |
 | An anonymous record type | `(record-type (FIELD T)…)`, ending with `..` for an open one |
-| A function type | `(fn (PARAM_TYPE…) RETURN ROW)`, where a parameter type is `T`, `(inout T)` or `(.. T)`, and `(fn (GENERIC…) (PARAM_TYPE…) RETURN ROW)` for a polymorphic one |
+| A function type | `(fn (PARAM_TYPE…) RETURN ROW LIMITS?)`, where a parameter type is `T`, `(inout T)` or `(.. T)`, and `(fn (GENERIC…) (PARAM_TYPE…) RETURN ROW LIMITS?)` for a polymorphic one, where `LIMITS` is `(without LIMIT…)` when the type has limits, in the order written |
 | A row | `(row ELEMENT…)`, where an element is `io`, `async`, `(raise T)`, an effect, as a named type is, or a row variable |
 | A handler type | `(handler EFFECT RETURN? ROW)`, where `EFFECT` is as a handler literal's, and `RETURN` is `(-> T)` when one is written |
 | A macro use | `(macro PATH GROUP)`, its tokens unexpanded |

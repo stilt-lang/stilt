@@ -6,6 +6,7 @@
 
 mod diff;
 mod effects;
+mod limits;
 mod meta;
 mod named;
 mod passing;
@@ -19,6 +20,7 @@ use stilt_hir::decls::prelude_item;
 use stilt_hir::hir::{self, GenericId, Item, Mode, Owner};
 
 pub use effects::{Handled, HandlerTy};
+pub use limits::FnLimits;
 pub use meta::{META, SHAPE_CASES, case_payload, is_meta, is_shape_case, meta_item, meta_ty};
 pub use named::{is_array, is_prelude, is_shared, is_view_type};
 pub use passing::{Passing, own_row};
@@ -84,6 +86,8 @@ pub struct FnTy {
     pub ret: Ty,
     /// Its row.
     pub row: Row,
+    /// Its limits (declarations.function-type-limits).
+    pub limits: FnLimits,
 }
 
 /// An effect row (effects.rows).
@@ -287,7 +291,18 @@ impl Ty {
             params,
             ret,
             row,
+            limits: FnLimits::default(),
         }))
+    }
+
+    /// A monomorphic function type with limits, as a closure literal's or a function value's.
+    #[must_use]
+    pub fn limited_func(params: Vec<(Mode, Self)>, ret: Self, row: Row, limits: FnLimits) -> Self {
+        let mut t = Self::func(params, ret, row);
+        if let Self::Fn(f) = &mut t {
+            f.limits = limits;
+        }
+        t
     }
 
     /// Whether the type is the prelude's type constructor `name`, with any arguments.
@@ -347,6 +362,7 @@ impl Ty {
                     .as_ref()
                     .map_or_else(Self::unit, |t| Self::from_hir(t, self_ty)),
                 row: Row::from_hir(&f.row, self_ty),
+                limits: FnLimits::Known(f.limits),
             })),
             hir::Ty::Spread(pack, elem) => Self::spread(
                 Self::Param(pack.clone()),

@@ -16,14 +16,15 @@ let rec subst types rows t =
   | Spread (p, t) -> Spread (subst types rows p, subst types rows t)
   | App (h, args) ->
       apply (subst types rows h) (List.map (subst types rows) args)
-  | Fn (params, ret, row) ->
+  | Fn (params, ret, row, limits) ->
       Fn
         ( List.concat_map
             (fun (m, t) ->
               List.map (fun t -> (m, t)) (subst_elems types rows [ t ]))
             params,
           subst types rows ret,
-          subst_row types rows row )
+          subst_row types rows row,
+          limits )
   | Handler h ->
       Handler
         {

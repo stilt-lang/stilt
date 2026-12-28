@@ -1,0 +1,22 @@
+//~ rule: builds.fusion
+//~ args: 4611686018427387904 5
+//~ stdout:
+//~ | start
+//~ panic: overflow
+//~ panic-at: fused_counted_panics.lt:21:30
+
+// A loop over a range ends, and appending can't fail, so a release build may run the sum of
+// what it appends as it goes: the sum overflows at its second element, k + k, and panics there.
+
+use std.cli
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 1
+  let n = (cli.arg(1) else "").to_i64() else 0
+  print("start")
+  var out = []
+  for _ in 0..n {
+    out.push(k)
+  }
+  print("{out.fold(0, |a, x| a + x)}")
+}

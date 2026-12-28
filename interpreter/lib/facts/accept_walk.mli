@@ -6,7 +6,14 @@
 
 open Tast
 
-type write_kind = Assign of Ast.binary option | Inout | Insert | Yield
+type write_kind =
+  | Assign of Ast.binary option
+  | Inout
+  | Map_inout
+      (** The receiver of a method of [Map] other than [insert], which keeps a
+          map's default (facts.defaults). *)
+  | Insert
+  | Yield
 
 type write = {
   body : int;

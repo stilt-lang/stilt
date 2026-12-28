@@ -87,6 +87,10 @@ type t =
       (** The lexer never produces the contextual keywords, from [WITHOUT] to
           [IO]. It produces [LIDENT]s, which the parser reads as these tokens
           where its grammar accepts them (lexical.contextual-keywords). *)
+  | WITHOUT_BRACE
+      (** [without] directly before a [{], where the grammar accepts it: the
+          start of a function type's limits, which a function's clause never is
+          (syntax.function-type-limits). *)
   | PANIC
   | ALLOC
   | DIV

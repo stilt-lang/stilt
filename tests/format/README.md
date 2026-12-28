@@ -41,6 +41,7 @@ An output changes only in a January release ([versions.formatting-kept](../../re
 | `wrapped_signatures` | A signature that fits, one that doesn't, and a variant payload that doesn't |
 | `parameters_first` | A signature whose parameter list breaks before its return type, a function type, and a method of a trait without a body |
 | `return_type_breaks` | A signature whose return type still doesn't fit once its parameter list breaks |
+| `limited_function_types` | A function type's limits in braces after its row, `without {alloc, locks}`, on a record's line and on a field's, after a parenthesized and a nested function type, and on the line of the return type of a function type whose parameter list breaks ([syntax.function-type-limits](../../reference/03-syntax.md#syntax.function-type-limits)) |
 | `without_clauses` | A `without` clause on its signature's line when it fits, at the boundary of 100 columns, and otherwise on the next line, a level in: after a signature on one line, a hole body, a method in an impl and a broken parameter list ([lexical.continuation-lines](../../reference/02-lexical.md#lexical.continuation-lines)) |
 | `wrapped_patterns` | Variant, record and list patterns and alternatives that don't fit, and an ending `..` |
 | `wrapped_operators` | Binary operators, `else`, `>` and conditions that continue |

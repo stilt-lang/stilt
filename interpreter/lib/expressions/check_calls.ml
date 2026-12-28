@@ -186,7 +186,7 @@ let field_call ctx loc (receiver : Hir.expr) r (ty : T.ty) (name : Hir.name)
   | Some (desc, field_ty) -> (
       let f = instantiated st None (node desc field_ty name.loc) in
       match T.resolve f.ty with
-      | Fn (params, ret, row) ->
+      | Fn (params, ret, row, _) ->
           let args = arguments ctx loc params args in
           perform ctx row loc;
           node (Call_value (f, args)) ret loc
@@ -245,7 +245,7 @@ let value_call ctx loc (callee : Hir.expr) (args : Hir.arg list) =
   let st = ctx.st in
   let f = infer ctx None callee in
   match T.resolve f.ty with
-  | Fn (params, ret, row) ->
+  | Fn (params, ret, row, _) ->
       let args = arguments ctx loc params args in
       perform ctx row loc;
       node (Call_value (f, args)) ret loc
@@ -257,7 +257,9 @@ let value_call ctx loc (callee : Hir.expr) (args : Hir.arg list) =
           args
       in
       let ret = fresh st loc and row = T.fresh_row () in
-      expect st callee.loc ~expected:(T.Fn (params, ret, row)) f.ty;
+      expect st callee.loc
+        ~expected:(T.Fn (params, ret, row, T.fresh_limits ()))
+        f.ty;
       let args = arguments ctx loc params args in
       perform ctx row loc;
       node (Call_value (f, args)) ret loc

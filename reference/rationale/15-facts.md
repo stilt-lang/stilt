@@ -26,6 +26,8 @@ Test bodies, doc examples and properties are exempt, since they check the code a
 
 The limits are contextual keywords ([facts.spelling](../15-facts.md#facts.spelling)), so words such as `copy`, `div` and `env` stay usable as names everywhere a limit can't stand.
 
+A limit covers the code's own source: a call through a function value adds nothing, since the value's facts were counted where it was written ([facts.calls-through-function-values](../15-facts.md#facts.calls-through-function-values)). That is sound by attribution, and it lets `List.fold` keep its caller's limits. But a library that runs code it didn't write, in a context it controls, as a real-time loop runs a callback, needs the callback itself to stay within a limit. RFC 0001 lets a function type name limits, `fn() without {alloc}` ([declarations.function-type-limits](../10-declarations.md#declarations.function-type-limits)), and checks a value where it is made ([facts.limited-function-values](../15-facts.md#facts.limited-function-values)). Four other designs were rejected. Making every `without` cover calls through function values would break the attribution rule, and every higher-order function would need its callers' limits as variables. Inferring a function type's limits would put inferred facts into types, so an edit to a closure would check its callers' types again. Subtyping between limited types would be the language's first subtyping. A keyword for each promise, such as `realtime`, was rejected as every per-fact keyword was. The check needs to know which calls run code whose facts it can't see, so stored calls became a fact of their own ([facts.stored-calls](../15-facts.md#facts.stored-calls)). The limits are written in braces because a limit's name is also a valid parameter name, and `fn(f: fn() without alloc, clock: Clock)` can't be read without looking past the comma.
+
 ## Panics, overflow and allocation
 
 The operations that allocate are listed by what the source shows ([facts.allocation](../15-facts.md#facts.allocation)). They are literals that build a list, a closure or a string, and constructors of recursive types, which live on the heap. Writes through an index allocate too, since they copy a list or a map that is shared. The library's natives are judged by their signatures ([facts.native-allocation](../15-facts.md#facts.native-allocation)), since their bodies aren't Stilt.
@@ -82,7 +84,7 @@ A function that indexes a list can panic with `bounds`. Without proofs, code lim
 
 Its facts are inferred, never written. Refinements or invariants written on types or functions, as in Liquid Haskell or Ada's SPARK, are permanently rejected, since facts in Stilt are inferred. Proofs that only remove checks in release builds, and change no fact, are rejected too: `without panic` still couldn't index a list, and the work would be done without the promise it allows.
 
-Verification has two parts, and the split is the central choice. What `check` accepts follows six rules that a person can learn, each a shape of code with a name. A reader can predict every verdict, and an error names the rule it misses. An analysis proves more, and release builds alone read it, to drop checks that can't fail. The alternative is to let the analysis decide what `check` accepts. It is rejected because a person can't predict its verdicts, which hang on thresholds, joins and a pair dropped at a loop's sixth visit. An edit that means the same, as a test moved into a function, could lose a proof and break a limit. A second implementation would have to copy the algorithm exactly.
+Verification has two parts, and the split is the central choice. What `check` accepts follows seven rules that a person can learn, each a shape of code with a name. A reader can predict every verdict, and an error names the rule it misses. An analysis proves more, and release builds alone read it, to drop checks that can't fail. The alternative is to let the analysis decide what `check` accepts. It is rejected because a person can't predict its verdicts, which hang on thresholds, joins and a pair dropped at a loop's sixth visit. An edit that means the same, as a test moved into a function, could lose a proof and break a limit. A second implementation would have to copy the algorithm exactly.
 
 A proved check can't fail, so a release build that drops it behaves as a debug build and the reference interpreter do, which keep every check. A wrong proof therefore shows as a difference between a release build and the other two, which three-way differential testing reports. A body's facts and proofs are queries of that body. An edit proves again only the bodies it changes, and the functions whose `panic` or `div` it changes are checked again where they are named. A debug build uses none of these proofs: its optimizer drops checks by an analysis of its own, which no rule fixes. The reference interpreter needs no analysis at all, since it reads the rules of acceptance alone.
 
@@ -90,18 +92,21 @@ A package's API reads `panic` and `div` as they are with nothing proved. A versi
 
 ## The rules of acceptance
 
-The six rules ([facts.rules-of-acceptance](../15-facts.md#facts.rules-of-acceptance)) cover the shapes in which code that can't fail is written:
+The seven rules ([facts.rules-of-acceptance](../15-facts.md#facts.rules-of-acceptance)) cover the shapes in which code that can't fail is written:
 
 - an index in a loop over the list's range ([facts.range-loops](../15-facts.md#facts.range-loops));
 - an index under a test ([facts.guards](../15-facts.md#facts.guards));
 - a division under a test of its divisor ([facts.divisors](../15-facts.md#facts.divisors));
 - a map read after a test or a store of its key ([facts.keys](../15-facts.md#facts.keys));
+- a map read in the body that made the map with a default ([facts.defaults](../15-facts.md#facts.defaults));
 - a loop that counts toward a bound ([facts.counting-loops](../15-facts.md#facts.counting-loops));
 - recursion that shrinks toward one ([facts.shrinking-recursion](../15-facts.md#facts.shrinking-recursion)).
 
 Each reads only the text, the names and their types, so a body's size and the shape of its branches change nothing it accepts. When a rule misses, the error names the closest rule and the first condition the code doesn't meet ([facts.closest-rule](../15-facts.md#facts.closest-rule)). Its fix is a rewrite into the rule's shape, or a read through `get`.
 
 More rules are left out: for a list literal at a literal index, `insert`, `remove`, `slice` and `swap`, a `match` on a divisor, or a binary search's middle. Each would be one more shape to learn, and the analysis proves them for release builds. Some checks stay, as they stay in the equivalent Rust. Among them are an index from a parameter with no test, an index into a row of a list of lists, and an index that multiplies, as `cells[y * n + x]`. A binary search's middle stays too, and the analysis proves it for release builds alone.
+
+The default was added by RFC 0002 for the counting idiom, `counts[w] += 1` on a map made by `Map.with_default(0)`, which no other rule could prove. It reads one body, as the others do: whether a map has a default is a value, known only where the map is made, so a map that a parameter or a field gives is never proved. A separate map type whose `[]` can't panic was rejected, since it would make a default part of a type where it is a value, and double the functions of `Map`.
 
 Keys are proved only for types whose `Eq` and `Hash` are a primitive's or structural. A written `eq` may answer `false`, or change its answer, so a key once stored may not be found again. The bindings of a `when` are no places for these rules. Two names of one `when` may reach one value, so a fact about one says nothing once the other is written. Termination by size-change graphs is rejected because a graph's verdicts are hard to explain in a message. A measure that the programmer writes is an annotation.
 

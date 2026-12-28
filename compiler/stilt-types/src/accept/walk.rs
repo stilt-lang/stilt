@@ -11,7 +11,7 @@ use stilt_hir::hir::{BinaryOp, Mode};
 use stilt_syntax::TextRange;
 
 use super::Context;
-use super::code::{Atom, Reader, ends_block, is_map, is_map_method};
+use super::code::{Atom, Reader, ends_block, is_map, is_map_member, is_map_method};
 use super::walked::{
     Declared, Frame, Looped, Op, Pending, Range, Span, Walked, Write, WriteKind, path,
 };
@@ -256,11 +256,11 @@ impl<'a, 'c> Walk<'a, 'c> {
         self.parts(e);
         for (i, a) in args.iter().enumerate() {
             if a.mode == Mode::Inout {
-                let insert = i == 0 && c.is_some_and(|c| is_map_method(c, "insert"));
-                let kind = if insert {
-                    WriteKind::Insert
-                } else {
-                    WriteKind::Inout
+                let receiver = i == 0 && c.is_some_and(is_map_member);
+                let kind = match c {
+                    Some(c) if receiver && is_map_method(c, "insert") => WriteKind::Insert,
+                    Some(_) if receiver => WriteKind::MapMethod,
+                    _ => WriteKind::Inout,
                 };
                 self.write(&a.value, kind, None);
             }

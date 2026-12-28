@@ -21,8 +21,9 @@ fn element(p: u32, i: u32) -> Rvalue {
     Rvalue::Runtime(Runtime::ListElement, vec![LOC, op(p), op(i), SHAPE])
 }
 
+/// The list of the place that `p` points to made unique, as the pass makes it before a loop.
 fn unique(p: u32) -> Stmt {
-    Stmt::Effect(Runtime::Unique, vec![op(p)])
+    Stmt::Effect(Runtime::UniqueList, vec![op(p)])
 }
 
 /// The statements of each block of `f` once its lists are made unique once.

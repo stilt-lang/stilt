@@ -2,12 +2,12 @@
 //! (facts.writes-in-place), the copy at a call of an in-place parameter (facts.copy-at-call), and
 //! the operations that may not end (facts.div).
 
-use stilt_hir::hir::{LocalId, Mode};
+use stilt_hir::hir::{Limits, LocalId, Mode};
 use stilt_syntax::{TextRange, TextSize};
 
 use super::super::in_place::{called, handed, is_window, written_list};
 use super::super::limits::describe;
-use super::super::{Fact, Pending, Site};
+use super::super::{Fact, Pending, Site, StoredCall};
 use super::{Finder, through_index};
 use crate::tast::{Arg, Callee, Expr, ExprKind, Stmt};
 use crate::ty::Ty;
@@ -131,30 +131,87 @@ impl Finder<'_> {
         }
     }
 
-    /// facts.div: a call through a function value that a field, a local binding or a parameter
-    /// marked `escaping` holds, or any value but a parameter that isn't escaping and a closure
-    /// literal written there, may not end.
-    pub(super) fn stored_call(&self, e: &Expr, f: &Expr) {
+    /// What a call through the function value `f` goes through: as messages name it, whether
+    /// that is a non-escaping parameter of the body's function, and the local binding it is, if
+    /// it is one; or `None` for a closure literal called where it is written, whose body's sites
+    /// are the caller's (facts.div).
+    fn through(&self, f: &Expr) -> Option<(String, bool, Option<LocalId>)> {
         let body = self.scope.body;
-        let through = match &f.instantiated().kind {
-            ExprKind::Field(_, name) => format!("the field `{name}`"),
+        Some(match &f.instantiated().kind {
+            ExprKind::Field(_, name) => (format!("the field `{name}`"), false, None),
             ExprKind::Local(v) if body.params.iter().any(|(_, p)| p == v) => {
                 if body.passing.contains(v) {
-                    return;
+                    (format!("the parameter {}", self.named(*v)), true, Some(*v))
+                } else {
+                    let named = self.named(*v);
+                    (format!("the `escaping` parameter {named}"), false, Some(*v))
                 }
-                format!("the `escaping` parameter {}", self.named(*v))
             }
-            ExprKind::Local(v) => format!("the local {}", self.named(*v)),
-            ExprKind::Closure(..) => return,
-            _ => "a function value".to_owned(),
+            ExprKind::Local(v) => (format!("the local {}", self.named(*v)), false, Some(*v)),
+            ExprKind::Closure(..) => return None,
+            _ => ("a function value".to_owned(), false, None),
+        })
+    }
+
+    /// facts.div and facts.stored-calls: a call through a function value that a field, a local
+    /// binding or a parameter marked `escaping` holds, or any value but a parameter that isn't
+    /// escaping and a closure literal written there, is a stored call, with the limits of the
+    /// value's type, and may not end unless its type names `div`. A call through a parameter that
+    /// isn't escaping is kept for the limited closures around it (facts.limited-function-values).
+    pub(super) fn stored_call(&self, e: &Expr, f: &Expr) {
+        let Some((through, param, local)) = self.through(f) else {
+            return;
+        };
+        let limits = limits_of(&f.ty);
+        let fact = Fact {
+            this: format!("this call through {through}"),
+            a: format!("a call through {through}"),
         };
         self.push(Site {
-            div: Some(Fact {
-                this: format!("this call through {through}"),
-                a: format!("a call through {through}"),
+            div: (!param && !limits.div).then(|| fact.clone()),
+            stored: Some(StoredCall {
+                limits,
+                fact,
+                param,
+                local,
             }),
             ..Site::new(e.at, Vec::new())
         });
+    }
+
+    /// facts.stored-calls: a stored function value given as the argument of a parameter that
+    /// isn't escaping counts as a call through it, at the argument, since the callee calls it, and
+    /// so does a non-escaping parameter of the body's function given that way, for the limited
+    /// closures around it. A closure literal, a function named as a value and a constructor are
+    /// no stored values.
+    pub(super) fn passed(&self, args: &[Arg]) {
+        for a in args.iter().filter(|a| a.passes) {
+            let value = a.value.instantiated();
+            if !matches!(value.ty, Ty::Fn(_))
+                || matches!(
+                    value.kind,
+                    ExprKind::Callee(..) | ExprKind::Constructor(..) | ExprKind::Closure(..)
+                )
+            {
+                continue;
+            }
+            let Some((through, param, local)) = self.through(value) else {
+                continue;
+            };
+            let fact = Fact {
+                this: format!("the callee's call through {through}"),
+                a: format!("a call through {through}"),
+            };
+            self.push(Site {
+                stored: Some(StoredCall {
+                    limits: limits_of(&value.ty),
+                    fact,
+                    param,
+                    local,
+                }),
+                ..Site::new(a.value.at, Vec::new())
+            });
+        }
     }
 
     /// handlers.implicit-effects-and-capabilities: a performance calls its handler's operation,
@@ -166,9 +223,17 @@ impl Finder<'_> {
             this: format!("this performance of {performed}"),
             a: format!("a performance of {performed}"),
         };
+        // facts.stored-calls: through a value whose type names no limit.
+        let stored = StoredCall {
+            limits: Limits::default(),
+            fact: fact.clone(),
+            param: false,
+            local: None,
+        };
         self.push(Site {
             div: Some(fact.clone()),
             alloc: Some(fact),
+            stored: Some(stored),
             ..Site::new(e.at, Vec::new())
         });
     }
@@ -188,6 +253,15 @@ impl Finder<'_> {
             need,
             ..Site::new(at, Vec::new())
         });
+    }
+}
+
+/// The limits of a function value's type, none for any other type
+/// (declarations.function-type-limits).
+fn limits_of(t: &Ty) -> Limits {
+    match t {
+        Ty::Fn(f) => f.limits.known(),
+        _ => Limits::default(),
     }
 }
 

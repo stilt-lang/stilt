@@ -15,7 +15,8 @@
 //! raising variants' times over the programs', and the slowest microbenchmark's raising variant;
 //! small-runtime, how far an empty program's peak memory exceeds an empty Rust program's; and
 //! inline-values, the boxes that the debug builds make, which hold the words of records, tuples and
-//! variants on the heap.
+//! variants on the heap. And code-size, the geometric mean of the ratios of the release builds'
+//! machine code beyond the empty program's to the baselines' ([`size`]).
 //!
 //! `stilt-bench compare` times Stilt's release builds against other languages, on the Perceus
 //! paper's programs and the suite's ([`compare`]), against no budget, and `stilt-bench shootout`
@@ -27,6 +28,7 @@ mod measure;
 mod release;
 mod report;
 mod shootout;
+mod size;
 mod suite;
 
 use std::path::{Path, PathBuf};
@@ -127,11 +129,13 @@ fn bench(args: &Args) -> Result<bool, String> {
         .collect::<Result<Vec<_>, _>>()?;
     let (stilt, rust) = empty(args, &suite)?;
     report::table(&rows, &micro, stilt, rust);
-    sizes(args, &suite)?;
+    let empty_code = sizes(args, &suite)?;
+    size::table(&rows, empty_code);
     if args.filter.is_some() {
         return Ok(true);
     }
-    report::verdicts(&budgets, &rows, &micro, stilt, rust)
+    let met = report::verdicts(&budgets, &rows, &micro, stilt, rust)?;
+    Ok(size::verdict(&budgets, &rows, empty_code)? && met)
 }
 
 /// The executable of `program`'s variant `variant` in the output directory.
@@ -194,6 +198,8 @@ fn program(args: &Args, p: &Program) -> Result<Row, String> {
         spread: runs.iter().map(|t| t.spread).fold(0.0, f64::max),
         release_peak: least_peak(args, &release, &p.args)?,
         rust_peak: least_peak(args, &baseline, &p.args)?,
+        release_code: size::code_bytes(&release)?,
+        rust_code: size::code_bytes(&baseline)?,
         build,
         boxes: measure::boxes(&plain)?,
     })
@@ -239,13 +245,14 @@ fn empty(args: &Args, suite: &Suite) -> Result<(u64, u64), String> {
 }
 
 /// Prints the size of the empty program's executable, in a debug build and a release build, and
-/// of the empty Rust program's, which no budget limits (Goals, Workloads).
-fn sizes(args: &Args, suite: &Suite) -> Result<(), String> {
+/// of the empty Rust program's, which no budget limits (Goals, Workloads), and gives the bytes of
+/// machine code in the release build's and the Rust program's, which code-size subtracts.
+fn sizes(args: &Args, suite: &Suite) -> Result<size::Empty, String> {
     let release = exe(args, &suite.empty, "stilt-release");
     let home = args.out.join("empty-home");
     measure::build_release(&args.stilt, &suite.empty.plain, &release, &home)?;
     let _ = std::fs::remove_dir_all(&home);
-    let size = |path: &std::path::Path| {
+    let bytes = |path: &std::path::Path| {
         std::fs::metadata(path)
             .map(|m| m.len())
             .map_err(|e| format!("{}: {e}", path.display()))
@@ -253,11 +260,14 @@ fn sizes(args: &Args, suite: &Suite) -> Result<(), String> {
     let kib = |n: u64| n.div_ceil(1024);
     println!(
         "an empty program's executable: {} KiB in a debug build, {} KiB in a release build, and an empty Rust program's {} KiB",
-        kib(size(&exe(args, &suite.empty, "stilt"))?),
-        kib(size(&release)?),
-        kib(size(&exe(args, &suite.empty, "rust"))?),
+        kib(bytes(&exe(args, &suite.empty, "stilt"))?),
+        kib(bytes(&release)?),
+        kib(bytes(&exe(args, &suite.empty, "rust"))?),
     );
-    Ok(())
+    Ok(size::Empty {
+        stilt: size::code_bytes(&release)?,
+        rust: size::code_bytes(&exe(args, &suite.empty, "rust"))?,
+    })
 }
 
 fn same(name: &str, what: &str, output: &[u8], expected: &[u8]) -> Result<(), String> {

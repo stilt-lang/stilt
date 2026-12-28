@@ -786,6 +786,10 @@
         {
           "type": "type",
           "named": true
+        },
+        {
+          "type": "type_limits",
+          "named": true
         }
       ]
     }
@@ -1345,6 +1349,21 @@
       "types": [
         {
           "type": "type_generic",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "list1_type_limit",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "type_limit",
           "named": true
         }
       ]
@@ -2847,6 +2866,34 @@
         },
         {
           "type": "value_param",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "type_limit",
+    "named": true,
+    "fields": {}
+  },
+  {
+    "type": "type_limits",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "list1_type_limit",
+          "named": true
+        },
+        {
+          "type": "semicolons",
+          "named": true
+        },
+        {
+          "type": "sep",
           "named": true
         }
       ]

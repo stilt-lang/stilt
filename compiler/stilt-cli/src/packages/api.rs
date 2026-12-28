@@ -27,8 +27,11 @@ pub(crate) fn extract(db: &Database, program: Program, name: &str) -> Api {
         .filter(|&f| stilt_db::package_of(db, program, f) == 0)
         .collect();
     let decls = stilt_hir::decls::declarations(db, program);
-    let facts = facts(db, program, &files);
-    let fact = |f: &FnRef| facts.get(f).cloned().unwrap_or_default();
+    let facts = (facts(db, program, &files), stored(db, program, &files));
+    let fact = |f: &FnRef| -> Facts {
+        let of = |m: &HashMap<FnRef, Vec<String>>| m.get(f).cloned().unwrap_or_default();
+        (of(&facts.0), of(&facts.1))
+    };
     let mut out = Api::default();
     let mut modules = HashSet::new();
     for &file in &files {
@@ -128,12 +131,20 @@ fn item(kind: api::Kind, shape: String) -> Entry {
         kind,
         shape,
         facts: Vec::new(),
+        stored: Vec::new(),
         default: false,
     }
 }
 
-fn with(entry: Entry, facts: Vec<String>) -> Entry {
-    Entry { facts, ..entry }
+/// A function's limitable facts, and the limits for which it has a stored call open.
+type Facts = (Vec<String>, Vec<String>);
+
+fn with(entry: Entry, (facts, stored): Facts) -> Entry {
+    Entry {
+        facts,
+        stored,
+        ..entry
+    }
 }
 
 /// A type with its members, or a trait with its methods.
@@ -142,7 +153,7 @@ fn types(
     decls: &Declarations,
     (home, it): (&str, &Item),
     kind: Kind,
-    fact: &dyn Fn(&FnRef) -> Vec<String>,
+    fact: &dyn Fn(&FnRef) -> Facts,
 ) {
     let address = format!("{home}.{}", it.name);
     if kind == Kind::Trait {
@@ -200,7 +211,7 @@ fn impls(
     out: &mut Api,
     decls: &Declarations,
     (modules, name): (&HashSet<Name>, &str),
-    fact: &dyn Fn(&FnRef) -> Vec<String>,
+    fact: &dyn Fn(&FnRef) -> Facts,
 ) {
     for ((tr, owner), info) in &decls.trait_impls {
         if !modules.contains(&info.module) {
@@ -245,6 +256,36 @@ pub(crate) fn facts(
     files: &[SourceFile],
 ) -> HashMap<FnRef, Vec<String>> {
     let mut found = HashMap::new();
+    for (f, file, index) in bodies(db, program, files) {
+        let mut has = stilt_types::facts::api_effects(db, program, file, index);
+        has.extend(
+            stilt_rc::copy_causes(db, program, file, index)
+                .into_iter()
+                .map(|c| c.0),
+        );
+        let shown = SHOWN.iter().filter(|e| has.contains(e));
+        found.insert(f, shown.map(|e| e.word().to_owned()).collect());
+    }
+    found
+}
+
+/// The limits for which each function of the package's files has a stored call open, as
+/// `without` names them, in the order that `stilt show` prints facts (facts.stored-calls;
+/// versions.limitable-facts).
+fn stored(db: &Database, program: Program, files: &[SourceFile]) -> HashMap<FnRef, Vec<String>> {
+    let mut found = HashMap::new();
+    for (f, file, index) in bodies(db, program, files) {
+        let calls = stilt_types::facts::api_stored(db, program, file, index);
+        let open = SHOWN
+            .iter()
+            .filter(|e| calls.iter().any(|&l| !e.limited(l)));
+        found.insert(f, open.map(|e| e.word().to_owned()).collect());
+    }
+    found
+}
+
+/// The functions of the package's files, each with its body's file and index.
+fn bodies(db: &Database, program: Program, files: &[SourceFile]) -> Vec<(FnRef, SourceFile, u32)> {
     // Only the standard library has natives, which only its documentation reads (docs.std).
     let std = program.std(db);
     let natives = if files.iter().any(|f| std.contains(f)) {
@@ -252,6 +293,7 @@ pub(crate) fn facts(
     } else {
         HashMap::new()
     };
+    let mut found = Vec::new();
     for (f, code) in &stilt_mir::bodies(db, program).code {
         let (file, index) = match code {
             Code::Body(file, index) => (file, index),
@@ -260,17 +302,9 @@ pub(crate) fn facts(
                 None => continue,
             },
         };
-        if !files.contains(file) {
-            continue;
+        if files.contains(file) {
+            found.push((f.clone(), *file, *index));
         }
-        let mut has = stilt_types::facts::api_effects(db, program, *file, *index);
-        has.extend(
-            stilt_rc::copy_causes(db, program, *file, *index)
-                .into_iter()
-                .map(|c| c.0),
-        );
-        let shown = SHOWN.iter().filter(|e| has.contains(e));
-        found.insert(f.clone(), shown.map(|e| e.word().to_owned()).collect());
     }
     found
 }
@@ -392,5 +426,12 @@ fn fn_ty(f: &FnTy) -> String {
     };
     let params = list(f.params.iter().map(|(m, t)| format!("{m:?} {}", ty(t))));
     let ret = f.ret.as_ref().map_or_else(|| "()".to_owned(), ty);
-    format!("fn{generics}({params}) -> {ret} / {}", row(&f.row))
+    // A function type's limits are part of it (versions.limitable-facts).
+    let names = f.limits.names();
+    let limits = if names.is_empty() {
+        String::new()
+    } else {
+        format!(" without {{{}}}", names.join(", "))
+    };
+    format!("fn{generics}({params}) -> {ret} / {}{limits}", row(&f.row))
 }

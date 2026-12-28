@@ -13,7 +13,7 @@ let rec matching (pattern : T.ty) ty bound =
   | Param v, ty -> (v, ty) :: bound
   | Con (_, ps), Con (_, ts) | Tuple ps, Tuple ts ->
       List.fold_left2 (fun bound p t -> matching p t bound) bound ps ts
-  | Fn (ps, p, _), Fn (ts, t, _) ->
+  | Fn (ps, p, _, _), Fn (ts, t, _, _) ->
       List.fold_left2
         (fun bound (_, p) (_, t) -> matching p t bound)
         (matching p t bound) ps ts

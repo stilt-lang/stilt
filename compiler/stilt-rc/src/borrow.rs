@@ -255,6 +255,7 @@ fn writes(f: Runtime) -> bool {
     matches!(
         f,
         Runtime::Unique
+            | Runtime::UniqueList
             | Runtime::ListSlot
             | Runtime::ListSlotAt
             | Runtime::ListElement

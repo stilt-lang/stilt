@@ -5,8 +5,8 @@ This header already has a `without`:
   3 │ without alloc
     │ ^^^^^^^
 
-A module's header holds one `without`, which names each limit once, as `without
-panic, alloc`.
+A module's header holds one `without`, and each `without`, of a header, a
+function or a function type, names each limit once, as `without panic, alloc`.
 
 To fix it, name its limits in the first `without`:
 

@@ -12,7 +12,7 @@ let rec occurs (p : Hir.var) ty =
   | Record fields -> List.exists (fun (_, t) -> occurs p t) fields
   | App (h, ts) -> List.exists (occurs p) (h :: ts)
   | Spread (h, t) -> occurs p h || occurs p t
-  | Fn (params, ret, _) ->
+  | Fn (params, ret, _, _) ->
       List.exists (fun (_, t) -> occurs p t) params || occurs p ret
   | Forall f -> occurs p f.body
   | Handler h -> List.exists (occurs p) (h.hargs @ Option.to_list h.answer)

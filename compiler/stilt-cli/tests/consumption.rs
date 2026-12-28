@@ -172,7 +172,7 @@ fn an_in_place_parameter_gets_storage_made_unique_at_the_call() {
                     .iter()
                     .rev()
                     .take_while(|l| !l.contains("call ") && !l.trim_start().starts_with("bb"))
-                    .any(|l| l.contains("stilt_rt_unique("))
+                    .any(|l| made_unique(l))
         })
     };
     assert!(made_unique_before("main.bump_all"), "{mir}");
@@ -201,11 +201,13 @@ fn an_element_that_holds_nothing_on_the_heap_is_written_in_place() {
         .position(|l| l.contains("call main.step("))
         .unwrap_or_else(|| panic!("no call of step in\n{mir}"));
     assert!(
-        main[..call]
-            .iter()
-            .rev()
-            .take(2)
-            .any(|l| l.contains("stilt_rt_unique(")),
+        main[..call].iter().rev().take(2).any(|l| made_unique(l)),
         "{mir}"
     );
+}
+
+/// Whether a line of MIR makes a value unique: a list, by `stilt_rt_unique_list`, or any other,
+/// by `stilt_rt_unique` (facts.in-place-promise).
+fn made_unique(line: &str) -> bool {
+    line.contains("stilt_rt_unique(") || line.contains("stilt_rt_unique_list(")
 }

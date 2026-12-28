@@ -866,6 +866,7 @@ A **listener** waits for connections on a port, and a **stream** is one connecti
 | `accept`, `port`, `close` | Take a listener's next connection, read its port, and close it |
 | `write`, `write_bytes`, `read_line`, `read_bytes`, `read_all`, `set_timeout`, `close_write` | Write to and read from a stream |
 | `net.socket`, `send_to`, `receive` | Send and receive UDP datagrams |
+| `net.with_connection`, `net.with_listener`, `net.with_socket` | Open a handle for a callback, and close it however the callback ends |
 
 A failed connect, listen or write raises an `IoError` that names the address, such as `Other("127.0.0.1:8080")` for a refused connection. A read gives `None` or the text so far at the end of the connection, and the same when it fails or times out. The system holds what a stream writes until the other end reads it, so one program can be both ends:
 
@@ -887,6 +888,26 @@ fn main() / {io, raise<io.IoError>} {
 ```output
 Some("Embercat enters the arena")
 ```
+
+A handle stays open until `close()`, and a raise between opening and closing skips the close. `net.with_connection` and its two siblings close the handle when their callback returns, and when a raise passes through it, so the connection never outlives its use:
+
+```stilt
+use std.io
+use std.net
+
+fn main() / {io, raise<io.IoError>} {
+  var listener = try net.listen("127.0.0.1", 0)
+  try net.with_connection("127.0.0.1", listener.port(), |inout s| { try s.write("Embercat") })
+  var server = try listener.accept()
+  print(server.read_all())
+}
+```
+
+```output
+Embercat
+```
+
+The other end reads to its end only because the stream was closed ([Scoped handles](../../reference/17-std.md#std.net-scopes)).
 
 Port 0 asks the system for a free port, which `port()` then gives. A UDP socket sends and receives datagrams, each whole or not at all. UDP doesn't promise that a datagram arrives, so set a timeout before `receive`:
 

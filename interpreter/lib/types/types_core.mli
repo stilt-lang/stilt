@@ -31,7 +31,9 @@ type ty =
           nothing else: its pack, a type parameter or a variable that stands for
           the pack's elements as a tuple, and [T], which names it
           (variadics.type-spreads). *)
-  | Fn of (mode * ty) list * ty * row
+  | Fn of (mode * ty) list * ty * row * limits
+      (** Its parameters, result, row and limits
+          (declarations.function-type-limits). *)
   | App of ty * ty list
       (** A constructor parameter, or a variable that stands for a constructor,
           applied to arguments, as [F<i64>] (traits.constructor-parameters).
@@ -101,6 +103,39 @@ and row_param = {
 and row_var
 (** An open row: the least row that holds every effect added to it, until it is
     closed by being unified with a row of a signature. *)
+
+(** The limits of a function type (declarations.function-type-limits). *)
+and limits =
+  | Limits of Ast.limit list
+      (** Those written in the type, each once, in the order of {!Ast.limit}:
+          {!limits} makes them. *)
+  | Limits_var of limits_var
+      (** Those of the type of a closure literal or of a function named as a
+          value, which inference never gives limits: those of the type it is
+          unified with, or none if it meets none. *)
+
+and limits_var
+
+(** {1 Limits of function types} *)
+
+val limits : Ast.limit list -> limits
+(** The limits named, as a set. *)
+
+val no_limits : limits
+
+val fresh_limits : unit -> limits
+(** A variable for the limits of a closure literal's type, or of a function
+    named as a value. *)
+
+val resolve_limits : limits -> limits
+(** The limits with a solved variable replaced by its solution. *)
+
+val limits_of : limits -> Ast.limit list
+(** The limits that a type names: none for a variable that nothing solved. *)
+
+val unify_limits : limits -> limits -> bool
+(** Makes two limits one, solving a variable with the other side. Two written
+    sets are one only when they are equal: limits don't subsume. *)
 
 (** {1 Built-in types} *)
 

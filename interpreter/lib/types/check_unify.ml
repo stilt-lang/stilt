@@ -61,8 +61,10 @@ let rec unify a b =
       List.map fst xs = List.map fst ys
       && unify_all (List.map snd xs) (List.map snd ys)
   | Spread (p, x), Spread (q, y) -> unify p q && unify x y
-  | Fn (ps, r, row), Fn (qs, s, row') ->
+  (* declarations.function-type-limits: the same limits, as sets. *)
+  | Fn (ps, r, row, l), Fn (qs, s, row', l') ->
       unify_params ps qs && unify r s && unify_row row row'
+      && T.unify_limits l l'
   (* handlers.handler-types *)
   | Handler h, Handler k ->
       h.eff = k.eff && unify_all h.hargs k.hargs
@@ -145,10 +147,10 @@ and unify_params ps qs =
     unify_elems (List.map snd ps) (List.map snd qs)
     &&
     match
-      ( T.resolve (T.Fn (ps, T.unit, T.empty_row)),
-        T.resolve (T.Fn (qs, T.unit, T.empty_row)) )
+      ( T.resolve (T.Fn (ps, T.unit, T.empty_row, T.no_limits)),
+        T.resolve (T.Fn (qs, T.unit, T.empty_row, T.no_limits)) )
     with
-    | Fn (ps, _, _), Fn (qs, _, _) ->
+    | Fn (ps, _, _, _), Fn (qs, _, _, _) ->
         List.length ps = List.length qs
         && List.for_all2 (fun (m, _) (n, _) -> m = n) ps qs
     | _ -> false

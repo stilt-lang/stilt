@@ -90,7 +90,7 @@ let rec rows_in acc (declared : Types.ty) (actual : Types.ty) =
     else acc
   in
   match (declared, norm actual) with
-  | Fn (ps, r, rw), Fn (ps', r', rw') ->
+  | Fn (ps, r, rw, _), Fn (ps', r', rw', _) ->
       pairs (row_in acc rw rw') (r :: List.map snd ps) (r' :: List.map snd ps')
   | Handler h, Handler h' -> row_in acc h.hrow h'.hrow
   | Con (_, ds), Con (_, xs) | Tuple ds, Tuple xs -> pairs acc ds xs
@@ -101,7 +101,7 @@ let rec depth (t : Types.ty) =
   let deepest ts = List.fold_left (fun d t -> max d (depth t)) 0 ts in
   match norm t with
   | Con (_, ts) | Tuple ts -> 1 + deepest ts
-  | Fn (ps, r, _) -> 1 + deepest (r :: List.map snd ps)
+  | Fn (ps, r, _, _) -> 1 + deepest (r :: List.map snd ps)
   | _ -> 1
 
 (* A call at a type nested deeper than this is declined: a function may call
@@ -228,7 +228,7 @@ let body_rows inst (d : Tast.fn_def) (s : Env.fn_sig) b =
     match e.desc with
     | Local v -> (
         match (List.assoc_opt v param, norm e.ty) with
-        | Some (Fn (_, _, declared)), Fn (_, _, own) ->
+        | Some (Fn (_, _, declared, _)), Fn (_, _, own, _) ->
             let pairs = implicits declared and owns = implicits own in
             if List.length pairs = List.length owns then
               List.iter2

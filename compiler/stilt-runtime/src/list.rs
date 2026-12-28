@@ -11,7 +11,7 @@
 //! (`crate::abi`), which [`values`] converts.
 
 use crate::object::{
-    HEADER, Header, LIST, alloc_bytes, alloc_object, dup, free_bytes, realloc_bytes, unique,
+    HEADER, Header, LIST, alloc_bytes, alloc_object, dup, free_bytes, realloc_bytes, unique_list,
 };
 use crate::shape::Shape;
 
@@ -394,7 +394,7 @@ pub(crate) unsafe fn reserve(slot: *mut u64) -> *mut Header {
 pub(crate) unsafe fn element_slot(slot: *mut u64, i: i64) -> Option<*mut u8> {
     // SAFETY: the caller guarantees the slot holds a list.
     unsafe {
-        let list = unique(slot);
+        let list = unique_list(slot);
         let i = usize::try_from(i).ok().filter(|&i| i < len(list))?;
         Some(at(list, i))
     }

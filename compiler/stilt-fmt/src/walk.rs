@@ -101,6 +101,11 @@ fn has_token(n: &SyntaxNode, kind: SyntaxKind) -> bool {
 /// is a group that ends with the clause, which goes on the next line, a level in, when the whole
 /// signature doesn't fit on one line (lexical.terminator-insertion).
 fn signature(n: &SyntaxNode, b: &mut Builder) {
+    // A function type's limits are part of the type, as its row is, and never break
+    // (syntax.function-type-limits).
+    if n.kind() == FN_TYPE {
+        return type_signature(n, b);
+    }
     let mut whole = n.children().any(|c| c.kind() == LIMITS).then(|| b.open());
     let mut params = None;
     for element in significant(n) {
@@ -120,6 +125,24 @@ fn signature(n: &SyntaxNode, b: &mut Builder) {
                     b.close(group);
                 }
             }
+            _ => emit(&element, b),
+        }
+    }
+    if let Some(group) = params {
+        b.tie(group);
+    }
+}
+
+/// A function type, whose parameter list breaks before its return type, its row and its limits:
+/// they are tied to the list (syntax.format.signatures).
+fn type_signature(n: &SyntaxNode, b: &mut Builder) {
+    let mut params = None;
+    for element in significant(n) {
+        match &element {
+            NodeOrToken::Node(list) if list.kind() == PARAM_TYPE_LIST => {
+                params = lists::list(list, b);
+            }
+            NodeOrToken::Node(limits) if limits.kind() == LIMITS => children(limits, b),
             _ => emit(&element, b),
         }
     }

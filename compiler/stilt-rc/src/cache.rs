@@ -22,11 +22,13 @@ struct Entry {
 }
 
 /// Each function's MIR, before and after its conventions and reference counting were inserted,
-/// and for a build, what each function it counted names.
+/// and for a build, what each function it counted names, and for a release build, the loops it
+/// fused in each function.
 #[derive(Debug, Default)]
 pub struct Counted {
     functions: HashMap<FnRef, Entry>,
     named: stilt_mir::Named,
+    fused: Vec<(FnRef, stilt_mir::opt::Fused)>,
 }
 
 impl Counted {
@@ -50,21 +52,53 @@ impl Counted {
 
     /// As [`Counted::insert`], for a build: the functions also inline the small functions of the
     /// program's own files that they call (`stilt_mir::inline_calls`), which a running program
-    /// doesn't, since it keeps one function per slot (goal edit-to-running-program). A build keeps
-    /// the counting of the functions it gives alone, so that the counting kept for the next build
-    /// is that of the functions the last one reached (goal bounded-cache).
+    /// doesn't, since it keeps one function per slot (goal edit-to-running-program). A release
+    /// build's functions then fuse their chains of loops (`stilt_mir::opt::fuse`; builds.fusion),
+    /// which [`Counted::fused`] gives. A build keeps the counting of the functions it gives alone,
+    /// so that the counting kept for the next build is that of the functions the last one reached
+    /// (goal bounded-cache).
     pub fn insert_built<D: Db + Clone>(
         &mut self,
         db: &D,
         program: Program,
         functions: Vec<Arc<Function>>,
+        release: bool,
     ) -> Vec<Arc<Function>> {
         let functions = stilt_mir::inline_reached(db, program, functions);
-        let functions = stilt_mir::inline_calls(db, program, functions, &mut self.named);
+        let mut functions = stilt_mir::inline_calls(db, program, functions, &mut self.named);
+        self.fused.clear();
+        if release {
+            functions = self.fuse(functions);
+        }
         let built = self.insert_consumed(db, program, functions);
         let reached: HashSet<&FnRef> = built.iter().map(|f| &f.name).collect();
         self.functions.retain(|f, _| reached.contains(f));
         built
+    }
+
+    /// The loops that the last build fused, for each function in which it fused some, in the
+    /// order of the functions it built.
+    #[must_use]
+    pub fn fused(&self) -> &[(FnRef, stilt_mir::opt::Fused)] {
+        &self.fused
+    }
+
+    /// The functions with their chains of loops fused, across the machine's cores, noting the
+    /// loops fused in each.
+    fn fuse(&mut self, functions: Vec<Arc<Function>>) -> Vec<Arc<Function>> {
+        let fused = parallel::map_costly(functions, |f| match stilt_mir::opt::fuse(&f) {
+            Some((g, loops)) => (Arc::new(g.fitted()), loops),
+            None => (f, Vec::new()),
+        });
+        fused
+            .into_iter()
+            .map(|(f, loops)| {
+                if !loops.is_empty() {
+                    self.fused.push((f.name.clone(), loops));
+                }
+                f
+            })
+            .collect()
     }
 
     /// The functions with the conventions that what they and their direct callees consume

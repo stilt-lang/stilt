@@ -23,9 +23,9 @@ let rec ty (t : ty) =
         (List.map field_type fields @ if open_ then [ Atom ".." ] else [])
   (* variadics.type-spreads *)
   | Ty_spread t -> tagged ".." [ ty t ]
-  | Ty_fn (generics, params, ret, r) ->
+  | Ty_fn (generics, params, ret, r, limits) ->
       (* polymorphism.function-types: a polymorphic function type lists its generics
-         first. *)
+         first, and syntax.function-type-limits: its limits come last, as written. *)
       tagged "fn"
         ((match generics with
            | [] -> []
@@ -34,7 +34,8 @@ let rec ty (t : ty) =
             List (List.map (fun (mode, t) -> with_mode mode (ty t)) params);
             return_type ret;
             row r;
-          ])
+          ]
+        @ Option.to_list (Option.map without limits))
   (* handlers.handler-types *)
   | Ty_handler (e, ret, r) ->
       tagged "handler" ((effect_ref e :: answer ret) @ [ row r ])

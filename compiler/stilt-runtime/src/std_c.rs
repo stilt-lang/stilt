@@ -88,7 +88,7 @@ pub(crate) unsafe extern "C" fn stilt_std_prelude_List_with_mut_ptr(
 ) -> Ret {
     // SAFETY: as the caller guarantees; the slot holds the list until the call returns.
     unsafe {
-        let xs = crate::object::unique(slot as usize as *mut u64);
+        let xs = crate::object::unique_list(slot as usize as *mut u64);
         lend(loc, f, list_address(xs), Shape(r), (out, err))
     }
 }

@@ -111,7 +111,7 @@ let holds env ty missing =
           match ty with
           | Con (_, ts) | Tuple ts | App (_, ts) -> ts
           | Record fields -> List.map snd fields
-          | Fn (ps, r, _) -> r :: List.map snd ps
+          | Fn (ps, r, _, _) -> r :: List.map snd ps
           | _ -> []
         in
         let inside =

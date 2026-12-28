@@ -119,7 +119,7 @@ pub struct FnDecl {
 /// The implicit effects that a `without` clause rules out: `panic` (effects.without-panic), `alloc`
 /// (facts.without-alloc), `div` and `copy` (facts.without-div and facts.without-copy), and the
 /// capabilities below `io` (facts.without), and `locks` (shared.locks).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 // Each flag is a limit of its own, which any set of the others may come with.
 #[allow(clippy::struct_excessive_bools)]
 pub struct Limits {

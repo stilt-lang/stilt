@@ -98,8 +98,8 @@ fn a_function_shows_as_a_json_record() {
     // edits.showing-parts: the address with its hash, the canonical text, and the body's address;
     // modes.show: the modes, of which `top`'s bindings have none but their defaults;
     // views.show and projections.show: the sources of its views, read or written, of which
-    // it has none; facts.visibility: its in-place parameters, `div` and `copy`, of which it has
-    // none; facts.visibility: its capabilities, of which it has none; shared.locks: `locks`,
+    // it has none; facts.visibility: its in-place parameters, `div`, `copy` and its stored calls,
+    // of which it has none; facts.visibility: its capabilities, of which it has none; shared.locks: `locks`,
     // which it doesn't have; par.atomic-sites: the lines that may make counts atomic, of which it
     // has none; meta.reflects: the type parameters it reflects on, of which it has none;
     // facts.shown-proofs: the checks that verification proves, of which it has none, since its
@@ -112,7 +112,8 @@ fn a_function_shows_as_a_json_record() {
         r#"{{"function": "main.top", "file": "main.lt", "line": 12, "tier": "core",
             "exported": false, "consumes": [], "lost_reuse": [], "alloc": [], "locals": [],
             "escapes": [], "shared": [], "once": [], "views": [], "writes": [],
-            "in_place": [], "div": [], "copy": [], "locks": [], "atomic": [], "proved": [],
+            "in_place": [], "div": [], "copy": [], "locks": [], "stored": [], "atomic": [],
+            "proved": [],
             "reflects": [], "unsafe": [], "foreign": [],
             "capabilities": {{"fs": [], "net": [], "clock": [], "env": [], "console": [],
                               "rand": [], "spawn": [], "exec": []}},
@@ -189,11 +190,12 @@ fn a_variable_shows_its_inferred_type_where_the_source_writes_none() {
         "fn total() -> i64 {\n  let xs: List<i64> = [1, 2]\n  var n = 0\n  let (a, b) = (xs[0], || n)\n  a + b()\n}\n",
     );
     let output = show(&dir, &["main.total"]);
-    // facts.div: a call through a function value that a local holds may not end; facts.guards: no
-    // test guards the index into the list of two, so it can panic.
+    // facts.div: a call through a function value that a local holds may not end, and
+    // facts.stored-calls: it is a stored call, through a type that names no limit; facts.guards:
+    // no test guards the index into the list of two, so it can panic.
     assert_eq!(
         stdout(&output),
-        "module main [core]\nfn total() -> i64 [panic, overflow, alloc, div] {\n  let xs: List<i64> = [1, 2] // a list allocates\n  var n: i64 = 0\n  let (a, b): (i64, fn() -> i64) = (xs[0], || n) // an index can panic; a closure allocates\n  a + b() // a `+` can overflow; a call through the local `b` may not end\n}\n"
+        "module main [core]\nfn total() -> i64 [panic, overflow, alloc, div, stored calls] {\n  let xs: List<i64> = [1, 2] // a list allocates\n  var n: i64 = 0\n  let (a, b): (i64, fn() -> i64) = (xs[0], || n) // an index can panic; a closure allocates\n  a + b() // a `+` can overflow; a call through the local `b` may not end; stored call: a call through the local `b`\n}\n"
     );
     let output = show(&dir, &["--json", "main.total"]);
     let record: Value = serde_json::from_slice(&output.stdout).expect("one JSON record");

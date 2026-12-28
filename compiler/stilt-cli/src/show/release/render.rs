@@ -6,6 +6,7 @@
 //!   compiled for: K = str, K = i64
 //!   references: 4 operations (lines 12 and 15), 2 copies (line 15)
 //!   checks: 3 proved and dropped (bounds, lines 9 and 10; overflow, line 11), 1 kept (missing-key, line 14)
+//!   fused: 3 loops into one (line 16)
 //! ```
 
 use std::fmt::Write as _;
@@ -32,6 +33,12 @@ pub(super) fn text(entries: &[Entry]) -> String {
         }
         let _ = writeln!(out, "  references: {}", references(&e.costs.references));
         let _ = writeln!(out, "  checks: {}", checks(&e.costs.proved, &e.costs.kept));
+        if !e.fused.is_empty() {
+            let loops: Vec<String> = (e.fused.iter())
+                .map(|at| format!("{} loops into one ({})", at.len(), lines(at)))
+                .collect();
+            let _ = writeln!(out, "  fused: {}", loops.join("; "));
+        }
         if !e.dropped.is_empty() {
             let n = e.dropped.len();
             let s = if n == 1 { "" } else { "s" };
@@ -201,6 +208,7 @@ fn record(e: &Entry) -> Value {
         "calls": e.dictionaries.iter().map(|(line, reason)| json!({ "line": line, "reason": reason })).collect::<Vec<_>>(),
         "references": by_line.iter().map(|(line, n, c)| json!({ "line": line, "operations": n, "copies": c })).collect::<Vec<_>>(),
         "checks": { "proved": check(&e.costs.proved), "kept": check(&e.costs.kept) },
+        "fused": e.fused.iter().map(|at| json!({ "loops": at.len(), "lines": at })).collect::<Vec<_>>(),
         "dropped": e.dropped.iter().map(crate::profile::Line::text).collect::<Vec<_>>(),
     })
 }

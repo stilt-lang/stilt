@@ -114,6 +114,7 @@ pub fn notes(f: &Function) -> BTreeMap<u32, Vec<&str>> {
         .chain(&f.div)
         .chain(&f.copy)
         .chain(&f.locks)
+        .chain(&f.stored)
         .chain(f.capabilities.iter().flatten())
         .chain(&f.atomic)
         .chain(&f.unsafe_blocks)

@@ -328,6 +328,16 @@ impl<'a> Writer<'a> {
                 self.at(*m),
                 line(*at)
             ),
+            Need::DefaultAssigns(m, at) => format!(
+                "a default needs nothing to assign `{}`, which line {} does",
+                self.at(*m),
+                line(*at)
+            ),
+            Need::DefaultInout(m, at) => format!(
+                "a default needs nothing to pass `{}` inout, which line {} does",
+                self.at(*m),
+                line(*at)
+            ),
             _ => return None,
         })
     }

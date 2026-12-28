@@ -214,7 +214,10 @@ impl State<'_> {
             return self.projection_value(at);
         }
         let inst = self.instantiate(at, &Sig::of(s, None), None, at);
-        let ty = Ty::func(inst.params, inst.ret, inst.row);
+        // A function named as a value has the limits of the type it is unified with, which
+        // its facts must meet (facts.limited-function-values).
+        let limits = self.table.fresh_limits();
+        let ty = Ty::limited_func(inst.params, inst.ret, inst.row, limits);
         self.c_use(&Callee::Function(item.clone()), &inst.targs, at);
         node(
             tast::ExprKind::Callee(Callee::Function(item.clone()), inst.targs),

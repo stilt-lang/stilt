@@ -210,7 +210,7 @@ fn linux(
 }
 
 /// The linker's emulation of a Linux target's executables.
-fn emulation(target: Target) -> &'static str {
+pub(crate) fn emulation(target: Target) -> &'static str {
     if target == Target::Aarch64Linux {
         "aarch64linux"
     } else {

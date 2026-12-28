@@ -47,9 +47,11 @@ fn read(m: Map<str, i64>) -> i64 {
   m["a"] //~ ERROR E0204
 }
 
-fn read_with_default() -> i64 {
-  let m: Map<str, i64> = Map.with_default(0)
-  m["a"] //~ ERROR E0204
+// A map given a default, but by its caller, so no rule of acceptance proves the read: the default
+// rule holds only of a binding the body declares with `Map.with_default` (facts.defaults).
+fn read_with_default(m: Map<str, i64>) -> i64 {
+  let n = m
+  n["a"] //~ ERROR E0204
 }
 
 fn bump(inout m: Map<str, i64>) {

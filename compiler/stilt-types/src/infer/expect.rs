@@ -145,6 +145,8 @@ impl State<'_> {
                         .table
                         .fit(&crate::ty::Handled::Nothing, &f.row, &g.row)
                         .is_empty()
+                    // Limits don't subsume (declarations.function-type-limits).
+                    && self.table.unify_limits(f.limits, g.limits)
             }
             _ => self.table.unify(actual, expected),
         }
