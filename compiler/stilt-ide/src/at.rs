@@ -82,7 +82,8 @@ impl<'a> Locator<'a> {
     }
 
     fn fix(&mut self, of: &Parts, fix: &Fix) -> Vec<Value> {
-        let counts = self.counts();
+        self.count();
+        let counts = self.paths.get();
         let changes: Vec<Replacement> = fix
             .edits
             .iter()
@@ -94,7 +95,7 @@ impl<'a> Locator<'a> {
         fix_edits(
             &of.text,
             &of.parts,
-            |path| counts.get(path).is_some_and(|&n| n > 1),
+            |path| (counts.and_then(|c| c.get(path))).is_some_and(|&n| n > 1),
             &changes,
         )
         .into_iter()
@@ -102,10 +103,10 @@ impl<'a> Locator<'a> {
         .collect()
     }
 
-    /// How many declarations of the program have each path.
-    fn counts(&mut self) -> HashMap<String, usize> {
-        if let Some(counts) = self.paths.get() {
-            return counts.clone();
+    /// Counts how many declarations of the program have each path, the first time a fix asks.
+    fn count(&mut self) {
+        if self.paths.get().is_some() {
+            return;
         }
         let mut counts: HashMap<String, usize> = HashMap::new();
         for &file in self.program.files(self.db) {
@@ -113,6 +114,6 @@ impl<'a> Locator<'a> {
                 *counts.entry(part.path.clone()).or_default() += 1;
             }
         }
-        self.paths.get_or_init(|| counts).clone()
+        self.paths.get_or_init(|| counts);
     }
 }

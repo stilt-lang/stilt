@@ -5,12 +5,10 @@
 
 use stilt_hir::hir::Name;
 
-use stilt_db::{Database, SourceFile};
-use stilt_diag::LineIndex;
 use stilt_rc::{How, Stored};
 
 use super::facts::{Cause, describe, distinct};
-use crate::text;
+use crate::Lined;
 
 /// The modes of a function's bindings that aren't at their defaults, each at the line that
 /// causes it, with the binding it is of: a closure literal's is the `let` that binds it, and an
@@ -24,17 +22,10 @@ pub struct Modes {
     pub once_params: Vec<Name>,
 }
 
-/// The modes that `found` gives the bindings of a function of `module` in `file`, as `show`
-/// prints them.
-pub(super) fn shown(
-    db: &Database,
-    file: SourceFile,
-    module: &str,
-    found: &stilt_rc::Modes,
-) -> Modes {
-    let text = text(db, file);
-    let lines = LineIndex::new(&text);
-    let line = |at| lines.position(&text, at).line;
+/// The modes that `found` gives the bindings of a function of `module`, whose file's text is
+/// `source`, as `show` prints them.
+pub(super) fn shown(source: &Lined, module: &str, found: &stilt_rc::Modes) -> Modes {
+    let line = |at| source.line(at);
     let escapes = found.escapes.iter().map(|e| Cause {
         line: line(e.at),
         name: Some(e.name),

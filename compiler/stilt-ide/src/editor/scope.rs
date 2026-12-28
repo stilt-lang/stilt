@@ -3,6 +3,8 @@
 //! the prelude and of the modules it imports (program.what-use-binds and program.namespaces), each
 //! with its signature or definition and its doc.
 
+use std::collections::HashSet;
+
 use stilt_db::{Database, Program, SourceFile};
 use stilt_edit::{Kind, Place};
 use stilt_lsp::{Completion, Sort};
@@ -39,12 +41,8 @@ pub(super) fn locals(root: &SyntaxNode, offset: TextSize) -> Vec<Local> {
     }
     found.extend(broken_bindings(&decl, offset));
     found.sort_by_key(|l| std::cmp::Reverse(l.at.start()));
-    let mut seen = Vec::new();
-    found.retain(|l| {
-        let first = !seen.contains(&l.name);
-        seen.push(l.name.clone());
-        first
-    });
+    let mut seen = HashSet::new();
+    found.retain(|l| seen.insert(l.name.clone()));
     found
 }
 

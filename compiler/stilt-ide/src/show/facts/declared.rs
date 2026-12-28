@@ -1,14 +1,16 @@
 //! The functions that a file's module declares, as `show` addresses them, their facts not yet
 //! inferred.
 
+use std::collections::HashSet;
+use std::rc::Rc;
+
 use stilt_db::{Database, Program, SourceFile};
-use stilt_diag::LineIndex;
 use stilt_mir::{Code, FnRef};
 
 use super::Function;
 use super::modes::Modes;
 use super::views::Views;
-use crate::text;
+use crate::Lined;
 
 /// The functions that a file's module declares, in the order of their bodies, their facts not
 /// yet inferred.
@@ -25,20 +27,21 @@ pub fn declared(db: &Database, program: Program, file: SourceFile) -> Vec<Functi
         })
         .collect();
     found.sort_by_key(|(index, _)| *index);
-    let text = text(db, file);
-    let lines = LineIndex::new(&text);
+    let source = Rc::new(Lined::new(db, file));
     let starts = stilt_hir::body_starts(db, program, file);
     let exported = exported_names(db, file);
+    let tier = stilt_types::facts::tier(db, program, file);
     found
         .into_iter()
         .filter_map(|(index, code)| {
             Some(Function {
-                exported: matches!(&code, FnRef::Function(item) if exported.iter().any(|n| n == item.name.as_str())),
+                exported: matches!(&code, FnRef::Function(item) if exported.contains(item.name.as_str())),
                 address: address(&module, &code)?,
                 file,
-                tier: stilt_types::facts::tier(db, program, file),
+                source: Rc::clone(&source),
+                tier,
                 index,
-                line: lines.position(&text, starts[index as usize]).line,
+                line: source.line(starts[index as usize]),
                 name_at: usize::from(starts[index as usize]),
                 code,
                 broken: false,
@@ -68,7 +71,7 @@ pub fn declared(db: &Database, program: Program, file: SourceFile) -> Vec<Functi
 
 /// The names of the functions that a file exports to C, written `pub extern fn`
 /// (c.exported-functions).
-fn exported_names(db: &Database, file: SourceFile) -> Vec<String> {
+fn exported_names(db: &Database, file: SourceFile) -> HashSet<String> {
     stilt_db::parse(db, file)
         .tree()
         .items()

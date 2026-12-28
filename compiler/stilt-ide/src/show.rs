@@ -16,6 +16,7 @@ pub mod position;
 pub mod skeleton;
 mod views;
 
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
@@ -209,10 +210,11 @@ fn module(db: &Database, program: Program, file: SourceFile, json: bool) -> Show
     let mut functions = facts::declared(db, program, file);
     infer(db, program, &mut functions);
     let of = FileParts::of(db, program, file);
+    let shown: HashSet<usize> = functions.iter().map(|f| f.name_at).collect();
     let declarations: Vec<Value> = (0..of.parts.len())
         .filter(|&i| {
             let part = &of.parts[i];
-            !part.body && !functions.iter().any(|f| f.name_at == part.name.start)
+            !part.body && !shown.contains(&part.name.start)
         })
         .map(|i| {
             let mut record = of.record(db, i);

@@ -7,6 +7,8 @@
 //! its end, as `show` writes it in a comment (values.consumed-parameters; facts.visibility;
 //! modes.show).
 
+use std::collections::HashMap;
+
 use stilt_db::{Database, Program, SourceFile};
 use stilt_diag::LineIndex;
 use stilt_lsp::{Hint, HintPart, HintSort};
@@ -22,13 +24,14 @@ pub fn hints(db: &Database, program: Program, file: SourceFile) -> Vec<Hint> {
     let root = stilt_db::parse(db, file).syntax();
     let text = crate::text(db, file);
     let lines = LineIndex::new(&text);
+    let bodies = bodies(&root);
     let mut found = Vec::new();
     for mut f in declared(db, program, file) {
         f.infer(db, program);
         if f.broken {
             continue;
         }
-        if let Some(body) = body_start(&root, f.name_at)
+        if let Some(&body) = bodies.get(&f.name_at)
             && let Some(hint) = facts(&f, body)
         {
             found.push(hint);
@@ -104,16 +107,16 @@ fn causes(f: &Function, text: &str, lines: &LineIndex) -> Vec<Hint> {
         .collect()
 }
 
-/// Where the body of the function whose name starts at `name_at` starts.
-fn body_start(root: &SyntaxNode, name_at: usize) -> Option<TextSize> {
-    let name_at = TextSize::from(u32::try_from(name_at).ok()?);
-    let decl = root.descendants().find(|n| {
-        n.kind() == FN
-            && n.children()
-                .any(|c| c.kind() == NAME && c.text_range().start() == name_at)
-    })?;
-    let body = decl.children().find(|c| c.kind() == BLOCK)?;
-    Some(body.text_range().start())
+/// Where the body of each function starts, by where its name does.
+fn bodies(root: &SyntaxNode) -> HashMap<usize, TextSize> {
+    root.descendants()
+        .filter(|n| n.kind() == FN)
+        .filter_map(|decl| {
+            let start =
+                |kind| (decl.children().find(|c| c.kind() == kind)).map(|c| c.text_range().start());
+            Some((usize::from(start(NAME)?), start(BLOCK)?))
+        })
+        .collect()
 }
 
 /// The type hints of the closures' parameters that write no type.
@@ -136,4 +139,37 @@ fn closure_params(
             ))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fmt::Write as _;
+
+    use stilt_db::Database;
+
+    /// The hints of a file of many functions take a time that grows with the file: its text, its
+    /// tree and its module's tier are read once, not once for each function, which would take
+    /// more than a minute here.
+    #[test]
+    fn the_hints_of_many_functions_read_the_file_once() {
+        let count = 3000;
+        let mut text = String::new();
+        for i in 0..count {
+            let _ = writeln!(text, "fn f{i}(a: i64) -> i64 {{ a + {i} }}\n");
+        }
+        text.push_str("fn main() {}\n");
+        let dir = std::env::temp_dir().join(format!("stilt-ide-hints-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a temporary directory");
+        let path = dir.join("main.lt");
+        std::fs::write(&path, text).expect("the file is written");
+        let db = Database::default();
+        let program = stilt_db::load(&db, &path).expect("the program loads");
+        let _ = std::fs::remove_dir_all(&dir);
+        let started = std::time::Instant::now();
+        let hints = super::hints(&db, program, program.files(&db)[0]);
+        let took = started.elapsed();
+        // facts.visibility: each addition can overflow, which the bracket and its line say.
+        assert_eq!(hints.len(), 2 * count);
+        assert!(took.as_secs_f64() < 15.0, "{took:?}");
+    }
 }

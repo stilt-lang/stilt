@@ -9,10 +9,9 @@
 use stilt_hir::hir::Name;
 
 use stilt_db::{Database, Program, SourceFile};
-use stilt_diag::LineIndex;
 
 use super::facts::{Cause, distinct};
-use crate::text;
+use crate::Lined;
 
 /// The views of a function, each at its line with the source it reads, or writes, and the
 /// parameters its result views or writes, which the bracket names.
@@ -25,14 +24,17 @@ pub struct Views {
 }
 
 /// The views of the body `index` of `file`, as `show` prints them.
-pub(super) fn shown(db: &Database, program: Program, file: SourceFile, index: u32) -> Views {
-    let text = text(db, file);
-    let lines = LineIndex::new(&text);
+pub(super) fn shown(
+    db: &Database,
+    program: Program,
+    (file, index): (SourceFile, u32),
+    source: &Lined,
+) -> Views {
     let mut views = Views::default();
     let mut causes = Vec::new();
     let mut writes = Vec::new();
     for v in stilt_types::facts::views(db, program, file, index) {
-        let line = lines.position(&text, v.at.start()).line;
+        let line = source.line(v.at.start());
         let named: Vec<String> = v.sources.iter().map(|s| format!("`{s}`")).collect();
         let verb = if v.writes { "writes" } else { "views" };
         let says = match &v.binding {

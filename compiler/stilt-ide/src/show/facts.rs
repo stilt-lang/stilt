@@ -11,11 +11,13 @@
 //! threads, whose counts are then atomic, from `stilt-types` too (par.atomic-sites). A module's
 //! tier is a fact of its own (program.module-tier), from `stilt-types` too.
 
+use std::collections::HashSet;
+use std::rc::Rc;
+
 use stilt_hir::hir::Name;
 
 use serde_json::{Value, json};
 use stilt_db::{Database, Program, SourceFile};
-use stilt_diag::LineIndex;
 use stilt_hir::hir::Capability;
 use stilt_mir::FnRef;
 use stilt_rc::{LostReuse, Need};
@@ -25,7 +27,7 @@ use stilt_types::tast::Definition;
 use super::locals::{Local, untyped};
 use super::modes::{self, Modes};
 use super::views::{self, Views};
-use crate::text;
+use crate::Lined;
 
 mod declared;
 mod listed;
@@ -36,7 +38,7 @@ pub(crate) use table::FACTS;
 pub use declared::declared;
 
 /// A line of a function that causes one of its facts, and what it does there.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Cause {
     /// The line, 1-based.
     pub line: u32,
@@ -56,6 +58,8 @@ pub struct Function {
     pub address: String,
     /// The file that declares it.
     pub file: SourceFile,
+    /// The text of that file, which gives the lines of its facts.
+    source: Rc<Lined>,
     /// Its module's tier (program.module-tier).
     tier: &'static str,
     /// Its body, among its module's.
@@ -123,6 +127,7 @@ impl Function {
 
     /// Infers the function's facts.
     pub fn infer(&mut self, db: &Database, program: Program) {
+        let source = &*Rc::clone(&self.source);
         self.broken = matches!(
             stilt_types::infer_body(db, program, self.file, self.index)
                 .body
@@ -137,21 +142,22 @@ impl Function {
         let lost = stilt_rc::losing_reuse(db, program, &self.code);
         let found = stilt_rc::modes(db, program, &self.code);
         self.lost_reuse = lost_reuse(&lost, module, self.line);
-        self.modes = modes::shown(db, self.file, module, &found);
-        self.views = views::shown(db, program, self.file, self.index);
+        self.modes = modes::shown(source, module, &found);
+        self.views = views::shown(db, program, (self.file, self.index), source);
         let [panic, overflow, alloc, div, copy, locks, capabilities @ ..] =
-            effects(db, program, self.file, self.index);
+            effects(db, program, (self.file, self.index), source);
         [self.panic, self.overflow, self.alloc] = [panic, overflow, alloc];
         [self.div, self.copy] = [div, copy];
         self.locks = locks;
         self.capabilities = capabilities;
-        self.stored = stored(db, program, self.file, self.index);
-        self.in_place = in_place(db, program, self.file, self.index);
-        self.atomic = atomic(db, program, self.file, self.index);
-        self.proved = proved(db, program, self.file, self.index);
-        self.locals = untyped(db, program, self.file, self.index);
+        self.stored = stored(db, program, (self.file, self.index), source);
+        self.in_place = in_place(db, program, (self.file, self.index), source);
+        self.atomic = atomic(db, program, (self.file, self.index), source);
+        self.proved = proved(db, program, (self.file, self.index), source);
+        self.locals = untyped(db, program, (self.file, self.index), source);
         self.reflects = reflected(db, program, &self.code);
-        (self.unsafe_blocks, self.foreign) = unsafe_code(db, program, self.file, self.index);
+        (self.unsafe_blocks, self.foreign) =
+            unsafe_code(db, program, (self.file, self.index), source);
     }
 
     /// The function as a JSON record: its address, file and line, its module's tier, each
@@ -294,16 +300,19 @@ pub const SHOWN: [Effect; 14] = [
 
 /// The lines by which a function can panic, allocates, may not end, copies shared data, holds
 /// shared values and has each capability, in the order of [`SHOWN`].
-fn effects(db: &Database, program: Program, file: SourceFile, index: u32) -> [Vec<Cause>; 14] {
-    let text = text(db, file);
-    let lines = LineIndex::new(&text);
+fn effects(
+    db: &Database,
+    program: Program,
+    (file, index): (SourceFile, u32),
+    source: &Lined,
+) -> [Vec<Cause>; 14] {
     let causes: Vec<(Effect, Cause)> = effect_causes(db, program, file, index)
         .into_iter()
         .map(|c| (c.effect, c.at, c.says))
         .chain(stilt_rc::copy_causes(db, program, file, index))
         .map(|(effect, at, says)| {
             let cause = Cause {
-                line: lines.position(&text, at.start()).line,
+                line: source.line(at.start()),
                 name: None,
                 says,
             };
@@ -322,9 +331,12 @@ fn effects(db: &Database, program: Program, file: SourceFile, index: u32) -> [Ve
 
 /// The lines that give a function stored calls, each with the limits of the called value's type
 /// (facts.stored-calls and facts.visibility).
-fn stored(db: &Database, program: Program, file: SourceFile, index: u32) -> Vec<Cause> {
-    let text = text(db, file);
-    let lines = LineIndex::new(&text);
+fn stored(
+    db: &Database,
+    program: Program,
+    (file, index): (SourceFile, u32),
+    source: &Lined,
+) -> Vec<Cause> {
     let found = stilt_types::facts::stored_causes(db, program, file, index)
         .into_iter()
         .map(|c| {
@@ -337,7 +349,7 @@ fn stored(db: &Database, program: Program, file: SourceFile, index: u32) -> Vec<
                 (Some(Name::from(named.join(" "))), says)
             };
             Cause {
-                line: lines.position(&text, c.at.start()).line,
+                line: source.line(c.at.start()),
                 name,
                 says,
             }
@@ -359,13 +371,16 @@ fn reflected(db: &Database, program: Program, f: &FnRef) -> Vec<String> {
 }
 
 /// The lines that may share values between threads, each with what it shares.
-fn atomic(db: &Database, program: Program, file: SourceFile, index: u32) -> Vec<Cause> {
-    let text = text(db, file);
-    let lines = LineIndex::new(&text);
+fn atomic(
+    db: &Database,
+    program: Program,
+    (file, index): (SourceFile, u32),
+    source: &Lined,
+) -> Vec<Cause> {
     let found = stilt_types::facts::atomic_causes(db, program, file, index)
         .into_iter()
         .map(|(at, says)| Cause {
-            line: lines.position(&text, at.start()).line,
+            line: source.line(at.start()),
             name: None,
             says,
         });
@@ -377,11 +392,10 @@ fn atomic(db: &Database, program: Program, file: SourceFile, index: u32) -> Vec<
 fn proved(
     db: &Database,
     program: Program,
-    file: SourceFile,
-    index: u32,
+    (file, index): (SourceFile, u32),
+    source: &Lined,
 ) -> Vec<(Cause, &'static str, &'static str)> {
-    let text = text(db, file);
-    let lines = LineIndex::new(&text);
+    let mut seen = HashSet::new();
     let mut out: Vec<(Cause, &'static str, &'static str)> = Vec::new();
     for p in stilt_types::facts::proved_checks(db, program, file, index) {
         let Some(kind) = p.check.shown() else {
@@ -389,26 +403,28 @@ fn proved(
         };
         let rule = p.rule.name();
         let cause = Cause {
-            line: lines.position(&text, p.at.start()).line,
+            line: source.line(p.at.start()),
             name: None,
             says: format!("proved {kind} by a {rule}"),
         };
-        let found = (cause, kind, rule);
-        if !out.iter().any(|(c, k, _)| *c == found.0 && *k == found.1) {
-            out.push(found);
+        if seen.insert((cause.clone(), kind)) {
+            out.push((cause, kind, rule));
         }
     }
     out
 }
 
 /// The lines that make the function's parameters in place, each with the parameter.
-fn in_place(db: &Database, program: Program, file: SourceFile, index: u32) -> Vec<Cause> {
-    let text = text(db, file);
-    let lines = LineIndex::new(&text);
+fn in_place(
+    db: &Database,
+    program: Program,
+    (file, index): (SourceFile, u32),
+    source: &Lined,
+) -> Vec<Cause> {
     let found = stilt_types::promises::in_place_causes(db, program, file, index)
         .into_iter()
         .map(|(name, at)| Cause {
-            line: lines.position(&text, at.start()).line,
+            line: source.line(at.start()),
             says: format!("updates `{name}` in place"),
             name: Some(name),
         });
@@ -420,22 +436,20 @@ fn in_place(db: &Database, program: Program, file: SourceFile, index: u32) -> Ve
 fn unsafe_code(
     db: &Database,
     program: Program,
-    file: SourceFile,
-    index: u32,
+    (file, index): (SourceFile, u32),
+    source: &Lined,
 ) -> (Vec<Cause>, Vec<Cause>) {
-    let text = text(db, file);
-    let lines = LineIndex::new(&text);
     let blocks = stilt_types::facts::unsafe_blocks(db, program, file, index)
         .into_iter()
         .map(|(at, reason)| Cause {
-            line: lines.position(&text, at.start()).line,
+            line: source.line(at.start()),
             name: None,
             says: format!("unsafe because {}", stilt_runtime::quoted(&reason)),
         });
     let foreign = stilt_types::facts::foreign_uses(db, program, file, index)
         .into_iter()
         .map(|(at, name, trusted)| Cause {
-            line: lines.position(&text, at.start()).line,
+            line: source.line(at.start()),
             says: match trusted.names().as_slice() {
                 [] => format!("`{name}` is C code"),
                 names => format!("`{name}` is C code, trusted without {}", names.join(", ")),
@@ -447,13 +461,8 @@ fn unsafe_code(
 
 /// The causes, each once, in their first order.
 pub fn distinct(causes: impl Iterator<Item = Cause>) -> Vec<Cause> {
-    let mut out: Vec<Cause> = Vec::new();
-    for c in causes {
-        if !out.contains(&c) {
-            out.push(c);
-        }
-    }
-    out
+    let mut seen = HashSet::new();
+    causes.filter(|c| seen.insert(c.clone())).collect()
 }
 
 /// A function as code in `module` names it: without its module when it is the module's own
