@@ -16,6 +16,8 @@ import Stilt.Builds.Flat
 import Stilt.Builds.Foreign
 import Stilt.Builds.ForeignExamples
 import Stilt.Builds.Frames
+import Stilt.Builds.Freed
+import Stilt.Builds.FreedSteps
 import Stilt.Builds.Fuse
 import Stilt.Builds.Fusion
 import Stilt.Builds.FusionExamples
@@ -35,7 +37,9 @@ import Stilt.Builds.Paths
 import Stilt.Builds.Programs
 import Stilt.Builds.Refill
 import Stilt.Builds.Release
+import Stilt.Builds.RuntimeDrop
 import Stilt.Builds.SameMeaning
+import Stilt.Builds.Spare
 import Stilt.Builds.Specialize
 import Stilt.Builds.Statements
 import Stilt.Builds.Steps

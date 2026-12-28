@@ -50,7 +50,7 @@ A write to a list tests whether something else holds the list, and copies it the
 
 ## A copy in the memory of the last list
 
-A loop that assigns a variable a list which something else holds, then writes it, copies that list in each turn. A release build copies it into the memory of the list that the assignment replaced, the function's spare, rather than free that list and ask for new memory. `Stilt.Builds.Refill` proves a copy into a list that is there when nothing else holds that list. The model copies where the list is assigned, and the compiler where it is first written, so the conditions between the two are the compiler's own.
+A loop that assigns a variable a list which something else holds, then writes it, copies that list in each turn. A release build copies it into the memory of the list that the assignment replaced, the function's spare, rather than free that list and ask for new memory. `Stilt.Builds.Spare` follows the three functions of `spares.h`, and proves that each keeps the counts right and changes no other list that the program holds. It takes three things from the compiler: that the lists' elements hold no reference, that a copy is made only where a write found the list held by something else, and that the function releases its spare before anything that may ask for memory.
 
 | Condition | Compiler | Test |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ A loop that assigns a variable a list which something else holds, then writes it
 
 ## Values freed by their layouts
 
-A release build frees a value of a recursive type in a function written for the layouts of the objects that the program makes. `Stilt.Builds.Threaded` proves that the loop, which links the objects that wait by their first words, leaves the heap that a release leaves.
+A release build frees a value of a recursive type in a function written for the layouts of the objects that the program makes. `Stilt.Builds.Threaded` proves that the loop, which links the objects that wait by their first words, leaves the heap that a release leaves. `Stilt.Builds.Freed` proves it again with the conditions below, whichever objects go to the runtime. It takes from the compiler that a layout names each field that may hold an object.
 
 | Condition | Compiler | Test |
 | --- | --- | --- |
