@@ -5,7 +5,7 @@ pub fn build_order(targets: List<(str, List<str>)>) -> List<str> / raise<str> {
   var order = []
   while !left.is_empty() {
     let ready = left.find_index(|(_, needs)| needs.all(|n| order.contains(n))) else raise "cycle"
-    order.push(left.remove(ready).0)
+    order.push(left.remove_at(ready).0)
   }
   order
 }

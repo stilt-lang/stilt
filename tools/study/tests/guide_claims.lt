@@ -75,7 +75,7 @@ test "errors" {
 test "lists" {
   var xs = [3, 1, 2]
   xs.insert(0, 9)
-  assert xs.remove(0) == 9
+  assert xs.remove_at(0) == 9
   assert (xs.pop(), xs.first(), xs.last(), xs.get(5)) == (Some(2), Some(3), Some(1), None)
   xs.extend([1])
   assert (xs.contains(1), xs.index_of(1), xs.is_empty()) == (true, Some(1), false)
@@ -116,7 +116,7 @@ test "strings" {
     (["a", "b"], Some(("a", "b=c")), ["a", "b"])
   assert ("a\nb\n".lines(), " a ".trim(), "ab".chars()) == (["a", "b"], "a", ["a", "b"])
   assert ("ab".starts_with("a"), "ab".ends_with("a"), "ab".contains("b")) == (true, false, true)
-  assert ("ab".strip_prefix("a"), "ab".strip_suffix("a"), "ab".find("b")) ==
+  assert ("ab".strip_prefix("a"), "ab".strip_suffix("a"), "ab".index_of("b")) ==
     (Some("b"), None, Some(1))
   assert ("aa".replace("a", "b"), "a".repeat(3), "7".pad_start(3, "0"), "a".pad_end(2, ".")) ==
     ("bb", "aaa", "007", "a.")

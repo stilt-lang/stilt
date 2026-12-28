@@ -22,7 +22,7 @@
 <p align="center">
   <a href="https://github.com/stilt-lang/stilt/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/stilt-lang/stilt/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20or%20Apache%202.0-0F1114" alt="License: MIT or Apache 2.0"></a>
-  <a href="docs/design/known-limitations.md"><img src="https://img.shields.io/badge/edition-2027-FF4A2E" alt="Edition 2027"></a>
+  <a href="docs/design/known-limitations.md"><img src="https://img.shields.io/badge/edition-2028-FF4A2E" alt="Edition 2028"></a>
 </p>
 
 Stilt is a compiled programming language. It aims for Go's compile speed, Rust's safety, C++'s performance, Haskell's types and Elm's error messages, with macros and compile-time code that run in your editor. Each feature has one meaning, and the compiler chooses how to build it: quickly in a debug build, for speed in a release build. What you don't write down, the compiler works out and shows you: where each function allocates or copies, whether it can panic or might not end, and which arguments it uses up.
@@ -119,7 +119,7 @@ This repository holds all of Stilt:
 - `stilt`, the compiler, which checks programs, runs them while you edit them, and builds executables for macOS on ARM, Linux on ARM and x86-64, and WebAssembly, with debug builds through Cranelift and release builds through C;
 - `stilt test`, packages, a formatter, a REPL, a language server, and a standard library written in Stilt.
 
-The language has four tiers. `core`, `advanced` and `meta` are complete. Of `systems`, calls into C and functions exported to C are built. The first edition of the language is 2027.
+The language has four tiers. `core`, `advanced` and `meta` are complete. Of `systems`, calls into C and functions exported to C are built. The newest edition of the language is 2028.
 
 [Known limitations](docs/design/known-limitations.md) lists what this release doesn't do yet, and [Versions and compatibility](reference/21-versions.md) says what each release keeps from the last.
 

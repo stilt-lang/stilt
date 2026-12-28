@@ -19,7 +19,7 @@ The package says the same in its own manifest:
 [package]
 name = "json"
 owner = "ada"
-edition = "2027"
+edition = "2028"
 ```
 
 `ada/json` is how people, messages and web pages write the name. It isn't a value of `from`, because `from = "ada/json"` means something today: the repository `json` on the host `ada`, as on a company's network. The key `owner` is a malformed manifest today (E0600), so adding it changes no manifest.
