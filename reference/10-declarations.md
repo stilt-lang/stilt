@@ -83,7 +83,7 @@ In `Name.member`, `Name` is looked up in the type namespace first, then in the v
 Tests: [declarations/member_lookup_order.lt](../conformance/declarations/member_lookup_order.lt), [declarations/newtype.lt](../conformance/declarations/newtype.lt).
 
 <a id="declarations.unknown-names"></a>
-A name that resolves to nothing where it is used is E0211, *unknown name*, at the name. A name resolves to nothing when no binding in scope has it ([expressions.scope](08-expressions.md#expressions.scope)), and none of these has it in the namespace where it is read:
+A name that resolves to nothing where it is used is E0211, *unknown name*, at the name. A name resolves to nothing when no binding in scope has it ([expressions.scope](08-expressions.md#expressions.scope)), and none of these has it in either namespace:
 
 - the module's items
 - the prelude's items
