@@ -8,8 +8,8 @@ of the bytes that a connection reads (std.http-messages). A connection is here t
 it has yet to read before its end, and its failures are left out. A text is its UTF-8.
 
 `Natives` are the two natives whose whole behavior matters to no theorem here: the repair of
-invalid UTF-8, which leaves a text as it is, and `str.to_i64`, which reads the text of an
-integer.
+invalid UTF-8, which leaves a text as it is and writes no ASCII character of its own, and
+`str.to_i64`, which reads the text of an integer.
 -/
 
 namespace Stilt.Library.Http
@@ -41,7 +41,9 @@ structure Natives where
   repair : List Nat → Text
   toI64 : Text → Option Int
   valid_ascii : ∀ b : List Nat, (∀ x ∈ b, x < 128) → valid b
+  valid_append : ∀ a b, valid a → valid b → valid (a ++ b)
   repair_valid : ∀ b, valid b → repair b = b
+  repair_ascii : ∀ b, ∀ x ∈ repair b, x < 128 → x ∈ b
   toI64_digits : ∀ n, n < 2 ^ 63 → toI64 (digitText n) = some (n : Int)
 
 /-! ## The methods of `str` that it uses -/
@@ -175,6 +177,11 @@ theorem headerOf_none {hs : Headers} {name : Text} : headerOf hs name = none ↔
 
 /-! ## Writing -/
 
+/-- The parts of a message that `Message` names. -/
+inductive Part where
+  | requestLine | statusLine | header | chunk | contentLength | body
+  deriving DecidableEq, Repr
+
 def line (t : Text) : Text := t ++ [13, 10]
 
 /-- `name: value`. -/
@@ -188,37 +195,79 @@ def written (headers : Headers) (body : Text) (length : Bool) : Headers :=
   if length ∧ headerOf headers lengthName = none then headers ++ [(lengthName, digitText body.length)]
   else headers
 
-/-- `write_message(inout conn, start, headers, (body, length))`, as the bytes it writes. -/
-def writeMessage (start : Text) (headers : Headers) (body : Text) (length : Bool) : Text := Id.run do
+/-- `ends_line(text)`. -/
+def endsLine (t : Text) : Bool := [13, 10, 0].any fun b => t.contains b
+
+/-- `is_name(name)`. -/
+def isName (t : Text) : Bool := !t.isEmpty && trim t == t
+
+/-- What `write_message` checks of a header. -/
+def headerFits (h : Text × Text) : Bool :=
+  !(!isName h.1 || h.1.contains 58 || endsLine h.1 || endsLine h.2)
+
+/-- `write_message(inout conn, start, headers, (body, length))`, as the bytes it writes, or the part
+of the message for which it raises before it writes any. -/
+def writeMessage (start : Text) (headers : Headers) (body : Text) (length : Bool) :
+    Except Part Text := do
   let mut text := line start
-  for h in headers do text := text ++ line (headerText h)
+  for h in headers do
+    if !headerFits h then throw .header
+    text := text ++ line (headerText h)
   if length ∧ headerOf headers lengthName = none then
     text := text ++ line (headerText (lengthName, digitText body.length))
   return text ++ line [] ++ body
 
 theorem writeMessage_eq (start : Text) (headers : Headers) (body : Text) (length : Bool) :
     writeMessage start headers body length =
-      line start ++ (((written headers body length).flatMap fun h => line (headerText h)) ++
-        (line [] ++ body)) := by
+      if headers.all headerFits then
+        .ok (line start ++ (((written headers body length).flatMap fun h => line (headerText h)) ++
+          (line [] ++ body)))
+      else .error .header := by
   have hf : ∀ (hs : Headers) (t : Text),
-      (forIn hs t fun h t => (pure (ForInStep.yield (t ++ line (headerText h))) : Id _)) =
-        pure (t ++ hs.flatMap fun h => line (headerText h)) := by
+      (forIn hs t fun h t => (if (!headerFits h) = true then do
+          throw Part.header
+          pure (ForInStep.yield (t ++ line (headerText h)))
+        else pure (ForInStep.yield (t ++ line (headerText h))) : Except Part (ForInStep Text))) =
+        if hs.all headerFits then .ok (t ++ hs.flatMap fun h => line (headerText h))
+        else .error .header := by
     intro hs
     induction hs with
-    | nil => intro t; simp
-    | cons h hs ih => intro t; rw [List.forIn_cons, pure_bind]; dsimp only; rw [ih]; simp
+    | nil => intro t; simp; rfl
+    | cons h hs ih =>
+      intro t
+      rw [List.forIn_cons]
+      cases hh : headerFits h
+      · simp [hh]; rfl
+      · simp only [hh, Bool.not_true, Bool.false_eq_true, ite_false, pure_bind, List.all_cons,
+          Bool.true_and]
+        rw [ih]; simp
   unfold writeMessage written
   dsimp only
   rw [hf]
-  split <;> simp [Id.run] <;> rfl
+  split
+  · split <;> simp [bind, Except.bind, pure, Except.pure]
+  · rfl
 
 /-- Whether `write_request` writes a `Content-Length`. -/
 def needsLength (r : Request) : Bool :=
   !r.body.isEmpty || [ascii "POST", ascii "PUT", ascii "PATCH"].contains r.method
 
+/-- What `write_request` checks of a method and of a target. -/
+def lineFits (t : Text) : Bool := !(t.isEmpty || t.contains 32 || endsLine t)
+
 /-- `write_request(inout conn, request)`. -/
-def writeRequest (r : Request) : Text :=
+def writeRequest (r : Request) : Except Part Text := do
+  for part in [r.method, r.target] do
+    if !lineFits part then throw .requestLine
   writeMessage (r.method ++ 32 :: (r.target ++ 32 :: ascii "HTTP/1.1")) r.headers r.body (needsLength r)
+
+theorem writeRequest_eq (r : Request) : writeRequest r =
+    if lineFits r.method && lineFits r.target then
+      writeMessage (r.method ++ 32 :: (r.target ++ 32 :: ascii "HTTP/1.1")) r.headers r.body
+        (needsLength r)
+    else .error .requestLine := by
+  unfold writeRequest
+  cases h1 : lineFits r.method <;> cases h2 : lineFits r.target <;> simp [h1, h2] <;> rfl
 
 /-- `reason(status)`. -/
 def reason (status : Nat) : Text :=
@@ -234,15 +283,10 @@ def reason (status : Nat) : Text :=
     | _ => ""
 
 /-- `write_response(inout conn, response)`. -/
-def writeResponse (r : Response) : Text :=
+def writeResponse (r : Response) : Except Part Text :=
   writeMessage (ascii "HTTP/1.1 " ++ (digitText r.status ++ 32 :: reason r.status)) r.headers r.body true
 
 /-! ## Reading -/
-
-/-- The parts of a message that `Message` names. -/
-inductive Part where
-  | requestLine | statusLine | header | chunk | contentLength | body
-  deriving DecidableEq, Repr
 
 scoped notation:max "Reading " A:max => Except Part (A × List Nat)
 

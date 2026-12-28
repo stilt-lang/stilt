@@ -122,6 +122,8 @@ Processes and sockets fail as files do, with an `io.IoError` that names what fai
 
 The client and the server are split into the halves of an exchange: `write_request`, `read_request`, `write_response` and `read_response`. One program can then be both ends of a connection, as the conformance suite's tests are. A program's sequential run can't both wait for an answer and give it.
 
+A line break in a header or in a target would end its line, so a text from a form or a URL could add a header, or a second message, that the program never wrote. `write_request` and `write_response` refuse such a message rather than repair it ([std.http-messages](../17-std.md#std.http-messages)): a value with its line breaks dropped is another value, and the program wouldn't know. They accept a name with other characters that RFC 9110 leaves out of names, such as a space, because `read_request` does, and a proxy writes what it read.
+
 ## Random numbers
 
 `Rng` is SplitMix64, specified to the bit and written in Stilt ([std.random](../17-std.md#std.random), [std.random-numbers](../17-std.md#std.random-numbers), [std.shuffling](../17-std.md#std.shuffling)). So a seed gives the same numbers in every implementation, and a test can rely on them. A cryptographically secure generator is the alternative, and doesn't fit `Rng`, whose point is a sequence that a seed reproduces. `entropy()` gives unpredictable numbers.

@@ -114,8 +114,13 @@ fn exchange(inout conn: net.Stream, request: Request) -> Response / {io, raise<E
 
 /// Writes `request` to `conn`: its request line, its headers, a
 /// `Content-Length` of its body when it has one or its method is `POST`, `PUT`
-/// or `PATCH`, unless its headers hold one, and its body.
+/// or `PATCH`, unless its headers hold one, and its body. Raises `Message`, and
+/// writes nothing, when its method, its target or a header would be read back
+/// as something else, as one that holds a line break would.
 pub fn write_request(inout conn: net.Stream, request: Request) / {io, raise<Error>} {
+  for part in [request.method, request.target] {
+    if part.is_empty() || part.contains(" ") || ends_line(part) { raise Message("request line") }
+  }
   let length = !request.body.is_empty() || ["POST", "PUT", "PATCH"].contains(request.method)
   try write_message(inout conn, "{request.method} {request.target} HTTP/1.1", request.headers, (request.body, length))
 }
@@ -147,6 +152,8 @@ pub fn read_request(inout conn: net.Stream) -> Request / {io, raise<Error>} {
 
 /// Writes `response` to `conn`: its status line with its reason, its headers,
 /// a `Content-Length` of its body unless its headers hold one, and its body.
+/// Raises `Message`, and writes nothing, when a header would be read back as
+/// something else, as one that holds a line break would.
 pub fn write_response(inout conn: net.Stream, response: Response) / {io, raise<Error>} {
   let line = "HTTP/1.1 {response.status} {reason(response.status)}"
   try write_message(inout conn, line, response.headers, (response.body, true))
@@ -204,15 +211,27 @@ fn header_of(headers: List<(str, str)>, name: str) -> Option<str> {
 }
 
 // Writes a message: its start line, its headers, a `Content-Length` of its
-// body when `length` holds and its headers hold none, and its body.
+// body when `length` holds and its headers hold none, and its body. It checks
+// each header before it writes anything.
 fn write_message(inout conn: net.Stream, start: str, headers: List<(str, str)>, content: (str, bool)) / {io, raise<Error>} {
   let (body, length) = content
   var text = "{start}\r\n"
-  for (name, value) in headers { text = "{text}{name}: {value}\r\n" }
+  for (name, value) in headers {
+    if !is_name(name) || name.contains(":") || ends_line(name) || ends_line(value) { raise Message("header") }
+    text = "{text}{name}: {value}\r\n"
+  }
   if length && header_of(headers, "Content-Length").is_none() { text = "{text}Content-Length: {body.len()}\r\n" }
   let message = "{text}\r\n{body}"
   try conn.write(message) catch e => raise Io(e)
 }
+
+// Whether `text` holds a character that a line of a message can't: one that
+// ends it, for some reader, or U+0000.
+fn ends_line(text: str) -> bool { ["\r", "\n", "\0"].any(|c| text.contains(c)) }
+
+// Whether `name` can be a header's name when it holds no colon: it isn't empty
+// and has no whitespace at its ends.
+fn is_name(name: str) -> bool { !name.is_empty() && name.trim() == name }
 
 fn read_headers(inout conn: net.Stream) -> List<(str, str)> / {io, raise<Error>} {
   var headers: List<(str, str)> = []
@@ -220,7 +239,7 @@ fn read_headers(inout conn: net.Stream) -> List<(str, str)> / {io, raise<Error>}
     let line = conn.read_line() else raise Message("header")
     if line.is_empty() { return headers }
     let (name, value) = line.split_once(":") else raise Message("header")
-    if name.is_empty() || name.trim() != name { raise Message("header") }
+    if !is_name(name) { raise Message("header") }
     headers.push((name, value.trim()))
   }
 }

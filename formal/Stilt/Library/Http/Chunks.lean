@@ -215,11 +215,12 @@ theorem readBody_chunks {hs : Headers} {response : Bool}
 
 /-! ## Answers -/
 
-/-- `serve_one` on a connection that it accepted: the bytes that it writes, or the failure that
-it raises. A request that isn't HTTP/1.1 is answered with 400 and no body, without a call of
+/-- `serve_one` on a connection that it accepted: the bytes that it writes, or the part for which it
+raises `Message` before it writes any, when `write_response` refuses the response that `handle`
+gives. A request that isn't HTTP/1.1 is answered with 400 and no body, without a call of
 `handle` (std.http-server). -/
 def serveOne {m : Type → Type} [Monad m] (N : Natives) (conn : List Nat)
-    (handle : Request → m Response) : m (List Nat) :=
+    (handle : Request → m Response) : m (Except Part (List Nat)) :=
   let answer (r : Response) := writeResponse { r with headers := r.headers ++ [(ascii "Connection", ascii "close")] }
   match readRequest N conn with
   | .error _ => pure (answer ⟨400, [], []⟩)
@@ -233,8 +234,8 @@ theorem serveOne_calls {m : Type → Type} [Monad m] [LawfulMonad m] {conn : Lis
       let response ← handle r
       return writeResponse
         { response with headers := response.headers ++ [(ascii "Connection", ascii "close")] })) ∧
-    (∀ part, readRequest N conn = .error part → serveOne N conn handle =
-      pure (ascii "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")) := by
+    (∀ part, readRequest N conn = .error part → serveOne N conn handle = pure (.ok (ascii
+      "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"))) := by
   constructor
   · intro r rest h
     unfold serveOne; rw [h]

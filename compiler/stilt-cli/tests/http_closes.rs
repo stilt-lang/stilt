@@ -1,7 +1,8 @@
 //! `std.http` closes a connection that fails (std.http-client and std.http-server). The peers are
 //! the test's own, since a conformance test can't run a client and a server at once (`http.rs`).
-//! The program may open 64 descriptors and meets 100 connections that fail, so it couldn't go on
-//! if each kept its own.
+//! The program may open 64 descriptors and meets 200 or 300 connections that fail, so it couldn't
+//! go on if each kept its own. A message that `std.http` refuses to write is such a failure, and
+//! none of it is sent (std.http-messages).
 
 #![cfg(unix)]
 
@@ -27,7 +28,8 @@ fn with_64_descriptors(path: &Path) -> Command {
 }
 
 /// Answers every connection on a thread, until the test ends: a `GET` with a line that begins no
-/// response, and anything else by closing the connection before the request is read whole.
+/// response, and anything else by closing the connection before the request is read whole. A client
+/// that leaves without a request is no `GET` either.
 fn garbled_server() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port on 127.0.0.1");
     let port = listener.local_addr().expect("an address").port();
@@ -55,17 +57,19 @@ fn send_closes_a_connection_that_fails() {
     let source = format!(
         "use std.http\n\nfn main() / io {{\n  let url = \"http://127.0.0.1:{port}/\"\n  \
          let long = \"x\".repeat(8000000)\n  var garbled = 0\n  var cut = 0\n  \
-         for _ in 0..100 {{\n    \
+         var refused = 0\n  for _ in 0..100 {{\n    \
          match Result.of(|| try http.get(url)) {{ Err(http.Message(\"status line\")) => \
          {{ garbled += 1 }}, other => print(\"{{other}}\") }}\n    \
          match Result.of(|| try http.post(url, \"text/plain\", long)) {{ Err(_) => \
-         {{ cut += 1 }}, other => print(\"{{other}}\") }}\n  }}\n  \
-         print(\"{{garbled}} {{cut}}\")\n}}\n"
+         {{ cut += 1 }}, other => print(\"{{other}}\") }}\n    \
+         match Result.of(|| try http.get(\"{{url}}a b\")) {{ Err(http.Message(\"request line\")) => \
+         {{ refused += 1 }}, other => print(\"{{other}}\") }}\n  }}\n  \
+         print(\"{{garbled}} {{cut}} {{refused}}\")\n}}\n"
     );
     let output = with_64_descriptors(&file("http_closes", "send", &source))
         .output()
         .expect("stilt runs");
-    assert_eq!(stdout(&output), "100 100\n");
+    assert_eq!(stdout(&output), "100 100 100\n");
 }
 
 #[test]
@@ -74,7 +78,8 @@ fn serve_closes_a_connection_that_fails() {
                   var listener = try net.listen(\"127.0.0.1\", 0)\n  print(\"{listener.port()}\")\n  \
                   let long = \"x\".repeat(8000000)\n  \
                   http.serve(inout listener, |r| http.Response.new(200, if r.target == \"/long\" \
-                  { long } else { \"short\" }))\n}\n";
+                  { long } else { \"short\" }).with_header(\"X-Path\", if r.target == \"/split\" \
+                  { \"/\\r\\nX-Admin: yes\" } else { r.target }))\n}\n";
     let mut child = with_64_descriptors(&file("http_closes", "serve", source))
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -93,6 +98,9 @@ fn serve_closes_a_connection_that_fails() {
     // Each client leaves once the answer has begun, so that the rest of it can't be written.
     for _ in 0..100 {
         (ask("/long").read_exact(&mut [0])).expect("the answer begins");
+        let mut split = String::new();
+        (ask("/split").read_to_string(&mut split)).expect("the connection is closed");
+        assert_eq!(split, "");
     }
     let mut response = String::new();
     (ask("/").read_to_string(&mut response)).expect("the server still answers");

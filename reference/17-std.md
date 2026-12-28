@@ -587,7 +587,12 @@ Tests: [http/messages.lt](../conformance/http/messages.lt).
 - an empty line;
 - the body.
 
-`write_response(inout conn, response)` writes the status line `HTTP/1.1 STATUS REASON`, the headers, a `Content-Length` unless they hold one, an empty line and the body. Each raises `Io` when the connection can't be written.
+`write_response(inout conn, response)` writes the status line `HTTP/1.1 STATUS REASON`, the headers, a `Content-Length` unless they hold one, an empty line and the body. Each raises `Io` when the connection can't be written. Before it writes anything, each checks the message, and raises the first of these that applies:
+
+- `Message("request line")` when the method or the target of a request is empty, or holds a space, `\r`, `\n` or `\0`;
+- `Message("header")` when a header's name is empty, holds a `:`, `\r`, `\n` or `\0`, or has ASCII whitespace at an end, or when a header's value holds `\r`, `\n` or `\0`.
+
+So the reader finds the method, the target and each header as they were written, but for the ASCII whitespace at the ends of a value. No text in them starts another line.
 
 `read_request(inout conn)` reads a request line of three parts separated by single spaces, the last starting with `HTTP/1.`, or raises `Message("request line")`. `read_response(inout conn, method)` reads a status line, or raises `Message("status line")`. The status line is a version starting with `HTTP/1.`, a space and a code of three ASCII digits, then nothing or a space and a reason, which it drops. Each then reads headers up to an empty line, or raises `Message("header")`. Each header is `name:value`, with a name that isn't empty and holds no whitespace at its ends, and a value trimmed of ASCII whitespace. Each then reads a body:
 
@@ -597,24 +602,24 @@ Tests: [http/messages.lt](../conformance/http/messages.lt).
 
 A response to `HEAD`, and one with a status of 1xx, 204 or 304, has no body. A connection that ends before a part that the message needs raises `Message` with that part.
 
-Tests: [http/chunk_sizes.lt](../conformance/http/chunk_sizes.lt), [http/exchange.lt](../conformance/http/exchange.lt), [http/messages.lt](../conformance/http/messages.lt).
+Tests: [http/chunk_sizes.lt](../conformance/http/chunk_sizes.lt), [http/exchange.lt](../conformance/http/exchange.lt), [http/messages.lt](../conformance/http/messages.lt), [http/refused_messages.lt](../conformance/http/refused_messages.lt).
 
 <a id="std.http-client"></a>
-`http.send(request, url)` connects to the host and the port of `url`. It writes `request` with the target of `url` in place of its own, and with the headers `Host`, the authority of `url`, and `Connection: close` before its own. It then reads the response to the request's method, and closes the connection, also when writing the request or reading the response raises. `http.get(url)` sends `Request.new("GET", "")`. `http.post(url, content_type, body)` sends a `POST` with the header `Content-Type: content_type` and `body`. A URL is `http://`, its scheme in any case, then an authority and a target:
+`http.send(request, url)` connects to the host and the port of `url`. It writes `request` with the target of `url` in place of its own, and with the headers `Host`, the authority of `url`, and `Connection: close` before its own. It then reads the response to the request's method, and closes the connection, also when writing the request or reading the response raises. A target or a header that `write_request` refuses raises `Message` once the connection is made. `http.get(url)` sends `Request.new("GET", "")`. `http.post(url, content_type, body)` sends a `POST` with the header `Content-Type: content_type` and `body`. A URL is `http://`, its scheme in any case, then an authority and a target:
 
 - the authority runs to the first `/` or `?`. It is a host, or an IPv6 address in brackets, and an optional `:` and port, 80 when there is none;
 - the target is the rest, without a `#` and what follows it. It gets a `/` before it when it starts with a `?`, and is `/` when it is empty.
 
 Any other URL raises `Url(url)`: another scheme, `https` among them, an empty host, a user before an `@`, a `:` in a host outside brackets, and a port outside 0 to 65535. A failure of the connection raises `Io`.
 
-Tests: [http/urls.lt](../conformance/http/urls.lt).
+Tests: [http/refused_messages.lt](../conformance/http/refused_messages.lt), [http/urls.lt](../conformance/http/urls.lt).
 
 Checked by: for a response fetched whole, which no conformance test can wait for, since its sequential run would never serve it, the toolchain's tests of `get` and `post` against a server of the test's own (`compiler/stilt-cli/tests/http.rs`), and for connections that fail, those of a program that meets more of them than it may open (`compiler/stilt-cli/tests/http_closes.rs`).
 
 <a id="std.http-server"></a>
-`serve_one(inout listener, handle)` accepts a connection and reads its request. It writes the response that `handle` gives for the request, with `Connection: close` after its headers. For a request whose reading raises `Message`, it writes a response of 400 with no body instead. It then closes the connection. A failure to accept, to read other than by `Message`, or to write raises, once the connection is closed. The connection is also closed when `handle` raises, before the raise reaches the caller, and when a handler ends the call, as `closing` closes a stream ([std.net-scopes](#std.net-scopes)). `serve(inout listener, handle)` does what `serve_one` does for each connection in turn, for as long as the program runs, giving up a connection that fails. A raise of `handle` isn't such a failure: it passes through and ends `serve`. `handle` is called once for each request that it answers, and its effects pass through to the caller ([std.callbacks](#std.callbacks)).
+`serve_one(inout listener, handle)` accepts a connection and reads its request. It writes the response that `handle` gives for the request, with `Connection: close` after its headers. For a request whose reading raises `Message`, it writes a response of 400 with no body instead. It then closes the connection. A failure to accept, to read other than by `Message`, or to write raises, once the connection is closed. A response that `write_response` refuses is such a failure, and its client gets no answer. The connection is also closed when `handle` raises, before the raise reaches the caller, and when a handler ends the call, as `closing` closes a stream ([std.net-scopes](#std.net-scopes)). `serve(inout listener, handle)` does what `serve_one` does for each connection in turn, for as long as the program runs, giving up a connection that fails. A raise of `handle` isn't such a failure: it passes through and ends `serve`. `handle` is called once for each request that it answers, and its effects pass through to the caller ([std.callbacks](#std.callbacks)).
 
-Tests: [http/exchange.lt](../conformance/http/exchange.lt), [http/raising_handler.lt](../conformance/http/raising_handler.lt).
+Tests: [http/exchange.lt](../conformance/http/exchange.lt), [http/raising_handler.lt](../conformance/http/raising_handler.lt), [http/refused_messages.lt](../conformance/http/refused_messages.lt).
 
 Checked by: for `serve`, which never returns, the toolchain's tests of a server that answers clients of the test's own (`compiler/stilt-cli/tests/http.rs`), and for connections that fail, those of one that meets more of them than it may open (`compiler/stilt-cli/tests/http_closes.rs`).
 

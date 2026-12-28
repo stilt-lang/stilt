@@ -978,7 +978,7 @@ fn main() / {io, raise<io.IoError>} {
 }
 ```
 
-An `http.Error` is `Io` for a connection that failed, `Url` for a URL the client can't fetch, or `Message` for a message that isn't HTTP/1.1. The client speaks no TLS, so it fetches `http://` URLs only, and an `https://` URL raises `Url`. Each connection carries one request and closes after the answer, so `serve` answers one client at a time ([std.http](../../reference/17-std.md#std.http)).
+An `http.Error` is `Io` for a connection that failed, `Url` for a URL the client can't fetch, or `Message` for a message that isn't HTTP/1.1. A request or a response with a line break in its target or in a header isn't, so writing it raises `Message` and sends nothing. The client speaks no TLS, so it fetches `http://` URLs only, and an `https://` URL raises `Url`. Each connection carries one request and closes after the answer, so `serve` answers one client at a time ([std.http](../../reference/17-std.md#std.http)).
 
 ## Random numbers
 

@@ -1,0 +1,106 @@
+//~ rule: std.http-messages, std.http-client, std.http-server
+//~ stdout:
+//~ | request lines: 10 of 10
+//~ | headers of a request: 9 of 9
+//~ | Request { method: "GET", target: "/", headers: [("X Odd(name)", "a b")], body: "" }
+//~ | headers of a response: 9 of 9
+//~ | Response { status: 200, headers: [("Content-Length", "2")], body: "ok" }
+//~ | Message("request line") true
+//~ | Message("header") true
+//~ | Message("header") true
+
+use std.http
+use std.io
+use std.net
+
+fn accepted(inout listener: net.Listener) -> net.Stream / {io, raise<http.Error>} { try listener.accept() catch e => raise http.Io(e) }
+
+fn opened(port: i64) -> net.Stream / {io, raise<http.Error>} { try net.connect("127.0.0.1", port) catch e => raise http.Io(e) }
+
+// Whether writing `request` raises `Message(part)`.
+fn refuses_request(inout conn: net.Stream, request: http.Request, part: str) -> bool / io {
+  try {
+    http.write_request(inout conn, request)
+    false
+  } catch e because "the test reads the error" => e == http.Message(part)
+}
+
+// Whether writing `response` raises `Message("header")`.
+fn refuses_response(inout conn: net.Stream, response: http.Response) -> bool / io {
+  try {
+    http.write_response(inout conn, response)
+    false
+  } catch e because "the test reads the error" => e == http.Message("header")
+}
+
+// Every method, target or header here would be read as something else, or as no message.
+const LINES: List<(str, str)> = [
+  ("", "/"),
+  ("GET /admin", "/"),
+  ("GET\r", "/"),
+  ("GET\n", "/"),
+  ("GET\0", "/"),
+  ("GET", ""),
+  ("GET", "/a b"),
+  ("GET", "/ HTTP/1.1\r\nX-Admin: yes\r\n\r\nGET /"),
+  ("GET", "/\n"),
+  ("GET", "/\0"),
+]
+
+const HEADERS: List<(str, str)> = [
+  ("", "v"),
+  ("A:B", "v"),
+  (" A", "v"),
+  ("A\t", "v"),
+  ("A\r\nB", "v"),
+  ("A\0", "v"),
+  ("A", "v\r\nX-Admin: yes"),
+  ("A", "v\n"),
+  ("A", "v\0"),
+]
+
+fn main() / {io, raise<http.Error>} {
+  var listener = try net.listen("127.0.0.1", 0) catch e => raise http.Io(e)
+  let port = listener.port()
+  var client = try opened(port)
+  var server = try accepted(inout listener)
+
+  // Nothing of a refused message is sent: the message that is read is the first that isn't.
+  var refused = 0
+  for (method, target) in LINES {
+    if refuses_request(inout client, http.Request.new(method, target).with_header("A:B", "v"), "request line") { refused += 1 }
+  }
+  print("request lines: {refused} of {LINES.len()}")
+  let get = http.Request.new("GET", "/")
+  refused = 0
+  for (name, value) in HEADERS {
+    if refuses_request(inout client, get.with_header("Fine", "v").with_header(name, value), "header") { refused += 1 }
+  }
+  print("headers of a request: {refused} of {HEADERS.len()}")
+  try http.write_request(inout client, get.with_header("X Odd(name)", " a b\t"))
+  print("{try http.read_request(inout server)}")
+
+  let ok = http.Response.new(200, "ok")
+  refused = 0
+  for (name, value) in HEADERS {
+    if refuses_response(inout server, ok.with_header(name, value)) { refused += 1 }
+  }
+  print("headers of a response: {refused} of {HEADERS.len()}")
+  try http.write_response(inout server, ok)
+  print("{try http.read_response(inout client, "GET")}")
+
+  // The client and the server close a connection whose message they refuse, with nothing sent.
+  let got = try "{http.get("http://127.0.0.1:{port}/a b")}" catch e because "the test prints the error" => "{e}"
+  var asked = try accepted(inout listener)
+  print("{got} {asked.read_all().is_empty()}")
+  let posted = try "{http.post("http://127.0.0.1:{port}/", "text/plain\r\nX-Admin: yes", "body")}" catch e because "the test prints the error" => "{e}"
+  var sent = try accepted(inout listener)
+  print("{posted} {sent.read_all().is_empty()}")
+  var asking = try opened(port)
+  try http.write_request(inout asking, get)
+  let served = try {
+    http.serve_one(inout listener, |r| ok.with_header("X-Seen", "{r.target}\r\nX-Admin: yes"))
+    "served"
+  } catch e because "the test prints the error" => "{e}"
+  print("{served} {asking.read_all().is_empty()}")
+}

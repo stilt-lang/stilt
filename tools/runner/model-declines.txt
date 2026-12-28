@@ -54,6 +54,7 @@ conformance/handlers/raise_unless_resumed.lt
 conformance/http/chunk_sizes.lt
 conformance/http/exchange.lt
 conformance/http/raising_handler.lt
+conformance/http/refused_messages.lt
 conformance/http/urls.lt
 conformance/implicit/allocation_free_natives.lt
 conformance/implicit/deep_bounds.lt
