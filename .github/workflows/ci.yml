@@ -47,14 +47,15 @@ jobs:
     name: ${{ matrix.shard.name }} (${{ matrix.os }})
     if: ${{ !github.event.repository.private }}
     runs-on: ${{ matrix.os }}
-    # A run with no cache builds everything, which takes macOS runners some 17 minutes before
-    # the first recipe; it must still finish, since only a finished run on main saves the caches.
-    # The slowest shard, `differential` on macOS, took 35 minutes before it ran the loop programs.
+    # A run with no cache builds everything before the first recipe; it must still finish, since
+    # only a finished run on main saves the caches.
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, ubuntu-24.04, ubuntu-24.04-arm]
+        # Not macOS: a hosted Mac takes hours to come, or never does, and a pull request would wait
+        # for it. `just ci` on a developer's Mac tests macOS, before a release at least (RELEASING.md).
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
         shard:
           - name: unit tests
             recipes: test formatter facts holes alternatives diagnostics diagnostics-tokens

@@ -1150,7 +1150,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "stilt-bench"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "clap",
  "nix",
@@ -1160,7 +1160,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-cli"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "blake3",
  "clap",
@@ -1194,7 +1194,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-codegen-c"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "stilt-mir",
  "stilt-runtime",
@@ -1202,7 +1202,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-codegen-clif"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
@@ -1220,7 +1220,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-db"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "salsa",
  "stilt-diag",
@@ -1230,7 +1230,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-diag"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "rowan",
  "serde_json",
@@ -1238,7 +1238,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-edit"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "blake3",
  "stilt-fmt",
@@ -1247,7 +1247,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-fmt"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "rowan",
  "rustc-hash 2.1.3",
@@ -1256,7 +1256,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-grammar"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "clap",
  "llguidance",
@@ -1265,7 +1265,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-hir"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "rowan",
  "rustc-hash 2.1.3",
@@ -1279,7 +1279,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-ide"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "serde_json",
  "stilt-db",
@@ -1298,7 +1298,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-latency"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "clap",
  "rowan",
@@ -1318,7 +1318,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-lsp"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1326,7 +1326,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-meta"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "rustc-hash 2.1.3",
  "salsa",
@@ -1340,14 +1340,14 @@ dependencies = [
 
 [[package]]
 name = "stilt-meter"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "stilt-mir"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "rustc-hash 2.1.3",
  "salsa",
@@ -1361,7 +1361,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-pkg"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "blake3",
  "miniz_oxide",
@@ -1376,7 +1376,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-playground"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "serde_json",
  "stilt-db",
@@ -1395,7 +1395,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-rc"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "salsa",
  "stilt-db",
@@ -1408,11 +1408,11 @@ dependencies = [
 
 [[package]]
 name = "stilt-registry"
-version = "2027.1.0"
+version = "2027.1.1"
 
 [[package]]
 name = "stilt-runtime"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "libc",
  "nix",
@@ -1420,7 +1420,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-syntax"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "rowan",
  "rustc-hash 2.1.3",
@@ -1429,7 +1429,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-test"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "clap",
  "serde",
@@ -1439,7 +1439,7 @@ dependencies = [
 
 [[package]]
 name = "stilt-types"
-version = "2027.1.0"
+version = "2027.1.1"
 dependencies = [
  "salsa",
  "serde",
