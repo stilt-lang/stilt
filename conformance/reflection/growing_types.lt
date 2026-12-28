@@ -21,7 +21,7 @@ type Packed<..Ts> = | Bare | More((..Packed<List<Ts>>))
 
 type Holder = { name: str, inner: Option<Nested<i64>> }
 
-// Its first payload has no shape, and its declaration grows: it fails before what it holds.
+// Its declaration grows, and its first payload has no shape: the walk meets that one first.
 type Runs<T> = | Run(fn(T) -> T) | Rest(Runs<List<T>>)
 
 // Reflects on the parts of `T`.
@@ -55,5 +55,11 @@ fn main() / io {
   let two = second(
     n,
     || 1, //~ ERROR E0350
+  )
+
+  // `r` holds the function type, inside a type that grows.
+  let three = second(
+    n,
+    r, //~ ERROR E0350
   )
 }

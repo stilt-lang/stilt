@@ -7,6 +7,8 @@
 //~ | {"v":1,"next":{"v":2,"next":null}}
 //~ | {"Marked":["Tag"]}
 //~ | {"Ends":["tail"]}
+//~ | {"Stops":["shown"]}
+//~ | {"Goes":[{"rest":{"Goes":["listed"]}}]}
 //~ | Nested<i64> of 2 variants: Nest(Flat([1]))
 //~ | Twice<str> of 2 variants: Two(One(One(["a"])))
 
@@ -47,6 +49,33 @@ impl<T> json.ToJson for Tail<T> {
   fn to_json(self) -> json.Value { json.Text("tail") }
 }
 
+// The impl of a guard has a bound here, which `i64` meets, so the walk skips `Shown<i64>`.
+type Stopping<T> = | Kept(T) | Stops(Shown<T>)
+
+type Shown<T> = { rest: Stopping<List<T>> }
+
+impl<T: Show> json.ToJson for Shown<T> {
+  fn to_json(self) -> json.Value { json.Text("shown") }
+}
+
+// `i64` doesn't meet this bound and `List<i64>` does, so the walk goes through `Going<i64>` and
+// `Listed<i64>` into `Going<List<i64>>`, and skips `Listed<List<i64>>`.
+trait Listing {
+  fn listing(self) -> str
+}
+
+impl<T> Listing for List<T> {
+  fn listing(self) -> str { "listed" }
+}
+
+type Going<T> = | Held(T) | Goes(Listed<T>)
+
+type Listed<T> = { rest: Going<List<T>> }
+
+impl<T: Listing> json.ToJson for Listed<T> {
+  fn to_json(self) -> json.Value { json.Text("listed") }
+}
+
 // It holds itself inside itself.
 type Twice<T> = | One(T) | Two(Twice<Twice<List<T>>>)
 
@@ -72,6 +101,10 @@ fn main() / io {
   print(json.to_text(g))
   let e: Ending<i64> = Ends(Tail { rest: Here([1]) })
   print(json.to_text(e))
+  let p: Stopping<i64> = Stops(Shown { rest: Kept([1]) })
+  print(json.to_text(p))
+  let l: Going<i64> = Goes(Listed { rest: Goes(Listed { rest: Held([[1]]) }) })
+  print(json.to_text(l))
   print(summary(n))
   let t: Twice<str> = Two(One(One(["a"])))
   print(summary(t))

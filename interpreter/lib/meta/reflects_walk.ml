@@ -1,7 +1,8 @@
 (* meta.types-without-shape: the walk of a type that a function that reflects is given,
    depth first in the order of meta.shapes, each type once, skipping a type with
-   an impl of a guard and what it holds. A type that grows fails there, so the
-   walk ends. *)
+   an impl of a guard and what it holds. A type that grows fails there once it
+   holds [nested] types of its declaration, each in the one before, so the walk
+   ends. *)
 
 module T = Types
 module S = Meta_shapes
@@ -63,6 +64,46 @@ let parts ty (case : S.case) =
             ps)
         variants
 
+(* How many types of a declaration that grows, each held by the one before, end
+   the walk. *)
+let nested = 4
+
+(* A type that the walk went into, and how a message names what holds it in the
+   type before it; the outermost comes first. *)
+type step = { holder : T.ty; by : string }
+
+let bys held = List.map (fun s -> s.by) held
+
+let same_declaration a b =
+  match (T.resolve a, T.resolve b) with
+  | T.Con (a, _), T.Con (b, _) -> a.home = b.home && a.name = b.name
+  | _ -> false
+
+(* Whether [ty] grows and is the last of [nested] types of its declaration that
+   hold one another. *)
+let last env ~shut holders ty =
+  List.length (List.filter (same_declaration ty) holders) + 1 >= nested
+  && Prop_growth.grows env ~shut ty
+
+(* The failure of the outermost type of [ty]'s declaration, when [ty] is the
+   [last] of them. *)
+let endless sc (need : need) held ty =
+  let same (s : step) = same_declaration ty s.holder in
+  if
+    last sc.env
+      ~shut:(fun t -> guard sc need t <> None)
+      (List.map (fun s -> s.holder) held)
+      ty
+  then
+    let rec split before = function
+      | s :: _ when same s ->
+          Some { missing = s.holder; grows = true; held = List.rev before }
+      | (s : step) :: rest -> split (s.by :: before) rest
+      | [] -> None
+    in
+    split [] held
+  else None
+
 (* The first type that fails [need], walking [ty]. [param] is told of each
    type parameter of the body met, which the body then reflects on. *)
 let rec walk sc ~param (need : need) seen held ty =
@@ -80,27 +121,29 @@ let rec walk sc ~param (need : need) seen held ty =
       | Param p -> (
           match origin sc p with
           | Some o -> part_of sc ~param need seen held o
-          | None -> Some { missing = ty; grows = false; held })
+          | None -> Some { missing = ty; grows = false; held = bys held })
       (* A type left unknown, by an earlier error or one that nothing
          solved, which E0312 reports, fails nothing here, since only root
          causes are reported (errors.root-causes). *)
       | Var _ | Error -> None
       | _ -> (
           match S.case_of sc.env ty with
-          | None -> Some { missing = ty; grows = false; held }
+          | None -> Some { missing = ty; grows = false; held = bys held }
           | Some _
             when (not need.parts) || List.exists (Env_signatures.equal ty) !seen
             ->
               None
-          | Some _
-            when Prop_growth.grows sc.env ty ~shut:(fun t ->
-                     guard sc need t <> None) ->
-              Some { missing = ty; grows = true; held }
-          | Some case ->
-              seen := ty :: !seen;
-              List.find_map
-                (fun (p, by) -> walk sc ~param need seen (held @ [ by ]) p)
-                (parts ty case)))
+          | Some case -> (
+              match endless sc need held ty with
+              | Some failure -> Some failure
+              | None ->
+                  seen := ty :: !seen;
+                  walk_parts sc ~param need seen held ty case)))
+
+and walk_parts sc ~param need seen held ty case =
+  List.find_map
+    (fun (p, by) -> walk sc ~param need seen (held @ [ { holder = ty; by } ]) p)
+    (parts ty case)
 
 (* A fresh type of the shape of [ty]. The body reflects on the parts of a type
    parameter whose shape it is of; of any other type, which is known here, each
@@ -109,22 +152,19 @@ and part_of sc ~param (need : need) seen held ty =
   match (T.resolve ty, S.case_of sc.env ty) with
   | Param _, _ | _, None ->
       walk sc ~param { need with parts = true } seen held ty
-  | _, Some case ->
-      List.find_map
-        (fun (p, by) -> walk sc ~param need seen (held @ [ by ]) p)
-        (parts ty case)
+  | _, Some case -> walk_parts sc ~param need seen held ty case
 
 let first sc ~param need ty = walk sc ~param need (ref []) [] ty
 
-(* Whether a value of type [ty] holds a value of type [missing], without looking
-   into a type that grows. *)
+(* Whether a value of type [ty] holds a value of type [missing], looking as far
+   into a type that grows as the walk goes. *)
 let holds env ty missing =
   let seen = ref [] in
-  let rec go ty =
+  let rec go holders ty =
     let ty = T.resolve ty in
     Env_signatures.equal ty missing
     || (not (List.exists (Env_signatures.equal ty) !seen))
-       && (not (Prop_growth.grows env ~shut:(fun _ -> false) ty))
+       && (not (last env ~shut:(fun _ -> false) holders ty))
        &&
        (seen := ty :: !seen;
         let args =
@@ -137,9 +177,9 @@ let holds env ty missing =
         let inside =
           match S.case_of env ty with Some case -> S.parts case | None -> []
         in
-        List.exists go (args @ inside))
+        List.exists (go (ty :: holders)) (args @ inside))
   in
-  go ty
+  go [] ty
 
 (* The chain without a function named twice in a row, as recursion gives. *)
 let rec squeeze = function

@@ -2,7 +2,8 @@
 //! instantiated, the type given for it must have a shape, unless it has an impl of one of the
 //! function's guards, and when the function reflects on its parts, so must each type its fields,
 //! elements and payloads hold, at any depth, walked depth first in the order of meta.shapes, each
-//! type once. A type that grows fails there, so the walk ends.
+//! type once. A type that grows fails there once it holds [`NESTED`] types of its declaration, each
+//! in the one before, so the walk ends.
 
 use std::collections::HashMap;
 
@@ -94,21 +95,41 @@ impl<'a> Growing<'a> {
             .or_insert_with(|| grows(decls, &|t| guarded(decls, guards, t), item))
     }
 
-    /// Whether a type holds another, as itself or in its shape's parts, at any depth, without
-    /// looking into a type that grows.
-    fn holds(&mut self, t: &Ty, inner: &Ty, seen: &mut Vec<Ty>) -> bool {
+    /// The place among `holders` of the outermost type of `t`'s declaration, when `t` grows and is
+    /// the last of [`NESTED`] types of it that hold one another.
+    fn endless<'t>(&mut self, t: &Ty, holders: impl Iterator<Item = &'t Ty>) -> Option<usize> {
+        let Ty::Con(item, _) = t else {
+            return None;
+        };
+        let mut same = holders
+            .enumerate()
+            .filter(|(_, h)| matches!(h, Ty::Con(i, _) if i == item))
+            .map(|(place, _)| place);
+        let first = same.next()?;
+        (same.count() + 2 >= NESTED && self.has(t)).then_some(first)
+    }
+
+    /// Whether a type holds another, as itself or in its shape's parts, at any depth, looking as
+    /// far into a type that grows as the walk goes. `holders` are the types that hold it.
+    fn holds(&mut self, t: &Ty, inner: &Ty, holders: &mut Vec<Ty>, seen: &mut Vec<Ty>) -> bool {
         if t == inner {
             return true;
         }
-        if seen.contains(t) || self.has(t) {
+        if seen.contains(t) || self.endless(t, holders.iter()).is_some() {
             return false;
         }
         seen.push(t.clone());
-        parts(self.decls, t)
+        holders.push(t.clone());
+        let found = parts(self.decls, t)
             .iter()
-            .any(|(part, _)| self.holds(part, inner, seen))
+            .any(|(part, _)| self.holds(part, inner, holders, seen));
+        holders.pop();
+        found
     }
 }
+
+/// How many types of a declaration that grows, each held by the one before, end the walk.
+const NESTED: usize = 4;
 
 /// The walk of the types given for a type parameter that a function reflects on.
 struct Walk<'a> {
@@ -137,11 +158,18 @@ impl Walk<'_> {
         if shaped && top && !self.with.parts {
             return None;
         }
-        if !shaped || self.growing.has(t) {
+        if !shaped {
             return Some(Failure {
                 ty: t.clone(),
-                grows: shaped,
+                grows: false,
                 holders: holders.clone(),
+            });
+        }
+        if let Some(outer) = self.growing.endless(t, holders.iter().map(|(h, _)| h)) {
+            return Some(Failure {
+                ty: holders[outer].0.clone(),
+                grows: true,
+                holders: holders[..outer].to_vec(),
             });
         }
         for (part, held) in parts(self.decls, t) {
@@ -269,7 +297,7 @@ fn use_error(
         let at = u
             .args
             .iter()
-            .find(|(_, t)| growing.holds(t, &failure.ty, &mut Vec::new()))
+            .find(|(_, t)| growing.holds(t, &failure.ty, &mut Vec::new(), &mut Vec::new()))
             .map_or(u.at, |(at, _)| *at);
         let message = failed(names, (cg, with), &failure);
         return Some(Diagnostic::new(codes::E0350, at, message));

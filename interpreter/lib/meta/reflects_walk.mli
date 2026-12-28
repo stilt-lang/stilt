@@ -33,7 +33,8 @@ val first :
 
 val holds : Env.t -> Types.ty -> Types.ty -> bool
 (** [holds env ty missing] tells whether a value of type [ty] holds one of type
-    [missing], at any depth, without looking into a type that grows. *)
+    [missing], at any depth, looking as far into a type that grows as the walk
+    of [first] goes. *)
 
 val message : failure -> need -> string
 (** E0350's message: the type, the types that hold it, and the chain. *)
