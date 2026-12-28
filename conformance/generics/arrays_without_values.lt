@@ -1,0 +1,69 @@
+//~ tier: meta
+//~ rule: patterns.types-without-values, patterns.unreachable-arms, generics.array-exhaustiveness, generics.array-sizes
+//~ stdout:
+//~ | 0 0 0 0
+//~ | 1 2
+
+use std.array
+
+// An array holds as many elements as its size, so one of a type without values has none, unless
+// its size is 0.
+type Buffer<T, n: i64> = { items: array.Array<T, n> }
+
+type Grid<k: i64> = { cells: array.Array<i64, k> }
+
+fn three(o: Option<array.Array<Never, 3>>) -> i64 {
+  match o {
+    None => 0
+  }
+}
+
+fn arm_for_none(o: Option<array.Array<Never, 3>>) -> i64 {
+  match o {
+    None => 0
+    Some(_) => 1 //~ WARN W0301
+  }
+}
+
+fn nested(o: Option<array.Array<array.Array<Never, 2>, 1>>) -> i64 {
+  match o {
+    None => 0
+  }
+}
+
+// The size may come from a type's value argument.
+fn buffer(o: Option<Buffer<Never, 2>>) -> i64 {
+  match o {
+    None => 0
+  }
+}
+
+fn negative(g: Grid<-1>) -> i64 { match g.cells {} }
+
+fn no_grid(o: Option<Grid<-1>>) -> i64 {
+  match o {
+    None => 0
+  }
+}
+
+// The one array of size 0 needs no element.
+fn empty(o: Option<Buffer<Never, 0>>) -> i64 {
+  match o {
+    None => 0
+    Some(_) => 1
+  }
+}
+
+// The size of `v` may be 0.
+fn sized<n: i64>(o: Option<array.Array<Never, n>>) -> i64 {
+  match o {
+    None => 0
+    Some(_) => 2
+  }
+}
+
+fn main() / io {
+  print("{three(None)} {arm_for_none(None)} {nested(None)} {buffer(None) + no_grid(None)}")
+  let none: array.Array<Never, 0> = []
+  print("{empty(Some(Buffer { items: none }))} {sized(Some(none))}")
+}

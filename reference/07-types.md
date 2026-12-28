@@ -440,7 +440,7 @@ Tests: [generics/array_fill_negative.lt](../conformance/generics/array_fill_nega
 <a id="generics.array-sizes"></a>
 An array's size is an `i64`. A negative integer literal or a constant below zero given as the size of `Array` is E0347 at the argument, so `Array<i64, -1>` is an error where it is written. A negative size can also reach `Array` through a value parameter, from an argument written for another type, as `Grid<-1>` does for `type Grid<k: i64> = { cells: Array<i64, k> }`. Such a size makes a type that no value has: no literal has its length, `from_list` gives `None`, and `fill` panics.
 
-Tests: [generics/array_errors.lt](../conformance/generics/array_errors.lt), [generics/array_fill_negative.lt](../conformance/generics/array_fill_negative.lt).
+Tests: [generics/array_errors.lt](../conformance/generics/array_errors.lt), [generics/array_fill_negative.lt](../conformance/generics/array_fill_negative.lt), [generics/arrays_without_values.lt](../conformance/generics/arrays_without_values.lt).
 
 <a id="generics.array-literals"></a>
 A list literal whose expected type is `Array<T, n>` makes an array. Its elements, written in order, must each have type `T`, and there must be exactly `n` of them, or the literal is E0311, which names both lengths. A spread among its elements ([variadics.spread-expressions](#variadics.spread-expressions)) is E0311. In the body of `f<n: i64>`, `[1, 2]` is no `Array<i64, n>` ([generics.equal-types](#generics.equal-types)). The right operand of an operator whose operands have one type is expected to have the left operand's type. So `v == [1, 2, 3]` compares two arrays. In `[1, 2, 3] == v`, the literal, which nothing expects to be an array, is a `List`, and `v` is E0311. Where no `Array` type is expected, a list literal is a `List`.
@@ -465,7 +465,7 @@ Tests: [generics/array_errors.lt](../conformance/generics/array_errors.lt), [gen
 <a id="generics.array-exhaustiveness"></a>
 For exhaustiveness and unreachable arms ([patterns.algorithm](09-patterns.md#patterns.algorithm)), an array of size `k` is matched as a tuple of `k` elements. `[p₁, …, pⱼ, ..]` is matched as that tuple with `_` after its `j` patterns. So a list pattern on an array is irrefutable when its elements are ([patterns.irrefutable-positions](09-patterns.md#patterns.irrefutable-positions)). `let [x, y, z] = v` needs no `else`, and `let [x, y, z] = v else e` means `let [x, y, z] = (v else e)`, as for every irrefutable pattern ([patterns.let-else](09-patterns.md#patterns.let-else)).
 
-Tests: [generics/array_errors.lt](../conformance/generics/array_errors.lt), [generics/array_patterns.lt](../conformance/generics/array_patterns.lt).
+Tests: [generics/array_errors.lt](../conformance/generics/array_errors.lt), [generics/array_patterns.lt](../conformance/generics/array_patterns.lt), [generics/arrays_without_values.lt](../conformance/generics/arrays_without_values.lt).
 
 <a id="generics.array-traits"></a>
 An array has the structural impls of [traits.structural-impls](11-traits.md#traits.structural-impls) when its element type has them, as a list does:

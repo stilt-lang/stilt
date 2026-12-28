@@ -1,4 +1,5 @@
 open Tast
+open Inhabited
 module T = Types
 
 (* The constructors of patterns.algorithm. Lists have one constructor per length, and
@@ -25,16 +26,6 @@ let wilds n = List.init n (fun _ -> Wild)
 (* A type with an error, or one that inference left open because it met an
    error: only such variables are left in a body without errors. *)
 let is_error ty = match T.resolve ty with Error | Var _ -> true | _ -> false
-
-let is_prelude ty name =
-  match T.resolve ty with
-  | Con (item, _) -> item = T.prelude_item name
-  | _ -> false
-
-let subst (info : Env.type_info) args t =
-  if List.length info.params = List.length args then
-    T.subst (List.combine info.params args) [] t
-  else T.Error
 
 let record_fields env item =
   match Env.type_info env item with
@@ -69,57 +60,6 @@ let field_types env ty ctor =
 
 let arity env ty ctor = List.length (field_types env ty ctor)
 
-(* The rule, as patterns.types-without-values states it: the types that have values are the
-   smallest set such that a type has values when one of its constructors has
-   fields whose types all have values. Whether a declared type has values
-   depends only on which of its arguments have values, so the set is built
-   over pairs of a type constructor and that choice, which are finitely
-   many: each pair met is tried with its arguments standing for [()] or
-   [Never], until no try adds a pair. *)
-let inhabited env ty =
-  let met = Hashtbl.create 16 and shown = Hashtbl.create 16 in
-  let rec has_values ty =
-    match T.resolve ty with
-    | _ when is_prelude ty "Never" -> false
-    | Tuple ts -> List.for_all has_values ts
-    | Record fields -> List.for_all (fun (_, t) -> has_values t) fields
-    | Con (item, args) -> (
-        match Env.type_info env item with
-        | Some { def = Variants _ | Record _; _ } ->
-            let pair = (item, List.map has_values args) in
-            Hashtbl.replace met pair ();
-            Hashtbl.mem shown pair
-        | Some { def = Builtin; _ } | None -> true)
-    | Param _ | App _ | Spread _ | Fn _ | Forall _ | Handler _ | Var _ | Value _
-    | Error ->
-        true
-  in
-  let builds item args =
-    let all info = List.for_all (fun t -> has_values (subst info args t)) in
-    match Env.type_info env item with
-    | Some ({ def = Variants vs; _ } as info) ->
-        List.exists (fun (_, payload) -> all info payload) vs
-    | Some ({ def = Record fields; _ } as info) ->
-        all info (List.map snd fields)
-    | Some { def = Builtin; _ } | None -> true
-  in
-  let rec settle () =
-    let size = (Hashtbl.length met, Hashtbl.length shown) in
-    let answer = has_values ty in
-    Hashtbl.fold (fun pair () pairs -> pair :: pairs) met []
-    |> List.iter (fun (item, has) ->
-        let args = List.map (fun b -> if b then T.unit else T.never) has in
-        if builds item args then Hashtbl.replace shown (item, has) ());
-    if (Hashtbl.length met, Hashtbl.length shown) = size then answer
-    else settle ()
-  in
-  settle ()
-
-(* generics.array-exhaustiveness: the size of an array whose size is known. *)
-let array_size ty =
-  Option.bind (Check_arrays.parts ty) (fun (_, size) ->
-      Check_arrays.known_size size)
-
 (* The constructors that build the values of a type, when they are finitely
    many, in declaration order. Lists are split by length separately, and an
    array is a tuple of its size. *)
@@ -132,7 +72,9 @@ let all_ctors env ty =
   match T.resolve ty with
   | Tuple ts -> Some (live [ Tuple (List.length ts) ])
   | t when Option.is_some (array_size t) ->
-      Some (live [ Tuple (Option.get (array_size t)) ])
+      (* No value has a negative size (generics.array-sizes). *)
+      let size = Option.get (array_size t) in
+      Some (if size < 0 then [] else live [ Tuple size ])
   | _ when is_prelude ty "bool" -> Some [ Bool false; Bool true ]
   | _ when is_prelude ty "Never" -> Some []
   | Con (item, _) -> (

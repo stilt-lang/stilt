@@ -179,7 +179,7 @@ pub(super) fn all_ctors(cx: Types<'_>, ty: &Ty) -> Option<Vec<Ctor>> {
         },
         Ty::Param(_) => cx
             .record_ctor(ty)
-            .map(|(item, fields)| vec![Ctor::Record(item, fields)]),
+            .map(|(item, fields)| live(vec![Ctor::Record(item, fields)])),
         Ty::Handler(_)
         | Ty::SelfTy
         | Ty::App(..)
@@ -191,24 +191,22 @@ pub(super) fn all_ctors(cx: Types<'_>, ty: &Ty) -> Option<Vec<Ctor>> {
     }
 }
 
-/// A declared type constructor, with which of its arguments have values.
-type Pair = (Item, Vec<bool>);
-
-/// The pairs that [`inhabited`] has met, and those it has shown to have values.
+/// The types that [`inhabited`] has met, and those it has shown to have values: a declared type
+/// with arguments that stand for its own ([`Inhabited::standing`]), or a type parameter.
 struct Inhabited<'a> {
     cx: Types<'a>,
-    met: HashSet<Pair>,
-    shown: HashSet<Pair>,
+    met: HashSet<Ty>,
+    shown: HashSet<Ty>,
 }
 
 /// patterns.algorithm, as patterns.types-without-values states it: the types that have values are
 /// the smallest set such that a type has values when one of its constructors has fields whose types
-/// all have values. Whether a declared type has values depends only on which of its arguments have
-/// values, so the set is built over pairs of a type constructor and that choice, which are finitely
-/// many: each pair met is tried with its arguments standing for `()` or `Never`, until no try adds
-/// a pair. The order in which a round tries the pairs changes only the rounds it takes: a pair is
-/// shown only when it has values, and the last round leaves unshown only pairs that need one
-/// another to have values.
+/// all have values. Whether a declared type has values depends only on its value arguments and on
+/// which of its other arguments have values, so the set is built over a type constructor and that
+/// choice, which are finitely many: each type met is tried with `()` or `Never` for an argument,
+/// until no try adds a type. The order in which a round tries them changes only the rounds it
+/// takes: a type is shown only when it has values, and the last round leaves unshown only types
+/// that need one another to have values.
 fn inhabited(cx: Types<'_>, ty: &Ty) -> bool {
     let mut state = Inhabited {
         cx,
@@ -218,14 +216,10 @@ fn inhabited(cx: Types<'_>, ty: &Ty) -> bool {
     loop {
         let size = (state.met.len(), state.shown.len());
         let answer = state.has_values(ty);
-        let pairs: Vec<Pair> = state.met.iter().cloned().collect();
-        for (item, has) in pairs {
-            let args: Vec<Ty> = has
-                .iter()
-                .map(|&b| if b { Ty::unit() } else { Ty::never() })
-                .collect();
-            if state.builds(&item, &args) {
-                state.shown.insert((item, has));
+        let met: Vec<Ty> = state.met.iter().cloned().collect();
+        for t in met {
+            if state.builds(&t) {
+                state.shown.insert(t);
             }
         }
         if (state.met.len(), state.shown.len()) == size {
@@ -235,25 +229,26 @@ fn inhabited(cx: Types<'_>, ty: &Ty) -> bool {
 }
 
 impl Inhabited<'_> {
-    /// Whether a type has values, as far as the pairs shown so far tell, meeting every pair it
+    /// Whether a type has values, as far as the types shown so far tell, meeting every type it
     /// reads.
     fn has_values(&mut self, ty: &Ty) -> bool {
-        let decls = self.cx.decls;
         match ty {
             _ if ty.is_prelude("Never") => false,
             Ty::Tuple(ts) => ts.iter().all(|t| self.has_values(t)),
-            Ty::Con(item, args) => match decls.type_info(item).map(|info| &info.def) {
+            Ty::Con(..) if let Some((elem, size)) = ty.arrayed() => match size {
+                Ty::Value(hir::Value::Int(k)) if *k <= 0 => *k == 0,
+                Ty::Value(_) => self.has_values(elem),
+                // A size that isn't known here may be 0.
+                _ => true,
+            },
+            Ty::Con(item, args) => match self.cx.decls.type_info(item).map(|info| &info.def) {
                 Some(TypeDefInfo::Variants(_) | TypeDefInfo::Record(_)) => {
-                    let pair = (
-                        item.clone(),
-                        args.iter().map(|t| self.has_values(t)).collect(),
-                    );
-                    let shown = self.shown.contains(&pair);
-                    self.met.insert(pair);
-                    shown
+                    let args = args.iter().map(|t| self.standing(t)).collect();
+                    self.meet(Ty::Con(item.clone(), args))
                 }
                 Some(TypeDefInfo::Builtin) | None => true,
             },
+            Ty::Param(_) if self.cx.record_ctor(ty).is_some() => self.meet(ty.clone()),
             Ty::Param(_)
             | Ty::Handler(_)
             | Ty::SelfTy
@@ -266,9 +261,29 @@ impl Inhabited<'_> {
         }
     }
 
-    /// Whether one of the constructors of `item`, applied to `args`, has fields whose types all
-    /// have values.
-    fn builds(&mut self, item: &Item, args: &[Ty]) -> bool {
+    /// Meets a type, and tells whether it is shown to have values so far.
+    fn meet(&mut self, ty: Ty) -> bool {
+        let shown = self.shown.contains(&ty);
+        self.met.insert(ty);
+        shown
+    }
+
+    /// What stands for an argument of a declared type: a value itself, which an array's size may
+    /// be, and `()` or `Never` for a type, by whether it has values.
+    fn standing(&mut self, arg: &Ty) -> Ty {
+        match arg {
+            Ty::Value(_) => arg.clone(),
+            _ if self.has_values(arg) => Ty::unit(),
+            _ => Ty::never(),
+        }
+    }
+
+    /// Whether one of the constructors of a type met has fields whose types all have values.
+    fn builds(&mut self, ty: &Ty) -> bool {
+        let Ty::Con(item, args) = ty else {
+            let fields = self.cx.bound_fields(ty);
+            return fields.iter().all(|(_, t)| self.has_values(t));
+        };
         let decls = self.cx.decls;
         let Some(info) = decls.type_info(item) else {
             return true;
