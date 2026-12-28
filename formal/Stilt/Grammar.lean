@@ -12,6 +12,7 @@ import Stilt.Grammar.Readings
 import Stilt.Grammar.RoundTrip
 import Stilt.Grammar.Unambiguous
 import Stilt.Grammar.Ways
+import Stilt.Grammar.Written
 
 /-!
 # Syntax
