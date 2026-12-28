@@ -15,19 +15,6 @@ namespace Counts
 
 namespace Translate
 
-theorem mapM_get {α β : Type} {f : α → Option β} : ∀ {l : List α} {l' : List β},
-    l.mapM f = some l' → ∀ (k : Nat) a, l[k]? = some a → ∃ b, f a = some b ∧ l'[k]? = some b
-  | [], _, _, _, _, h => by simp at h
-  | x :: l, l', hm, k, a, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff] at hm
-    obtain ⟨b, hb, bs, hbs, he⟩ := hm
-    cases he
-    cases k with
-    | zero => cases h; exact ⟨b, hb, rfl⟩
-    | succ k =>
-      obtain ⟨b', h₁, h₂⟩ := mapM_get hbs k a (by simpa using h)
-      exact ⟨b', h₁, by simpa using h₂⟩
-
 variable {p : Program} {P : Prog} {fuel : Nat} {input : String} {v : Value} {k : PanicKind}
   {ρ : List (Name × Value)} {w : Stilt.World}
 
@@ -37,18 +24,19 @@ def mainSite : Site := ⟨0, [], [], []⟩
 /-- The code of `main` does what `main` does, from the program's start. -/
 theorem main_post (hc : compile p = some P) (input : String) (inp : List Int64) (fuel : Nat) :
     ∃ m : List Instr, instr? P 0 m.length = some (.ret [0]) ∧
-      Post P mainSite [] none [] 0 m.length [] (InReg 0) (mainSite.at 0 [] ⟨[], inp⟩)
+      Post P p.decls mainSite ⟨[], .unit⟩ none [] 0 m.length [] (InReg p.decls .unit 0)
+        (mainSite.at 0 [] ⟨[], inp⟩)
         (eval p.decls Copy.memory fuel p.main ([], .start input)) := by
   simp only [compile, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hc
   obtain ⟨m, hm, fs, hfs, rfl⟩ := hc
   have ht : Table ((m ++ [.ret [0]]) :: fs) p.decls := fun k d hd => by
-    obtain ⟨c, h₁, h₂⟩ := mapM_get hfs k d hd
+    obtain ⟨c, h₁, h₂⟩ := (mapM_get hfs).2 k d hd
     exact ⟨c, h₁, by simpa using h₂⟩
   have hat : CodeAt ((m ++ [.ret [0]]) :: fs) mainSite.fn 0 (m ++ [.ret [0]]) := fun i j hj => by
     show (some (m ++ [Instr.ret [0]]) >>= (·[0 + i]?)) = _
     rw [Nat.zero_add]; exact hj
-  have hp := sim ht fuel mainSite [] none p.main [] 0 0 m [] (.start input) [] ⟨[], inp⟩ hm
-    hat.left .nil ⟨List.nodup_nil, by simp, by simp⟩ rfl
+  have hp := sim ht fuel mainSite ⟨[], .unit⟩ none p.main .unit [] 0 0 m [] (.start input) []
+    ⟨[], inp⟩ hm hat.left .nil ⟨List.nodup_nil, by simp, by simp⟩ rfl
   have hl := hat.right.head
   rw [Nat.zero_add] at hp hl
   exact ⟨m, hl, hp⟩

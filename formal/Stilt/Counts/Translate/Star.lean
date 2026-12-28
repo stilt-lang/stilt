@@ -1,4 +1,4 @@
-import Stilt.Counts.Translate.Rep
+import Stilt.Counts.Translate.Parts
 
 /-!
 # Running a piece of code
@@ -285,28 +285,29 @@ where the jump goes, and with a `return`, at an instruction that returns the val
 parameters. With a panic, it comes to an instruction that panics alike, when the variables had
 their values in some registers. No code of the fragment raises or performs, and of a run without
 fuel, or stuck, nothing is said. -/
-def Post (P : Prog) (K : Site) (outs : List Nat) (l : Option (Nat × Nat)) (Γ : Slots) (r fin : Nat)
-    (R : List Val) {α : Type} (V : α → List Val → Prop) (S : State (List Val) Val) :
+def Post (P : Prog) (D : Decls) (K : Site) (F : Fn) (l : Option (Nat × Nat)) (Γ : Slots)
+    (r fin : Nat) (R : List Val) {α : Type} (V : α → List Val → Prop) (S : State (List Val) Val) :
     Outcome Copy.State α → Prop
-  | .done v (ρ, w) => ∃ R' wd', Star P S (K.at fin R' wd') ∧ V v R' ∧ Env R' ρ Γ ∧
+  | .done v (ρ, w) => ∃ R' wd', Star P S (K.at fin R' wd') ∧ V v R' ∧ Env D R' ρ Γ ∧
       Keeps Γ r R R' ∧ w.out = text wd'.out
-  | .jumped .brk (ρ, w) => ∃ q R' wd', l = some q ∧ Star P S (K.at q.1 R' wd') ∧ Env R' ρ Γ ∧
+  | .jumped .brk (ρ, w) => ∃ q R' wd', l = some q ∧ Star P S (K.at q.1 R' wd') ∧ Env D R' ρ Γ ∧
       Keeps Γ r R R' ∧ w.out = text wd'.out
-  | .jumped .cont (ρ, w) => ∃ q R' wd', l = some q ∧ Star P S (K.at q.2 R' wd') ∧ Env R' ρ Γ ∧
+  | .jumped .cont (ρ, w) => ∃ q R' wd', l = some q ∧ Star P S (K.at q.2 R' wd') ∧ Env D R' ρ Γ ∧
       Keeps Γ r R R' ∧ w.out = text wd'.out
   | .jumped (.ret v) (ρ, w) => ∃ pc q R' wd', Star P S (K.at pc R' wd') ∧
-      instr? P K.fn pc = some (.ret (q :: outs)) ∧ q ∉ outs ∧ Rep v (look R' q) ∧ Env R' ρ Γ ∧
-      w.out = text wd'.out
-  | .panicked k (ρ, w) => ∃ R' wd', Panics P S k wd' ∧ Env R' ρ Γ ∧ w.out = text wd'.out
+      instr? P K.fn pc = some (.ret (q :: F.outs)) ∧ q ∉ F.outs ∧ Rep D F.ret v (look R' q) ∧
+      Env D R' ρ Γ ∧ w.out = text wd'.out
+  | .panicked k (ρ, w) => ∃ R' wd', Panics P S k wd' ∧ Env D R' ρ Γ ∧ w.out = text wd'.out
   | .raised .. | .ended .raisedAfterResume _ | .performed .. => False
   | .outOfFuel | .stuck => True
 
-variable {outs : List Nat} {l : Option (Nat × Nat)} {Γ : Slots} {r' mid fin : Nat} {R' : List Val}
-  {α β : Type} {V : α → List Val → Prop} {W : β → List Val → Prop} {S S' : State (List Val) Val}
+variable {D : Decls} {F : Fn} {l : Option (Nat × Nat)} {Γ : Slots} {r' mid fin : Nat}
+  {R' : List Val} {α β : Type} {V : α → List Val → Prop} {W : β → List Val → Prop}
+  {S S' : State (List Val) Val}
 
 /-- Code that starts later does what it does from there on. -/
-theorem Post.from {o : Outcome Copy.State α} (h : Post P K outs l Γ r' fin R' V S' o)
-    (hs : Star P S S') (hk : Keeps Γ r R R') (hr : r ≤ r') : Post P K outs l Γ r fin R V S o := by
+theorem Post.from {o : Outcome Copy.State α} (h : Post P D K F l Γ r' fin R' V S' o)
+    (hs : Star P S S') (hk : Keeps Γ r R R') (hr : r ≤ r') : Post P D K F l Γ r fin R V S o := by
   match o, h with
   | .done v (ρ, w), ⟨R₁, wd₁, s, hv, e, k, hw⟩ =>
     exact ⟨R₁, wd₁, hs.trans s, hv, e, hk.trans k hr, hw⟩
@@ -322,10 +323,10 @@ theorem Post.from {o : Outcome Copy.State α} (h : Post P K outs l Γ r' fin R' 
 
 /-- **Code after code**: what follows starts where the first ends. -/
 theorem Post.bind {m : Outcome Copy.State α} {g : α → Copy.State → Outcome Copy.State β}
-    (h : Post P K outs l Γ r mid R V S m) (hr : r ≤ r')
-    (hg : ∀ a ρ w R₁ wd₁, V a R₁ → Env R₁ ρ Γ → Keeps Γ r R R₁ → w.out = text wd₁.out →
-      Post P K outs l Γ r' fin R₁ W (K.at mid R₁ wd₁) (g a (ρ, w))) :
-    Post P K outs l Γ r fin R W S (m.bind g) := by
+    (h : Post P D K F l Γ r mid R V S m) (hr : r ≤ r')
+    (hg : ∀ a ρ w R₁ wd₁, V a R₁ → Env D R₁ ρ Γ → Keeps Γ r R R₁ → w.out = text wd₁.out →
+      Post P D K F l Γ r' fin R₁ W (K.at mid R₁ wd₁) (g a (ρ, w))) :
+    Post P D K F l Γ r fin R W S (m.bind g) := by
   match m, h with
   | .done v (ρ, w), ⟨R₁, wd₁, s, hv, e, k, hw⟩ =>
     exact (hg v ρ w R₁ wd₁ hv e k hw).from s k hr

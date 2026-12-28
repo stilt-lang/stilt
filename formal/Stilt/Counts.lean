@@ -2,7 +2,7 @@ import Stilt.Counts.Examples
 import Stilt.Counts.Headers.Examples
 import Stilt.Counts.Leaks
 import Stilt.Counts.OwnedExamples
-import Stilt.Counts.Translate.Examples
+import Stilt.Counts.Translate.PartsExamples
 import Stilt.Counts.Walk
 
 /-!
@@ -30,8 +30,9 @@ values gives.
   it prints, over the heap, what the evaluator with copies says, whether it ends with a value or
   with a panic, which is then of the same kind.
 
-**Only a part of the calculus is translated.** `Translate/Code.lean` lists what `compile` refuses,
-such as closures, handlers, records and `match`. For a program that doesn't end, nothing is proved.
+**Only a part of the calculus is translated.** `compile` (`Translate/Code.lean`) checks the types of
+what it translates, and lists what it refuses, such as closures, handlers, strings and `for`. For a
+program that doesn't end, nothing is proved.
 The examples of `Shared`, cycles and headers are programs written by hand for the machine. The
 translation is the model's own: neither implementation's compiler is proved here.
 

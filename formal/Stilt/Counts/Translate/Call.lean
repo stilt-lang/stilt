@@ -16,11 +16,11 @@ open Builds (look put)
 
 /-- What the code of every expression does, with the fuel `n`. -/
 def Sim (P : Prog) (D : Decls) (n : Nat) : Prop :=
-  ∀ (K : Site) (outs : List Nat) (l : Option (Nat × Nat)) (e : Expr) (Γ : Slots) (r pc : Nat)
+  ∀ (K : Site) (F : Fn) (l : Option (Nat × Nat)) (e : Expr) (τ : Ty) (Γ : Slots) (r pc : Nat)
     (code : List Instr) (ρ : List (Name × Value)) (w : Stilt.World) (R : List Val) (wd : World),
-    comp D outs e Γ r l pc = some code → CodeAt P K.fn pc code → Env R ρ Γ → Below outs Γ r →
+    comp D F e τ Γ r l pc = some code → CodeAt P K.fn pc code → Env D R ρ Γ → Below F.outs Γ r →
       w.out = text wd.out →
-        Post P K outs l Γ r (pc + code.length) R (InReg r) (K.at pc R wd)
+        Post P D K F l Γ r (pc + code.length) R (InReg D τ r) (K.at pc R wd)
           (eval D Copy.memory n e (ρ, w))
 
 /-- The program holds the code of each function of the declarations, after `main`'s. -/
@@ -39,37 +39,31 @@ theorem find?_findIdx? {α : Type} {p : α → Bool} : ∀ {l : List α} {k : Na
       obtain ⟨k, hk, rfl⟩ := h
       simp [ha, find?_findIdx? hk]
 
-variable {P : Prog} {D : Decls} {K : Site} {outs : List Nat} {l : Option (Nat × Nat)} {Γ : Slots}
+variable {P : Prog} {D : Decls} {K : Site} {F : Fn} {l : Option (Nat × Nat)} {Γ : Slots}
   {r pc n fin : Nat} {R A : List Val} {wd : World} {ρ : List (Name × Value)} {w : Stilt.World}
   {ps : List Passed} {xs ios : List Nat} {α : Type} {V : α → List Val → Prop}
   {S : State (List Val) Val} {s : Copy.State}
 
 /-- The function that a name calls. -/
-theorem fnAt_inv {f : Name} {g : Nat} (h : fnAt D f = some g) : ∃ k d, g = k + 1 ∧
-    D.fns[k]? = some d ∧ D.fn? f = some d ∧ d.typeParams = [] ∧ d.rowParams = [] := by
-  unfold fnAt at h
-  split at h
-  · rename_i k hk
-    split at h
-    · rename_i d hd
-      split at h
-      · rename_i hp
-        cases h
-        simp only [Bool.and_eq_true, List.isEmpty_iff] at hp
-        exact ⟨k, d, rfl, hd, (find?_findIdx? hk).trans hd, hp.1, hp.2⟩
-      · cases h
-    · cases h
-  · cases h
+theorem fnAt_inv {f : Name} {g : Nat} {d : FnDecl} (h : fnAt D f = some (g, d)) :
+    ∃ k, g = k + 1 ∧ D.fns[k]? = some d ∧ D.fn? f = some d ∧ d.typeParams = [] ∧
+      d.rowParams = [] := by
+  simp only [fnAt, Option.bind_eq_bind, Option.bind_eq_some_iff, ensure_some, Option.some.injEq,
+    Prod.mk.injEq] at h
+  obtain ⟨k, hk, d', hd, ⟨h₁, h₂⟩, rfl, rfl⟩ := h
+  exact ⟨k, rfl, hd, (find?_findIdx? hk).trans hd, h₁, h₂⟩
 
 /-- **A call**, with its arguments in registers. -/
 theorem call_post (hsim : Sim P D n) (ht : Table P D) {f : Name} {tys : List Ty} {rows : List Row}
-    {g : Nat} (hg : fnAt D f = some g) (hi : instr? P K.fn pc = some (.call g xs (r :: ios)))
-    (hp : Passes Γ R r ps xs ios) (hn : ios.Nodup) (e : Env R ρ Γ) (hb : Below outs Γ r)
+    {g : Nat} {d : FnDecl} (hg : fnAt D f = some (g, d))
+    (hi : instr? P K.fn pc = some (.call g xs (r :: ios)))
+    (hp : Passes D Γ R d.params r ps xs ios) (hn : ios.Nodup) (e : Env D R ρ Γ)
+    (hb : Below F.outs Γ r)
     (hw : w.out = text wd.out) :
-    Post P K outs l Γ r (pc + 1) R (InReg r) (K.at pc R wd)
+    Post P D K F l Γ r (pc + 1) R (InReg D d.result r) (K.at pc R wd)
       (Eval.callAs D Copy.memory (eval D Copy.memory n) false (.function f tys rows) ps
         (ρ, w)) := by
-  obtain ⟨k, d, rfl, hd, hf, htp, hrp⟩ := fnAt_inv hg
+  obtain ⟨k, rfl, hd, hf, htp, hrp⟩ := fnAt_inv hg
   unfold Eval.callAs
   split
   · trivial
@@ -93,11 +87,9 @@ theorem call_post (hsim : Sim P D n) (ht : Table P D) {f : Name} {tys : List Ty}
       rw [hen]; rfl
     simp only [henter]
     obtain ⟨c, hc, hP⟩ := ht k d hd
-    unfold compFn at hc
-    split at hc
-    case isFalse => cases hc
-    rename_i hnames
-    obtain ⟨code, hcode, rfl⟩ := Option.map_eq_some_iff.1 hc
+    simp only [compFn, Option.bind_eq_bind, Option.bind_eq_some_iff, ensure_some,
+      Option.some.injEq] at hc
+    obtain ⟨code, hcode, hnames, rfl⟩ := hc
     let K' : Site :=
       ⟨k + 1, r :: ios, ⟨K.fn, pc + 1, (takeAll R xs).2, K.rets⟩ :: K.callers, K.store⟩
     have hat : CodeAt P K'.fn 0 (code ++ [.ret (d.params.length :: outsOf d.params 0)]) :=
@@ -110,18 +102,19 @@ theorem call_post (hsim : Sim P D n) (ht : Table P D) {f : Name} {tys : List Ty}
       ⟨hslots.1, fun q hq => by have := hslots.2 q hq; omega,
         fun q hq => by have := houts.2 q hq; omega⟩
     have hsp : Star P (K.at pc R wd) (K'.at 0 (takeAll R xs).1 wd) := .one hi rfl
-    have hpost := hsim K' (outsOf d.params 0) none d.body (slotsOf d.params 0 []) d.params.length 0
+    have hpost := hsim K' ⟨outsOf d.params 0, d.result⟩ none d.body d.result
+      (slotsOf d.params 0 []) d.params.length 0
       code fr w (takeAll R xs).1 wd hcode hat.left ec hbc hw
     have hr₀ : r ∉ ios := fun hm => by
-      obtain ⟨y, hy⟩ := hp.slots r hm
-      exact Nat.lt_irrefl _ (hb.lt _ (mem_of_lookup' hy))
+      obtain ⟨y, s, hy, he⟩ := hp.slots r hm
+      exact Nat.lt_irrefl _ (he ▸ hb.lt _ (mem_of_lookup' hy))
     -- What the callee gives back, with `u` in the register for its value: the caller's variables.
     have back : ∀ {Rc : List Val} {fr' : List (Name × Value)} (u : Val) (w' : Stilt.World),
-        Env Rc fr' (slotsOf d.params 0 []) →
+        Env D Rc fr' (slotsOf d.params 0 []) →
         ∃ R₃ ρ', setRegs byValue K.store (takeAll R xs).2 (r :: ios)
             (u :: (outsOf d.params 0).map (look Rc)) = .ok (K.store, R₃) ∧ look R₃ r = u ∧
           (∀ y, y < r → y ∉ ios → look R₃ y = look R y) ∧
-          Copy.memory.leave (ρ, w) (fr', w') bound = .ok (ρ', w') ∧ Env R₃ ρ' Γ := by
+          Copy.memory.leave (ρ, w) (fr', w') bound = .ok (ρ', w') ∧ Env D R₃ ρ' Γ := by
       intro Rc fr' u w' ec'
       obtain ⟨R₃, h₁, h₂, h₃⟩ := setRegs_vals K.store (r :: ios)
         (u :: (outsOf d.params 0).map (look Rc)) (takeAll R xs).2 (by simp [hlen])
@@ -143,9 +136,10 @@ theorem call_post (hsim : Sim P D n) (ht : Table P D) {f : Name} {tys : List Ty}
         {fr' : List (Name × Value)} {w' : Stilt.World},
         Star P (K'.at 0 (takeAll R xs).1 wd) (K'.at pc' Rc wd') →
         instr? P K'.fn pc' = some (.ret (q :: outsOf d.params 0)) → q ∉ outsOf d.params 0 →
-        Rep v (look Rc q) → Env Rc fr' (slotsOf d.params 0 []) → w'.out = text wd'.out →
+        Rep D d.result v (look Rc q) → Env D Rc fr' (slotsOf d.params 0 []) →
+        w'.out = text wd'.out →
         ∃ s, Copy.memory.leave (ρ, w) (fr', w') bound = .ok s ∧
-          Post P K outs l Γ r (pc + 1) R (InReg r) (K.at pc R wd) (.done v s) := by
+          Post P D K F l Γ r (pc + 1) R (InReg D d.result r) (K.at pc R wd) (.done v s) := by
       intro pc' q Rc wd' v fr' w' hs hr hq hv ec' hw'
       obtain ⟨hv₁, _⟩ := takeAll_vals (q :: outsOf d.params 0) Rc (List.nodup_cons.2 ⟨hq, houts.1⟩)
       obtain ⟨R₃, ρ', h₁, h₂, hsame, hleave, e'⟩ := back (look Rc q) w' ec'
@@ -155,10 +149,10 @@ theorem call_post (hsim : Sim P D n) (ht : Table P D) {f : Name} {tys : List Ty}
         rw [List.map_cons, h₁]; rfl)
       refine ⟨_, hleave, R₃, wd', hsp.trans (hs.trans hret), ?_, e',
         fun y hy hny => hsame y hy fun hm => ?_, hw'⟩
-      · show Rep v (look R₃ r)
+      · show Rep D d.result v (look R₃ r)
         rw [h₂]; exact hv
-      · obtain ⟨z, hz⟩ := hp.slots y hm
-        exact hny _ (mem_of_lookup' hz) rfl
+      · obtain ⟨z, s, hz, he⟩ := hp.slots y hm
+        exact hny _ (mem_of_lookup' hz) he
     generalize eval D Copy.memory n d.body (fr, w) = o at hpost
     match o, hpost with
     | .done v (fr', w'), ⟨Rc, wd', s, hv, ec', _, hw'⟩ =>

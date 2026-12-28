@@ -1,4 +1,4 @@
-import Stilt.Counts.Translate.Ops
+import Stilt.Counts.Translate.Star
 
 /-!
 # The code of each operation
@@ -15,330 +15,284 @@ namespace Translate
 
 open Builds (look put slot?)
 
-variable {P : Prog} {K : Site} {outs : List Nat} {l : Option (Nat × Nat)} {Γ : Slots}
-  {r n pc : Nat} {R : List Val} {wd : World} {ρ : List (Name × Value)} {w : Stilt.World}
-  {vs : List Value} {v : Value} {u : Val}
+variable {P : Prog} {D : Decls} {K : Site} {F : Fn} {l : Option (Nat × Nat)} {Γ : Slots}
+  {r n pc mid fin : Nat} {R R' : List Val} {wd : World} {ρ : List (Name × Value)} {w : Stilt.World}
+  {vs : List Value} {v : Value} {u : Val} {σ τ : Ty} {τs gs : List Ty} {α : Type}
+  {V : α → List Val → Prop}
 
-/-! ## The operation of each code -/
+/-- What the code leaves in its register. -/
+abbrev InReg (D : Decls) (τ : Ty) (r : Nat) : Value → List Val → Prop := fun v R =>
+  Rep D τ v (look R r)
 
-theorem map_panic_inv {A B : Type} {f : A → B} {x : Except Fault A} {k : PanicKind}
-    (h : f <$> x = .error (.panic k)) : x = .error (.panic k) := by
+/-- An expression that has ended, where it is. -/
+theorem Post.here {v : α} (hv : V v R) (e : Env D R ρ Γ) (hw : w.out = text wd.out) :
+    Post P D K F l Γ r pc R V (K.at pc R wd) (.done v (ρ, w)) :=
+  ⟨R, wd, .refl _, hv, e, .refl, hw⟩
+
+/-- An expression that has ended, some instructions further. -/
+theorem Post.ends {v : α} (s : Star P (K.at pc R wd) (K.at fin R' wd)) (hv : V v R')
+    (e : Env D R' ρ Γ) (k : Keeps Γ r R R') (hw : w.out = text wd.out) :
+    Post P D K F l Γ r fin R V (K.at pc R wd) (.done v (ρ, w)) := ⟨R', wd, s, hv, e, k, hw⟩
+
+/-- One instruction that sets the register. -/
+theorem set_post (s : Star P (K.at pc R wd) (K.at (pc + 1) (put R r u) wd)) (hv : Rep D τ v u)
+    (e : Env D R ρ Γ) (hb : Below F.outs Γ r) (hw : w.out = text wd.out) :
+    Post P D K F l Γ r (pc + 1) R (InReg D τ r) (K.at pc R wd) (.done v (ρ, w)) :=
+  .ends s (by simp only [InReg, Builds.look_put_same]; exact hv) (e.put hb (Nat.le_refl _) _)
+    (.put (Nat.le_refl _) _) hw
+
+/-! ## Numbers -/
+
+theorem map_ok_inv {A B E : Type} {f : A → B} {x : Except E A} {b : B} (h : f <$> x = .ok b) :
+    ∃ a, x = .ok a ∧ f a = b := by
   cases x with
-  | error e => cases h; rfl
-  | ok a => cases h
+  | error e => cases h
+  | ok a => cases h; exact ⟨a, rfl, rfl⟩
 
-theorem code_node {o : Op} (ho : opCode o = some .node) : o = .tuple := by
-  cases o <;> simp only [opCode, Option.some.injEq, reduceCtorEq] at ho
-  case tuple => rfl
-  all_goals first
-    | (split at ho <;> first | (rename_i he; cases he; done) | (cases ho; done))
-    | (cases ho; done)
+theorem ofInt_toInt {n : Int} (h : IntTy.i64.Contains n) : (Int64.ofInt n).toInt = n := by
+  have h₁ : IntTy.i64.min = -2 ^ 63 := by decide
+  have h₂ : IntTy.i64.max = 2 ^ 63 - 1 := by decide
+  obtain ⟨hl, hh⟩ := h
+  rw [h₁] at hl; rw [h₂] at hh
+  exact Int64.toInt_ofInt_of_le hl (by omega)
 
-theorem code_same {o : Op} (ho : opCode o = some .same) : o = .concat ∨ ∃ k, o = .showInt k := by
-  cases o <;> simp only [opCode, Option.some.injEq, reduceCtorEq] at ho
-  case showInt k => exact .inr ⟨k, rfl⟩
-  case concat => exact .inl rfl
-  all_goals first
-    | (split at ho <;> first | (rename_i he; cases he; done) | (cases ho; done))
-    | (cases ho; done)
+theorem check_ok {k : IntTy} {a b : Int} (h : k.check a = .ok b) : b = a ∧ k.Contains b := by
+  unfold IntTy.check at h
+  split at h
+  · cases h; exact ⟨rfl, by assumption⟩
+  · cases h
 
-theorem code_print {o : Op} (ho : opCode o = some .print) : o = .world (.write false true) := by
-  cases o <;> simp only [opCode, Option.some.injEq, reduceCtorEq] at ho
-  all_goals first
-    | (split at ho <;> first | (rename_i he; cases he; done) | (cases ho; done) | skip)
-    | (cases ho; done)
-  rename_i he; exact he
+theorem arith_contains {o : Arith} {a b c : Int} (h : IntTy.i64.arith o a b = .ok c) :
+    IntTy.i64.Contains c := by
+  cases o with
+  | add | sub | mul => exact (check_ok h).2
+  | div =>
+    simp only [IntTy.arith, IntTy.within] at h
+    split at h
+    · split at h
+      · cases h
+      · exact (check_ok h).2
+    · cases h
+  | rem =>
+    simp only [IntTy.arith, IntTy.within] at h
+    split at h
+    · rename_i hc
+      split at h
+      · cases h
+      · split at h
+        · cases h; exact IntTy.contains_tmod hc.1 _
+        · cases h
+    · cases h
 
-theorem code_len {o : Op} (ho : opCode o = some .len) : o = .list .len := by
-  cases o <;> simp only [opCode, Option.some.injEq, reduceCtorEq] at ho
-  all_goals first
-    | (split at ho <;> first | (rename_i he; exact he) | (cases ho; done))
-    | (cases ho; done)
+/-! ## Operations on the world, and on values -/
 
-theorem code_push {o : Op} (ho : opCode o = some .push) : o = .list .push := by
-  cases o <;> simp only [opCode, Option.some.injEq, reduceCtorEq] at ho
-  all_goals first
-    | (split at ho <;> first | (rename_i he; exact he) | (cases ho; done))
-    | (cases ho; done)
-
-theorem code_fail {o : Op} {k : PanicKind} (ho : opCode o = some (.fail k)) : o = .panic k := by
-  cases o <;> simp only [opCode, Option.some.injEq, reduceCtorEq] at ho
-  case panic => cases ho; rfl
-  all_goals first
-    | (split at ho <;> first | (rename_i he; cases he; done) | (cases ho; done))
-    | (cases ho; done)
-
-theorem code_nums {o : Op} {g : List Int64 → Except PanicKind Int64}
-    (ho : opCode o = some (.nums g)) (k : WorldOp) : o ≠ .world k := by
-  rintro rfl
-  simp only [opCode] at ho
-  split at ho <;> first | (rename_i he; cases he; done) | (cases ho; done)
-
-/-! ## Each operation -/
-
-theorem world_done {o : Op} {v : Value} {w' : Stilt.World} (h : o.run vs w = .ok (v, w')) :
+theorem world_ok {o : Op} {w' : Stilt.World} (h : o.run vs w = .ok (v, w')) :
     Eval.world Copy.memory (o.run vs) (ρ, w) = .done v (ρ, w') := Eval.world_ok h
 
-/-- The length of a list in the register `x`, or a panic when it is no `i64`. -/
-theorem len_post {x : Nat} (hr : Rep v (look R x)) (hi : instr? P K.fn pc = some (.len r x))
-    (e : Env R ρ Γ) (hb : Below outs Γ r) (hw : w.out = text wd.out) :
-    Post P K outs l Γ r (pc + 1) R (fun v R' => Rep v (look R' r)) (K.at pc R wd)
-      (Eval.world Copy.memory ((Op.list .len).run [v]) (ρ, w)) := by
-  cases hv : (Op.list .len).run [v] w with
-  | error f =>
-    rw [show Eval.world Copy.memory ((Op.list .len).run [v]) (ρ, w) = .fault f (ρ, w) from
-      Eval.world_error hv]
-    cases f with
-    | stuck => trivial
-    | panic k =>
-      rw [Op.run_of_ne (by simp)] at hv
-      have h₁ := map_panic_inv hv
-      generalize hu : look R x = u at hr
-      cases hr with
-      | @list xs ws hl _ =>
-        have ha := map_panic_inv h₁
-        unfold IntTy.check at ha
-        split at ha
-        · cases ha
-        · rename_i hn
-          cases ha
-          refine ⟨R, wd, .len hi hu fun hlt => hn ?_, e, hw⟩
-          have h₁ : IntTy.i64.min = -2 ^ 63 := by decide
-          have h₂ : IntTy.i64.max = 2 ^ 63 - 1 := by decide
-          exact ⟨by rw [h₁]; omega, by rw [h₂]; omega⟩
-      | _ => cases h₁
-  | ok q =>
-    obtain ⟨v', w'⟩ := q
-    rw [world_done hv]
-    rw [Op.run_of_ne (by simp)] at hv
-    obtain ⟨a, h₁, he⟩ := map_ok_inv hv
-    cases he
-    generalize hu : look R x = u at hr
-    cases hr with
-    | @list xs ws hl _ =>
-      obtain ⟨a, ha, rfl⟩ := map_ok_inv h₁
-      obtain ⟨rfl, hn⟩ := check_ok ha
-      have hlt : ws.length < 2 ^ 63 := by
-        have h₂ : IntTy.i64.max = 2 ^ 63 - 1 := by decide
-        have := hn.2
-        rw [h₂] at this; omega
-      refine ⟨_, wd, Star.len hi hu hlt, ?_, e.put hb (Nat.le_refl _) _, .put (Nat.le_refl _) _,
-        hw⟩
-      simp only [Builds.look_put_same]
-      have := Rep.int (.ofNat ws.length)
-      rw [show (xs.length : Int) = ws.length by rw [hl]]
-      rwa [Int64.toInt_ofNat_of_lt hlt] at this
-    | _ => cases h₁
+/-- What an operation that doesn't read the world gives, or how it stops. -/
+theorem world_apply {o : Op} (h : ∀ k, o ≠ .world k) :
+    Eval.world Copy.memory (o.run vs) (ρ, w) = match o.apply vs with
+      | .ok v => .done v (ρ, w)
+      | .error f => .fault f (ρ, w) := by
+  cases ha : o.apply vs with
+  | ok v => exact world_ok (by rw [Op.run_of_ne h, ha]; rfl)
+  | error f => exact Eval.world_error (by rw [Op.run_of_ne h, ha]; rfl)
 
-/-- The code of an operation that panics panics alike. -/
-theorem op_panics {o : Op} {c : OpCode} {is : List Instr} {k : PanicKind}
-    (ho : opCode o = some c) (hi : c.instrs r vs.length = some is) (hc : CodeAt P K.fn pc is)
-    (hr : Holds r vs R) (hv : o.run vs w = .error (.panic k)) (hl : c ≠ .len) :
-    Panics P (K.at pc R wd) k wd := by
-  have pure : (∀ k, o ≠ .world k) → o.apply vs = .error (.panic k) := fun hne => by
-    rw [Op.run_of_ne hne] at hv; exact map_panic_inv hv
-  cases c with
-  | node => cases code_node ho; cases pure (by simp)
-  | nums g =>
-    simp only [OpCode.instrs, Option.some.injEq] at hi
-    subst hi
-    obtain ⟨ns, hx, hg⟩ := (nums_rep ho hr).2 k (pure (code_nums ho))
-    exact .op hc.head hx hg
-  | same =>
-    rcases code_same ho with rfl | ⟨j, rfl⟩
-    · obtain ⟨ss, rfl, hc⟩ := scalars_panics (pure (by simp))
-      have := map_panic_inv hc
-      unfold orStuck at this
-      split at this <;> cases this
-    · obtain ⟨ss, rfl, hc⟩ := scalars_panics (pure (by simp))
-      rcases ss with _ | ⟨_ | _ | _ | _, _ | ⟨_, _⟩⟩ <;> simp [Op.compute] at hc
-  | print =>
-    cases code_print ho
-    simp only [Op.run, WorldOp.run] at hv
-    split at hv <;> cases hv
-  | len => exact absurd rfl hl
-  | push =>
-    cases code_push ho
-    have h := pure (by simp)
-    simp only [OpCode.instrs] at hi
-    split at hi
-    · rename_i h2
-      rcases vs with _ | ⟨v₁, _ | ⟨v₂, _ | ⟨_, _⟩⟩⟩ <;>
-        simp only [List.length_cons, List.length_nil] at h2 <;> try omega
-      cases v₁ <;> cases h
-    · cases hi
-  | fail j =>
-    cases code_fail ho
-    simp only [OpCode.instrs, Option.some.injEq] at hi
-    subst hi
-    cases pure (by simp)
-    exact .op (ns := []) hc.head rfl rfl
+/-- The length of a list in the register `x`, or a panic when it is no `i64`. -/
+theorem len_post {x : Nat} (hr : Rep D (.list σ) v (look R x))
+    (hi : instr? P K.fn pc = some (.len r x)) (e : Env D R ρ Γ) (hb : Below F.outs Γ r)
+    (hw : w.out = text wd.out) :
+    Post P D K F l Γ r (pc + 1) R (InReg D .i64 r) (K.at pc R wd)
+      (Eval.world Copy.memory ((Op.list .len).run [v]) (ρ, w)) := by
+  obtain ⟨xs, ws, rfl, hu, hl, _⟩ := hr.list_inv
+  have h₁ : IntTy.i64.min = -2 ^ 63 := by decide
+  have h₂ : IntTy.i64.max = 2 ^ 63 - 1 := by decide
+  have ha : (Op.list .len).apply [.list xs] = .int <$> IntTy.i64.check xs.length := rfl
+  rw [world_apply (by simp), ha]
+  unfold IntTy.check
+  by_cases hc : IntTy.i64.Contains xs.length
+  · rw [ite_eq_left hc]
+    have hlt : ws.length < 2 ^ 63 := by have := hc.2; rw [h₂] at this; omega
+    refine set_post (Star.len hi hu hlt) ?_ e hb hw
+    have := Rep.int (D := D) (.ofNat ws.length)
+    rw [Int64.toInt_ofNat_of_lt hlt] at this
+    rwa [hl]
+  · rw [ite_eq_right hc]
+    exact ⟨R, wd, .len hi hu fun hlt => hc ⟨by rw [h₁]; omega, by rw [h₂]; omega⟩, e, hw⟩
+
+/-- A node of the values in registers, the first in `r`, which are then emptied but for `r`. -/
+theorem node_star {xs : List Nat} (hc : CodeAt P K.fn pc (.node r xs :: clears r n)) :
+    ∃ R', Star P (K.at pc R wd) (K.at (pc + (n + 1)) R' wd) ∧
+      look R' r = .node (xs.map (look R)) ∧ ∀ y < r, look R' y = look R y := by
+  obtain ⟨R', s, hR⟩ := Star.clears (P := P) (K := K) (wd := wd) n (r + 1)
+    (R := put R r (.node (xs.map (look R)))) hc.tail
+  refine ⟨R', ?_, ?_, fun y hy => ?_⟩
+  · rw [show pc + (n + 1) = pc + 1 + n by omega]; exact (Star.node hc.head).trans s
+  · rw [hR r (Nat.lt_succ_self r), Builds.look_put_same]
+  · rw [hR y (Nat.lt_succ_of_lt hy), Builds.look_put_ne _ _ (Nat.ne_of_lt hy)]
+
+/-- A value made as a node of what registers hold. -/
+theorem node_post {v : Value} {xs : List Nat} (hc : CodeAt P K.fn pc (.node r xs :: clears r n))
+    (hv : Rep D τ v (.node (xs.map (look R)))) (e : Env D R ρ Γ) (hb : Below F.outs Γ r)
+    (hw : w.out = text wd.out) :
+    Post P D K F l Γ r (pc + (n + 1)) R (InReg D τ r) (K.at pc R wd) (.done v (ρ, w)) := by
+  obtain ⟨R', s, h₁, h₂⟩ := node_star (R := R) (wd := wd) hc
+  exact .ends s (by simp only [InReg, h₁]; exact hv) (e.same fun q hq _ => h₂ _ (hb.lt q hq))
+    (fun y hy _ => h₂ y hy) hw
+
+theorem names_positions {β γ : Type} : ∀ {xs : List β} {ys : List γ} (i : Nat),
+    xs.length = ys.length → (positionsFrom i xs).map (·.1) = (positionsFrom i ys).map (·.1)
+  | [], [], _, _ => rfl
+  | x :: xs, y :: ys, i, h => by
+    simp only [positionsFrom, List.map_cons, List.cons.injEq, true_and]
+    exact names_positions (i + 1) (by simpa using h)
+  | [], _ :: _, _, h => by simp at h
+  | _ :: _, [], _, h => by simp at h
+
+theorem length_positions {β : Type} (xs : List β) : (positions xs).length = xs.length := by
+  have := congrArg List.length (map_snd_positionsFrom 0 xs)
+  simpa [positions] using this
+
+/-- The values in registers, as a tuple. -/
+theorem Holds.tuple (h : Holds D r τs vs R) :
+    Rep D (.tuple τs) (.tuple vs) (.node ((List.range' r τs.length).map (look R))) := by
+  refine .record (ts := positions τs) rfl (names_positions 0 h.1)
+    (by rw [length_positions, h.1]; simp) fun i τ v w ht hv hw => ?_
+  rw [show (positions τs).map (·.2) = τs from map_snd_positionsFrom 0 τs] at ht
+  rw [show (positions vs).map (·.2) = vs from map_snd_positionsFrom 0 vs] at hv
+  exact h.items i τ v w ht hv hw
+
+/-- The values in registers, as a list. -/
+theorem Holds.list (h : Holds D r (List.replicate n τ) vs R) :
+    Rep D (.list τ) (.list vs) (.node ((List.range' r n).map (look R))) := by
+  have hl := h.1
+  rw [List.length_replicate] at hl
+  refine .list (by simp [hl]) fun i v w hv hw => ?_
+  have hi : i < n := hl ▸ (List.getElem?_eq_some_iff.1 hv).1
+  exact h.items i τ v w (by rw [List.getElem?_replicate, ite_eq_left hi]) hv
+    (by rwa [List.length_replicate])
 
 /-- **The code of an operation** does what the operation does. -/
-theorem op_post {o : Op} {c : OpCode} {is : List Instr} (ho : opCode o = some c)
-    (hi : c.instrs r vs.length = some is) (hc : CodeAt P K.fn pc is) (hr : Holds r vs R)
-    (e : Env R ρ Γ) (hb : Below outs Γ r) (hw : w.out = text wd.out) :
-    Post P K outs l Γ r (pc + is.length) R (fun v R' => Rep v (look R' r)) (K.at pc R wd)
+theorem op_post {o : Op} {c : OpCode} (ho : opSig o gs τ = some (τs, c))
+    (hc : CodeAt P K.fn pc (c.instrs r τs.length)) (hr : Holds D r τs vs R) (e : Env D R ρ Γ)
+    (hb : Below F.outs Γ r) (hw : w.out = text wd.out) :
+    Post P D K F l Γ r (pc + (c.instrs r τs.length).length) R (InReg D τ r) (K.at pc R wd)
       (Eval.world Copy.memory (o.run vs) (ρ, w)) := by
-  cases hv : o.run vs w with
-  | error f =>
-    rw [show Eval.world Copy.memory (o.run vs) (ρ, w) = .fault f (ρ, w) from Eval.world_error hv]
-    cases f with
-    | stuck => trivial
-    | panic k =>
-      by_cases hl : c = .len
-      · subst hl
-        cases code_len ho
-        simp only [OpCode.instrs] at hi
-        split at hi
-        · rename_i h1
-          cases hi
-          obtain ⟨v₁, rfl⟩ := List.length_eq_one_iff.1 h1
-          have := len_post (l := l) (outs := outs) (hr 0 _ rfl) hc.head e hb hw
-          rwa [show Eval.world Copy.memory ((Op.list .len).run [v₁]) (ρ, w) =
-            .fault (.panic k) (ρ, w) from Eval.world_error hv] at this
-        · cases hi
-      · exact ⟨R, wd, op_panics ho hi hc hr hv hl, e, hw⟩
-  | ok q =>
-    obtain ⟨v, w'⟩ := q
-    rw [world_done hv]
-    -- An operation that isn't one on the world leaves it as it was.
-    have pure : (∀ k, o ≠ .world k) → o.apply vs = .ok v ∧ w' = w := fun hne => by
-      rw [Op.run_of_ne hne] at hv
-      obtain ⟨a, ha, he⟩ := map_ok_inv hv
-      cases he; exact ⟨ha, rfl⟩
-    -- The first operand's register, set to what stands for the value.
-    have sets : ∀ {u : Val} {fin : Nat}, Rep v u → w'.out = text wd.out →
-        Star P (K.at pc R wd) (K.at fin (put R r u) wd) →
-        Post P K outs l Γ r fin R (fun v R' => Rep v (look R' r)) (K.at pc R wd)
-          (.done v (ρ, w')) := fun hu hw' hs =>
-      ⟨_, wd, hs, by simp only [Builds.look_put_same]; exact hu, e.put hb (Nat.le_refl _) _,
-        .put (Nat.le_refl _) _, hw'⟩
-    have one : ∀ {v₁ : Value}, vs = [v₁] → Rep v₁ (look R r) := fun h => by
-      subst h; exact hr 0 _ rfl
-    cases c with
-    | node =>
-      have ht := code_node ho
-      subst ht
-      obtain ⟨h₁, rfl⟩ := pure (by simp)
-      simp only [Op.apply, Except.ok.injEq] at h₁
-      subst h₁
-      simp only [OpCode.instrs, Option.some.injEq] at hi
-      subst hi
-      obtain ⟨R', s, hR⟩ := Star.clears (K := K) (wd := wd) vs.length (r + 1)
-        (R := put R r (.node ((List.range' r vs.length).map (look R)))) hc.tail
-      have hsame : ∀ y < r, look R' y = look R y := fun y hy =>
-        (hR y (by omega)).trans (Builds.look_put_ne _ _ (Nat.ne_of_lt hy))
-      refine ⟨R', wd, (Star.node hc.head).trans ?_, ?_, e.same fun q hq _ => hsame _ (hb.lt q hq),
-        fun y hy _ => hsame y hy, hw⟩
-      · have : pc + (Instr.node r (List.range' r vs.length) :: clears r vs.length).length =
-            pc + 1 + vs.length := by simp [clears]; omega
-        rw [this]; exact s
-      · simp only [hR r (Nat.lt_succ_self _), Builds.look_put_same]
-        exact .tuple (by simp) hr.items
-    | nums g =>
-      obtain ⟨h₁, rfl⟩ := pure (code_nums ho)
-      simp only [OpCode.instrs, Option.some.injEq] at hi
-      subst hi
-      obtain ⟨ns, n, hx, hg, hu⟩ := (nums_rep ho hr).1 v h₁
-      exact sets hu hw (Star.op hc.head hx hg)
-    | same =>
-      simp only [OpCode.instrs] at hi
-      split at hi
-      · rename_i h1
-        cases hi
-        obtain ⟨v₁, rfl⟩ := List.length_eq_one_iff.1 h1
-        have hr₁ := one rfl
-        have hv₁ : w' = w ∧ Rep v (look R r) := by
-          rcases code_same ho with rfl | ⟨k, rfl⟩
-          · obtain ⟨h₁, rfl⟩ := pure (by simp)
-            obtain ⟨ss, s, hs, hc, rfl⟩ := scalars_inv h₁
-            rcases ss with _ | ⟨a, _ | ⟨_, _⟩⟩ <;>
-              simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true, reduceCtorEq,
-                and_false] at hs
-            subst hs
-            obtain ⟨ts, hts, rfl⟩ := map_ok_inv hc
-            cases a <;> simp [orStuck, Scalar.str?] at hts
-            subst hts
-            exact ⟨rfl, by simpa [Scalar.value, String.join] using hr₁⟩
-          · obtain ⟨h₁, rfl⟩ := pure (by simp)
-            obtain ⟨ss, s, hs, hc, rfl⟩ := scalars_inv h₁
-            rcases ss with _ | ⟨a | _ | _ | _, _ | ⟨_, _⟩⟩ <;>
-              simp only [Op.compute, reduceCtorEq] at hc
-            cases hc
-            simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at hs
-            subst hs
-            obtain ⟨n, hn, rfl⟩ := hr₁.int_inv
-            exact ⟨rfl, hn ▸ .shown n⟩
-        obtain ⟨rfl, hv₁⟩ := hv₁
-        exact ⟨R, wd, .refl _, hv₁, e, .refl, hw⟩
-      · cases hi
-    | print =>
-      simp only [OpCode.instrs] at hi
-      split at hi
-      · rename_i h1
-        cases hi
-        obtain ⟨v₁, rfl⟩ := List.length_eq_one_iff.1 h1
-        have hr₁ := one rfl
-        have ht := code_print ho
-        subst ht
-        generalize hu : look R r = u at hr₁
-        cases hr₁ with
-        | shown n =>
-          cases hv
-          refine ⟨_, _, (Star.print hc.head hu).trans (Star.num hc.tail.head), ?_,
-            e.put hb (Nat.le_refl _) _, .put (Nat.le_refl _) _, ?_⟩
-          · simp only [Builds.look_put_same]; exact .unit
-          · simp only [text_append, ← hw, ite_true]
-        | _ => cases hv
-      · cases hi
-    | len =>
-      simp only [OpCode.instrs] at hi
-      split at hi
-      · rename_i h1
-        cases hi
-        obtain ⟨v₁, rfl⟩ := List.length_eq_one_iff.1 h1
-        have ht := code_len ho
-        subst ht
-        rw [← world_done hv]
-        exact len_post (one rfl) hc.head e hb hw
-      · cases hi
-    | push =>
-      simp only [OpCode.instrs] at hi
-      split at hi
-      · rename_i h1
-        cases hi
-        have ht := code_push ho
-        subst ht
-        obtain ⟨h₁, rfl⟩ := pure (by simp)
-        rcases vs with _ | ⟨v₁, _ | ⟨v₂, _ | ⟨_, _⟩⟩⟩ <;>
-          simp only [List.length_cons, List.length_nil] at h1 <;> try omega
-        have hr₁ : Rep v₁ (look R r) := hr 0 _ rfl
-        have hr₂ : Rep v₂ (look R (r + 1)) := hr 1 _ rfl
-        generalize hu : look R r = u at hr₁
-        cases hr₁ with
-        | @list vs ws hl hs =>
-          cases h₁
-          refine ⟨_, wd, (Star.push hc.head hu).trans (Star.num hc.tail.head), ?_,
-            (e.put hb (Nat.le_refl _) _).put hb (Nat.le_succ _) _,
-            (Keeps.put (Nat.le_refl _) _).trans (.put (Nat.le_succ _) _) (Nat.le_refl _), hw⟩
-          show Rep (.list (vs ++ [v₂])) (look (put (put R r _) (r + 1) (.num 0)) r)
-          rw [Builds.look_put_ne _ _ (Nat.ne_of_lt (Nat.lt_succ_self r)), Builds.look_put_same]
-          refine .list (by simp [hl]) fun i v w hv hw => ?_
-          by_cases h : i < vs.length
-          · rw [List.getElem?_append_left h] at hv
-            rw [List.getElem?_append_left (hl ▸ h)] at hw
-            exact hs i v w hv hw
-          · rw [List.getElem?_append_right (by omega)] at hv
-            rw [List.getElem?_append_right (by omega), ← hl] at hw
-            cases hk : i - vs.length with
-            | zero => rw [hk] at hv hw; cases hv; cases hw; exact hr₂
-            | succ k => rw [hk] at hv; cases hv
-        | _ => cases h₁
-      · cases hi
-    | fail k =>
-      cases code_fail ho
-      cases (pure (by simp)).1
+  unfold opSig at ho
+  split at ho
+  · -- A tuple.
+    cases ho
+    have := node_post (l := l) hc hr.tuple e hb hw
+    rw [world_apply (by simp), show Op.tuple.apply vs = .ok (.tuple vs) from rfl]
+    simpa only [OpCode.instrs, clears, List.length_cons, List.length_map, List.length_range'] using
+      this
+  · -- An operation of arithmetic.
+    rename_i a
+    cases ho
+    obtain ⟨v₁, vs, rfl, h₁, hr⟩ := hr.uncons
+    obtain ⟨v₂, vs, rfl, h₂, hr⟩ := hr.uncons
+    cases hr.nil_inv
+    obtain ⟨n, rfl, hn⟩ := h₁.int_inv
+    obtain ⟨m, rfl, hm⟩ := h₂.int_inv
+    have hx : [r, r + 1].map (look R) = [n, m].map .num := by simp [hn, hm]
+    have ha : (Op.arith a .i64).apply [.int n.toInt, .int m.toInt] =
+      Scalar.value <$> (Scalar.int <$> IntTy.i64.arith a n.toInt m.toInt) := rfl
+    rw [world_apply (by simp), ha]
+    cases hg : IntTy.i64.arith a n.toInt m.toInt with
+    | ok b =>
+      refine set_post (.op (ns := [n, m]) (n := .ofInt b) hc.head hx (by simp only [hg]))
+        ?_ e hb hw
+      have := Rep.int (D := D) (.ofInt b)
+      rwa [ofInt_toInt (arith_contains hg)] at this
+    | error f =>
+      cases f with
+      | stuck => trivial
+      | panic k => exact ⟨R, wd, .op (ns := [n, m]) hc.head hx (by simp only [hg]), e, hw⟩
+  · -- A comparison.
+    cases ho
+    obtain ⟨v₁, vs, rfl, h₁, hr⟩ := hr.uncons
+    obtain ⟨v₂, vs, rfl, h₂, hr⟩ := hr.uncons
+    cases hr.nil_inv
+    obtain ⟨n, rfl, hn⟩ := h₁.int_inv
+    obtain ⟨m, rfl, hm⟩ := h₂.int_inv
+    rw [world_apply (by simp)]
+    have hx : (List.range' r 2).map (look R) = [n, m].map .num := by simp [List.range', hn, hm]
+    exact set_post (.op (ns := [n, m]) hc.head hx rfl) (.bool _) e hb hw
+  · -- `!`.
+    cases ho
+    obtain ⟨v₁, vs, rfl, h₁, hr⟩ := hr.uncons
+    cases hr.nil_inv
+    obtain ⟨b, rfl, hn⟩ := h₁.bool_inv
+    rw [world_apply (by simp)]
+    have hx : (List.range' r 1).map (look R) = [if b then 1 else 0].map .num := by
+      simp [List.range', hn]
+    refine set_post (.op hc.head hx rfl) ?_ e hb hw
+    cases b
+    · exact .bool true
+    · exact .bool false
+  · -- An integer shown.
+    cases ho
+    obtain ⟨v₁, vs, rfl, h₁, hr⟩ := hr.uncons
+    cases hr.nil_inv
+    obtain ⟨n, rfl, hn⟩ := h₁.int_inv
+    rw [world_apply (by simp)]
+    exact Post.here (by simp only [InReg, hn]; exact .shown n) e hw
+  · -- A string of one part.
+    cases ho
+    obtain ⟨v₁, vs, rfl, h₁, hr⟩ := hr.uncons
+    cases hr.nil_inv
+    obtain ⟨n, rfl, hn⟩ := h₁.str_inv
+    have ha : Op.concat.apply [.str (toString n.toInt)] =
+      .ok (.str (String.join [toString n.toInt])) := rfl
+    rw [world_apply (by simp), ha]
+    exact Post.here (by simp only [InReg, hn]; simpa [String.join] using Rep.shown (D := D) n) e hw
+  · -- `print`.
+    cases ho
+    obtain ⟨v₁, vs, rfl, h₁, hr⟩ := hr.uncons
+    cases hr.nil_inv
+    obtain ⟨n, rfl, hn⟩ := h₁.str_inv
+    rw [world_ok (v := .unit) (w' := { w with out := w.out ++ toString n.toInt ++ "\n" }) (by
+      simp [Op.run, WorldOp.run, String.append_assoc])]
+    refine ⟨_, _, (Star.print hc.head hn).trans (.num hc.tail.head), ?_,
+      e.put hb (Nat.le_refl _) _, .put (Nat.le_refl _) _, ?_⟩
+    · simp only [InReg, Builds.look_put_same]; exact .unit
+    · simp only [text_append, hw]
+  · -- `len`.
+    split at ho
+    · cases ho
+      obtain ⟨v₁, vs, rfl, h₁, hr⟩ := hr.uncons
+      cases hr.nil_inv
+      exact len_post h₁ hc.head e hb hw
+    · cases ho
+  · -- `push`.
+    cases ho
+    obtain ⟨v₁, vs, rfl, h₁, hr⟩ := hr.uncons
+    obtain ⟨v₂, vs, rfl, h₂, hr⟩ := hr.uncons
+    cases hr.nil_inv
+    obtain ⟨xs, ws, rfl, hu, hl, hs⟩ := h₁.list_inv
+    have ha : (Op.list .push).apply [.list xs, v₂] = .ok (.list (xs ++ [v₂])) := rfl
+    rw [world_apply (by simp), ha]
+    refine Post.ends ((Star.push hc.head hu).trans (.num hc.tail.head)) ?_
+      ((e.put hb (Nat.le_refl _) _).put hb (Nat.le_succ _) _)
+      ((Keeps.put (Nat.le_refl _) _).trans (.put (Nat.le_succ _) _) (Nat.le_refl _)) hw
+    simp only [InReg]
+    rw [Builds.look_put_ne _ _ (Nat.ne_of_lt (Nat.lt_succ_self r)), Builds.look_put_same]
+    refine .list (by simp [hl]) fun i a b ha hb' => ?_
+    by_cases hi : i < xs.length
+    · rw [List.getElem?_append_left hi] at ha
+      rw [List.getElem?_append_left (hl ▸ hi)] at hb'
+      exact hs i a b ha hb'
+    · rw [List.getElem?_append_right (by omega)] at ha
+      rw [List.getElem?_append_right (by omega), ← hl] at hb'
+      cases hk : i - xs.length with
+      | zero => rw [hk] at ha hb'; cases ha; cases hb'; exact h₂
+      | succ k => rw [hk] at ha; simp at ha
+  · -- A panic.
+    cases ho
+    cases hr.nil_inv
+    rw [world_apply (by simp)]
+    exact ⟨R, wd, .op (ns := []) hc.head rfl rfl, e, hw⟩
+  · cases ho
 
 end Translate
 
