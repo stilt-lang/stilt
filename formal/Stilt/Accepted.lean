@@ -17,8 +17,8 @@ import Stilt.Quiet.Theorem
 import Stilt.Writable
 import Stilt.Modes.Demands
 import Stilt.Modes.ParDemands
-import Stilt.Capabilities.Theorem
 import Stilt.Tasks.Scopes
+import Stilt.Tasks.Starts
 import Stilt.Tasks.Lazy
 import Stilt.Tasks.Unobservable
 import Stilt.Anonymous
@@ -115,7 +115,8 @@ array's size (`Decls.Arrays`), and lets no `with` take a performance that belong
   facts.without-alloc). `without copy` is checked, and its promise left out;
 * a call of a function limited by `without` a capability, given function values made of code that
   has none of it, and a run whose `main` is limited, ask the outside nothing through its natives,
-  but for `spawn`'s, of which nothing is said (`Program.CapLimited.kept`, facts.capabilities);
+  and start no task for `spawn` (`Program.CapLimited.kept` and `Program.CapLimited.startsNone`,
+  facts.capabilities);
 * a call of a function value whose type's row holds no `io`, on arguments of its parameter
   types, from any typed state, leaves the world's output, standard error and input as they
   were, and so does the rest of each of its performances, from the world it is resumed in; so
@@ -192,8 +193,7 @@ structure Program.Accepted (p : Program) : Prop where
   copyLimits : p.CopyLimited
   /-- Each function and `main` limited by `without` a capability keeps the limit: its body holds
   no native of the capability, no function that has it and no closure literal whose body does
-  (facts.capabilities, E0204). Of `spawn`, no promise rests on it: a task runs where it is
-  started. -/
+  (facts.capabilities, E0204). -/
   capLimits : p.CapLimited
   /-- The rules of writable bindings: while one writes a source, nothing else reaches it
   (projections.reaching-written-source, E0429), and a view given to a `var` writes every source
@@ -406,9 +406,9 @@ structure Program.Promises (p : Program) (fuel : Nat) (input : String) : Prop wh
   /-- facts.capabilities and facts.without: a call of a function limited by `without` a
   capability, on arguments and from a state whose function values are clear of it, and a run whose
   `main` is limited, ask the outside nothing through a native of the capability, whatever its
-  answers, and for `console` write nothing and leave the input unread (`Program.CapsKept`). Of
-  `spawn`, whose natives are forms, this says nothing. -/
-  caps : p.CapsKept fuel input
+  answers, and for `console` write nothing and leave the input unread (`Program.CapsKept`). For
+  `spawn`, they start no task (`Program.StartsNone`). -/
+  caps : p.CapsKept fuel input ∧ p.StartsNone fuel input
   /-- facts.io-and-capabilities: a call of a function value whose type's row reads as no `io`,
   on arguments of its parameter types, from any typed state, keeps the world's output, standard
   error and input, and so does the rest of each performance it makes, resumed in a typed world
@@ -490,7 +490,7 @@ theorem soundness : Soundness := fun p fuel input h =>
     Program.PanicKeptBy.kept h.overflowLimits h.wellTyped h.exclusive fuel input,
     Program.PanicKeptBy.kept h.overflowAloneLimits h.wellTyped h.exclusive fuel input,
     h.divLimits.kept h.wellTyped h.exclusive input, h.allocLimits.kept fuel input,
-    h.capLimits.kept fuel input,
+    ⟨h.capLimits.kept fuel input, h.capLimits.startsNone fuel input⟩,
     fun n _ _ _ _ _ _ _ _ hf hio hp hγ =>
       call_keeps (h.wellTyped.typedDecls.quiet n) h.wellTyped.typedDecls hf hp hio _ hγ,
     fun hio => h.wellTyped.quiet hio fuel input, Natives.kept,

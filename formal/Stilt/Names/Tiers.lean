@@ -11,8 +11,8 @@ support the module's tier (`refused_iff`).
 
 `Feature` names the features of program.tiers, and a module is the list of the features it
 uses. Which code uses a feature is stated by the feature's own paragraph. The comments of
-`Feature` say it for the features of chapters 7, 11 and 12. No theorem is about it: a use is what
-such a paragraph calls one, so nothing could make it false.
+`Feature` say it for the features of chapters 7, 11, 12 and 14. No theorem is about it: a use is
+what such a paragraph calls one, so nothing could make it false.
 -/
 
 namespace Stilt.Names
@@ -50,6 +50,11 @@ theorem Tier.max_le {a b t : Tier} : a.max b ≤ t ↔ a ≤ t ∧ b ≤ t := by
 /-- The features of the later tiers, and one that stands for every core feature
 (program.tiers). -/
 inductive Feature where
+  /-- Any core feature. Naming `std.par` is one, so it leaves a module in its tier
+  (par.core-tier).
+
+  Missing from par.core-tier: that E0431 arises only where a value of the advanced tier is
+  reached. -/
   | core
   | views | iterators | projections
   /-- Writing a polymorphic function type. Passing an argument to a function declared elsewhere
@@ -82,7 +87,11 @@ inductive Feature where
   handler or a `with`. Calling a function declared elsewhere whose row holds no effect of its own
   isn't a use (handlers.advanced-tier). -/
   | effects
-  | tasks | sharedValues | patternMacros
+  /-- Writing `async` in a row or a type, or naming `std.task` (tasks.advanced-tier). -/
+  | tasks
+  /-- Naming `std.sync`, or writing `when` (tasks.advanced-tier). -/
+  | sharedValues
+  | patternMacros
   /-- Declaring a value parameter. Naming a type with value arguments and using a function with
   value parameters aren't uses (generics.meta-tier). -/
   | valueParameters

@@ -15,8 +15,8 @@ the relation `Site.capKept`. So does a call of a function limited by `without c`
 
 A function value that the code is given may have been made anywhere, and what calling it asks is no
 fact of the code (facts.calls-through-function-values), so the promise is on values that are clear.
-The model has no state for a task, which it runs where it is started, so `without spawn` is a check
-of acceptance alone: `World.AsksNone .spawn` says nothing of `task.spawn`.
+The model has no state for a task, which it runs where it is started, so `World.AsksNone .spawn`
+says nothing of `task.spawn`. `Stilt.Tasks.Starts` has the promise of `without spawn`.
 -/
 
 namespace Stilt
@@ -87,10 +87,8 @@ function values are clear of `c`, with any fuel and whatever the order of write-
 outside's answers, ends with nothing asked of `c`, however it ends, and so does the rest of each of
 its performances, from the world it is resumed in. A run whose `main` is limited asks nothing of
 `c`, on any input and with any answers: for `console`, it writes nothing and leaves its whole input
-unread.
-
-Missing from facts.capabilities: what `without spawn` promises. A run keeps no trace of the tasks
-that it starts, so of `spawn` this says nothing. -/
+unread. A run keeps no trace of the tasks that it starts, so of `spawn` this says nothing:
+`Program.StartsNone` does. -/
 def Program.CapsKept (p : Program) (fuel : Nat) (input : String) : Prop :=
   ∀ (c : Cap) (w : WriteBack),
     (∀ name d, p.decls.fn? name = some d → c ∈ d.limits.caps →
