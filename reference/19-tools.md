@@ -243,9 +243,9 @@ A path names at most one declaration. Names are unique in each namespace of a mo
 - two impls of one trait in one module, for type constructors of one name from different modules;
 - two declarations that break one of those rules, in a program with that error.
 
-Given a path that names two declarations, `stilt show` shows each of them, with its hash. An edit addressed by such a path applies to the one whose hash the address gives ([edits.hash](#edits.hash)), so the fix of a duplicate name can rename either declaration. The address is ambiguous only when both declarations have that hash, and an edit addressed by it is refused with E0702 ([edits.refusals](#edits.refusals)).
+Given a path that names two declarations, `stilt show` shows each of them, with its hash. An edit whose hash neither has is refused with an E0703 that shows both. An edit addressed by such a path applies to the one whose hash the address gives ([edits.hash](#edits.hash)), so the fix of a duplicate name can rename either declaration. The address is ambiguous only when both declarations have that hash, and an edit addressed by it is refused with E0702 ([edits.refusals](#edits.refusals)).
 
-Checked by: the toolchain's tests of paths that name two parts: a type and a constant, a trait and a constant, two impls for other modules' types of one name, and two functions of one name in a program with that error, shown and refused (`compiler/stilt-cli/tests/edits.rs`).
+Checked by: the toolchain's tests of paths that name two parts: a type and a constant, a trait and a constant, two impls for other modules' types of one name, two impls of traits of one name, and two functions of one name in a program with that error, shown and refused (`compiler/stilt-cli/tests/edits.rs`).
 
 ## Hashes
 
@@ -341,7 +341,7 @@ Each edit has a result. With `--json`, the results are the list `edits` of the o
 
 - `at`: the address as the edit gave it;
 - `applied`: `true` or `false`;
-- `now`: the part's address with its hash after the command, which is the new hash when the edit applies and the current one when it is refused. It is absent when no single part has the edit's path, after E0700, E0701 or E0702;
+- `now`: the part's address with its hash after the command, which is the new hash when the edit applies and the current one when it is refused. It is absent when no single part has the edit's path: after E0700, E0701 and E0702, and after E0703 and E0704 when the path names several parts;
 - `refused`: the code of the refusal, when the edit is refused;
 - `syntax`: after E0704, when the text has a syntax error, the `code`, `line` and `col` of its first one ([syntax.first-error](03-syntax.md#syntax.first-error)), counted within the text.
 

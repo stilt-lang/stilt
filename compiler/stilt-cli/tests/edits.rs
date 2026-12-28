@@ -221,6 +221,45 @@ fn two_foreign_impls_of_one_name_have_one_path_and_one_hash() {
     finish(&dir);
 }
 
+#[test]
+fn a_stale_address_that_names_two_parts_lists_them() {
+    // edits.one-part-per-path and edits.edit-results: no single part has the path, so the result
+    // has no `now`.
+    let source = "type Limit = { side: i64 }\n\nconst Limit: i64 = 3\n";
+    let path = file("edits", "stale-among", source);
+    let shown = path.to_str().unwrap();
+    let edit = ["--edit", "main.Limit#0000", "const Limit: i64 = 4"];
+    let output = stilt(&["check", "--json", shown, edit[0], edit[1], edit[2]], None);
+    assert_eq!(output.status.code(), Some(2));
+    let json: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(json["edits"][0]["refused"], "E0703");
+    assert!(json["edits"][0].get("now").is_none());
+    let output = stilt(&["check", shown, edit[0], edit[1], edit[2]], None);
+    let message = String::from_utf8(output.stderr).unwrap();
+    for record in records(&path, "main.Limit") {
+        let (_, hash) = record["at"].as_str().unwrap().split_once('#').unwrap();
+        let part = format!("the {}, now #{hash}", record["kind"].as_str().unwrap());
+        assert!(message.contains(&part), "{message}");
+    }
+    finish(&path);
+}
+
+#[test]
+fn impls_of_two_traits_of_one_name_have_one_path() {
+    // edits.one-part-per-path: the impls in a module of traits of one name from different modules.
+    let tr = "pub trait Tr {\n  fn m(self) -> i64\n}\n";
+    let main = "use one\nuse two\n\ntype T = { a: i64 }\n\nimpl one.Tr for T {\n  fn m(self) -> i64 { 1 }\n}\n\nimpl two.Tr for T {\n  fn m(self) -> i64 { 2 }\n}\n\nfn main() { }\n";
+    let dir = project(
+        "edits",
+        "same-trait",
+        &[("one.lt", tr), ("two.lt", tr), ("main.lt", main)],
+    );
+    let found = records(&dir, "main.T.Tr.m");
+    assert_eq!(found.len(), 2);
+    assert_ne!(found[0]["at"], found[1]["at"]);
+    finish(&dir);
+}
+
 /// The hashes of `main.f` and `main.f/body` in a program whose source is `source`.
 fn hashes(name: &str, source: &str) -> (String, String) {
     let path = file("edits", name, source);

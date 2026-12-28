@@ -33,8 +33,8 @@ pub(crate) enum Why {
     Missing,
     /// Two parts have the address and its hash.
     Ambiguous(Target, Target),
-    /// The hash is not the current one of the part, whose current hash is `now`.
-    Stale { given: String, target: Target },
+    /// The hash is not the current one of the part, or of any of the parts that have the path.
+    Stale { given: String, targets: Vec<Target> },
     /// The text isn't the part.
     Text(Option<Syntax>),
     /// Edit `other` changes the same code, which is the edit with this index.
@@ -115,10 +115,10 @@ fn one(loaded: &Loaded, at: &str, text: String) -> Result<Ready, Refusal> {
             return Err(refuse(codes::E0702, Why::Ambiguous(*a, *b), None));
         }
         [] => {
-            let t = target(first);
-            let single = hits.len() == 1;
-            let why = Why::Stale { given, target: t };
-            return Err(refuse(codes::E0703, why, single.then(|| now(t)).flatten()));
+            let targets: Vec<Target> = hits.iter().map(target).collect();
+            let single = (targets.len() == 1).then(|| now(target(first))).flatten();
+            let why = Why::Stale { given, targets };
+            return Err(refuse(codes::E0703, why, single));
         }
     };
     let part = &loaded.files[chosen.file].parts[chosen.part];
