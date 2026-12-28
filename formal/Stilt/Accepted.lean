@@ -303,9 +303,10 @@ structure Program.Promises (p : Program) (fuel : Nat) (input : String) : Prop wh
   whose row is a task's, called with no arguments from any typed state, run beside the code after
   its `spawn` as `task.threads()` runs it, from the frames where it starts, the world in the order
   the sequential run gives, ends as the sequential run does, whatever that code is
-  (`task_aside`). That order is assumed, not proved: the world passes from the task to the code
-  after it, so what is stated is that neither reads or writes the other's frames. That
-  `task.threads()` writes the output in that order is left to its implementation. -/
+  (`task_aside`). The world passes from the task to the code after it, so what this states is that
+  neither reads or writes the other's frames. That steps taken in any other order show the same
+  output is `Order.same`, of code whose steps are the ones there: that the calculus's
+  evaluator is such code isn't proved. -/
   threads : ∀ (n : Nat) {Γ : Ctx} {η : REnv} {f : Value} {result : Ty} {ρ : Row}
       {γ : Copy.State}, ρ.OfTask → Value.Typed p.decls f ((Ty.fn [] result ρ).close η) →
       State.Typed p.decls γ Γ η → ∀ rest : Value → Eval Copy.State Value,

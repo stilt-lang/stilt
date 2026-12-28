@@ -26,8 +26,6 @@ Missing from records.update: an update of a value of a type parameter with a rec
 
 Missing from types.no-type-arguments: how `<` reads, which is syntax.
 
-Missing from types.option-field-known: E0312, where the field's type isn't known at the read.
-
 Missing from expressions.for-iterables: every iterable but a list. The export writes the others as one.
 
 # Chapters 9 to 11.
@@ -46,7 +44,7 @@ Missing from declarations.recursive-types: E0309, for a record that holds itself
 
 Missing from declarations.running-holes: a test that reaches a hole, and release builds.
 
-Missing from declarations.typed-holes: E0312, at a hole whose type can't be inferred, and W0300.
+Missing from declarations.typed-holes: W0300.
 
 Missing from traits.functions-without-self: default bodies, which the export writes into each impl.
 
@@ -77,8 +75,6 @@ Missing from par.what-runs-in-parallel: that no program can tell how many thread
 Missing from shared.locks: the limit `without locks`, and what `stilt show` prints.
 
 Missing from tasks.implicit-effects-and-capabilities: the allocation of a task, and that `spawn` is reached without `io`.
-
-Missing from tasks.same-output-under-every-handler: that threads print in the order of the sequential run, which the model assumes. Tasks run one after another here.
 
 Missing from tasks.scopes: that a task of the scope raises the scope's own error type.
 

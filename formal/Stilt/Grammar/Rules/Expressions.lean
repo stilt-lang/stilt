@@ -258,9 +258,8 @@ theorem key_path {w : List Symbol} : (production (.postfix h)).Gen (tok .dot :: 
     · exact .seq (u := [_]) (.right (.sym _)) hv
 
 /-- `?` is always a hole, whatever comes after it, and what does is built on it: `?.len()` is a call
-of the field `len` of a hole (syntax.holes-before-dots, types.hole-before-dot).
-
-Missing from types.hole-before-dot: what such a hole reports. -/
+of the field `len` of a hole (syntax.holes-before-dots, types.hole-before-dot). What such a hole
+reports is `Inference.hole_before_dot`. -/
 theorem hole {w : List Symbol} : (production (.postfix h)).Gen (tok .question :: w)
     ↔ (Side.many [Side.suffix]).Gen w := by
   have ha : ∀ h, Rx.after (tok .question) (production (.postfix h))
