@@ -154,51 +154,44 @@ pub fn write_response(inout conn: net.Stream, response: Response) / {io, raise<E
 
 /// Accepts one connection on `listener`, reads its request, writes the response
 /// that `handle` gives it, or 400 for a request that isn't HTTP/1.1, and closes
-/// the connection.
+/// the connection, also when any of these raises.
 pub fn serve_one(inout listener: net.Listener, handle: fn(Request) -> Response) / {io, raise<Error>} {
-  let (accepted, request) = try next_request(inout listener)
-  var conn = accepted
-  let read = request else return
-  try answer(inout conn, handle(read))
+  var conn = try listener.accept() catch e => raise Io(e)
+  try conn.closing(|inout c| {
+    if let Some(request) = try next_request(inout c) { try answer(inout c, handle(request)) }
+  })
 }
 
 /// Serves the connections to `listener`, one at a time, as `serve_one` serves
 /// each, for as long as the program runs; a connection that fails is given up.
 pub fn serve(inout listener: net.Listener, handle: fn(Request) -> Response) -> Never / io {
   loop {
-    let (accepted, request) = try next_request(inout listener) catch _ because "a connection that fails is given up" => continue
-    var conn = accepted
-    let read = request else continue
-    let response = handle(read)
-    try answer(inout conn, response) catch _ because "a connection that fails is given up" => ()
+    var conn = try listener.accept() catch _ because "a connection that fails is given up" => continue
+    conn.closing(|inout c| {
+      let read = try next_request(inout c) catch _ because "a connection that fails is given up" => None
+      if let Some(request) = read {
+        let response = handle(request)
+        try answer(inout c, response) catch _ because "a connection that fails is given up" => ()
+      }
+    })
   }
 }
 
-// The next connection to `listener`, and the request it reads, or `None` once
-// it has answered one that isn't HTTP/1.1 with 400.
-fn next_request(inout listener: net.Listener) -> (net.Stream, Option<Request>) / {io, raise<Error>} {
-  var conn = try listener.accept() catch e => raise Io(e)
-  let request = try read_request(inout conn) catch {
+// The request that `conn` gives, or `None` once one that isn't HTTP/1.1 is
+// answered with 400.
+fn next_request(inout conn: net.Stream) -> Option<Request> / {io, raise<Error>} {
+  try Some(read_request(inout conn)) catch {
     Message(_) => {
       try answer(inout conn, Response.new(400, ""))
-      return (conn, None)
+      None
     }
-    error => {
-      conn.close()
-      raise error
-    }
+    error => raise error
   }
-  (conn, Some(request))
 }
 
-// Writes `response` to `conn`, saying that the connection closes, and closes
-// it, also when the response can't be written.
+// Writes `response` to `conn`, saying that the connection closes.
 fn answer(inout conn: net.Stream, response: Response) / {io, raise<Error>} {
-  try write_response(inout conn, response.with_header("Connection", "close")) catch e => {
-    conn.close()
-    raise e
-  }
-  conn.close()
+  try write_response(inout conn, response.with_header("Connection", "close"))
 }
 
 // Messages (std.http-messages)

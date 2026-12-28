@@ -1,0 +1,25 @@
+use std.io
+use std.net
+
+// Opens sockets until the system has no descriptor left, which std.net-listeners counts among
+// the other failures. One that closes makes room for the next.
+fn main() / {io, raise<io.IoError>} {
+  var held: List<net.Listener> = []
+  let refused = try {
+    for _ in 0..100 { held.push(net.listen("127.0.0.1", 0)) }
+    "none"
+  }
+    catch e because "the test prints it" => "{e}"
+  print("{refused} {held.len() < 100}")
+  let port = held[0].port()
+  let more = try {
+    let _ = net.connect("127.0.0.1", port)
+    "connected"
+  }
+    catch e because "the test prints it" => "{e == io.Other("127.0.0.1:{port}")}"
+  print(more)
+  held[1].close()
+  var client = try net.connect("127.0.0.1", port)
+  client.close()
+  print("connected")
+}

@@ -69,6 +69,7 @@ conformance/generics/large_array.lt
 conformance/handlers/operations_on_values_without_fields.lt
 conformance/handlers/overflow_in_a_body.lt
 conformance/http/exchange.lt
+conformance/http/raising_handler.lt
 conformance/http/urls.lt
 conformance/implicit/allocation_free_natives.lt
 conformance/implicit/deep_bounds.lt
@@ -79,6 +80,8 @@ conformance/json/rendering.lt
 conformance/json/writing.lt
 conformance/json/writing_infinity.lt
 conformance/json/writing_nan.lt
+conformance/net/closing.lt
+conformance/net/closing_ended.lt
 conformance/net/datagrams.lt
 conformance/net/lookup.lt
 conformance/net/scopes.lt

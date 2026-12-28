@@ -871,6 +871,7 @@ A **listener** waits for connections on a port, and a **stream** is one connecti
 | `write`, `write_bytes`, `read_line`, `read_bytes`, `read_all`, `set_timeout`, `close_write` | Write to and read from a stream |
 | `net.socket`, `send_to`, `receive` | Send and receive UDP datagrams |
 | `net.with_connection`, `net.with_listener`, `net.with_socket` | Open a handle for a callback, and close it however the callback ends |
+| `closing` | Give an open stream, as one that `accept` gave, to a callback, and close it however the callback ends |
 
 A failed connect, listen or write raises an `IoError` that names the address, such as `Other("127.0.0.1:8080")` for a refused connection. A read gives `None` or the text so far at the end of the connection, and the same when it fails or times out. The system holds what a stream writes until the other end reads it, so one program can be both ends:
 
@@ -893,7 +894,7 @@ fn main() / {io, raise<io.IoError>} {
 Some("Embercat enters the arena")
 ```
 
-A handle stays open until `close()`, and a raise between opening and closing skips the close. `net.with_connection` and its two siblings close the handle when their callback returns, and when a raise passes through it, so the connection never outlives its use:
+A handle stays open until `close()`, and a raise between opening and closing skips the close. `net.with_connection` and its two siblings close the handle when their callback returns, and when a raise passes through it, so the connection never outlives its use. `closing` does the same for a stream that is already open:
 
 ```stilt
 use std.io
@@ -903,7 +904,7 @@ fn main() / {io, raise<io.IoError>} {
   var listener = try net.listen("127.0.0.1", 0)
   try net.with_connection("127.0.0.1", listener.port(), |inout s| { try s.write("Embercat") })
   var server = try listener.accept()
-  print(server.read_all())
+  server.closing(|inout s| print(s.read_all()))
 }
 ```
 

@@ -64,13 +64,17 @@ let first_of ?(kind = Unix.SOCK_STREAM) ~host ~port use =
     let rec go last = function
       | [] -> Error (Files_process.Failed (last, at))
       | a :: rest -> (
-          let fd = Unix.socket ~cloexec:true (domain a) kind 0 in
-          match use fd (Unix.ADDR_INET (a, Int64.to_int port)) with
-          | () ->
-              Ok (register { address = at; fd; kind = Stream { input = None } })
-          | exception Unix.Unix_error (e, _, _) ->
-              Unix.close fd;
-              go (Files.error_of e) rest)
+          match Unix.socket ~cloexec:true (domain a) kind 0 with
+          | exception Unix.Unix_error (e, _, _) -> go (Files.error_of e) rest
+          | fd -> (
+              match use fd (Unix.ADDR_INET (a, Int64.to_int port)) with
+              | () ->
+                  Ok
+                    (register
+                       { address = at; fd; kind = Stream { input = None } })
+              | exception Unix.Unix_error (e, _, _) ->
+                  Unix.close fd;
+                  go (Files.error_of e) rest))
     in
     match addresses host with
     | [] -> Error (Files_process.Failed (Files.Missing, at))

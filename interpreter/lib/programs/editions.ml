@@ -12,7 +12,11 @@ let listed =
 
 (* What later releases than the first added to the inherent [impl] blocks of [std], each with its
    first edition. *)
-let added = [ (("std.prelude", "List", "pop_at"), "2028") ]
+let added =
+  [
+    (("std.prelude", "List", "pop_at"), "2028");
+    (("std.net", "Stream", "closing"), "2028");
+  ]
 
 (* An edition is named for its year, so the names' order is the editions'. *)
 let yields ~edition ({ home; name = owner } : Hir.item) name =

@@ -110,11 +110,18 @@ struct Added {
 }
 
 /// Everything that later releases than the first added to the inherent `impl` blocks of `std`.
-const ADDED: &[Added] = &[Added {
-    owner: ("std.prelude", "List"),
-    name: "pop_at",
-    first: "2028",
-}];
+const ADDED: &[Added] = &[
+    Added {
+        owner: ("std.prelude", "List"),
+        name: "pop_at",
+        first: "2028",
+    },
+    Added {
+        owner: ("std.net", "Stream"),
+        name: "closing",
+        first: "2028",
+    },
+];
 
 /// Whether the inherent function or constant `name` of the type `owner`, of the module `home`, is
 /// one that a release added to `std` and that yields to a trait's in a package of `edition`: one
@@ -202,5 +209,9 @@ mod tests {
         assert!(!yields("2031", list, "pop_at"));
         assert!(!yields("2027", list, "pop"));
         assert!(!yields("2027", ("main", "List"), "pop_at"));
+        let stream = ("std.net", "Stream");
+        assert!(yields("2027", stream, "closing"));
+        assert!(!yields("2028", stream, "closing"));
+        assert!(!yields("2027", stream, "close"));
     }
 }

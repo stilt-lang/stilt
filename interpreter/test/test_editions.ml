@@ -14,6 +14,10 @@ let%expect_test "an added method yields before its first edition" =
   shown "2031" list "pop_at";
   shown "2027" list "pop";
   shown "2027" { list with home = "main" } "pop_at";
+  let stream : Hir.item = { home = "std.net"; name = "Stream" } in
+  shown "2027" stream "closing";
+  shown "2028" stream "closing";
+  shown "2027" stream "close";
   [%expect
     {|
     2027 List.pop_at: true
@@ -21,4 +25,7 @@ let%expect_test "an added method yields before its first edition" =
     2031 List.pop_at: false
     2027 List.pop: false
     2027 List.pop_at: false
+    2027 Stream.closing: true
+    2028 Stream.closing: false
+    2027 Stream.close: false
     |}]

@@ -21,16 +21,15 @@ let raised (Files_process.Failed (e, at)) = Eval_system.io_error at e
 let id = function Ok n -> Int n | Error e -> raised e
 let done_ = function Ok () -> unit | Error e -> raised e
 
-(* std.net-scopes: opens a handle of the type [owner] as [open_] does, which
-   raises before [f] is called when it fails, calls [f] with the handle
-   [inout], and closes the handle when [f] returns and when a raise, or the
-   unwinding of a handler that ends without resuming, passes through it. A
-   handle that [f] closed stays closed, as closing is idempotent. *)
-let scoped t fr loc owner open_ (f : value) =
-  let n = match open_ with Ok n -> n | Error e -> raised e in
+(* std.net-scopes: calls [f] with the handle [n] of the type [owner], [inout],
+   and closes that handle, whatever [f] put in its place, when [f] returns and
+   when a raise, or the unwinding of a handler that ends without resuming,
+   passes through it. A handle that [f] closed stays closed, as closing is
+   idempotent. *)
+let closing t fr loc owner n (f : value) =
   let close () = Option.iter N.close (Hashtbl.find_opt N.sockets n) in
   let handle = Record ({ home = "std.net"; name = owner }, [ ("id", Int n) ]) in
-  let f = match f with Fn f -> f | _ -> invalid_arg "Eval_net.scoped" in
+  let f = match f with Fn f -> f | _ -> invalid_arg "Eval_net.closing" in
   match
     t.Eval_state.apply t fr loc (Eval_targets.target_of_fn t f) [| handle |]
   with
@@ -40,6 +39,11 @@ let scoped t fr loc owner open_ (f : value) =
   | exception ((Eval_state.Raised _ | Eval_state.Abandoned) as e) ->
       close ();
       raise e
+
+(* The same with the handle that [open_] gives, whose failure raises before [f]
+   is called. *)
+let scoped t fr loc owner open_ f =
+  match open_ with Ok n -> closing t fr loc owner n f | Error e -> raised e
 
 let native t fr loc name args =
   let at () = (str args 0, int args 1) in
@@ -53,6 +57,7 @@ let native t fr loc name args =
   | "with_socket" ->
       let host, port = at () in
       scoped t fr loc "Socket" (N.datagrams ~host ~port) args.(2)
+  | "scope" -> closing t fr loc "Stream" (int args 0) args.(1)
   | "lookup" -> (
       match N.lookup (str args 0) with
       | Ok found -> List (Vec.of_list (List.map (fun a -> Str a) found))

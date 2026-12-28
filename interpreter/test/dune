@@ -13,3 +13,17 @@
  (action
   (ignore-stdout
    (run %{exe:../bin/main.exe} test --std %{dep:std_examples.lt}))))
+
+; A program that may open 32 descriptors: a socket that the system has none for
+; is a failure as any other (std.net-listeners).
+
+(rule
+ (with-stdout-to
+  out_of_descriptors.output
+  (system
+   "ulimit -n 32; %{exe:../bin/main.exe} run %{dep:out_of_descriptors.lt}")))
+
+(rule
+ (alias runtest)
+ (action
+  (diff out_of_descriptors.expected out_of_descriptors.output)))
