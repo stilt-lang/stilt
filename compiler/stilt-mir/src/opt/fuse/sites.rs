@@ -1,11 +1,12 @@
 //! Where each local of a function is defined and read, by block and statement.
 
-use crate::mir::{Function, Local, Operand, Rvalue, Stmt, Terminator};
+use crate::mir::{Function, Local, Operand, Rvalue, Stmt, Terminator, value_in_memory};
 
 /// A place in a function: a block, and a statement's index in it, or `None` for its terminator.
 pub(super) type Site = (usize, Option<usize>);
 
-/// Each local's definitions and reads.
+/// Each local's definitions and reads. A pointer to one word of a value in memory reaches each of
+/// its words, so taking it counts as a read of them all.
 pub(super) struct Sites {
     pub(super) defs: Vec<Vec<Site>>,
     pub(super) reads: Vec<Vec<Site>>,
@@ -22,7 +23,7 @@ impl Sites {
         }
         for (b, block) in f.blocks.iter().enumerate() {
             for (i, stmt) in block.stmts.iter().enumerate() {
-                s.stmt(stmt, (b, Some(i)));
+                s.stmt(f, stmt, (b, Some(i)));
             }
             s.term(&block.term, (b, None));
         }
@@ -35,12 +36,12 @@ impl Sites {
         }
     }
 
-    fn stmt(&mut self, stmt: &Stmt, at: Site) {
+    fn stmt(&mut self, f: &Function, stmt: &Stmt, at: Site) {
         match stmt {
             Stmt::Assign(d, r) => {
                 self.defs[d.0 as usize].push(at);
                 if let Rvalue::SlotOf(l) = r {
-                    self.reads[l.0 as usize].push(at);
+                    value_in_memory(f, *l).for_each(|word| self.reads[word].push(at));
                 }
                 r.operands().into_iter().for_each(|o| self.read(o, at));
             }

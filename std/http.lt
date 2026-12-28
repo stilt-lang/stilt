@@ -101,12 +101,15 @@ pub fn post(url: str, content_type: str, body: str) -> Response / {io, raise<Err
 /// `url` as its target, and gives the response.
 pub fn send(request: Request, url: str) -> Response / {io, raise<Error>} {
   let (host, port, authority, target) = try parse_url(url)
-  var conn = try net.connect(host, port) catch e => raise Io(e)
   let full = Request { ..request, target: target, headers: [("Host", authority), ("Connection", "close")].concat(request.headers) }
-  try write_request(inout conn, full)
-  let response = try read_response(inout conn, request.method)
-  conn.close()
-  response
+  let answered = try net.with_connection(host, port, |inout conn| try Ok(exchange(inout conn, full)) catch e => Err(e)) catch e => raise Io(e)
+  try answered.get()
+}
+
+// Writes `request` to `conn`, and reads the response to it.
+fn exchange(inout conn: net.Stream, request: Request) -> Response / {io, raise<Error>} {
+  try write_request(inout conn, request)
+  try read_response(inout conn, request.method)
 }
 
 /// Writes `request` to `conn`: its request line, its headers, a
@@ -180,15 +183,21 @@ fn next_request(inout listener: net.Listener) -> (net.Stream, Option<Request>) /
       try answer(inout conn, Response.new(400, ""))
       return (conn, None)
     }
-    error => raise error
+    error => {
+      conn.close()
+      raise error
+    }
   }
   (conn, Some(request))
 }
 
 // Writes `response` to `conn`, saying that the connection closes, and closes
-// it.
+// it, also when the response can't be written.
 fn answer(inout conn: net.Stream, response: Response) / {io, raise<Error>} {
-  try write_response(inout conn, response.with_header("Connection", "close"))
+  try write_response(inout conn, response.with_header("Connection", "close")) catch e => {
+    conn.close()
+    raise e
+  }
   conn.close()
 }
 

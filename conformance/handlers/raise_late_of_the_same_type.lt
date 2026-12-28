@@ -1,0 +1,39 @@
+//~ tier: advanced
+//~ rule: handlers.raise-after-resume, handlers.with
+//~ exit: 134
+//~ stdout:
+//~ | at the performance: 1005
+//~ stderr:
+//~ | fatal: an operation raised after it resumed
+
+// The code around the `with` raises the operation's type, and a `catch` around it takes that type.
+// A raise in an operation's row is the performance's alone, so the `with` doesn't raise the
+// body's: not the one before its `resume`, which the performance raises, nor the one after.
+
+type Large = { by: i64, why: str }
+
+effect Risky {
+  fn risky(n: i64) -> i64 / raise<Large>
+}
+
+fn small(n: i64, most: i64) -> i64 / raise<Large> {
+  if n > most { raise Large { by: n - most, why: "large" } }
+  n
+}
+
+fn run(n: i64) -> i64 / raise<Large> {
+  let h = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / raise<Large> {
+      let r = resume(try small(n, 10))
+      r + try small(r, 6)
+    }
+  }
+  with h { try Risky.risky(n) + 1 }
+}
+
+fn main() / io {
+  let early = try run(15) catch { Large { by, .. } => 1000 + by }
+  print("at the performance: {early}")
+  let late = try run(8) catch { Large { by, .. } => 2000 + by }
+  print("after the resume: {late}")
+}

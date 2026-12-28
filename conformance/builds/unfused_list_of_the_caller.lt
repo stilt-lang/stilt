@@ -1,0 +1,20 @@
+//~ rule: builds.fusion
+//~ run-output: "13 [8, 4] 6"
+
+// The first loop of `sum_after` appends to the list that its caller gave it, which isn't new, so
+// the second reads the caller's elements too: 8 +% 4 +% 0 +% 1. As one loop, it would read only
+// those appended, whose sum is 1.
+
+fn sum_after(xs: List<i64>, n: i64) -> i64 {
+  var out = xs
+  for i in 0..n { out.push(i) }
+  var s = 0
+  for y in out { s = s +% y }
+  s
+}
+
+fn main() / io {
+  let xs = [8, 4]
+  let s = sum_after(xs, 2)
+  print("{s} {xs} {sum_after([], 4)}")
+}

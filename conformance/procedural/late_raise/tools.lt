@@ -1,0 +1,65 @@
+use std.meta
+
+effect Risky {
+  fn risky(n: i64) -> i64 / raise<str>
+}
+
+fn small(n: i64) -> i64 / raise<str> {
+  if n > 1 { raise "large" }
+  n
+}
+
+fn after(n: i64) -> i64 {
+  let h = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / raise<str> { try small(resume(n)) }
+  }
+  with h { try Risky.risky(n) catch { why => why.len() } }
+}
+
+fn under(n: i64) -> i64 / raise<i64> {
+  if n > 100 { raise n }
+  after(n)
+}
+
+fn within(n: i64) -> i64 {
+  let h = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / raise<str> {
+      try small(resume(n)) catch { why => -why.len() }
+    }
+  }
+  with h { try Risky.risky(n) catch { why => why.len() } }
+}
+
+fn past(n: i64) -> i64 {
+  let h = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / raise<str> {
+      try small(resume(n)) catch { why => -why.len() }
+    }
+  }
+  try with h {
+    let v = try Risky.risky(n) catch { why => why.len() }
+    if v > 0 { raise v * 10 }
+    v
+  } catch { code => code }
+}
+
+pub macro late() -> meta.Expr {
+  let s = "{after(5)}"
+  quote { $s }
+}
+
+pub macro late_under_another() -> meta.Expr {
+  let n = try under(5) catch { code => code }
+  let s = "{n}"
+  quote { $s }
+}
+
+pub macro caught() -> meta.Expr {
+  let s = "{within(5)}"
+  quote { $s }
+}
+
+pub macro passed() -> meta.Expr {
+  let s = "{past(5)}"
+  quote { $s }
+}

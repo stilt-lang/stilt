@@ -40,6 +40,7 @@
 #[rustfmt::skip]
 mod codes;
 mod convert;
+mod detached;
 mod jobs;
 mod model;
 mod requests;

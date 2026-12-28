@@ -424,13 +424,14 @@ fn made_by_new(f: &Function, sites: &Sites, list: Local) -> Option<(Made, (usize
         };
         sites.only_read(*new)?;
         let made = match sites.only_def(*new)? {
+            // A parameter has no block that defines it.
             (call, None) => {
                 let Terminator::Call {
                     callee: Callee::Direct(g),
                     dest,
                     raised: None,
                     ..
-                } = &f.blocks[call].term
+                } = &f.blocks.get(call)?.term
                 else {
                     return None;
                 };

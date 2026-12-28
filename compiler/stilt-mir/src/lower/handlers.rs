@@ -25,7 +25,9 @@ use super::calls::error_type;
 use super::words::operands;
 use super::{Catcher, Conv, Exit, Lower};
 
-use crate::mir::{Arg, BOX, Callee, Effects, Heapness, Local, Operand, Repr, Runtime, Stmt};
+use crate::mir::{
+    Arg, BOX, Callee, Effects, Heapness, Local, Operand, Repr, Runtime, Rvalue, Stmt, Terminator,
+};
 
 /// The runtime's closures, by the argument of [`Runtime::Effects(Effects::Code)`].
 const PERFORM: u64 = 0;
@@ -73,6 +75,41 @@ impl Lower<'_> {
         self.alloc(0, fields)
     }
 
+    /// The code of an operation's body, whose value it returns. A raise that leaves a body which
+    /// hasn't resumed is the performance's. One that leaves a body after its `resume` ends the
+    /// program (handlers.raise-after-resume): its `with` may be in any code, which would read the
+    /// error as one of its own type.
+    pub(crate) fn operation_body(&mut self, body: &Expr) {
+        if self.err.ty == Ty::Error || !resumes(body) {
+            let value = self.expr(body);
+            return self.return_(value);
+        }
+        let resumed = self.b.define(Repr::Scalar, Rvalue::Use(Operand::word(0)));
+        self.resumed = Some(resumed);
+        let error = self.temps(&self.err.ty.clone());
+        let arms = self.b.new_block();
+        self.catchers.push(Catcher {
+            ty: self.err.ty.clone(),
+            error: error.clone(),
+            arms,
+        });
+        let value = self.expr(body);
+        self.catchers.pop();
+        self.return_(value);
+        self.b.switch_to(arms);
+        self.pass_aborts();
+        let (late, raised) = (self.b.new_block(), self.b.new_block());
+        self.b.branch(Operand::Local(resumed), late, raised);
+        self.b.switch_to(late);
+        self.b.emit(Stmt::Effect(
+            Runtime::Effects(Effects::LateRaise),
+            Vec::new(),
+        ));
+        self.b.terminate(Terminator::Unreachable);
+        self.b.switch_to(raised);
+        self.raise(operands(&error));
+    }
+
     /// `with h { block }` (handlers.with), of type `ty`.
     pub(crate) fn with_(&mut self, h: &Expr, effect: &Item, b: &Block, ty: &Ty) -> Vec<Operand> {
         let handler = self.expr1(h);
@@ -83,9 +120,7 @@ impl Lower<'_> {
             Runtime::Effects(Effects::Enter),
             vec![id, handler],
         );
-        let node = self
-            .b
-            .define_op(Repr::Scalar, crate::mir::Rvalue::Use(node));
+        let node = self.b.define_op(Repr::Scalar, Rvalue::Use(node));
         let Operand::Local(node) = node else {
             unreachable!("a definition is a local")
         };
@@ -232,7 +267,7 @@ impl Lower<'_> {
         );
         let loc = self.loc_at(e.at);
         let (ret, err) = (Conv::boxed(e.ty.clone()), Conv::boxed(Ty::Error));
-        self.finish_call(
+        let answer = self.finish_call(
             Callee::Value(code),
             vec![Arg::Own(v)],
             &[],
@@ -240,7 +275,11 @@ impl Lower<'_> {
             true,
             &ret,
             &err,
-        )
+        );
+        if let Some(resumed) = self.resumed {
+            self.b.assign(resumed, Rvalue::Use(Operand::word(1)));
+        }
+        answer
     }
 
     /// Performs operation `op` of `effect` on its arguments, which go in one box

@@ -1,0 +1,78 @@
+//~ tier: advanced
+//~ rule: handlers.raise-after-resume, effects.without-panic
+//~ stdout:
+//~ | after 7
+//~ | log: the rest gave 13
+//~ | log: kept in the body: 13 is large
+//~ | after 6
+//~ | log: the rest gave 8
+//~ | 8
+//~ | 5
+
+// After its `resume`, a body that takes control goes on past a raise that it catches itself, and
+// still performs `io` and its other effects. A raise after a `resume` on a path that no run takes
+// changes nothing, and it's no panic, so it counts against no limit.
+
+effect Log {
+  fn log(msg: str)
+}
+
+effect Risky {
+  fn risky(n: i64) -> i64 / {Log, raise<str>}
+}
+
+effect Plain {
+  fn plain(n: i64) -> i64 / raise<str>
+}
+
+fn small(n: i64) -> i64 / raise<str> {
+  if n > 9 { raise "{n} is large" } else { n }
+}
+
+fn both(a: i64, b: i64) -> i64 / {Risky, Log} {
+  let x = try Risky.risky(a) catch {
+    why => {
+      Log.log("caught: {why}")
+      0
+    }
+  }
+  let y = try Risky.risky(b) catch {
+    why => {
+      Log.log("caught: {why}")
+      0
+    }
+  }
+  x + y
+}
+
+fn never_late(n: i64) -> i64 without panic {
+  let h = handler Plain -> i64 {
+    fn plain(n: i64) -> i64 / raise<str> {
+      let r = resume(n)
+      if r > 9 { raise "large" }
+      try small(r)
+    }
+  }
+  with h { try Plain.plain(n) catch { why => why.len() } }
+}
+
+fn main() / io {
+  let logger = handler Log { fn log(msg: str) { print("log: {msg}") } }
+  // `check` raises where it is called, inside the `try` of the body's own `catch`.
+  let caught = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / {Log, raise<str>} {
+      let r = resume(n)
+      print("after {n}")
+      Log.log("the rest gave {r}")
+      let check = || try small(r)
+      try check() catch {
+        why => {
+          Log.log("kept in the body: {why}")
+          8
+        }
+      }
+    }
+  }
+  print("{with logger, caught { both(6, 7) }}")
+  print("{never_late(5)}")
+}

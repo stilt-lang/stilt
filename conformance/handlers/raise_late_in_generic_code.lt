@@ -1,0 +1,41 @@
+//~ tier: advanced
+//~ rule: handlers.raise-after-resume
+//~ exit: 134
+//~ stdout:
+//~ | 3
+//~ stderr:
+//~ | fatal: an operation raised after it resumed
+
+// The `with` is in a generic function, which takes the handler and the block's code as values and
+// raises a type of its own. The error has several words.
+
+type Large = { by: i64, why: str }
+
+effect Risky {
+  fn risky(n: i64) -> i64 / raise<Large>
+}
+
+fn small(n: i64) -> i64 / raise<Large> {
+  if n > 6 { raise Large { by: n - 6, why: "large" } }
+  n
+}
+
+fn under<T, E>(h: handler Risky -> T, block: fn() -> T / Risky, bad: Option<E>) -> T / raise<E> {
+  if let Some(e) = bad { raise e }
+  with h { block() }
+}
+
+fn risky(n: i64) -> i64 / Risky {
+  try Risky.risky(n) catch { Large { by, .. } => by }
+}
+
+fn main() / io {
+  let h = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / raise<Large> { try small(resume(n)) }
+  }
+  let none: Option<i64> = None
+  for n in [3, 9] {
+    let got = try under(h, || risky(n), none) catch { code => code }
+    print("{got}")
+  }
+}

@@ -1,0 +1,75 @@
+//~ tier: advanced
+//~ rule: handlers.resuming
+//~ stdout:
+//~ | goes on with -5
+//~ | -5
+//~ | 70
+//~ | 5
+//~ | 1000
+//~ | [2, 6]
+
+// A raise or a jump that ends the rest of the block ends the `with`, and the body that waits at
+// its `resume` never goes on. No `catch` around the `resume` takes that raise, and a `return`,
+// `break` or `continue` leaves the block's own function or loop, not the body.
+
+effect Ask {
+  fn ask(n: i64) -> i64
+}
+
+type Oops = { code: i64 }
+
+fn checked(n: i64) -> i64 / raise<str> {
+  if n > 100 { raise "large" }
+  n
+}
+
+fn returning(n: i64) -> i64 {
+  let twice = handler Ask -> i64 {
+    fn ask(n: i64) -> i64 { resume(n) * 2 }
+  }
+  let w = with twice {
+    let v = Ask.ask(n)
+    if v > 3 { return 1000 }
+    v
+  }
+  w + 1
+}
+
+fn jumping() -> List<i64> {
+  let twice = handler Ask -> i64 {
+    fn ask(n: i64) -> i64 { resume(n) * 2 }
+  }
+  var got: List<i64> = []
+  for n in [1, 2, 3, 4, 5] {
+    let w = with twice {
+      let v = Ask.ask(n)
+      if v == 2 { continue }
+      if v == 4 { break }
+      v
+    }
+    got.push(w)
+  }
+  got
+}
+
+fn main() / io {
+  let h = handler Ask -> i64 {
+    fn ask(n: i64) -> i64 {
+      let r = try checked(resume(n)) catch { why => -why.len() }
+      print("goes on with {r}")
+      r
+    }
+  }
+  print("{with h { Ask.ask(200) }}")
+  let got = try with h {
+    let v = Ask.ask(7)
+    if v > 0 { raise Oops { code: v } }
+    v
+  } catch {
+    Oops { code } => code * 10
+  }
+  print("{got}")
+  print("{returning(2)}")
+  print("{returning(5)}")
+  print("{jumping()}")
+}

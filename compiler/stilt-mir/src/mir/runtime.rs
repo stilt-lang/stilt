@@ -374,7 +374,7 @@ impl Runtime {
                 | Runtime::ProfileCall
                 | Runtime::CLoad
                 | Runtime::Shared(Shared::Name | Shared::Hold | Shared::Leave | Shared::Direct)
-                | Runtime::Effects(Effects::Leave)
+                | Runtime::Effects(Effects::Leave | Effects::LateRaise)
                 | Runtime::Views(Views::Put)
         )
     }
@@ -409,8 +409,7 @@ impl Runtime {
 /// `stilt_runtime`'s `effects`), which compiled code calls directly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Effects {
-    /// `(effect, handler)`: installs a handler for the effect whose name hashes to `effect`,
-    /// and gives its node.
+    /// `(effect, handler)`: installs a handler of the effect hashed to `effect`; gives its node.
     Enter,
     /// `(node)`: removes the handler of a `with` that its block leaves, cancelling the bodies
     /// that wait for its value.
@@ -421,6 +420,8 @@ pub enum Effects {
     AbortingTo,
     /// `()`: the value of the body that aborted, owned, which ends the abort.
     AbortTake,
+    /// `()`: ends the program where a body raises after its `resume` (handlers.raise-after-resume).
+    LateRaise,
     /// `(which)`: the static closure whose code performs an operation (0), resumes (1) or ends
     /// a `with` (2), which can raise and runs code of the program.
     Code,
@@ -436,6 +437,7 @@ impl Effects {
             Effects::Aborting => "stilt_rt_aborting",
             Effects::AbortingTo => "stilt_rt_aborting_to",
             Effects::AbortTake => "stilt_rt_abort_take",
+            Effects::LateRaise => "stilt_rt_late_raise",
             Effects::Code => "stilt_rt_effect_code",
         }
     }

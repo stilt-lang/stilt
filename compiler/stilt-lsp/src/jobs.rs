@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::detached::detached;
 use crate::server::{Incoming, Server};
 use crate::text::{Lines, range};
 use crate::{Job, Outcome, Output};
@@ -185,7 +186,7 @@ fn spawn(
     let stderr = read(child.stderr.take());
     let child = Arc::new(Mutex::new(child));
     let held = Arc::clone(&child);
-    std::thread::spawn(move || {
+    let waits = detached(move || {
         let status = loop {
             let waited = held
                 .lock()
@@ -207,6 +208,13 @@ fn spawn(
         };
         let _ = send.send(Incoming::Finished(Finished { job, output }));
     });
+    if let Err(error) = waits {
+        // Nothing would tell that the job ended, so it doesn't run.
+        let mut child = child.lock().unwrap_or_else(PoisonError::into_inner);
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error);
+    }
     Ok(child)
 }
 

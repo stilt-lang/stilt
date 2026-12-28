@@ -47,13 +47,15 @@ jobs:
     name: ${{ matrix.shard.name }} (${{ matrix.os }})
     if: ${{ !github.event.repository.private }}
     runs-on: ${{ matrix.os }}
-    # A run with no cache builds everything, which takes macOS runners some 17 minutes before
-    # the first recipe; it must still finish, since only a finished run on main saves the caches.
+    # A run with no cache builds everything before the first recipe; it must still finish, since
+    # only a finished run on main saves the caches.
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, ubuntu-24.04, ubuntu-24.04-arm]
+        # Not macOS: a hosted Mac takes hours to come, or never does, and a pull request would wait
+        # for it. `just ci` on a developer's Mac tests macOS, before a release at least (RELEASING.md).
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
         shard:
           - name: unit tests
             recipes: test formatter facts holes alternatives diagnostics diagnostics-tokens
@@ -172,6 +174,10 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "$RESULTS"
-          case " $RESULTS " in
-            *" failure "* | *" cancelled "*) exit 1 ;;
-          esac
+          # A job that no machine took is `abandoned`, so only the words that are fine pass.
+          for result in $RESULTS; do
+            case $result in
+              success | skipped) ;;
+              *) exit 1 ;;
+            esac
+          done

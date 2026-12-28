@@ -1,0 +1,17 @@
+//~ tier: meta
+//~ rule: macros.step-limits, handlers.raise-after-resume
+
+// A handler's body in a macro's run that raises after its `resume` stops the run, whatever the
+// code around the `with` raises. One that catches the error goes on, and a raise of the rest of
+// the block passes the body that waits.
+meta use tools
+
+fn late() -> str { tools.late!() } //~ ERROR E0226
+
+fn late_under_another() -> str { tools.late_under_another!() } //~ ERROR E0226
+
+fn caught() -> str { tools.caught!() }
+
+fn passed() -> str { tools.passed!() }
+
+fn main() {}

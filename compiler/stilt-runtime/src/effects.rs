@@ -336,6 +336,13 @@ pub(crate) extern "C" fn stilt_rt_abort_take() -> u64 {
     ABORT.replace((0, 0)).1
 }
 
+/// Ends the program where the body of an operation raises its error after its `resume`: the
+/// performance is over, and no code is typed to take the error (handlers.raise-after-resume).
+#[unsafe(no_mangle)]
+pub(crate) extern "C" fn stilt_rt_late_raise() -> ! {
+    crate::entry::fatal("an operation raised after it resumed")
+}
+
 /// The closures whose code performs an operation, resumes, and ends a `with`, in that order:
 /// static objects, which no count frees.
 fn codes() -> &'static [u64; 3] {
@@ -368,6 +375,7 @@ pub(crate) fn symbols() -> Vec<(&'static str, *const u8)> {
         stilt_rt_aborting,
         stilt_rt_aborting_to,
         stilt_rt_abort_take,
+        stilt_rt_late_raise,
         stilt_rt_effect_code,
     ]
 }
