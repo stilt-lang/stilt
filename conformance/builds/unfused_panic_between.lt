@@ -1,0 +1,28 @@
+//~ rule: builds.fusion
+//~ args: 3074457345618258602 0
+//~ stdout:
+//~ | start
+//~ panic: overflow
+//~ panic-at: unfused_panic_between.lt:16:26
+
+// The first loop overflows at its third element, before the code between the two divides by 0. As
+// one loop, that code would run first. The numbers come from the arguments, so that no compiler
+// computes them first.
+
+use std.cli
+
+fn divides(xs: List<i64>, k: i64, d: i64) -> i64 {
+  var out = []
+  for x in xs { out.push(x * k) }
+  let q = 100 / d
+  var t = 0
+  for y in out { t = t +% (y ^ q) }
+  t
+}
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 1
+  let d = (cli.arg(1) else "").to_i64() else 1
+  print("start")
+  print("{divides([1, 2, 4], k, d)}")
+}

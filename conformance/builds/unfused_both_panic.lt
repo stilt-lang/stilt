@@ -1,0 +1,26 @@
+//~ rule: builds.fusion
+//~ args: 3074457345618258602
+//~ stdout:
+//~ | start
+//~ panic: overflow
+//~ panic-at: unfused_both_panic.lt:16:26
+
+// The first loop overflows at its third element, and the second's index is out of bounds at the
+// first, so the first loop must panic before the second runs. The factor comes from the
+// arguments, so that no compiler computes the products first.
+
+use std.cli
+
+fn picks(xs: List<i64>, ys: List<i64>, k: i64) -> i64 {
+  var out = []
+  for x in xs { out.push(x * k) }
+  var t = 0
+  for y in out { t = t +% ys[y] }
+  t
+}
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 1
+  print("start")
+  print("{picks([1, 2, 4], [5], k)}")
+}

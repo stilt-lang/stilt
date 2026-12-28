@@ -1,0 +1,31 @@
+//~ rule: builds.fusion
+//~ args: 3074457345618258602
+//~ stdout:
+//~ | start
+//~ panic: overflow
+//~ panic-at: unfused_inner_loop.lt:16:26
+
+// The first loop overflows at its third element, and the second holds a loop that never ends, as
+// `y` isn't 0. As one loop, they would run it at the first element, and never panic. The factor
+// comes from the arguments, so that no compiler computes the products first.
+
+use std.cli
+
+fn waits(xs: List<i64>, k: i64) -> i64 {
+  var out = []
+  for x in xs { out.push(x * k) }
+  var t = 0
+  for y in out {
+    loop {
+      t = t +% 1
+      if y == 0 { break }
+    }
+  }
+  t
+}
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 1
+  print("start")
+  print("{waits([1, 2, 4], k)}")
+}

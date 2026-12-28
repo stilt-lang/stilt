@@ -1,0 +1,30 @@
+//~ rule: builds.fusion
+//~ args: 3074457345618258602
+//~ stdout:
+//~ | start
+//~ panic: overflow
+//~ panic-at: unfused_constant_panics.lt:20:26
+
+// The first loop overflows at its third element. The second reads a constant whose value
+// overflows too, at its own place, which a run computes at its first use: as one loop, that would
+// be the panic. The factor comes from the arguments, so that no compiler computes the products.
+
+use std.cli
+
+const LOWEST: i64 = -9_223_372_036_854_775_808
+
+const BELOW: i64 = -LOWEST
+
+fn mixes(xs: List<i64>, k: i64) -> i64 {
+  var out = []
+  for x in xs { out.push(x * k) }
+  var t = 0
+  for y in out { t = t +% (y ^ BELOW) }
+  t
+}
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 1
+  print("start")
+  print("{mixes([1, 2, 4], k)}")
+}

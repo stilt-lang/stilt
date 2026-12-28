@@ -1,0 +1,22 @@
+//~ rule: builds.fusion
+//~ stdout:
+//~ | a1
+//~ | a2
+//~ | a3
+//~ | b1
+//~ | b2
+//~ | b3
+
+// Both loops write, so the second must run after the whole of the first: as one loop, they would
+// write a1, b1, a2, b2, a3 and b3.
+
+fn both(xs: List<i64>) / io {
+  var out = []
+  for x in xs {
+    print("a{x}")
+    out.push(x)
+  }
+  for y in out { print("b{y}") }
+}
+
+fn main() / io { both([1, 2, 3]) }

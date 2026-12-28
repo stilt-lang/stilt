@@ -3,10 +3,16 @@ conformance/builds/fused_early_stop.lt
 conformance/builds/fused_first_step_panics.lt
 conformance/builds/fused_second_step_panics.lt
 conformance/builds/list_in_an_array_written.lt
+conformance/builds/unfused_both_panic.lt
+conformance/builds/unfused_constant_panics.lt
+conformance/builds/unfused_early_stop_before_panic.lt
 conformance/builds/unfused_first_step_proves.lt
 conformance/builds/unfused_first_step_proves_a_divisor.lt
 conformance/builds/unfused_first_step_proves_a_write.lt
+conformance/builds/unfused_first_step_proves_between.lt
+conformance/builds/unfused_inner_loop.lt
 conformance/builds/unfused_multiply_add.lt
+conformance/builds/unfused_panic_between.lt
 conformance/capabilities/accepted.lt
 conformance/capabilities/grants
 conformance/checking/raise_missing_when_run.lt

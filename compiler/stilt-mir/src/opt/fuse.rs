@@ -193,6 +193,9 @@ fn in_either_order(
     // A consumer that can panic or stop early would end a program whose producer runs forever.
     // One that goes without a check, or a setup that does, has a proof that may rest on the
     // producer's having ended without a panic, which holds from the start only if it's sure to.
+    // A branch that a proof decided (`opt::discharge`) is a jump with no such mark, and needs none.
+    // It goes where the test would have, once the producer has ended. Where the producer never
+    // ends, or panics, the consumer is pure and never stops early, so nothing shows its way.
     let ends = chain::ends(f, sites, producer);
     orders
         && (ends || (second.kind == Kind::Pure && !early))

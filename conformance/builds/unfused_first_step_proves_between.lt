@@ -1,0 +1,33 @@
+//~ rule: builds.fusion
+//~ args: 1000000000000
+//~ stdout:
+//~ | start
+//~ panic: overflow
+//~ panic-at: unfused_first_step_proves_between.lt:20:9
+
+// The first loop ends only where `k` is in bounds, which proves that `zs[k]`, between the two, is,
+// once it has ended. Here it never is, and the first loop overflows: the read must not run before
+// it.
+
+use std.cli
+
+fn waits(zs: List<i64>, k: i64) -> i64 {
+  let n = zs.len()
+  var out = []
+  var i = 1
+  loop {
+    if i == 1 { out.push(i) }
+    i = i * 2
+    if k >= 0 && k < n { break }
+  }
+  let z = zs[k]
+  var t = 0
+  for y in out { t = t +% (y ^ z) }
+  t
+}
+
+fn main() / io {
+  let k = (cli.arg(0) else "").to_i64() else 0
+  print("start")
+  print("{waits([5, 6, 7], k)}")
+}
