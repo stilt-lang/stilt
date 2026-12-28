@@ -58,8 +58,9 @@ def cutMembers (n : Nat) (left : Bool) (prev : Kind) :
 /-- The members of a block, given the tokens after its `{` (errors.broken-blocks).
 
 Missing from errors.broken-blocks: which words begin a member and which column is the members',
-which the tokens say, what a member that breaks declares, and a trait or an impl that breaks before
-its block. -/
+which the tokens say; what a member that breaks declares; a trait or an impl that breaks before its
+block; a member that shares its first line with another; and one whose word isn't in the members'
+column. -/
 def members (ts : List Token) : List (List Token) :=
   (cutMembers 0 false .other ts).1 :: (cutMembers 0 false .other ts).2
 
@@ -161,10 +162,7 @@ theorem cutMembers_next : ∀ {ds : List Written} {left : Bool} {n : Nat} {prev 
         Bool.false_and]
 
 /-- **A block gives each of its members, whichever of them leave a bracket open**
-(errors.broken-blocks): each is a part of its own, with its own tokens.
-
-Missing from errors.broken-blocks: a member that shares its first line with another, and one whose
-word isn't in the members' column. -/
+(errors.broken-blocks): each is a part of its own, with its own tokens. -/
 theorem one_for_each_member {d : Written} {ds : List Written} (h : Members false (d :: ds)) :
     members ((d :: ds).flatMap Written.tokens) = (d :: ds).map Written.tokens := by
   -- The first member isn't cut from what comes before it, but is read as one that is.

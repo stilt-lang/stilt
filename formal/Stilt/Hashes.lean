@@ -123,9 +123,7 @@ theorem partsEq_length {eq : α → α → Bool} :
 
 /-- A heap, which compares as the list of its elements in ascending order by `compare`, and whose
 hash depends on how many it has, keeps the law under any `compare` at all (std.heap,
-traits.prelude-traits).
-
-Missing from std.heap: its functions, their costs, and its `Ord` and `Show`. -/
+traits.prelude-traits). Its functions are in `Stilt.Library.Collections.Heap`. -/
 theorem heap_law {compare : α → α → Ordering} (hash : Nat → UInt64) {sorted : List α → List α}
     (keeps : ∀ xs, (sorted xs).length = xs.length) :
     Law (fun xs ys => compareEq compare (sorted xs) (sorted ys)) fun xs => hash xs.length := by

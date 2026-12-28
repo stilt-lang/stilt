@@ -470,7 +470,7 @@ theorem fromList_ok (xs : List T) :
 
 /-- `to_list()` gives the elements in ascending order (std.heap).
 
-Missing from std.heap: the impls of `Eq`, `Ord`, `Hash` and `Show`. -/
+Missing from std.heap: what its functions cost, and its impls of `Ord` and `Show`. -/
 theorem toList_spec (h : Heap T) :
     (toList h).Perm h.items ∧ (toList h).Pairwise fun a b => (compare a b).isLE :=
   ⟨sortedBy_perm false _ h.items, by

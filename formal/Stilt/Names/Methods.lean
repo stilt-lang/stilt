@@ -145,9 +145,7 @@ theorem kept_hide (me : Mod) (scope : Trait → Bool) (ty : Ty) (m : String) :
 meaning when it is: a private trait, or a private function, takes no call from another module
 (traits.private-traits, program.visibility).
 
-Paths past a private item are in `Stilt.Names.Unseen`.
-
-Missing from program.visibility: the fields of a type, which have its visibility. -/
+Paths past a private item are in `Stilt.Names.Unseen`. -/
 theorem private_unseen {me : Mod} {scope : Trait → Bool} {ty : Ty} {m : String}
     (h : resolve me scope (ty.hide me) m ≠ .nothing) :
     resolve me scope ty m = resolve me scope (ty.hide me) m := by

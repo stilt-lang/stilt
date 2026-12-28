@@ -159,10 +159,7 @@ mutual
 
 /-- **A value that holds functions keeps its type** while the edit leaves what code relies on
 (repl.bindings-across-edits). A body may change, since a function value runs its latest code, while
-a closure keeps the code that it was made with (repl.program-edits), which the value holds.
-
-Missing from repl.bindings-across-edits: that the body of a closure, which `ValueHasType` doesn't
-look into, has its type in the edited program too. -/
+a closure keeps the code that it was made with (repl.program-edits), which the value holds. -/
 theorem kept_functions_keep_their_type (hD : SameDeclarations D D') :
     ∀ {v : Value} {τ : Ty}, ValueHasType D v τ → ValueHasType D' v τ
   | _, _, .int h => .int h

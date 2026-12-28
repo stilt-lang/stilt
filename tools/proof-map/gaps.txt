@@ -46,8 +46,6 @@ Missing from declarations.recursive-types: E0309, for a record that holds itself
 
 Missing from declarations.running-holes: a test that reaches a hole, and release builds.
 
-Missing from declarations.type-arguments: E0300, at a type that a signature or a field writes.
-
 Missing from declarations.typed-holes: E0312, at a hole whose type can't be inferred, and W0300.
 
 Missing from traits.functions-without-self: default bodies, which the export writes into each impl.

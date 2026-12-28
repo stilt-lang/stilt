@@ -87,9 +87,8 @@ def Modules.isNamespace (P : Modules α) (n : ModName) : Bool :=
 def prelude : ModName := ["std", "prelude"]
 
 /-- The item of a name in a namespace, the earlier one where two have it
-(errors.several-places).
-
-Missing from errors.several-places: where the error is, and the order of files. -/
+(errors.several-places). Where the error is, and the order of files, are in
+`Stilt.Recovery.Order`. -/
 def named (is : List (Item α)) (s : Space) (x : String) : Option (Item α) :=
   is.find? (fun i => i.name == x && i.space == s)
 
@@ -431,9 +430,8 @@ own, with what follows it: an item has one home, which each path to it spells th
 since `use` renames nothing (program.what-use-binds). Another module's item is named only
 when it is `pub` (program.visibility).
 
-Missing from program.visibility: members of `impl` blocks, and methods of trait impls. And a
-name that a macro's template writes, which sees what the macro's module keeps private
-(macros.hygiene). -/
+Missing from program.visibility: the fields of a type, which have its visibility, and a name that a
+macro's template writes, which sees what the macro's module keeps private (macros.hygiene). -/
 theorem resolve_address {P : Modules α} {m : Module α} (hP : P.Ok) (hm : m ∈ P)
     {locals : List String} {s : Space} {p : List String} {home : ModName} {i : Item α}
     {rest : List String} (h : resolve P m locals s p = .item home i rest) :
