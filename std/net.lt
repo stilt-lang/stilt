@@ -75,8 +75,9 @@ impl Socket {
   }
 
   /// Makes the waits that follow give up after `ms` milliseconds, or wait as
-  /// long as they take when `ms <= 0`.
-  pub fn set_timeout(inout self, ms: i64) / io { timeout(self.id, ms) }
+  /// long as they take when `ms <= 0`. A package of edition 2027 may write it
+  /// `set_timeout`.
+  pub fn set_timeout_ms(inout self, ms: i64) / io { timeout(self.id, ms) }
 
   /// Closes the socket.
   pub fn close(inout self) / io { closed(self.id) }
@@ -100,8 +101,9 @@ impl Stream {
   pub fn read_all(inout self) -> str / io { rest(self.id) }
 
   /// Gives up on a read or a write that waits longer than `ms` milliseconds, or
-  /// waits for each as long as it takes when `ms <= 0`.
-  pub fn set_timeout(inout self, ms: i64) / io { timeout(self.id, ms) }
+  /// waits for each as long as it takes when `ms <= 0`. A package of edition 2027
+  /// may write it `set_timeout`.
+  pub fn set_timeout_ms(inout self, ms: i64) / io { timeout(self.id, ms) }
 
   /// Closes the stream's writing side, so that the other end reads to its end.
   pub fn close_write(inout self) / io { shut(self.id) }

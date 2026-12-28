@@ -440,19 +440,17 @@ impl<'a> Resolver<'a> {
     }
 
     fn ident(&self, token: &SyntaxToken) -> Ident {
+        let at = self.at_token(token);
         Ident {
-            name: Name::from(token.text()),
-            at: self.at_token(token),
+            edition: self.edition_at(at),
+            ..Ident::new(Name::from(token.text()), at)
         }
     }
 
     fn name(&self, name: Option<ast::Name>, fallback: &SyntaxNode) -> Ident {
         match name.and_then(|n| n.ident()) {
             Some(token) => self.ident(&token),
-            None => Ident {
-                name: Name::from(""),
-                at: self.at(fallback),
-            },
+            None => Ident::new(Name::from(""), self.at(fallback)),
         }
     }
 
@@ -460,10 +458,7 @@ impl<'a> Resolver<'a> {
     fn field(&self, name: Option<ast::NameRef>, fallback: &SyntaxNode) -> Ident {
         match name.and_then(|n| n.ident()) {
             Some(token) => self.ident(&token),
-            None => Ident {
-                name: Name::from(""),
-                at: self.at(fallback),
-            },
+            None => Ident::new(Name::from(""), self.at(fallback)),
         }
     }
 

@@ -1,0 +1,5 @@
+//~ rule: editions.added-methods, traits.traits-in-scope
+//~ stdout:
+//~ | 1 -1
+//~ | Some(1) Some(3)
+//~ | Some(1)

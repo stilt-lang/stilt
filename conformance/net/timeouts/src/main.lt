@@ -1,0 +1,20 @@
+use legacy
+use std.io
+use std.net
+
+// Nothing is sent, so each wait ends when its timeout does.
+fn main() / {io, raise<io.IoError>} {
+  var listener = try net.listen("127.0.0.1", 0)
+  var stream = try net.connect("127.0.0.1", listener.port())
+  var socket = try net.socket("127.0.0.1", 0)
+  stream.set_timeout_ms(50)
+  socket.set_timeout_ms(50)
+  print("{stream.read_line()} {socket.receive().map(|d| d.bytes)}")
+  stream.set_timeout_ms(0)
+  socket.set_timeout_ms(0)
+  legacy.hurry(inout stream, inout socket)
+  print("{stream.read_line()} {socket.receive().map(|d| d.bytes)}")
+  stream.close()
+  socket.close()
+  listener.close()
+}

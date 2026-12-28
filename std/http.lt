@@ -286,7 +286,7 @@ fn parse_url(url: str) -> (str, i64, str, str) / raise<Error> {
     if !after.is_empty() && !after.starts_with(":") { raise Url(url) }
     (h, after.strip_prefix(":") else "")
   } else {
-    if authority.count(":") > 1 { raise Url(url) }
+    if authority.count_of(":") > 1 { raise Url(url) }
     authority.split_once(":") else (authority, "")
   }
   if host.is_empty() { raise Url(url) }

@@ -34,11 +34,11 @@ natives! {
     fn stilt_std_prelude_str_strip_suffix(a: str, b: str) {
         option(a.strip_suffix(b).map(text::from))
     }
-    /// `s.rfind(sub)`: the byte offset of the last match, which for `""` is the length.
-    fn stilt_std_prelude_str_rfind(a: str, b: str) { option(a.rfind(b).map(|i| i as u64)) }
-    /// `s.count(sub)`: the non-overlapping matches, from left to right, of which `""` has one
+    /// `s.last_index_of(sub)`: the byte offset of the last match, which for `""` is the length.
+    fn stilt_std_prelude_str_last_index_of(a: str, b: str) { option(a.rfind(b).map(|i| i as u64)) }
+    /// `s.count_of(sub)`: the non-overlapping matches, from left to right, of which `""` has one
     /// at every boundary between scalar values and at both ends.
-    fn stilt_std_prelude_str_count(a: str, b: str) { a.matches(b).count() as u64 }
+    fn stilt_std_prelude_str_count_of(a: str, b: str) { a.matches(b).count() as u64 }
     /// `s.replace_first(from, to)`.
     fn stilt_std_prelude_str_replace_first(a: str, b: str, c: str) {
         match a.find(b) {
@@ -121,8 +121,8 @@ pub(crate) fn symbols() -> Vec<(&'static str, *const u8)> {
         stilt_std_prelude_str_strip_suffix,
         stilt_std_prelude_str_split_once,
         stilt_std_prelude_str_rsplit_once,
-        stilt_std_prelude_str_rfind,
-        stilt_std_prelude_str_count,
+        stilt_std_prelude_str_last_index_of,
+        stilt_std_prelude_str_count_of,
         stilt_std_prelude_str_replace_first,
         stilt_std_prelude_str_split_whitespace,
         stilt_std_prelude_str_pad_start,

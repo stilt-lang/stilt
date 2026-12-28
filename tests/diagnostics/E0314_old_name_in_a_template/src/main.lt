@@ -1,0 +1,7 @@
+syntax offset {
+  ($text: expr, $part: expr) => $text.find($part) else -1
+}
+
+fn main() / io {
+  print("{offset!("name=Ada", "=")}")
+}

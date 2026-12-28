@@ -124,13 +124,15 @@ fn reads_an_edition() {
     let m = read(b"[package]\nname = \"app\"\nedition = \"2027\"\n");
     assert_eq!(m.problems, []);
     assert_eq!(m.edition, Some("2027"));
+    let m = read(b"[package]\nname = \"app\"\nedition = \"2028\"\n");
+    assert_eq!(m.edition, Some("2028"));
     assert_eq!(read(b"[package]\nname = \"app\"\n").edition, None);
     let unknown = "[package]\nedition = \"2026\"\n";
     assert_eq!(problems(unknown), ["E0600:\"2026\""]);
     let message = &read(unknown.as_bytes()).problems[0].message;
     assert_eq!(
         message,
-        "this manifest's edition is `2026`, and the editions are 2027"
+        "this manifest's edition is `2026`, and the editions are 2027 and 2028"
     );
     assert_eq!(problems("[package]\nedition = 2027\n"), ["E0600:2027"]);
 }

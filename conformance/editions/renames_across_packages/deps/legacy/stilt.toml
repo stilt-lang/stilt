@@ -1,0 +1,6 @@
+[package]
+name = "legacy"
+edition = "2027"
+
+[dependencies]
+modern = { path = "../modern" }

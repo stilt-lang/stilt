@@ -35,13 +35,13 @@ let rec show (e : Hir.expr) =
   | Func i -> Printf.sprintf "fn %s.%s" i.home i.name
   | Const i -> Printf.sprintf "const %s.%s" i.home i.name
   | Variant i -> Printf.sprintf "variant %s.%s" i.home i.name
-  | Member (Of_type { desc = Ty_con (i, _); _ }, m) ->
+  | Member (Of_type { desc = Ty_con (i, _); _ }, m, _) ->
       Printf.sprintf "member %s of type %s.%s" m.desc i.home i.name
-  | Member (Of_type { desc = Ty_param v; _ }, m) ->
+  | Member (Of_type { desc = Ty_param v; _ }, m, _) ->
       Printf.sprintf "member %s of type parameter %s" m.desc v.name
-  | Member (Of_trait i, m) ->
+  | Member (Of_trait i, m, _) ->
       Printf.sprintf "member %s of trait %s.%s" m.desc i.home i.name
-  | Field (base, m) -> Printf.sprintf "field %s of (%s)" m.desc (show base)
+  | Field (base, m, _) -> Printf.sprintf "field %s of (%s)" m.desc (show base)
   | Call (f, _) -> Printf.sprintf "call of (%s)" (show f)
   | Error -> "error"
   | _ -> "another expression"

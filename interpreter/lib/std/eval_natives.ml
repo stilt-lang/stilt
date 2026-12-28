@@ -160,9 +160,9 @@ let str_method name s args =
       option (Option.map (fun r -> Str r) (M.strip_suffix s (str 1)))
   | "split_once" -> option (Option.map pair (M.split_once s (str 1)))
   | "rsplit_once" -> option (Option.map pair (M.rsplit_once s (str 1)))
-  | "rfind" ->
+  | "last_index_of" ->
       option (Option.map (fun i -> Int (Int64.of_int i)) (M.rfind s (str 1)))
-  | "count" -> Int (Int64.of_int (M.count s (str 1)))
+  | "count_of" -> Int (Int64.of_int (M.count s (str 1)))
   | "replace_first" -> Str (M.replace_first s (str 1) (str 2))
   | "split_whitespace" ->
       elements (String.length s);
@@ -229,7 +229,7 @@ let str_native name args =
   | "contains" -> Bool (Option.is_some (Strings.find s (str 1)))
   | "starts_with" -> Bool (String.starts_with ~prefix:(str 1) s)
   | "ends_with" -> Bool (String.ends_with ~suffix:(str 1) s)
-  | "find" ->
+  | "index_of" ->
       option
         (Option.map (fun i -> Int (Int64.of_int i)) (Strings.find s (str 1)))
   | "slice" -> Eval_views.slice (Str s) (int 1) (int 2)
@@ -324,7 +324,7 @@ let list_native t fr loc name targs args =
       within (0L <= i && i <= length ()) i;
       args.(0) <- List (Vec.insert (list ()) (Int64.to_int i) args.(2));
       unit
-  | "remove" ->
+  | "remove_at" ->
       let i = int 1 in
       within (0L <= i && i < length ()) i;
       let xs = list () in

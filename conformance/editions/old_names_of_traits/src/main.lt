@@ -1,0 +1,31 @@
+// In a package of edition 2028, a trait may have a method by a name that 2028 took away from the
+// library's, and every form of the name is the trait's.
+trait Finds {
+  fn find(self, sub: str) -> str
+  fn count(self) -> i64
+}
+
+impl Finds for str {
+  fn find(self, sub: str) -> str { "{sub} in {self}" }
+  fn count(self) -> i64 { self.len() * 10 }
+}
+
+trait Removes {
+  fn remove(inout self, i: i64) -> str
+}
+
+impl<T> Removes for List<T> {
+  fn remove(inout self, i: i64) -> str {
+    let _ = self.remove_at(i)
+    "took {i}"
+  }
+}
+
+fn main() / io {
+  print("banana".find("an"))
+  print(str.find("kiwi", "w"))
+  print("{"abc".count()} {Finds.count("ab")}")
+  var xs = [1, 2, 3]
+  let took = xs.remove(0)
+  print("{took} {xs} {xs.find(|x| x > 2)}")
+}

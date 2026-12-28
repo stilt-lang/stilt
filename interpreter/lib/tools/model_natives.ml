@@ -35,14 +35,16 @@ let read_all cx (_ : Tast.expr) =
   on_world "readAll" [] []
 
 (* A native of [str] that gives an [Option], as the calculus's list of none or one value:
-[s.find(sub)] and [s.rfind(sub)], the byte offset of the first or the last occurrence
-(std.str-search), and [str.from_utf8(bytes)] and [str.from_code_point(p)], the string
+[s.index_of(sub)] and [s.last_index_of(sub)], the byte offset of the first or the last
+occurrence (std.str-search), and [str.from_utf8(bytes)] and [str.from_code_point(p)], the string
 they stand for (std.code-points). *)
 let option_native cx (e : Tast.expr) name args =
   let calculus =
     match name with
     | "from_utf8" -> "fromUtf8"
     | "from_code_point" -> "fromCodePoint"
+    | "index_of" -> "find"
+    | "last_index_of" -> "rfind"
     | name -> name
   in
   let list = tag "list" [ Model_types.ty cx (option_payload e.ty) ] in
@@ -84,7 +86,7 @@ let strip cx (e : Tast.expr) name args =
 
 (* The natives of [str] that give an [Option], by name. *)
 (* [s.split_once(sep)] and [s.rsplit_once(sep)]: the text before and after the
-   occurrence that [find] or [rfind] finds, or [None] (std.str-search). *)
+   occurrence that [index_of] or [last_index_of] finds, or [None] (std.str-search). *)
 let split_once cx (e : Tast.expr) name args =
   let s = temp "split" e.loc and sep = temp "split-sep" e.loc in
   let at = temp "split-at" e.loc and hits = temp "split-hits" e.loc in
@@ -132,8 +134,8 @@ let split_once cx (e : Tast.expr) name args =
 
 let optional_natives =
   [
-    "find";
-    "rfind";
+    "index_of";
+    "last_index_of";
     "from_utf8";
     "from_code_point";
     "strip_prefix";

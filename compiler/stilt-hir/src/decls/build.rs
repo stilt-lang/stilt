@@ -79,7 +79,22 @@ impl Builder {
             at,
             code,
             message,
+            help: None,
         });
+    }
+
+    /// A problem whose help isn't its code's.
+    pub(super) fn problem_with_help(
+        &mut self,
+        unit: &Unit<'_>,
+        at: Anchor,
+        code: Code,
+        (message, help): (String, String),
+    ) {
+        self.problem(unit, at, code, message);
+        if let Some(p) = self.decls.problems.last_mut() {
+            p.help = Some(help);
+        }
     }
 
     /// Declares the built-in types and every module's items.

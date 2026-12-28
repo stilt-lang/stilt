@@ -1,28 +1,11 @@
-//! `stilt migrate` over packages of 2027, with the compiler given a second edition, 2028, that
-//! renames `List.contains` to `List.includes` (editions.renames and editions.migrate).
+//! `stilt migrate` over packages of 2027 (editions.renames and editions.migrate).
 
 use std::path::{Path, PathBuf};
 
-use stilt_pkg::edition::{self, EDITIONS, Edition, Rename};
-
 use super::command;
-
-/// The editions of the toolchain, and 2028.
-static WITH_2028: [Edition; 2] = [
-    EDITIONS[0],
-    Edition {
-        name: "2028",
-        renames: &[Rename {
-            owner: "List",
-            from: "contains",
-            to: "includes",
-        }],
-    },
-];
 
 /// A package in a directory of its own, named for the test, holding `files`.
 fn package(test: &str, files: &[(&str, &str)]) -> PathBuf {
-    edition::extend(&WITH_2028);
     let dir = std::env::temp_dir().join(format!("stilt-migrate-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     for (path, text) in files {
@@ -37,9 +20,20 @@ fn read(dir: &Path, path: &str) -> String {
     std::fs::read_to_string(dir.join(path)).expect("the file")
 }
 
-const MAIN: &str = "use sets\n\nfn main() / io {\n  let xs = [1, 2]\n  \
-                    print(\"{xs.contains(1)} {sets.has([3], 3)}\")\n}\n";
-const SETS: &str = "pub fn has(xs: List<i64>, x: i64) -> bool { xs.contains(x) }\n";
+/// Uses of renamed methods, and of methods of other types that keep the same names.
+const MAIN: &str = "use sets\n\nfn main() / io {\n  var xs = [1, 2]\n  let _ = xs.remove(0)\n  \
+                    print(\"{\"ab\".find(\"b\")} {sets.has(xs, 2)} {xs.find(|x| x > 1)}\")\n}\n";
+const SETS: &str = "pub fn has(xs: List<i64>, x: i64) -> bool {\n  \
+                    var seen = Set.from_list(xs)\n  seen.remove(x)\n  \
+                    \"{seen.to_list()}\".count(\"2\") == 0\n}\n";
+
+/// `MAIN` and `SETS` as `stilt migrate` leaves them.
+const MAIN_2028: &str = "use sets\n\nfn main() / io {\n  var xs = [1, 2]\n  \
+                         let _ = xs.remove_at(0)\n  print(\"{\"ab\".index_of(\"b\")} \
+                         {sets.has(xs, 2)} {xs.find(|x| x > 1)}\")\n}\n";
+const SETS_2028: &str = "pub fn has(xs: List<i64>, x: i64) -> bool {\n  \
+                         var seen = Set.from_list(xs)\n  seen.remove(x)\n  \
+                         \"{seen.to_list()}\".count_of(\"2\") == 0\n}\n";
 
 #[test]
 fn a_package_of_2027_moves_to_2028() {
@@ -56,18 +50,13 @@ fn a_package_of_2027_moves_to_2028() {
     );
     let report = command(&dir);
     assert_eq!(report.status, 0, "{}", report.stderr);
-    let expected = "src/main.lt:5: includes, for contains\n\
-                    src/sets.lt:1: includes, for contains\n\
+    let expected = "src/main.lt:5: remove_at, for remove\n\
+                    src/main.lt:6: index_of, for find\n\
+                    src/sets.lt:4: count_of, for count\n\
                     app: edition 2027 → 2028, 2 files rewritten\n";
     assert_eq!(report.stdout, expected);
-    assert_eq!(
-        read(&dir, "src/main.lt"),
-        MAIN.replace("contains", "includes")
-    );
-    assert_eq!(
-        read(&dir, "src/sets.lt"),
-        SETS.replace("contains", "includes")
-    );
+    assert_eq!(read(&dir, "src/main.lt"), MAIN_2028);
+    assert_eq!(read(&dir, "src/sets.lt"), SETS_2028);
     let manifest = "[package]\nname = \"app\"\nedition = \"2028\"\n";
     assert_eq!(read(&dir, "stilt.toml"), manifest);
     let again = command(&dir);
@@ -105,7 +94,7 @@ fn an_old_name_is_e0314_in_2028_and_the_new_one_checks() {
         "e0314",
         &[
             ("stilt.toml", manifest),
-            ("src/main.lt", "fn main() { let _ = [1].contains(1) }\n"),
+            ("src/main.lt", "fn main() { let _ = \"ab\".find(\"b\") }\n"),
         ],
     );
     let report =
@@ -114,13 +103,13 @@ fn an_old_name_is_e0314_in_2028_and_the_new_one_checks() {
     assert!(
         report
             .stdout
-            .contains("the edition 2028 renames `contains` to `includes`"),
+            .contains("edition 2028 renames `str.find` to `index_of`"),
         "{}",
         report.stdout
     );
     std::fs::write(
         dir.join("src/main.lt"),
-        "fn main() { let _ = [1].includes(1) }\n",
+        "fn main() { let _ = \"ab\".index_of(\"b\") }\n",
     )
     .expect("the file");
     let report =

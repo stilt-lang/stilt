@@ -196,6 +196,12 @@ fn a_program_with_errors() {
 fn without_a_program_the_prelude_alone() {
     let mut s = Session::start("prelude", &[]);
     s.answers("[1, 2, 3].map(|x| x * 2)", "[2, 4, 6]: List<i64>");
+    // No manifest names an edition, so the session is of 2027, which has both names of a renamed
+    // method (editions.edition and editions.renames).
+    s.answers(
+        r#"("banana".find("an"), "banana".index_of("an"))"#,
+        "(Some(1), Some(1)): (Option<i64>, Option<i64>)",
+    );
     s.reports("total([])", "Unknown name `total`");
     assert_eq!(s.end(), 0);
 }

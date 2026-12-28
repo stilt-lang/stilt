@@ -1,0 +1,2 @@
+// No trait with an `index_of` is in scope here, so it is the library's.
+pub fn place(s: str) -> Option<i64> { s.index_of("an") }

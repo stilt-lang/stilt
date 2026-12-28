@@ -471,7 +471,7 @@ A **package** is a directory with a manifest, `stilt.toml`, and its modules unde
 ```toml
 [package]
 name = "arena"
-edition = "2027"
+edition = "2028"
 
 [dependencies]
 roster = { path = "../roster" }
@@ -509,11 +509,23 @@ needs a new major version: 1.4.2 → 2.0.0
 
 **No dependency code runs before the program.** Fetching, checking and building run none of a dependency's code, and a package has no build script. `stilt test` runs only the root package's own tests.
 
-**Editions.** A package names its **edition**, a year, as `edition = "2027"`, and one that names none is of 2027, the only edition. Only an edition can break a program that an earlier release accepted, and each package of a program is read with its own edition. `stilt migrate` moves a package to the newest edition, and rewrites what that edition renames ([Editions](../../reference/04-programs.md#editions)):
+**Editions.** A package names its **edition**, a year, as `edition = "2028"`. One that names none is of 2027, the first edition, and so is a program with no manifest. Only an edition can break a program that an earlier release accepted, and each package of a program is read with its own edition ([Editions](../../reference/04-programs.md#editions)).
+
+Edition 2028 renames seven methods, so that each name says what its method does:
+
+| Edition 2027 | Edition 2028 |
+| --- | --- |
+| `Map.extend` | `merge` |
+| `str.find`, `str.rfind`, `str.count` | `index_of`, `last_index_of`, `count_of` |
+| `List.remove` | `remove_at` |
+| `set_timeout` of `net.Stream` and of `net.Socket` | `set_timeout_ms` |
+
+A package of 2027 can write both names, and so can a program with no manifest. In a package of 2028 an old name is E0314, whose fix writes the new one. `stilt migrate` moves a package to the newest edition, and rewrites what that edition renames:
 
 ```text
 $ stilt migrate
-arena: edition 2027, the newest
+src/main.lt:14: index_of, for find
+arena: edition 2027 → 2028, 1 file rewritten
 ```
 
 A release may add a method to a type of `std`, as `List.pop_at`. If a trait of yours gives the type a method of that name, your calls keep naming the trait's until the package moves to the method's first edition ([editions.added-methods](../../reference/04-programs.md#editions.added-methods)).

@@ -11,7 +11,7 @@ open Check_types
 let rec is_place (e : Hir.expr) =
   match e.desc with
   | Local _ -> true
-  | Field (base, _) | Index (base, _) -> is_place base
+  | Field (base, _, _) | Index (base, _) -> is_place base
   | _ -> false
 
 (* Whether [e] may be a place once checked: a place, or a call that may be
@@ -19,7 +19,7 @@ let rec is_place (e : Hir.expr) =
 let rec may_be_place (e : Hir.expr) =
   match e.desc with
   | Local _ | Call _ -> true
-  | Field (base, _) | Index (base, _) -> may_be_place base
+  | Field (base, _, _) | Index (base, _) -> may_be_place base
   | _ -> false
 
 (* projections.call-is-place: a projection's call is a place, and so is a field, an

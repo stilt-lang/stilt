@@ -1,0 +1,19 @@
+use modern
+
+/// The offset of the first `$sub` in `$s`.
+pub syntax first {
+  ($s: expr, $sub: expr) => $s.find($sub)
+}
+
+/// The number of `a`s in `$s`.
+pub syntax letters {
+  ($s: expr) => str.count($s, "a")
+}
+
+/// The offsets of the first `an` and the first `n` in `$s`.
+pub syntax nested {
+  ($s: expr) => modern.paired!($s.find("an"), $s)
+}
+
+/// What `nested!` gives, with a fragment that this package writes.
+pub fn places(s: str) -> (Option<i64>, Option<i64>) { modern.paired!(s.find("an"), s) }

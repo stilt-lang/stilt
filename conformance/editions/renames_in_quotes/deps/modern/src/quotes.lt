@@ -1,0 +1,4 @@
+use std.meta
+
+/// The offset of the last `a` in `s`.
+pub macro last(s: meta.Expr) -> meta.Expr { quote { $s.last_index_of("a") } }

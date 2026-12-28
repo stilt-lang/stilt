@@ -1,0 +1,19 @@
+// Edition 2028 is the first edition of `List.pop_at` and of `str.index_of`, so in a package of
+// 2028 each is an inherent method as any other.
+trait Taking {
+  fn pop_at(inout self, i: i64) -> str
+}
+
+impl<T> Taking for List<T> { //~ ERROR E0308
+  fn pop_at(inout self, i: i64) -> str { "kept {i}" }
+}
+
+trait Indexed {
+  fn index_of(self, sub: str) -> i64
+}
+
+impl Indexed for str { //~ ERROR E0308
+  fn index_of(self, sub: str) -> i64 { sub.len() }
+}
+
+fn main() {}

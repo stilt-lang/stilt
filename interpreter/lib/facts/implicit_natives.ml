@@ -16,8 +16,8 @@ let native_panics = function
       true
   | Member ({ home = "std.prelude"; name = "str" }, "slice") -> true
   | Member
-      ({ home = "std.prelude"; name = "List" }, ("insert" | "remove" | "slice"))
-    ->
+      ( { home = "std.prelude"; name = "List" },
+        ("insert" | "remove_at" | "slice") ) ->
       true
   | Member ({ home = "std.prelude"; name }, ("div_euclid" | "rem_euclid")) ->
       Option.is_some (Ints.of_name name)
@@ -67,9 +67,9 @@ let member_allocation_free (owner : Hir.item) name =
           "contains";
           "starts_with";
           "ends_with";
-          "find";
-          "rfind";
-          "count";
+          "index_of";
+          "last_index_of";
+          "count_of";
           "char_count";
           "to_i8";
           "to_i16";

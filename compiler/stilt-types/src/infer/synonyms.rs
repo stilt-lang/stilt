@@ -26,8 +26,9 @@ const SYNONYMS: &[(&[&str], &[&str])] = &[
     ),
     (
         &["indexOf", "index_of", "index", "position"],
-        &["find", "find_index"],
+        &["index_of", "find", "find_index"],
     ),
+    (&["lastIndexOf", "rindex", "last_index"], &["last_index_of"]),
     (
         &[
             "toUpperCase",
@@ -55,7 +56,10 @@ const SYNONYMS: &[(&[&str], &[&str])] = &[
     (&["isEmpty", "empty"], &["is_empty"]),
     (&["reverse"], &["reversed"]),
     (&["sort"], &["sorted"]),
-    (&["addAll", "concat", "append_all"], &["extend", "concat"]),
+    (
+        &["addAll", "putAll", "update", "concat", "append_all"],
+        &["extend", "merge", "concat"],
+    ),
 ];
 
 /// The names that other languages give a loop over a collection's elements, which Stilt

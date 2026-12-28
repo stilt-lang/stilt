@@ -15,8 +15,7 @@ val substitute :
     or a pattern between parentheses, so that it stays one form, and each
     repetition repeated once for each round of its fragments, with its separator
     between. The template's own tokens are at [at], the position of the use, and
-    each identifier among them that isn't a member, after a [.], is marked with
-    [id] (macros.hygiene). *)
+    each identifier among them is marked with [id] (macros.hygiene). *)
 
 val holes : form -> (string * string) list -> Ast.tree list -> Lexer.token list
 (** [holes form kinds template] is [template] where its macro is declared, with

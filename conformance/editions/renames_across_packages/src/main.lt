@@ -1,0 +1,10 @@
+// A package of edition 2028 changes a map that its dependency of edition 2027 made, and that one
+// has a dependency of edition 2028. Each writes the names of its own edition.
+use legacy
+
+fn main() / io {
+  var m = legacy.tally(["banana", "kiwi"])
+  m.merge(Map.from_entries([("fig", "fig".count_of("i"))]))
+  print("{m.entries()}")
+  print("{legacy.places("banana")}")
+}

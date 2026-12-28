@@ -1,0 +1,4 @@
+use std.meta
+
+/// The offset of the first `sub` in `s`.
+pub macro first(s: meta.Expr, sub: meta.Expr) -> meta.Expr { quote { $s.find($sub) } }

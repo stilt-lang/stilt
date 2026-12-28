@@ -105,17 +105,14 @@ let spread fr loc ty v (rest : Lexer.token list) =
   | _ :: _, t :: _ when closes t.token -> (joined @ [ at loc COMMA ], rest)
   | _ -> (joined, rest)
 
-(* macros.quote-hygiene: an identifier the quote writes, but for a member after a [.], is
-   marked with the quote's number, and every token it writes is placed at
-   [loc]. *)
+(* macros.quote-hygiene: an identifier the quote writes is marked with the quote's number, a
+   member's after a [.] too, whose edition is its package's (editions.what-an-edition-changes),
+   and every token it writes is placed at [loc]. *)
 let own loc id (t : Lexer.token) (out : Lexer.token list) =
-  let after_dot =
-    match out with { token = DOT; _ } :: _ -> true | _ -> false
-  in
   let token : Token.t =
     match t.token with
-    | LIDENT s when not after_dot -> LIDENT (Macro_marks.mark id s)
-    | UIDENT s when not after_dot -> UIDENT (Macro_marks.mark id s)
+    | LIDENT s -> LIDENT (Macro_marks.mark id s)
+    | UIDENT s -> UIDENT (Macro_marks.mark id s)
     | token -> token
   in
   at loc token :: out

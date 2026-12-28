@@ -49,7 +49,7 @@ pub(super) fn list<'a>(m: &mut Machine<'a>, name: &str, values: &mut [Value<'a>]
             edit(&mut values[0], |xs| xs.insert(at, x));
             Ok(Value::unit())
         }
-        "remove" => {
+        "remove_at" => {
             let i = index_of(values, 1);
             let Some(at) = usize::try_from(i).ok().filter(|&at| at < len) else {
                 return bounds(i, len);

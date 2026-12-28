@@ -237,4 +237,19 @@ pub struct Ident {
     pub name: Name,
     /// Where it is written.
     pub at: TextRange,
+    /// The edition it is read with, for a name that a template or a quote of a package of another
+    /// edition wrote (editions.what-an-edition-changes). None for its own package's.
+    pub edition: Option<&'static str>,
+}
+
+impl Ident {
+    /// A name read with the edition of the package it stands in.
+    #[must_use]
+    pub fn new(name: Name, at: TextRange) -> Self {
+        Self {
+            name,
+            at,
+            edition: None,
+        }
+    }
 }

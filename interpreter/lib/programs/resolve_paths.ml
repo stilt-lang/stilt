@@ -5,6 +5,25 @@ open Resolve_context
 
 let child ns (n : name) = ns ^ "." ^ n.desc
 
+(* A name of a path after its first, without the mark of the template or the quote that wrote it:
+   it is looked up in what the name before it names, and not in a scope (macros.hygiene). *)
+let unmarked (n : name) =
+  match Macro_marks.split n.desc with
+  | Some (desc, _) -> { n with desc }
+  | None -> n
+
+(* A member's name, with the edition it is read with where a template or a quote of a package of
+   another edition than the context's wrote it (editions.what-an-edition-changes). *)
+let member_name ctx (n : name) =
+  let written (_, id) =
+    let home = Hashtbl.find_opt ctx.env.st.expansions id in
+    let scope = Option.bind home (fun m -> Smap.find_opt m ctx.env.scopes) in
+    match scope with
+    | Some { edition; _ } when edition <> ctx.scope.edition -> Some edition
+    | Some _ | None -> None
+  in
+  (unmarked n, Option.bind (Macro_marks.split n.desc) written)
+
 (* Lookups *)
 
 type meaning =
@@ -161,6 +180,11 @@ let accessible ctx ~start ns (n : name) e =
 let walk ctx ~want ~noun ?(misplaced = not_a ctx ~noun) ~locals
     (path : name list) =
   let start = (List.hd path).loc in
+  let path =
+    match path with
+    | first :: rest -> first :: List.map unmarked rest
+    | [] -> []
+  in
   (* The path as written, up to [s]. *)
   let written (s : name) =
     let rec upto = function

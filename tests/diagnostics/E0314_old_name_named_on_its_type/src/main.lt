@@ -1,0 +1,4 @@
+fn main() / io {
+  let count = str.count
+  print("{count("banana", "a")}")
+}

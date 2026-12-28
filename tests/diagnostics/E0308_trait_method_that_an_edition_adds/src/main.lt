@@ -1,0 +1,9 @@
+trait Indexed {
+  fn index_of(self, sub: str) -> i64
+}
+
+impl Indexed for str {
+  fn index_of(self, sub: str) -> i64 { self.split(sub).len() - 1 }
+}
+
+fn main() {}

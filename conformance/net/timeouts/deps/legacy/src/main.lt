@@ -1,0 +1,9 @@
+use std.net
+
+/// Both waits give up after 50 milliseconds, by either name of the method.
+pub fn hurry(inout stream: net.Stream, inout socket: net.Socket) / io {
+  stream.set_timeout_ms(1000)
+  stream.set_timeout(50)
+  socket.set_timeout(1000)
+  socket.set_timeout_ms(50)
+}

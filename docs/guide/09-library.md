@@ -179,7 +179,7 @@ A `str` never changes, so every method of `str` returns a new value. These are t
 | Method | What it's for |
 | --- | --- |
 | `len`, `is_empty`, `char_count` | The length in bytes, whether it is zero, and the number of Unicode scalar values |
-| `contains`, `starts_with`, `ends_with`, `find`, `rfind`, `count` | Search for a substring |
+| `contains`, `starts_with`, `ends_with`, `index_of`, `last_index_of`, `count_of` | Search for a substring |
 | `split`, `split_once`, `rsplit_once`, `split_whitespace`, `lines`, `chars`, `bytes` | Cut into pieces |
 | `trim`, `trim_start`, `trim_end`, `strip_prefix`, `strip_suffix`, `slice` | Cut off the ends, or take a part |
 | `replace`, `replace_first`, `repeat`, `reversed`, `pad_start`, `pad_end`, `join` | Build a new string |
@@ -197,7 +197,7 @@ fn main() / io {
   let hp = value.to_i64() else 0
   print("{name} has {hp} HP")
   print("{"Root Snare".ascii_upper()} {"Fire,,Plant".split(",")} {"7".pad_start(3, "0")} {"Bubble Jet".replace(" ", "-")}")
-  print("{"Flame Pounce".starts_with("Flame")} {"Flame Pounce".find("P")} {" a  b ".split_whitespace()}")
+  print("{"Flame Pounce".starts_with("Flame")} {"Flame Pounce".index_of("P")} {" a  b ".split_whitespace()}")
 }
 ```
 
@@ -214,7 +214,7 @@ Lengths and offsets count bytes, and `é` takes two:
 ```stilt
 fn main() / io {
   let word = "héllo"
-  print("{word.len()} {word.char_count()} {word.find("l")}")
+  print("{word.len()} {word.char_count()} {word.index_of("l")}")
   print(word.slice(0, 3))
 }
 ```
@@ -321,7 +321,7 @@ These are the methods of `List<T>`, by job:
 | --- | --- |
 | `List.new`, `List.repeat`, `List.generate` | Build a list. A literal such as `[a, b]` builds one too |
 | `len`, `is_empty`, `get`, `first`, `last` | Read the length or an element. `xs[i]` reads one and panics out of range |
-| `push`, `pop`, `insert`, `remove`, `pop_at`, `swap`, `extend`, `clear`, `truncate`, `retain`, `dedup` | Change the list in place |
+| `push`, `pop`, `insert`, `remove_at`, `pop_at`, `swap`, `extend`, `clear`, `truncate`, `retain`, `dedup` | Change the list in place |
 | `map`, `filter`, `filter_map`, `flat_map`, `fold`, `scan`, `reduce` | Transform the elements |
 | `any`, `all`, `find`, `find_index`, `index_of`, `contains`, `count` | Search |
 | `min`, `max`, `min_by`, `max_by` | The smallest or largest element |
@@ -331,7 +331,7 @@ These are the methods of `List<T>`, by job:
 | `partition`, `group_by`, `count_by`, `distinct`, `deduped` | Group the elements |
 | `concat`, `zip`, `enumerate`, `reversed`, `List.flatten`, `List.unzip` | Combine and rearrange |
 
-`xs.remove(i)` gives element `i` and panics out of range. `xs.pop_at(i)` gives it in an `Option`, and is `None` there.
+`xs.remove_at(i)` removes element `i`, gives it, and panics out of range. `xs.pop_at(i)` gives it in an `Option`, and is `None` there. To take out the elements equal to a value, use `retain`.
 
 Some methods need more of the element type. `contains`, `index_of`, `dedup` and `deduped` need `Eq`, `distinct` needs `Eq` and `Hash`, and `sorted`, `min`, `max` and `binary_search` need `Ord`. A key path such as `.hp` can stand for a callback that reads a field ([Key paths](03-expressions.md#key-paths)):
 
@@ -408,7 +408,7 @@ A `Map<K, V>` keeps its entries in the order their keys were first inserted, and
 | --- | --- |
 | `Map.new`, `Map.with_default`, `Map.from_entries` | Build a map, with or without a default value |
 | `len`, `is_empty`, `contains`, `get`, `get_or` | Read. `m[k]` reads a value too |
-| `insert`, `remove`, `get_or_insert`, `retain`, `extend`, `clear` | Change the map in place. `m[k] = v` inserts too |
+| `insert`, `remove`, `get_or_insert`, `retain`, `merge`, `clear` | Change the map in place. `m[k] = v` inserts too |
 | `entries`, `keys`, `values` | The entries, keys or values as lists, in order |
 | `filter`, `map_values`, `merged` | Make a new map |
 
@@ -868,7 +868,7 @@ A **listener** waits for connections on a port, and a **stream** is one connecti
 | --- | --- |
 | `net.connect`, `net.listen`, `net.lookup` | Connect to a host, listen on a port, and find a host's addresses |
 | `accept`, `port`, `close` | Take a listener's next connection, read its port, and close it |
-| `write`, `write_bytes`, `read_line`, `read_bytes`, `read_all`, `set_timeout`, `close_write` | Write to and read from a stream |
+| `write`, `write_bytes`, `read_line`, `read_bytes`, `read_all`, `set_timeout_ms`, `close_write` | Write to and read from a stream |
 | `net.socket`, `send_to`, `receive` | Send and receive UDP datagrams |
 | `net.with_connection`, `net.with_listener`, `net.with_socket` | Open a handle for a callback, and close it however the callback ends |
 
@@ -923,7 +923,7 @@ fn main() / {io, raise<io.IoError>} {
   var a = try net.socket("127.0.0.1", 0)
   var b = try net.socket("127.0.0.1", 0)
   try a.send_to("ping".bytes(), "127.0.0.1", b.port())
-  b.set_timeout(1000)
+  b.set_timeout_ms(1000)
   let got = b.receive() else {
     print("nothing arrived")
     return

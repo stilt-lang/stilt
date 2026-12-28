@@ -38,7 +38,7 @@ fn a_new_program_checks_runs_and_passes_its_tests() {
     let manifest = std::fs::read_to_string(package.join("stilt.toml")).expect("a manifest");
     assert_eq!(
         manifest,
-        "[package]\nname = \"greeter\"\nedition = \"2027\"\n"
+        "[package]\nname = \"greeter\"\nedition = \"2028\"\n"
     );
     let checked = stilt(&package, &["check"]);
     assert!(checked.status.success(), "{}", text(&checked.stderr));

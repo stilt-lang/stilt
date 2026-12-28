@@ -1,0 +1,6 @@
+//~ rule: editions.renames, traits.method-resolution, traits.name-clashes, traits.qualified-calls
+//~ stdout:
+//~ | an in banana
+//~ | w in kiwi
+//~ | 30 20
+//~ | took 0 [2, 3] Some(3)

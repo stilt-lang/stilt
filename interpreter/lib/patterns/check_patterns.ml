@@ -83,7 +83,7 @@ let const_pattern st (p : Hir.pattern) ty item : A.pattern_desc =
 let assoc_const_pattern ctx (p : Hir.pattern) ty hty (name : Hir.name) :
     A.pattern_desc =
   let st = ctx.st in
-  let value = member_value ctx p.loc (Of_type hty) name in
+  let value = member_value ctx p.loc (Of_type hty) name None in
   match value.desc with
   | Member_constant _ ->
       expect st p.loc ~expected:ty value.ty;

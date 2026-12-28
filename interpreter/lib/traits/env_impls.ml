@@ -271,20 +271,26 @@ let add_trait_impl d env site (owner : Hir.item) (trait : Hir.item) args =
       in
       check_trait_methods d env site impl ~trait ~owner members;
       (* traits.name-clashes: what a release added to [std] clashes with no
-         trait's in a package where it yields (editions.added-methods). *)
+         trait's in a package where it yields (editions.added-methods), and an
+         old name that the package's edition took away is no member's
+         (editions.renames). *)
+      let inherent = inherent_members env owner in
+      let edition = m.edition in
+      let clashes name =
+        match Editions.resolve ~edition owner name with
+        | Declared n ->
+            List.exists (fun (mb : member) -> mb.name = n) inherent
+            && not (Editions.yields ~edition owner name)
+        | Renamed _ -> false
+      in
       List.iter
-        (fun (mb : member) ->
-          if
-            List.exists
-              (fun tm -> tm.method_name = mb.name)
-              (methods_of env trait)
-            && not (Editions.yields ~edition:m.edition owner mb.name)
-          then
+        (fun tm ->
+          if clashes tm.method_name then
             report d m Code.e0308 site.node.loc
               "`%s` has an inherent member `%s`, which this impl of `%s` would \
                hide"
-              owner.name mb.name trait.name)
-        (inherent_members env owner);
+              owner.name tm.method_name trait.name)
+        (methods_of env trait);
       { env with trait_impls = Pmap.add (trait, owner) impl env.trait_impls }
 
 (* traits.name-clashes: an inherent method doesn't share a name with a method of a

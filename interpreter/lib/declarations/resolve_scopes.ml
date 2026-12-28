@@ -309,6 +309,7 @@ let build_scope (env : env) ~prelude_names ~is_prelude (u : unit_) =
   {
     name = u.name;
     file = b.file;
+    edition = u.edition;
     types;
     values;
     shadowed = b.shadowed;

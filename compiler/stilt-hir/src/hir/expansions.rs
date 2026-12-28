@@ -44,8 +44,13 @@ pub enum Template {
 impl Expansion {
     /// The diagnostic `d` of the body, with a note that names the macro and shows its
     /// template, when the expansion's own tokens put it at the use (macros.errors-in-expansions).
+    /// A fix that writes over such a token is dropped, since the use stands in its place.
     #[must_use]
-    pub fn noted(&self, d: Diagnostic) -> Diagnostic {
+    pub fn noted(&self, mut d: Diagnostic) -> Diagnostic {
+        if d.range == self.at {
+            d.fixes
+                .retain(|f| f.edits.iter().all(|e| e.range != self.at));
+        }
         let text = match &self.template {
             Template::Here(_) => format!("`{}!` expands to this", self.name),
             Template::Elsewhere(text) => format!("`{}!` expands to `{text}`", self.name),

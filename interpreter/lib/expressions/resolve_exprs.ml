@@ -26,7 +26,13 @@ let item_expr item e =
 (* What a path's first names refer to, with the fields after them. In
    [Name.member], [Name] is a type when it can be (declarations.name-lookup). *)
 let walked_path ctx path =
-  match walk ctx ~want:Values ~noun:"a value" ~locals:true path with
+  (* The fields after the names that were walked, as they are written, with their marks. *)
+  let last fields =
+    let walked = List.length path - List.length fields in
+    List.filteri (fun i _ -> i >= walked) path
+  in
+  let after (meaning, name, fields) = (meaning, name, last fields) in
+  match after (walk ctx ~want:Values ~noun:"a value" ~locals:true path) with
   | Broken_ref, _, _ -> (Error, [])
   | Var_ref v, _, fields -> (Local v, fields)
   (* macros.uses: a macro is used with its [!]. *)
@@ -50,14 +56,17 @@ let walked_path ctx path =
   | Item_ref (item, e), _, fields when not (is_type_kind e.kind) ->
       (item_expr item e, fields)
   | Item_ref (item, { kind = Trait_item; _ }), _, member :: fields ->
-      (Member (Of_trait item, member), fields)
+      let name, edition = member_name ctx member in
+      (Member (Of_trait item, name, edition), fields)
   (* handlers.performing-operation and handlers.advanced-tier: an operation of an effect, which a call
      performs. *)
   | Item_ref (item, { kind = Effect_item; _ }), _, member :: fields ->
       advanced ctx;
-      (Perform (item, member), fields)
+      (Perform (item, unmarked member), fields)
   | m, last, member :: fields when Option.is_some (as_type m last.loc) ->
-      (Member (Of_type (Option.get (as_type m last.loc)), member), fields)
+      let ty = Option.get (as_type m last.loc) in
+      let name, edition = member_name ctx member in
+      (Member (Of_type ty, name, edition), fields)
   | m, (last : name), _ ->
       errorf ctx Code.e0212 last.loc "`%s` is %s, not a value" last.desc
         (describe_meaning m);
@@ -76,7 +85,11 @@ let value_path ctx loc path =
         (Value_param (v, t), fields)
     | _ -> walked_path ctx path
   in
-  List.fold_left (fun base field -> at (Field (base, field))) (at desc) fields
+  List.fold_left
+    (fun base field ->
+      let name, edition = member_name ctx field in
+      at (Field (base, name, edition)))
+    (at desc) fields
 
 let self_value ctx loc =
   match List.assoc_opt "self" ctx.locals with
@@ -100,7 +113,10 @@ let rec resolve_expr ctx (e : Ast.expr) : expr =
       | Interpolated segments ->
           at (Interpolated (List.map (resolve_segment ctx) segments))
       | Self_value -> at (self_value ctx e.loc)
-      | Field (base, member) -> at (Field (resolve_expr ctx base, member))
+      | Field (base, member) ->
+          let base = resolve_expr ctx base in
+          let name, edition = member_name ctx member in
+          at (Field (base, name, edition))
       | Key_root -> at Key_root
       | Hole -> at Hole
       | Tuple es -> at (Tuple (List.map (resolve_expr ctx) es))

@@ -154,13 +154,16 @@ pub fn package_of(db: &dyn Db, program: Program, file: SourceFile) -> usize {
     file_packages(db, program).get(&file).copied().unwrap_or(0)
 }
 
-/// The edition that a file is read with: its package's, or the first for a file of the standard
-/// library (editions.edition).
+/// The edition that a file is read with: its package's, the first in a program with no manifest
+/// (editions.edition), or the newest for a file of the standard library, which is written with the
+/// names that it declares.
 pub fn edition_of(db: &dyn Db, program: Program, file: SourceFile) -> &'static str {
-    match program.packages(db).list.get(package_of(db, program, file)) {
-        Some(p) if !program.std(db).contains(&file) => p.edition,
-        _ => stilt_pkg::edition::first().name,
+    if program.std(db).contains(&file) {
+        return stilt_pkg::edition::newest().name;
     }
+    let packages = &program.packages(db).list;
+    let package = packages.get(package_of(db, program, file));
+    package.map_or(stilt_pkg::edition::first().name, |p| p.edition)
 }
 
 /// The files whose diagnostics a program reports: all but those of fetched packages, whose

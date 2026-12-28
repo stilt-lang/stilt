@@ -1,0 +1,8 @@
+// The impl clashes with no method of `str` in a package of edition 2027.
+pub trait Indexed {
+  fn index_of(self, sub: str) -> i64
+}
+
+impl Indexed for str {
+  fn index_of(self, sub: str) -> i64 { self.find(sub) else -1 }
+}

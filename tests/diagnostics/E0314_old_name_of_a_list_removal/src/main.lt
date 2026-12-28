@@ -1,0 +1,5 @@
+fn main() / io {
+  var queue = [1, 2, 3, 4]
+  let _ = queue.remove(3)
+  print("{queue}")
+}

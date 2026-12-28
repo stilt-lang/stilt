@@ -1,0 +1,4 @@
+/// `$e` beside the offset of the first `n` in `$s`.
+pub syntax paired {
+  ($e: expr, $s: expr) => ($e, $s.index_of("n"))
+}

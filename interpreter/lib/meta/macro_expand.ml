@@ -9,16 +9,14 @@ type form = Expr | Pattern | Type
 let at = Macro_tokens.at
 let token = Macro_tokens.token
 
-(* macros.hygiene: an identifier the template writes is marked with its expansion,
-   but for a member, after a [.], which no scope resolves. *)
+(* macros.hygiene: an identifier the template writes is marked with its expansion. That of a
+   member, after a [.], which no scope resolves, says which package's edition reads it
+   (editions.what-an-edition-changes). *)
 let marked id loc a (out : Lexer.token list) =
-  let after_dot =
-    match out with { token = DOT; _ } :: _ -> true | _ -> false
-  in
   let t : Token.t =
     match a with
-    | A_lower s when not after_dot -> LIDENT (Macro_marks.mark id s)
-    | A_upper s when not after_dot -> UIDENT (Macro_marks.mark id s)
+    | A_lower s -> LIDENT (Macro_marks.mark id s)
+    | A_upper s -> UIDENT (Macro_marks.mark id s)
     | a -> token a
   in
   Macro_tokens.at loc t :: out

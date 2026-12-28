@@ -1,0 +1,26 @@
+use std.net
+
+// In a package of edition 2028, each name that 2028 takes away names nothing, as a method and as
+// a member of its type.
+fn main() {
+  let s = "banana"
+  let _ = s.find("an") //~ ERROR E0314
+  let _ = s.rfind("an") //~ ERROR E0314
+  let _ = s.count("an") //~ ERROR E0314
+  let _ = str.find(s, "an") //~ ERROR E0314
+  let _ = str.rfind //~ ERROR E0314
+  let _ = str.count(s, "an") //~ ERROR E0314
+  var m = Map.from_entries([("a", 1)])
+  m.extend(Map.from_entries([("b", 2)])) //~ ERROR E0314
+  Map.extend(inout m, Map.new()) //~ ERROR E0314
+  var xs = [1, 2, 3]
+  let _ = xs.remove(0) //~ ERROR E0314
+  let _ = List.remove(inout xs, 0) //~ ERROR E0314
+}
+
+fn hurry(inout stream: net.Stream, inout socket: net.Socket) / io {
+  stream.set_timeout(50) //~ ERROR E0314
+  net.Stream.set_timeout(inout stream, 50) //~ ERROR E0314
+  socket.set_timeout(50) //~ ERROR E0314
+  net.Socket.set_timeout(inout socket, 50) //~ ERROR E0314
+}

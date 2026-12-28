@@ -111,10 +111,7 @@ impl Resolver<'_> {
     /// (macros.hygiene).
     pub(super) fn bind(&mut self, b: &mut Binder, n: &Ident) -> LocalId {
         self.check_binding(n);
-        let key = Ident {
-            name: self.key(n),
-            at: n.at,
-        };
+        let key = Ident::new(self.key(n), n.at);
         if key.name != n.name {
             self.bound_fresh(n.at, n.name);
         }
@@ -414,10 +411,7 @@ impl Resolver<'_> {
         partial.extend(binders.iter().flat_map(|sub| sub.partial.iter().copied()));
         for (name, v) in &vars {
             if everywhere(name) {
-                let n = Ident {
-                    name: *name,
-                    at: self.locals[v.0 as usize].at,
-                };
+                let n = Ident::new(*name, self.locals[v.0 as usize].at);
                 self.add(b, &n, *v);
             }
         }

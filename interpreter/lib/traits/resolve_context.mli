@@ -182,6 +182,7 @@ type namespace = Types | Values
 type scope = {
   name : string;  (** The module's name, as in [Hir.module_]. *)
   file : string;
+  edition : string;  (** The edition its package is read with. *)
   types : entry Smap.t;
   values : value Smap.t;
   shadowed : Sset.t * Sset.t;

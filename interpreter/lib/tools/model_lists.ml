@@ -354,7 +354,7 @@ let natives =
     "get";
     "slice";
     "insert";
-    "remove";
+    "remove_at";
   ]
   @ [ "sorted"; "sorted_desc"; "sorted_by"; "sorted_desc_by" ]
   @ [ "sort"; "sort_desc"; "sort_by"; "sort_desc_by" ]
@@ -377,8 +377,8 @@ let list_call (on : callbacks) cx (e : Tast.expr) name args =
       on.stored receiver
         (List.map (fun (a : Tast.arg) -> a.value) rest)
         (fun read vs -> list_op name (read :: vs))
-  | "remove", [ { value = receiver; _ }; i ] ->
-      (* std.lists: [xs.remove(i)] gives element [i] and stores the list
+  | "remove_at", [ { value = receiver; _ }; i ] ->
+      (* std.lists: [xs.remove_at(i)] gives element [i] and stores the list
          without it; reading the element first panics as storing does. *)
       let n = temp "removed" e.loc in
       let k = temp "remove-index" e.loc in

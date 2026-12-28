@@ -80,7 +80,7 @@ Tests: [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/re
 <a id="macros.hygiene"></a>
 A pattern macro's expansion is hygienic. A name that the template binds, by `let`, `var`, a pattern, a closure's parameter or a `for`, is fresh. No name the user wrote refers to it, and it hides none of the user's. Any other name that the template writes resolves where the macro is declared, among the items and imports of its module, private ones included. What the using module declares or imports doesn't change where it resolves. The tokens of a fragment resolve where the use is, as the user wrote them, so a fragment can't name a binding that the template made. So in `syntax swap { ($a: name, $b: name) => { let tmp = $a; $a = $b; $b = tmp } }`, the template's `tmp` never captures the user's, and `swap!(tmp, y)` swaps the user's two variables.
 
-Tests: [macros/across_modules/main.lt](../conformance/macros/across_modules/main.lt), [macros/hygiene.lt](../conformance/macros/hygiene.lt).
+Tests: [editions/renames_in_expansions/](../conformance/editions/renames_in_expansions/), [macros/across_modules/main.lt](../conformance/macros/across_modules/main.lt), [macros/hygiene.lt](../conformance/macros/hygiene.lt).
 
 <a id="macros.advanced-tier"></a>
 A module that declares a pattern macro is in the advanced tier ([program.module-tier](04-programs.md#program.module-tier)). A module that only uses one declared elsewhere stays in its tier, whatever forms the expansion writes, as one that only calls a method of an advanced trait does ([traits.advanced-tier](11-traits.md#traits.advanced-tier)).
@@ -354,7 +354,7 @@ Tests: [procedural/quote_errors.lt](../conformance/procedural/quote_errors.lt), 
 <a id="macros.quote-hygiene"></a>
 A quote's names are resolved where the quote is written, when its module is checked. So its hygiene is lexical, and nothing breaks it. A name that the quote binds, by `let`, `var`, a pattern, a closure's parameter or a `for`, is fresh in each expansion. No name the user wrote refers to it, and it hides none of the user's. Any other name that the quote writes resolves among the items and imports of the macro's module, private ones included. A name that names nothing there is E0211, *unknown name*, at the name. This includes a local of the macro's own code, as `n` after `let n = 3`, whose fix writes `$n`. A spliced `meta.Name` resolves as its kind says ([macros.tokens-and-code](#macros.tokens-and-code)).
 
-Tests: [procedural/hygiene/main.lt](../conformance/procedural/hygiene/main.lt), [procedural/quote_errors.lt](../conformance/procedural/quote_errors.lt).
+Tests: [editions/renames_in_quotes/](../conformance/editions/renames_in_quotes/), [procedural/hygiene/main.lt](../conformance/procedural/hygiene/main.lt), [procedural/quote_errors.lt](../conformance/procedural/quote_errors.lt).
 
 <a id="macros.linking"></a>
 An expansion that names an item of the macro's module or of its imports makes that item part of the program, as if the using module had named it. Nothing else of the macro's module is part of the program.
@@ -494,7 +494,7 @@ A diagnostic in expanded code is reported at the tokens the user wrote:
 
 Each token that a template or a quote writes is placed at the start of the use's path, the parentheses around a fragment included. Each token of a fragment or a part is placed where the user wrote it. An expansion inside an expansion is placed at the outermost use. One diagnostic is reported once, at one place, and the conformance tests compare these positions ([conformance.inline-annotations](01-conformance.md#conformance.inline-annotations)).
 
-Tests: [macros/expansion_size.lt](../conformance/macros/expansion_size.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt), [procedural/errors/main.lt](../conformance/procedural/errors/main.lt).
+Tests: [editions/old_names_in_expansions/](../conformance/editions/old_names_in_expansions/), [macros/expansion_size.lt](../conformance/macros/expansion_size.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt), [procedural/errors/main.lt](../conformance/procedural/errors/main.lt).
 
 <a id="macros.expansion-effects"></a>
 Expanded code is the using function's code. Its effects, implicit effects and facts are inferred there ([effects.inference](12-effects.md#effects.inference), [facts.inference](15-facts.md#facts.inference)), and the function's `without` limits them. The capabilities that an expansion's own tokens name are the declaring package's, as a call into that package would be. A dependency's template or quote that names a native its grant doesn't cover is E0608, *effect that the manifest doesn't grant*, at the dependency's entry in the manifest. The dependency's own functions are reported the same way ([facts.ungranted-capabilities](15-facts.md#facts.ungranted-capabilities)).

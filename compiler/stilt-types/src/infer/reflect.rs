@@ -7,7 +7,7 @@ use stilt_diag::codes;
 use stilt_hir::hir::{self, Ident, MemberOwner, TraitRef, TypeRef};
 use stilt_syntax::TextRange;
 
-use super::members::Found;
+use super::lookup::Found;
 use super::{Cx, State, error_node, node};
 use crate::tast::{self, Reflection};
 use crate::ty::{META, SHAPE_CASES, Ty, case_payload, is_meta, meta_item, meta_ty};
@@ -36,7 +36,7 @@ impl State<'_> {
         let ty = self.named_type(t);
         let resolved = self.resolved(&ty);
         if resolved == Ty::Error
-            || !matches!(self.find_method(&resolved, &name.name), Found::Missing)
+            || !matches!(self.find_method(&resolved, name), Found::Missing)
             || self.left_out(&resolved, &name.name)
         {
             return None;

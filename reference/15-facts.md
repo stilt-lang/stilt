@@ -151,7 +151,7 @@ Tests: [declarations/function_limits.lt](../conformance/declarations/function_li
 A native function ([declarations.native-items](10-declarations.md#declarations.native-items)) allocates, but for those this list names, which don't:
 
 - the native methods of the integer and float types;
-- of `str`: `len`, `is_empty`, `contains`, `starts_with`, `ends_with`, `find`, `rfind`, `count`, `char_count`, the `is_ascii` tests, and the parsers `to_i8` to `to_f64`;
+- of `str`: `len`, `is_empty`, `contains`, `starts_with`, `ends_with`, `index_of`, `last_index_of`, `count_of`, `char_count`, the `is_ascii` tests, and the parsers `to_i8` to `to_f64`;
 - of `List<T>`: `len`, `is_empty`, `get` and `with_ptr`; of `Map<K, V>`: `len`, `is_empty`, `contains` and `get`;
 - the natives of `std.array`, which hold an array inline ([generics.array-effects](07-types.md#generics.array-effects));
 - of `std.view`: `View.of`, `View.all`, `len`, `is_empty` and `view` of `View<T>`, `view.get` and `view.part`, since a view is held inline ([views.what-view-is](13-modes.md#views.what-view-is));
@@ -623,7 +623,7 @@ The analysis's facts flow through a body in the order of evaluation ([values.lef
 - a read `xs[e]`: the length that `xs` had where `xs` was evaluated, which is before `e` ([values.index-reads](05-values.md#values.index-reads)), against `e`'s value;
 - a store `xs[e] = v`, `xs[e].f = v` or `xs[e][j] = v`, and a compound assignment through `xs[e]`: the length current after `v` is evaluated;
 - an `inout` argument or an `inout self` receiver whose place goes through `xs[e]`: the length current where the call starts, before its changes of [facts.writes-through-calls](#facts.writes-through-calls). For a projection's call, it is the length current where its access starts ([projections.when-projection-runs](13-modes.md#projections.when-projection-runs));
-- a call of a function of the table of [facts.proved-indexes](#facts.proved-indexes): its arguments' values, against the receiver's length where the receiver is read. For `slice`, which takes `self`, that is where the receiver is evaluated. For `insert`, `remove` and `swap`, which take `inout self`, it is where the call starts ([modes.durations](13-modes.md#modes.durations)).
+- a call of a function of the table of [facts.proved-indexes](#facts.proved-indexes): its arguments' values, against the receiver's length where the receiver is read. For `slice`, which takes `self`, that is where the receiver is evaluated. For `insert`, `remove_at` and `swap`, which take `inout self`, it is where the call starts ([modes.durations](13-modes.md#modes.durations)).
 
 So `xs[i] = { i = 0; 1 }` checks the value that `i` had when the index was evaluated. `xs[0] = { xs.clear(); 1 }` checks the length after `clear`, and `xs[{ xs.push(0); 3 }]` checks the length before the `push`.
 
@@ -651,7 +651,7 @@ A closure captures by copy ([expressions.capture](08-expressions.md#expressions.
 | Call | `ℓ'` |
 | --- | --- |
 | `xs.push(x)`, `xs.insert(i, x)` | `ℓ + 1` |
-| `xs.remove(i)` | `ℓ − 1` |
+| `xs.remove_at(i)` | `ℓ − 1` |
 | `xs.pop()` | `ℓ − 1` where `ℓ ≥ 1` is proved; otherwise at least 0 and at most `ℓ` |
 | `xs.clear()` | 0 |
 | `xs.swap(i, j)`, and an assignment through `xs[i]` | `ℓ`, and no new length |
@@ -755,7 +755,7 @@ An access `xs[e]` is proved when the facts at the access ([facts.analysis-order]
 | Call | Proved when |
 | --- | --- |
 | `xs.insert(i, x)` | `0 ≤ i ≤ ℓ` |
-| `xs.remove(i)` | `0 ≤ i < ℓ` |
+| `xs.remove_at(i)` | `0 ≤ i < ℓ` |
 | `xs.slice(a, b)` | `0 ≤ a ≤ b ≤ ℓ` |
 | `xs.swap(i, j)` | `0 ≤ i < ℓ` and `0 ≤ j < ℓ` |
 

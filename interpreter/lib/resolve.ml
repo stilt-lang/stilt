@@ -130,7 +130,7 @@ let resolve_units env scopes units =
   check_cycles env.st named;
   hir
 
-let unit_of ?(edition = Editions.first) ~std ~local valid
+let unit_of ?(edition = Editions.newest) ~std ~local valid
     ((source : Program.source), tree) =
   let name = if valid then dotted source.module_path else source.file in
   { name; local = dotted local; valid; std; edition; source; tree }

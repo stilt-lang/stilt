@@ -69,8 +69,8 @@ natives! {
     fn stilt_std_prelude_str_starts_with(a: str, b: str) { u64::from(a.starts_with(b)) }
     /// `s.ends_with(suffix)`.
     fn stilt_std_prelude_str_ends_with(a: str, b: str) { u64::from(a.ends_with(b)) }
-    /// `s.find(sub)`: the byte offset of the first match.
-    fn stilt_std_prelude_str_find(a: str, b: str) { option(a.find(b).map(|i| i as u64)) }
+    /// `s.index_of(sub)`: the byte offset of the first match.
+    fn stilt_std_prelude_str_index_of(a: str, b: str) { option(a.find(b).map(|i| i as u64)) }
     /// `s.split(sep)`: the pieces between the occurrences of `sep`, or the scalar values when
     /// it is empty.
     fn stilt_std_prelude_str_split(a: str, b: str) { split(a, b) }
@@ -319,7 +319,7 @@ pub(crate) fn symbols() -> Vec<(&'static str, *const u8)> {
         stilt_std_prelude_str_contains,
         stilt_std_prelude_str_starts_with,
         stilt_std_prelude_str_ends_with,
-        stilt_std_prelude_str_find,
+        stilt_std_prelude_str_index_of,
         stilt_std_prelude_str_slice,
         stilt_std_prelude_str_split,
         stilt_std_prelude_str_lines,

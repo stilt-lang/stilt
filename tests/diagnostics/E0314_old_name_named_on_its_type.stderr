@@ -1,0 +1,14 @@
+── NO SUCH METHOD OR MEMBER ────────────────────────── src/main.lt:2:19  [E0314]
+
+Edition 2028 renames `str.count` to `count_of`:
+
+  2 │   let count = str.count
+    │                   ^^^^^
+
+The old name names the method only in a package of an earlier edition, where
+both names do.
+
+To fix it, write `count_of`:
+
+  2 │   let count = str.count_of
+    │                   ~~~~~~~~

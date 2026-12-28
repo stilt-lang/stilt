@@ -1,0 +1,19 @@
+// A package of edition 2028 writes the new names. The methods of other types that share an old
+// name keep it.
+fn main() / io {
+  let s = "banana"
+  print("{s.index_of("an")} {s.last_index_of("an")} {s.count_of("an")}")
+  var m = Map.from_entries([("a", 1)])
+  m.merge(Map.from_entries([("b", 2), ("a", 3)]))
+  print("{m.entries()} {m.merged(Map.from_entries([("c", 4)])).len()}")
+  let gone = m.remove("a")
+  print("{gone} {m.entries()}")
+  var xs = [1, 2]
+  xs.extend([3])
+  print("{xs.find(|x| x > 1)} {xs.count(|x| x > 1)} {xs}")
+  let first = xs.remove_at(0)
+  print("{first} {xs}")
+  var seen = Set.from_list([1, 2])
+  seen.remove(1)
+  print("{seen.to_list()}")
+}

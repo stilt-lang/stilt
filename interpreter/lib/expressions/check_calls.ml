@@ -169,7 +169,7 @@ let not_a_method ctx loc (name : Hir.name) (m : Env.trait_method) args =
 
 (* The call [r.name(…)] where the type [ty] of [r] has no method [name]. *)
 let field_call ctx loc (receiver : Hir.expr) r (ty : T.ty) (name : Hir.name)
-    args =
+    edition args =
   let st = ctx.st in
   (* A field, or a tuple's element, that holds a function. *)
   let field =
@@ -195,18 +195,18 @@ let field_call ctx loc (receiver : Hir.expr) r (ty : T.ty) (name : Hir.name)
             (show t);
           give_up ctx loc args)
   | None ->
-      if not (left_out st ty name.desc) then
+      if not (left_out st ty name.desc || old_name st ty name edition) then
         error st Code.e0314 name.loc "`%s` has no method `%s`" (show ty)
           name.desc;
       give_up ctx loc args
 
-let method_call ctx loc receiver (name : Hir.name) args =
+let method_call ctx loc receiver (name : Hir.name) edition args =
   let st = ctx.st in
   let r = infer ctx None receiver in
   match known st receiver.loc r.ty with
   | None -> give_up ctx loc args
   | Some ty -> (
-      match find_method st ty name.desc with
+      match find_method st ty name.desc edition with
       | Inherent m -> inherent_call ctx loc receiver r ty name m args
       | Via_trait (_, ({ member_kind = Function | Constant; _ } as m), _) ->
           not_a_method ctx loc name m args
@@ -215,7 +215,7 @@ let method_call ctx loc receiver (name : Hir.name) args =
       | Ambiguous traits ->
           ambiguous st name traits;
           give_up ctx loc args
-      | Missing -> field_call ctx loc receiver r ty name args)
+      | Missing -> field_call ctx loc receiver r ty name edition args)
 
 (* A variant applied to its payload. *)
 let variant_call ctx loc (callee : Hir.expr) item (args : Hir.arg list) =
@@ -288,8 +288,8 @@ let call ctx loc (callee : Hir.expr) (args : Hir.arg list) =
             loc
       | None -> error_node loc)
   | Variant item -> variant_call ctx loc callee item args
-  | Member (owner, name) -> (
-      match member ctx callee.loc owner name with
+  | Member (owner, name, edition) -> (
+      match member ctx callee.loc owner name edition with
       | Some (Callable (target, targs, params, ret, row, projection)) ->
           let args = arguments ctx loc params args in
           improve st;
@@ -308,5 +308,6 @@ let call ctx loc (callee : Hir.expr) (args : Hir.arg list) =
       | None ->
           List.iter (fun (a : Hir.arg) -> ignore (abandon ctx a.value)) args;
           error_node loc)
-  | Field (receiver, name) -> method_call ctx loc receiver name args
+  | Field (receiver, name, edition) ->
+      method_call ctx loc receiver name edition args
   | _ -> value_call ctx loc callee args
