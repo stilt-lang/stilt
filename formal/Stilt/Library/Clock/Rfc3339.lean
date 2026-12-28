@@ -1,3 +1,4 @@
+import Stilt.Library.Clock.Intervals
 import Stilt.Library.Clock.Reading
 import Stilt.Library.Clock.Durations
 
@@ -189,10 +190,10 @@ theorem fromRfc3339_iff {b : List Nat} {t : DateTime} :
     have hs : fromSeconds (0 - offset) = .ok ((0 - offset) * 1000000000) :=
       IntTy.checked_ok (i64_contains.2 (by omega))
     simp only []
-    rw [← hat, plus_eq (i64_contains.2 (by omega)) (by omega) (i64_contains.2 (by omega)),
+    rw [← hat, at_plus (by omega) (i64_contains.2 (by omega)),
       ite_eq_left ⟨i64_contains.2 (by omega), i64_contains.2 (by omega)⟩, hs]
     simp only [bind, Except.bind]
-    rw [plus_eq (i64_contains.2 (by omega)) (by omega) (i64_contains.2 (by omega)),
+    rw [at_plus (by omega) (i64_contains.2 (by omega)),
       ite_eq_left ⟨i64_contains.2 (by omega), i64_contains.2 (by omega)⟩]
     have hcount : («at» l.count 0).count = l.count := (at_spec _ (by omega)).2
     simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq, hcount]

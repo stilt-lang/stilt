@@ -2,6 +2,7 @@ import Stilt.Library.Base
 import Stilt.Library.CaseMapping
 import Stilt.Library.Clock.Calendar
 import Stilt.Library.Clock.Durations
+import Stilt.Library.Clock.Intervals
 import Stilt.Library.Clock.Reading
 import Stilt.Library.Clock.Rfc3339
 import Stilt.Library.Clock.Times

@@ -1,0 +1,28 @@
+//~ rule: std.date-times
+//~ stdout:
+//~ | -9223372036854775808 9223372036854775807
+//~ | -9223372036854775808 9223372036854775807
+//~ | -9223372036800000000 9223372036800000000
+//~ | -9223372036854775808 9223372036854775807
+//~ | true
+
+use std.clock
+
+// Counts at the ends of `i64`: a method panics only when its own result
+// doesn't fit, and not because a step on the way to it wouldn't.
+fn main() / io {
+  let seconds = clock.DateTime.from_unix_seconds
+  let ms = clock.DateTime.from_unix_ms
+  print("{seconds(i64.MIN).unix_seconds()} {seconds(i64.MAX).unix_seconds()}")
+  print("{ms(i64.MIN).unix_ms()} {ms(i64.MAX).unix_ms()}")
+  // 9223372036.8 seconds, whose whole seconds rounded up are out of range.
+  let late = seconds(9223372037)
+  print("{ms(200).since(late).ns} {late.since(ms(200)).ns}")
+  let a = seconds(0).plus(clock.Duration.from_ns(145224192))
+  let b = seconds(0).plus(clock.Duration.from_ns(145224193))
+  print("{a.since(late).ns} {late.since(b).ns}")
+  // The first second that an `i64` counts, and back.
+  let half = clock.Duration.from_ms(500)
+  let first = seconds(i64.MIN)
+  print("{first.plus(half).plus(half.minus(half).minus(half)) == first}")
+}

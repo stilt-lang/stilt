@@ -1,0 +1,10 @@
+//~ rule: std.date-times
+//~ panic: overflow
+//~ panic-at: date_times_plus_overflow.lt:9:11
+
+use std.clock
+
+// The time after the last second that an `i64` counts.
+fn main() / io {
+  print("{clock.DateTime.from_unix_seconds(i64.MAX).plus(clock.Duration.from_seconds(1))}")
+}

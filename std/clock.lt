@@ -142,13 +142,14 @@ impl DateTime {
 
   /// The seconds from 1970-01-01T00:00:00Z to this time, rounded down.
   /// ex: DateTime.from_unix_ms(-1).unix_seconds() == -1
+  /// ex: DateTime.from_unix_seconds(i64.MIN).unix_seconds() == i64.MIN
   pub fn unix_seconds(self) -> i64 {
-    days_from_civil(self.year, self.month, self.day) * 86400 + self.hour * 3600 + self.minute * 60 + self.second
+    scaled(days_from_civil(self.year, self.month, self.day), 86400, self.hour * 3600 + self.minute * 60 + self.second)
   }
 
   /// The milliseconds from 1970-01-01T00:00:00Z to this time, rounded down.
   /// ex: DateTime.from_unix_ms(1763199000250).unix_ms() == 1763199000250
-  pub fn unix_ms(self) -> i64 { self.unix_seconds() * 1000 + self.nanosecond / 1000000 }
+  pub fn unix_ms(self) -> i64 { scaled(self.unix_seconds(), 1000, self.nanosecond / 1000000) }
 
   /// The day of the week, from 1 for Monday to 7 for Sunday.
   /// ex: DateTime.from_unix_seconds(0).weekday() == 4
@@ -158,13 +159,17 @@ impl DateTime {
   /// ex: DateTime.from_unix_seconds(0).plus(Duration.from_ms(-500)).to_rfc3339() == "1969-12-31T23:59:59.5Z"
   pub fn plus(self, d: Duration) -> DateTime {
     let ns = self.nanosecond + d.ns.rem_euclid(1000000000)
-    at(self.unix_seconds() + d.ns.div_euclid(1000000000) + ns / 1000000000, ns % 1000000000)
+    at(self.unix_seconds() + (d.ns.div_euclid(1000000000) + ns / 1000000000), ns % 1000000000)
   }
 
   /// The duration from `earlier` to this time.
   /// ex: DateTime.from_unix_seconds(90).since(DateTime.from_unix_ms(500)) == Duration.from_ms(89500)
+  /// ex: DateTime.from_unix_ms(200).since(DateTime.from_unix_seconds(9223372037)) == Duration.from_ms(-9223372036800)
   pub fn since(self, earlier: DateTime) -> Duration {
-    Duration { ns: (self.unix_seconds() - earlier.unix_seconds()) * 1000000000 + self.nanosecond - earlier.nanosecond }
+    let (a, b) = (self.nanosecond, earlier.nanosecond)
+    let ns = a.rem_euclid(1000000000) - b.rem_euclid(1000000000)
+    let whole = a.div_euclid(1000000000) - b.div_euclid(1000000000) + ns.div_euclid(1000000000)
+    Duration { ns: scaled(self.unix_seconds() - earlier.unix_seconds() + whole, 1000000000, ns.rem_euclid(1000000000)) }
   }
 
   /// The time as RFC 3339 writes it in UTC, with a fraction of a second only
@@ -227,6 +232,13 @@ fn is_leap(y: i64) -> bool { y.rem_euclid(4) == 0 && (y.rem_euclid(100) != 0 || 
 fn days_in_month(y: i64, m: i64) -> i64 {
   if m == 2 { return if is_leap(y) { 29 } else { 28 } }
   if m == 4 || m == 6 || m == 9 || m == 11 { 30 } else { 31 }
+}
+
+// `n * unit + rest`, for a `rest` from 0 up to `unit`. It overflows only when
+// the result does: a negative `n * unit` can be out of range where `rest`
+// brings the result back.
+fn scaled(n: i64, unit: i64, rest: i64) -> i64 {
+  if n < 0 { (n + 1) * unit + rest - unit } else { n * unit + rest }
 }
 
 // The days from 1970-01-01 to a date of the Gregorian calendar, as Howard

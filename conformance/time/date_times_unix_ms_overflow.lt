@@ -1,0 +1,10 @@
+//~ rule: std.date-times
+//~ panic: overflow
+//~ panic-at: date_times_unix_ms_overflow.lt:9:11
+
+use std.clock
+
+// One second more than the milliseconds that an `i64` counts.
+fn main() / io {
+  print("{clock.DateTime.from_unix_seconds(9223372036854776).unix_ms()}")
+}

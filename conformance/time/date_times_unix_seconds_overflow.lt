@@ -1,0 +1,10 @@
+//~ rule: std.date-times
+//~ panic: overflow
+//~ panic-at: date_times_unix_seconds_overflow.lt:9:11
+
+use std.clock
+
+// The last second that an `i64` counts is in December of the year 292277026596.
+fn main() / io {
+  print("{clock.DateTime.of(292277026597, 1, 1, 0, 0, 0).unwrap().unix_seconds()}")
+}

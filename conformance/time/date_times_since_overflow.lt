@@ -1,0 +1,11 @@
+//~ rule: std.date-times
+//~ panic: overflow
+//~ panic-at: date_times_since_overflow.lt:10:11
+
+use std.clock
+
+// One nanosecond more than 9223372036854775807 is out of range, and this is a
+// duration of 9223372037 seconds.
+fn main() / io {
+  print("{clock.DateTime.from_unix_seconds(9223372037).since(clock.DateTime.from_unix_seconds(0))}")
+}

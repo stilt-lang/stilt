@@ -7,9 +7,8 @@ The methods of `DateTime` (std.date-times), with every operation of the source t
 `i64` checked. A time is `Valid` when its fields are in the ranges that `of` takes, and
 `count` is the seconds from 1970-01-01T00:00:00Z to it, exact.
 
-Some of these methods panic where the paragraph names no panic: `unix_seconds` for a time
-within a day of the first that an `i64` counts, whose day starts before it
-(`unixSeconds_at`), and `unix_ms` alike.
+A method panics exactly when what it gives doesn't fit: `scaled` keeps every step on the way in
+range. `Stilt.Library.Clock.Intervals` has what `plus` and `since` give.
 -/
 
 namespace Stilt.Library.Clock
@@ -38,6 +37,11 @@ def days (y m d : Int) : Except Panic Int := do
   let doe := yoe * 365 + yoe / 4 - yoe / 100 + (doy - 1)
   i64 ((← i64 ((← i64 (era * 146097)) + doe)) - 719468)
 
+/-- `scaled(n, unit, rest)`: `n * unit + rest`, for a `rest` below `unit`. -/
+def scaledBy (n unit rest : Int) : Except Panic Int :=
+  if n < 0 then do i64 ((← i64 ((← i64 ((n + 1) * unit)) + rest)) - unit)
+  else do i64 ((← i64 (n * unit)) + rest)
+
 /-- `at(s, ns)`. No operation overflows: the days of an `i64` of seconds are few. -/
 def «at» (s ns : Int) : DateTime :=
   let date := civilFromDays (s / 86400)
@@ -61,14 +65,13 @@ namespace DateTime
 
 /-- `t.unix_seconds()`. -/
 def unixSeconds (t : DateTime) : Except Panic Int := do
-  let day ← i64 ((← days t.year t.month t.day) * 86400)
-  let hour ← i64 (day + (← i64 (t.hour * 3600)))
-  let minute ← i64 (hour + (← i64 (t.minute * 60)))
-  i64 (minute + t.second)
+  let day ← days t.year t.month t.day
+  let minute ← i64 ((← i64 (t.hour * 3600)) + (← i64 (t.minute * 60)))
+  scaledBy day 86400 (← i64 (minute + t.second))
 
 /-- `t.unix_ms()`. -/
 def unixMs (t : DateTime) : Except Panic Int := do
-  i64 ((← i64 ((← t.unixSeconds) * 1000)) + t.nanosecond.tdiv 1000000)
+  scaledBy (← t.unixSeconds) 1000 (t.nanosecond.tdiv 1000000)
 
 /-- `t.weekday()`. -/
 def weekday (t : DateTime) : Except Panic Int := do
@@ -77,14 +80,16 @@ def weekday (t : DateTime) : Except Panic Int := do
 /-- `t.plus(d)`. -/
 def plus (t : DateTime) (d : Int) : Except Panic DateTime := do
   let ns ← i64 (t.nanosecond + d % 1000000000)
-  let s ← i64 ((← t.unixSeconds) + d / 1000000000)
-  return «at» (← i64 (s + ns.tdiv 1000000000)) (ns.tmod 1000000000)
+  let whole ← i64 (d / 1000000000 + ns.tdiv 1000000000)
+  return «at» (← i64 ((← t.unixSeconds) + whole)) (ns.tmod 1000000000)
 
-/-- `t.since(earlier)`. -/
+/-- `t.since(earlier)`. The nanoseconds of a time are an `i64`, so that no operation on them
+overflows. -/
 def since (t earlier : DateTime) : Except Panic Int := do
+  let ns := t.nanosecond % 1000000000 - earlier.nanosecond % 1000000000
+  let whole := t.nanosecond / 1000000000 - earlier.nanosecond / 1000000000 + ns / 1000000000
   let s ← i64 ((← t.unixSeconds) - (← earlier.unixSeconds))
-  let ns ← i64 ((← i64 (s * 1000000000)) + t.nanosecond)
-  i64 (ns - earlier.nanosecond)
+  scaledBy (← i64 (s + whole)) 1000000000 (ns % 1000000000)
 
 /-- Fields in range: what `of` takes, and nanoseconds below a second. -/
 structure Valid (t : DateTime) : Prop where
@@ -153,6 +158,54 @@ theorem at_count {t : DateTime} (h : t.Valid) : «at» t.count t.nanosecond = t 
 
 /-! ## The panics of a count -/
 
+theorem i64_ok {n : Int} (h : -9223372036854775808 ≤ n ∧ n ≤ 9223372036854775807) :
+    i64 n = .ok n := IntTy.checked_ok (i64_contains.2 h)
+
+theorem i64_error {n : Int} (h : ¬ IntTy.i64.Contains n) : i64 n = .error ⟨.overflow, none⟩ :=
+  IntTy.checked_error h
+
+/-- `scaledBy` gives its result when it fits in an `i64`, and panics when it doesn't. -/
+theorem scaledBy_eq {n unit rest : Int} (hu : unit ≤ 1000000000) (hr : 0 ≤ rest ∧ rest < unit) :
+    scaledBy n unit rest = i64 (n * unit + rest) := by
+  unfold scaledBy
+  split
+  · rename_i hn
+    have h1 : (n + 1) * unit = n * unit + unit := by rw [Int.add_mul, Int.one_mul]
+    have h2 : (n + 1) * unit ≤ 0 * unit :=
+      Int.mul_le_mul_of_nonneg_right (by omega) (by omega)
+    rw [Int.zero_mul] at h2
+    rw [h1] at h2 ⊢
+    generalize n * unit = p at *
+    simp only [bind, Except.bind]
+    by_cases h : IntTy.i64.Contains (p + unit)
+    · have h' := i64_contains.1 h
+      rw [i64_ok h']
+      simp only []
+      rw [i64_ok (by omega)]
+      simp only []
+      rw [show p + unit + rest - unit = p + rest by omega]
+    · rw [i64_error h, i64_error (n := p + rest)]
+      intro h'
+      rw [i64_contains] at h h'
+      omega
+  · rename_i hn
+    have h2 : 0 ≤ n * unit := Int.mul_nonneg (by omega) (by omega)
+    generalize n * unit = p at *
+    simp only [bind, Except.bind]
+    by_cases h : IntTy.i64.Contains p
+    · rw [i64_ok (i64_contains.1 h)]
+    · rw [i64_error h, i64_error (n := p + rest)]
+      intro h'
+      rw [i64_contains] at h h'
+      omega
+
+theorem i64_step {n : Int} {f : Int → Except Panic Int} {r : Int}
+    (h : f n = .ok r ∨ f n = .error ⟨.overflow, none⟩) :
+    (i64 n >>= f) = .ok r ∨ (i64 n >>= f) = .error ⟨.overflow, none⟩ := by
+  by_cases hn : IntTy.i64.Contains n
+  · rw [i64_ok (i64_contains.1 hn)]; exact h
+  · rw [i64_error hn]; exact .inr rfl
+
 theorem days_ok {y m d : Int} (h : Clock.Valid y m d)
     (hy : -20000000000000000 ≤ y ∧ y ≤ 20000000000000000) :
     days y m d = .ok (daysFromCivil y m d) := by
@@ -163,33 +216,64 @@ theorem days_ok {y m d : Int} (h : Clock.Valid y m d)
   have hmod : (m + 9).tmod 12 = (m + 9) % 12 := Int.tmod_eq_emod_of_nonneg (by omega)
   have hdiv : (153 * ((m + 9) % 12) + 2).tdiv 5 = (153 * ((m + 9) % 12) + 2) / 5 :=
     Int.tdiv_eq_ediv_of_nonneg (by omega)
-  have ok : ∀ n : Int, -9223372036854775808 ≤ n ∧ n ≤ 9223372036854775807 → i64 n = .ok n :=
-    fun n hn => IntTy.checked_ok (i64_contains.2 hn)
+  have ok := @i64_ok
   unfold days daysFromCivil
   by_cases hm2 : m ≤ 2
   · have hr : -20000000000000001 ≤ y - 1 ∧ y - 1 ≤ 20000000000000000 := by omega
-    simp only [hm2, ↓reduceIte, ok (y - 1) (by omega)]
+    simp only [hm2, ↓reduceIte, ok (n := y - 1) (by omega)]
     generalize y - 1 = year at hr ⊢
     simp only [bind, Except.bind]
-    rw [ok (year / 400 * 400) (by omega), ok (m + 9) (by omega)]
+    rw [ok (n := year / 400 * 400) (by omega), ok (n := m + 9) (by omega)]
     simp only [hmod, hdiv]
-    rw [ok (_ + d) (by omega), ok (year / 400 * 146097) (by omega)]
+    rw [ok (n := _ + d) (by omega), ok (n := year / 400 * 146097) (by omega)]
     simp only []
-    rw [ok _ (by omega)]
+    rw [ok (by omega)]
     simp only []
-    rw [ok _ (by omega)]
+    rw [ok (by omega)]
   · have hr : -20000000000000001 ≤ y ∧ y ≤ 20000000000000000 := by omega
     simp only [hm2, ↓reduceIte]
     clear hd
     generalize y = year at hr ⊢
     simp only [bind, Except.bind, pure, Except.pure]
-    rw [ok (year / 400 * 400) (by omega), ok (m + 9) (by omega)]
+    rw [ok (n := year / 400 * 400) (by omega), ok (n := m + 9) (by omega)]
     simp only [hmod, hdiv]
-    rw [ok (_ + d) (by omega), ok (year / 400 * 146097) (by omega)]
+    rw [ok (n := _ + d) (by omega), ok (n := year / 400 * 146097) (by omega)]
     simp only []
-    rw [ok _ (by omega)]
+    rw [ok (by omega)]
     simp only []
-    rw [ok _ (by omega)]
+    rw [ok (by omega)]
+
+/-- The days of a date, or a panic with `overflow` for a year far enough from 1970. -/
+theorem days_or {y m d : Int} (h : Clock.Valid y m d) :
+    days y m d = .ok (daysFromCivil y m d) ∨ days y m d = .error ⟨.overflow, none⟩ := by
+  obtain ⟨hm, hd⟩ := h
+  have hd1 := hd.1
+  have hmod : (m + 9).tmod 12 = (m + 9) % 12 := Int.tmod_eq_emod_of_nonneg (by omega)
+  have hdiv : (153 * ((m + 9) % 12) + 2).tdiv 5 = (153 * ((m + 9) % 12) + 2) / 5 :=
+    Int.tdiv_eq_ediv_of_nonneg (by omega)
+  have last : ∀ n : Int, i64 n = .ok n ∨ i64 n = .error ⟨.overflow, none⟩ := fun n => by
+    by_cases hn : IntTy.i64.Contains n
+    · exact .inl (i64_ok (i64_contains.1 hn))
+    · exact .inr (i64_error hn)
+  have rest : ∀ (year : Int) (r : Except Panic Int), r = (do
+      let era := year / 400
+      let yoe := year - (← i64 (era * 400))
+      let doy ← i64 ((153 * (← i64 (m + 9)).tmod 12 + 2).tdiv 5 + d)
+      let doe := yoe * 365 + yoe / 4 - yoe / 100 + (doy - 1)
+      i64 ((← i64 ((← i64 (era * 146097)) + doe)) - 719468)) →
+      r = .ok (year / 400 * 146097 + ((year - year / 400 * 400) * 365 +
+          (year - year / 400 * 400) / 4 - (year - year / 400 * 400) / 100 +
+          ((153 * ((m + 9) % 12) + 2) / 5 + d - 1)) - 719468) ∨ r = .error ⟨.overflow, none⟩ := by
+    rintro year r rfl
+    refine i64_step (i64_step ?_)
+    rw [hmod, hdiv]
+    exact i64_step (i64_step (i64_step (last _)))
+  unfold days daysFromCivil
+  by_cases hm2 : m ≤ 2
+  · simp only [hm2, ↓reduceIte]
+    exact i64_step (rest (y - 1) _ rfl)
+  · simp only [hm2, ↓reduceIte]
+    exact rest y _ rfl
 
 /-- The year of an `i64` of seconds is small. -/
 theorem year_bound {t : DateTime} (h : t.Valid)
@@ -209,68 +293,66 @@ theorem year_bound {t : DateTime} (h : t.Valid)
   generalize (if t.month ≤ 2 then t.year - 1 else t.year) = year at *
   omega
 
-/-- The seconds of a time count back to it, for every time whose count is an `i64` and whose day
-starts at one. On the first day that an `i64` of seconds reaches, whose start it doesn't,
-`unix_seconds()` panics with `overflow` though its result fits (std.date-times). -/
-theorem unixSeconds_eq {t : DateTime} (h : t.Valid) (hc : IntTy.i64.Contains t.count) :
-    t.unixSeconds = if IntTy.i64.Contains (t.count / 86400 * 86400) then .ok t.count
-      else .error ⟨.overflow, none⟩ := by
-  have hy := year_bound h (i64_contains.1 hc)
-  have hday : t.count / 86400 = daysFromCivil t.year t.month t.day := by
-    obtain ⟨-, h1, h2, h3, -⟩ := h; simp only [count]; omega
-  rw [hday]
-  unfold unixSeconds
-  rw [days_ok h.date hy]
+/-- `unix_seconds()` is the seconds from 1970-01-01T00:00:00Z to the time, rounded down, and
+panics with `overflow` exactly when they don't fit in an `i64` (std.date-times). -/
+theorem unixSeconds_eq {t : DateTime} (h : t.Valid) : t.unixSeconds = i64 t.count := by
+  have hd := days_or h.date
+  have hy := fun hc => year_bound h hc
+  have hk := fun hy => days_ok h.date hy
   obtain ⟨-, h1, h2, h3, -⟩ := h
-  rw [i64_contains] at hc
-  simp only [bind, Except.bind]
-  by_cases hd : IntTy.i64.Contains (daysFromCivil t.year t.month t.day * 86400)
-  · rw [ite_eq_left hd]
-    rw [i64_contains] at hd
-    simp only [count] at hc ⊢
-    have ok : ∀ n : Int, -9223372036854775808 ≤ n ∧ n ≤ 9223372036854775807 → i64 n = .ok n :=
-      fun n hn => IntTy.checked_ok (i64_contains.2 hn)
-    rw [ok _ hd, ok (t.hour * 3600) (by omega), ok (t.minute * 60) (by omega)]
+  have hs : ∀ day : Int, days t.year t.month t.day = .ok day →
+      t.unixSeconds = i64 (day * 86400 + (t.hour * 3600 + t.minute * 60 + t.second)) := by
+    intro day hday
+    unfold unixSeconds
+    rw [hday, i64_ok (n := t.hour * 3600) (by omega), i64_ok (n := t.minute * 60) (by omega)]
+    simp only [bind, Except.bind]
+    rw [i64_ok (by omega)]
     simp only []
-    rw [ok _ (by omega)]
-    simp only []
-    rw [ok _ (by omega)]
-    simp only []
-    rw [ok _ (by omega)]
-  · have he : i64 (daysFromCivil t.year t.month t.day * 86400) = .error ⟨.overflow, none⟩ :=
-      IntTy.checked_error hd
-    rw [ite_eq_right hd, he]
+    rw [i64_ok (by omega)]
+    exact scaledBy_eq (by omega) (by omega)
+  have he : daysFromCivil t.year t.month t.day * 86400 +
+      (t.hour * 3600 + t.minute * 60 + t.second) = t.count := by simp only [count]; omega
+  by_cases hc : IntTy.i64.Contains t.count
+  · rw [hs _ (hk (hy (i64_contains.1 hc))), he]
+  · rcases hd with hd | hd
+    · rw [hs _ hd, he]
+    · rw [i64_error hc]; unfold unixSeconds; rw [hd]; rfl
 
-/-- `from_unix_seconds(s).unix_seconds()` is `s`, but on that first day. -/
-theorem unixSeconds_at {s ns : Int} (hs : IntTy.i64.Contains s) (h : 0 ≤ ns ∧ ns ≤ 999999999) :
-    («at» s ns).unixSeconds = if IntTy.i64.Contains (s / 86400 * 86400) then .ok s
-      else .error ⟨.overflow, none⟩ := by
-  have := at_spec s h
-  rw [unixSeconds_eq this.1 (by rw [this.2]; exact hs), this.2]
+/-- `from_unix_seconds(s).unix_seconds()` is `s`, for every `i64` (std.date-times). -/
+theorem unixSeconds_fromUnixSeconds {s : Int} (hs : IntTy.i64.Contains s) :
+    (fromUnixSeconds s).unixSeconds = .ok s := by
+  have := at_spec s (ns := 0) (by omega)
+  unfold fromUnixSeconds
+  rw [unixSeconds_eq this.1, this.2, i64_ok (i64_contains.1 hs)]
 
-/-- The program of the counterexample: `DateTime.from_unix_seconds(i64.MIN).unix_seconds()`. -/
-example : (fromUnixSeconds (-9223372036854775808)).unixSeconds = .error ⟨.overflow, none⟩ := by
-  decide
+/-- `unix_ms()` is the milliseconds from 1970-01-01T00:00:00Z to the time, rounded down, and
+panics with `overflow` exactly when they don't fit in an `i64` (std.date-times). -/
+theorem unixMs_eq {t : DateTime} (h : t.Valid) :
+    t.unixMs = i64 ((t.count * 1000000000 + t.nanosecond) / 1000000) := by
+  have hn := h.nanosecond
+  unfold unixMs
+  rw [unixSeconds_eq h, Int.tdiv_eq_ediv_of_nonneg hn.1]
+  have he : (t.count * 1000000000 + t.nanosecond) / 1000000 =
+      t.count * 1000 + t.nanosecond / 1000000 := by omega
+  rw [he]
+  by_cases hc : IntTy.i64.Contains t.count
+  · rw [i64_ok (i64_contains.1 hc)]
+    exact scaledBy_eq (by omega) (by omega)
+  · rw [i64_error hc, i64_error]
+    · rfl
+    · intro h'; rw [i64_contains] at hc h'; omega
 
-/-- `from_unix_ms(ms).unix_ms()` is `ms`, but in the first second that an `i64` of milliseconds
-reaches (std.date-times). -/
+/-- `from_unix_ms(ms).unix_ms()` is `ms`, for every `i64` (std.date-times). -/
 theorem unixMs_fromUnixMs {ms : Int} (h : IntTy.i64.Contains ms) :
-    (fromUnixMs ms).unixMs = if IntTy.i64.Contains (ms / 1000 * 1000) then .ok ms
-      else .error ⟨.overflow, none⟩ := by
-  rw [i64_contains] at h
-  unfold unixMs fromUnixMs
-  rw [unixSeconds_at (i64_contains.2 (by omega)) (by omega),
-    ite_eq_left (i64_contains.2 (by omega))]
-  have hn : («at» (ms / 1000) (ms % 1000 * 1000000)).nanosecond.tdiv 1000000 = ms % 1000 := by
-    show (ms % 1000 * 1000000).tdiv 1000000 = _
-    rw [Int.tdiv_eq_ediv_of_nonneg (by omega)]; omega
-  simp only [bind, Except.bind, hn]
-  by_cases hm : IntTy.i64.Contains (ms / 1000 * 1000)
-  · rw [ite_eq_left hm, i64, IntTy.checked_ok hm]
-    simp only []
-    rw [i64, IntTy.checked_ok (i64_contains.2 (by omega))]
-    congr 1; omega
-  · rw [ite_eq_right hm, i64, IntTy.checked_error hm]
+    (fromUnixMs ms).unixMs = .ok ms := by
+  have hs := at_spec (ms / 1000) (ns := ms % 1000 * 1000000) (by omega)
+  have hn : (fromUnixMs ms).nanosecond = ms % 1000 * 1000000 := rfl
+  have hc : (fromUnixMs ms).count = ms / 1000 := hs.2
+  have hu : (fromUnixMs ms).unixMs =
+      i64 (((fromUnixMs ms).count * 1000000000 + (fromUnixMs ms).nanosecond) / 1000000) :=
+    unixMs_eq hs.1
+  rw [hu, hn, hc, show (ms / 1000 * 1000000000 + ms % 1000 * 1000000) / 1000000 = ms by
+    omega, i64_ok (i64_contains.1 h)]
 
 /-! ## The day of the week -/
 
@@ -298,113 +380,5 @@ theorem weekday_next (y m d : Int) (h : Clock.Valid y m d) :
     (daysFromCivil (next y m d).1 (next y m d).2.1 (next y m d).2.2 + 3) % 7 + 1 =
       ((daysFromCivil y m d + 3) % 7 + 1) % 7 + 1 := by
   rw [daysFromCivil_next h, epoch]; omega
-
-/-! ## `plus` and `since` -/
-
-/-- `plus(d)` is the time `d` nanoseconds later, and panics with `overflow` exactly when a count
-of seconds, on the way or at the end, isn't an `i64` (std.date-times). -/
-theorem plus_eq {s ns d : Int} (hs : IntTy.i64.Contains s) (h : 0 ≤ ns ∧ ns ≤ 999999999)
-    (hd : IntTy.i64.Contains (s / 86400 * 86400)) :
-    («at» s ns).plus d =
-      if IntTy.i64.Contains (s + d / 1000000000) ∧
-          IntTy.i64.Contains (s + d / 1000000000 + (ns + d % 1000000000) / 1000000000) then
-        .ok («at» ((s * 1000000000 + ns + d) / 1000000000) ((s * 1000000000 + ns + d) % 1000000000))
-      else .error ⟨.overflow, none⟩ := by
-  unfold DateTime.plus
-  rw [unixSeconds_at hs h, ite_eq_left hd]
-  have hn : («at» s ns).nanosecond = ns := rfl
-  rw [hn, i64, IntTy.checked_ok (i64_contains.2 (by omega))]
-  simp only [bind, Except.bind]
-  rw [Int.tdiv_eq_ediv_of_nonneg (by omega), Int.tmod_eq_emod_of_nonneg (by omega)]
-  by_cases h1 : IntTy.i64.Contains (s + d / 1000000000)
-  · rw [i64, IntTy.checked_ok h1]
-    simp only []
-    by_cases h2 : IntTy.i64.Contains (s + d / 1000000000 + (ns + d % 1000000000) / 1000000000)
-    · rw [ite_eq_left ⟨h1, h2⟩, i64, IntTy.checked_ok h2]
-      have e1 : (s * 1000000000 + ns + d) / 1000000000 =
-          s + d / 1000000000 + (ns + d % 1000000000) / 1000000000 := by omega
-      have e2 : (s * 1000000000 + ns + d) % 1000000000 = (ns + d % 1000000000) % 1000000000 := by
-        omega
-      rw [e1, e2]; rfl
-    · rw [ite_eq_right fun h => h2 h.2, i64, IntTy.checked_error h2]
-  · rw [ite_eq_right fun h => h1 h.1, i64, IntTy.checked_error h1]
-
-/-- `since(earlier)` is the nanoseconds between the two times. It panics with `overflow` when
-the seconds between them, as nanoseconds, aren't an `i64`, even where the nanoseconds of the two
-times bring the duration back in range (std.date-times). -/
-theorem since_eq {s ns s' ns' : Int} (hs : IntTy.i64.Contains s) (h : 0 ≤ ns ∧ ns ≤ 999999999)
-    (hd : IntTy.i64.Contains (s / 86400 * 86400)) (hs' : IntTy.i64.Contains s')
-    (h' : 0 ≤ ns' ∧ ns' ≤ 999999999) (hd' : IntTy.i64.Contains (s' / 86400 * 86400)) :
-    («at» s ns).since («at» s' ns') =
-      if IntTy.i64.Contains ((s - s') * 1000000000) ∧
-          IntTy.i64.Contains ((s - s') * 1000000000 + ns) ∧
-          IntTy.i64.Contains ((s - s') * 1000000000 + ns - ns') then
-        .ok ((s * 1000000000 + ns) - (s' * 1000000000 + ns'))
-      else .error ⟨.overflow, none⟩ := by
-  unfold DateTime.since
-  rw [unixSeconds_at hs h, ite_eq_left hd, unixSeconds_at hs' h', ite_eq_left hd']
-  have hn : («at» s ns).nanosecond = ns ∧ («at» s' ns').nanosecond = ns' := ⟨rfl, rfl⟩
-  rw [hn.1, hn.2]
-  simp only [bind, Except.bind]
-  by_cases h1 : IntTy.i64.Contains ((s - s') * 1000000000)
-  · have h0 : IntTy.i64.Contains (s - s') := by rw [i64_contains] at h1 ⊢; omega
-    rw [i64, IntTy.checked_ok h0]
-    simp only []
-    rw [i64, IntTy.checked_ok h1]
-    simp only []
-    by_cases h2 : IntTy.i64.Contains ((s - s') * 1000000000 + ns)
-    · rw [i64, IntTy.checked_ok h2]
-      simp only []
-      by_cases h3 : IntTy.i64.Contains ((s - s') * 1000000000 + ns - ns')
-      · rw [ite_eq_left ⟨h1, h2, h3⟩, i64, IntTy.checked_ok h3]
-        congr 1; omega
-      · rw [ite_eq_right fun h => h3 h.2.2, i64, IntTy.checked_error h3]
-    · rw [ite_eq_right fun h => h2 h.2.1, i64, IntTy.checked_error h2]
-  · rw [ite_eq_right fun h => h1 h.1]
-    by_cases h0 : IntTy.i64.Contains (s - s')
-    · rw [i64, IntTy.checked_ok h0]
-      simp only []
-      rw [i64, IntTy.checked_error h1]
-    · rw [i64, IntTy.checked_error h0]
-
-/-- The program of the counterexample:
-`from_unix_ms(200).since(from_unix_seconds(9223372037))` panics, though the duration, of
--9223372036.8 seconds, is an `i64` of nanoseconds. -/
-example : (fromUnixMs 200).since (fromUnixSeconds 9223372037) = .error ⟨.overflow, none⟩ ∧
-    IntTy.i64.Contains (200000000 - 9223372037 * 1000000000) := by decide
-
-/-! ## Chronological order -/
-
-/-- The structural order of two records: the first field that differs decides. -/
-def DateTime.Before (t u : DateTime) : Prop :=
-  Clock.Before t.year t.month t.day u.year u.month u.day ∨
-    (t.year = u.year ∧ t.month = u.month ∧ t.day = u.day) ∧
-      (t.hour < u.hour ∨ t.hour = u.hour ∧ (t.minute < u.minute ∨ t.minute = u.minute ∧
-        (t.second < u.second ∨ t.second = u.second ∧ t.nanosecond < u.nanosecond)))
-
-/-- Times whose fields are in range order chronologically (std.date-times). -/
-theorem before_iff {t u : DateTime} (ht : t.Valid) (hu : u.Valid) :
-    t.Before u ↔ t.count * 1000000000 + t.nanosecond < u.count * 1000000000 + u.nanosecond := by
-  have mono : ∀ {t u : DateTime}, t.Valid → u.Valid → t.Before u →
-      t.count * 1000000000 + t.nanosecond < u.count * 1000000000 + u.nanosecond := by
-    intro t u ht hu hb
-    obtain ⟨htd, h1, h2, h3, h4⟩ := ht
-    obtain ⟨hud, h1', h2', h3', h4'⟩ := hu
-    rcases hb with hb | ⟨⟨hy, hm, hd⟩, hb⟩
-    · have := daysFromCivil_lt htd hud hb
-      simp only [count]; omega
-    · simp only [count, hy, hm, hd]; omega
-  refine ⟨mono ht hu, fun hlt => ?_⟩
-  have back := mono hu ht
-  by_cases h : t.Before u
-  · exact h
-  · by_cases h' : u.Before t
-    · have := back h'; omega
-    · exfalso
-      unfold DateTime.Before Clock.Before at h h'
-      have e : t.year = u.year ∧ t.month = u.month ∧ t.day = u.day ∧ t.hour = u.hour ∧
-          t.minute = u.minute ∧ t.second = u.second ∧ t.nanosecond = u.nanosecond := by omega
-      obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := e
-      simp only [count, e1, e2, e3, e4, e5, e6, e7] at hlt; omega
 
 end Stilt.Library.Clock
