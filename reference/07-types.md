@@ -69,9 +69,10 @@ A type that the whole body leaves undecided is E0312, which asks for an annotati
 Tests: [expressions/if_let_hole.lt](../conformance/expressions/if_let_hole.lt), [expressions/undecided_types.lt](../conformance/expressions/undecided_types.lt), [types/undecided_type.lt](../conformance/types/undecided_type.lt).
 
 <a id="types.undecided-type-location"></a>
-The error is at the expression that introduced the undecided type. Four kinds of expression introduce one:
+The error is at the expression that introduced the undecided type. Five kinds of expression introduce one:
 
 - a `[]`;
+- a hole, `?` ([declarations.typed-holes](10-declarations.md#declarations.typed-holes));
 - a closure parameter without an annotation;
 - the body of a closure, when it has type `Never`, which leaves the closure's result type undecided;
 - a use of a generic function, variant or record type, which gives each of its type parameters a type to decide.
