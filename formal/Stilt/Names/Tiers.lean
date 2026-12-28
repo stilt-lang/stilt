@@ -9,9 +9,10 @@ them, and proves that it is that first tier (`tier_first`), whatever the order
 that the features an implementation refuses with E0203 are there exactly when it doesn't
 support the module's tier (`refused_iff`).
 
-Which uses of a feature put a module in a tier is stated by the feature's own paragraph, and
-is outside this model: `Feature` names the features of program.tiers, and a module is the
-list of the features it uses.
+`Feature` names the features of program.tiers, and a module is the list of the features it
+uses. Which code uses a feature is stated by the feature's own paragraph. The comments of
+`Feature` say it for the features of chapters 7, 11 and 12. No theorem is about it: a use is what
+such a paragraph calls one, so nothing could make it false.
 -/
 
 namespace Stilt.Names
@@ -50,9 +51,40 @@ theorem Tier.max_le {a b t : Tier} : a.max b ≤ t ↔ a ≤ t ∧ b ≤ t := by
 (program.tiers). -/
 inductive Feature where
   | core
-  | views | iterators | projections | polymorphicFunctions | lazy | anonymousRecords
-  | recordBounds | packs | traitParameters | traitConstants | memberTypes
-  | constructorTraits | effects | tasks | sharedValues | patternMacros
+  | views | iterators | projections
+  /-- Writing a polymorphic function type. Passing an argument to a function declared elsewhere
+  with a parameter of one isn't a use (polymorphism.advanced-tier). -/
+  | polymorphicFunctions
+  | lazy
+  /-- Writing an anonymous record type, an anonymous record literal or pattern, or an update of an
+  anonymous record (records.advanced-tier). -/
+  | anonymousRecords
+  /-- Writing a record bound, an open record type, or an update of a value of a type with a record
+  bound. Calling a function declared elsewhere with a record bound isn't a use
+  (records.advanced-tier). -/
+  | recordBounds
+  /-- Declaring a pack. Calling a function declared elsewhere with one isn't a use
+  (variadics.advanced-tier). -/
+  | packs
+  /-- Declaring a trait with parameters, writing an impl of one, or naming one in a bound. For
+  this feature and the next three, calling a method of such a trait isn't a use
+  (traits.advanced-tier). -/
+  | traitParameters
+  /-- The same for a trait with a function without `self` (traits.advanced-tier). -/
+  | traitFunctions
+  /-- The same for a trait with a constant (traits.advanced-tier). -/
+  | traitConstants
+  /-- The same for a constructor trait (traits.advanced-tier). -/
+  | constructorTraits
+  /-- Writing a member type or a `where` clause (traits.advanced-tier). -/
+  | memberTypes
+  /-- Declaring an effect, writing one in a row or a type, performing an operation, or writing a
+  handler or a `with`. Calling a function declared elsewhere whose row holds no effect of its own
+  isn't a use (handlers.advanced-tier). -/
+  | effects
+  | tasks | sharedValues | patternMacros
+  /-- Declaring a value parameter. Naming a type with value arguments and using a function with
+  value parameters aren't uses (generics.meta-tier). -/
   | valueParameters
   /-- `comptime` before a form (meta.staging-tier). -/
   | staging
@@ -60,11 +92,12 @@ inductive Feature where
   | foreignFunctions | unsafeBlocks | stdC
   deriving DecidableEq, Repr
 
-/-- The tier of each feature, as the table of program.tiers gives it. -/
+/-- The tier of each feature, as the table of program.tiers gives it, and traits.advanced-tier for a
+trait's functions without `self`, which that table doesn't name. -/
 def Feature.tier : Feature → Tier
   | .core => .core
   | .views | .iterators | .projections | .polymorphicFunctions | .lazy | .anonymousRecords
-  | .recordBounds | .packs | .traitParameters | .traitConstants | .memberTypes
+  | .recordBounds | .packs | .traitParameters | .traitFunctions | .traitConstants | .memberTypes
   | .constructorTraits | .effects | .tasks | .sharedValues | .patternMacros => .advanced
   | .valueParameters | .staging | .reflection | .boundTests | .proceduralMacros
   | .quotes => .«meta»
