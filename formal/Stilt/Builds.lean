@@ -13,12 +13,16 @@ import Stilt.Builds.Elements
 import Stilt.Builds.Exports
 import Stilt.Builds.Facts
 import Stilt.Builds.Flat
+import Stilt.Builds.Foreign
+import Stilt.Builds.ForeignExamples
 import Stilt.Builds.Frames
 import Stilt.Builds.Fuse
 import Stilt.Builds.Fusion
 import Stilt.Builds.FusionExamples
 import Stilt.Builds.FusionRuns
 import Stilt.Builds.Heap
+import Stilt.Builds.InstantiationExamples
+import Stilt.Builds.Instantiations
 import Stilt.Builds.Layout
 import Stilt.Builds.Lent
 import Stilt.Builds.Machine
@@ -32,9 +36,11 @@ import Stilt.Builds.Programs
 import Stilt.Builds.Refill
 import Stilt.Builds.Release
 import Stilt.Builds.SameMeaning
+import Stilt.Builds.Specialize
 import Stilt.Builds.Statements
 import Stilt.Builds.Steps
 import Stilt.Builds.Threaded
+import Stilt.Builds.Unsafe
 import Stilt.Builds.Wasm
 
 /-!
