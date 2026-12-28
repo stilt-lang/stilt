@@ -192,13 +192,11 @@ def docToken (ts : List Placed) (r : List DocComment) (next : Option Class) : Se
   line := (r.head?.map (·.line)).getD 0
   docs := r.map (docText ·.text)
 
-/-- Whether a run comes before a token. A newline becomes a terminator after the comment that ends
-its line, though the terminator is placed at the token before it (lexical.terminator-insertion,
-lexical.terminator-positions). No written token begins where that one ends. The end of the file comes
-after every comment, though it is placed there too. -/
-def precedes (ts : List Placed) (r : List DocComment) (u : Seen) : Bool :=
-  u.class_ = .endOfFile || r.head?.any fun d =>
-    d.offset < u.offset || (d.line == u.line && ts.all fun t => t.offset != u.offset)
+/-- Whether a run comes before a token. An inserted separator is placed where the token before
+it ends, so it comes before a comment on the rest of the line (syntax.inserted-token-positions).
+The end of the file comes after every comment, though it is placed there too. -/
+def precedes (r : List DocComment) (u : Seen) : Bool :=
+  u.class_ = .endOfFile || r.head?.any (·.offset < u.offset)
 
 /-- Puts each run before the first token that is after it. -/
 def merge (ts : List Placed) : (fuel : Nat) → List (List DocComment) → List Seen → List Seen
@@ -206,8 +204,8 @@ def merge (ts : List Placed) : (fuel : Nat) → List (List DocComment) → List 
   | _ + 1, [], us => us
   | fuel + 1, r :: rs, [] => docToken ts r none :: merge ts fuel rs []
   | fuel + 1, r :: rs, u :: us =>
-    if precedes ts r u then
-      docToken ts r (if rs.head?.any (precedes ts · u) then none else some u.class_)
+    if precedes r u then
+      docToken ts r (if rs.head?.any (precedes · u) then none else some u.class_)
         :: merge ts fuel rs (u :: us)
     else u :: merge ts fuel (r :: rs) us
 
