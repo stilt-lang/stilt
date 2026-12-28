@@ -83,16 +83,16 @@ pub const FLAGS: &[&str] = &[
 /// The flags of a target's builds, after [`FLAGS`]: on aarch64, no merging of neighbouring
 /// loads and stores into pairs, since a load of a pair right after a store to half of it can't
 /// take the store's value and waits for it to reach the cache, which takes nbody from 64 ms to
-/// 41 ms and changes no other program of the benchmark suite by more than 3%. On x86-64, the
-/// optimizer at `-O1`, which the last `-O` makes it: at `-O2`, clang 22's jump threading spends
-/// more than 20 minutes on some large functions for x86-64, as the nightly's generated programs
-/// found, where it takes a second for aarch64, and `-O1` runs no jump threading.
+/// 41 ms and changes no other program of the benchmark suite by more than 3%. On x86-64, no jump
+/// threading: clang 22's spends more than 20 minutes on some large functions for x86-64, as the
+/// nightly's generated programs found, where it takes a second for aarch64. Without that pass
+/// alone, `-O2` compiles each of them in at most 2 s, as `-O1` does.
 #[must_use]
 pub fn target_flags(triple: &str) -> &'static [&'static str] {
     if triple.starts_with("arm64") || triple.starts_with("aarch64") {
         &["-mllvm", "-aarch64-enable-ldst-opt=false"]
     } else if triple.starts_with("x86_64") {
-        &["-O1"]
+        &["-mllvm", "-opt-disable=jump-threading"]
     } else {
         &[]
     }
