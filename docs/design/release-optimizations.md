@@ -1,6 +1,6 @@
 # When a release build may optimize
 
-Each optimization below is proved in the [Lean model](../../formal/README.md) under conditions, and is wrong without them. For each condition, this page gives the code of the compiler that tests it, and a test that fails when it is left out. A condition that nothing tests is a bug.
+Each optimization below is proved in the [Lean model](../../formal/README.md) under conditions, and is wrong without them. For each condition, this page gives the code of the compiler that tests it, and a test that fails when it is left out. A condition that no test catches is named as such, since it is a test to write.
 
 The compiler's files are those of `compiler/stilt-mir/src/opt/`, unless a path says otherwise. A test named by a word or two is a program of `conformance/builds/`, which `just run` also builds as a release build, or a function in one. A test named by a sentence is a unit test of `opt/tests/`.
 
@@ -48,6 +48,39 @@ A write to a list tests whether something else holds the list, and copies it the
 | Nothing in the loop makes the variable forget that its list is held once | `forgotten_in` | `a_loop_that_gives_the_list_to_a_call_inout_writes_it_with_its_check` |
 | A list that `List.new` made is held once while nothing else refers to it | `fresh`, in `unique/fresh.rs` | `a_new_list_that_something_else_references_is_appended_to_with_its_check` |
 
+## A copy in the memory of the last list
+
+A loop that assigns a variable a list which something else holds, then writes it, copies that list in each turn. A release build copies it into the memory of the list that the assignment replaced, the function's spare, rather than free that list and ask for new memory. `Stilt.Builds.Refill` proves a copy into a list that is there when nothing else holds that list. The model copies where the list is assigned, and the compiler where it is first written, so the conditions between the two are the compiler's own.
+
+| Condition | Compiler | Test |
+| --- | --- | --- |
+| The list is kept only when nothing else holds it | `lt_keep_list`, in `spares.h` | `lists_copied_in_quiet_turns`, `lists_in_values_written_in_loops` |
+| A copy takes the kept list only when there is one | `lt_copy_list`, in `spares.h` | `lists_copied_in_quiet_turns`, `lists_copied_each_turn` |
+| The kept list has room for the copy | `lt_copy_list` | `lists_copied_in_quiet_turns`, `lists_copied_each_turn` |
+| The copy has its source's length, and all its elements | `lt_copy_list` | `lists_copied_in_quiet_turns` |
+| The source loses one reference | `lt_copy_list` | `lists_copied_in_quiet_turns` |
+| A kept list serves one copy | `lt_copy_list` | `lists_copied_in_quiet_turns` |
+| Keeping a second list releases the first | `lt_keep_list` | `lists_copied_in_quiet_turns` |
+| The function releases the list that it still keeps, once | `lt_free_spare`, and `releases` in `spares.rs` | `lists_copied_in_quiet_turns` |
+
+`spares.h` and `spares.rs` are in `compiler/stilt-codegen-c/src/`. No test fails without two more conditions of `lt_copy_list`: that a list which threads share is the runtime's to count, and that a constant source keeps its count of 0. Nor without that of `lt_keep_list` on a variable that holds no list.
+
+## Values freed by their layouts
+
+A release build frees a value of a recursive type in a function written for the layouts of the objects that the program makes. `Stilt.Builds.Threaded` proves that the loop, which links the objects that wait by their first words, leaves the heap that a release leaves.
+
+| Condition | Compiler | Test |
+| --- | --- | --- |
+| A part is freed only when its last reference goes | `lt_is_last_data`, in `releases.h` | `released_deep_left`, `released_deep_right`, `released_by_tasks`, `released_large` |
+| A constant is never freed | `lt_is_last_data` | `released_parts`, `released_shared` |
+| A list or a string goes to the runtime | `lt_is_own_data`, in `releases.h` | `released_parts`, `lists_copied_to_tasks`, `released_large` |
+| So does everything on a thread that doesn't own the pool | `lt_release`, in `releases.rs` | `released_on_threads` |
+| So does an object too large for its layout word | `lt_release_by_layout`, in `releases.h` | `released_large` |
+| Each field that may hold an object is released | `define`, in `releases.rs` | `released_deep_left`, `released_parts`, `released_large` |
+| A field that holds no object is passed over | `lt_let_go`, in `releases.h` | `released_deep_left`, `released_deep_right`, `released_parts` |
+
+`releases.h` and `releases.rs` are in `compiler/stilt-codegen-c/src/`. No test fails without two more conditions: that an object which threads share is the runtime's to count (`lt_let_go`), and that one with a tag of the runtime's own goes to the runtime (`LT_RUNTIME_TAGS`).
+
 ## Checks left out
 
 A release build leaves out a check that can't fail ([builds.dropped-checks](../../reference/20-builds.md#builds.dropped-checks)). `dropped_checks`, in `Stilt.Builds.Dropped`, has one condition: no run fails the check. The C of a check left out tells clang that it can't fail, so a wrong proof has no meaning at all, and not only a wrong value.
@@ -76,7 +109,3 @@ No program was found that breaks these conditions, because of how the compiler l
 - A word that the first loop appends, or that the second reads from the list, is copied into a variable of that loop's own. The conditions on what each loop reads and writes see that variable too.
 - A list is copied before it goes into a value or is stored, and that copy already counts as a second holder. `unique.rs` forgets the list at those places too, and at a call's results, at what a call lends and at the closure that it calls. `fresh` also asks that a new list be given to one variable only.
 - A branch that a proof decided carries no mark, as a check left out does. Fusion needs none: the comment in `in_either_order` gives the reason.
-
-## In the model alone
-
-`Stilt.Builds.Refill`, which copies a list into the memory of the one that it replaces, and `Stilt.Builds.Threaded`, which frees a value's parts without recursion, describe optimizations that this compiler doesn't have. Their conditions have no code to point at.
