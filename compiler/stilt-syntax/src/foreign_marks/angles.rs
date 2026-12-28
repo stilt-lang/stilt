@@ -90,6 +90,7 @@ mod tests {
     use super::*;
     use crate::SyntaxKind;
     use crate::lexer::Position;
+    use crate::names::Names;
     use crate::stream::Sig;
 
     /// The `>` that closes the `<` at token `open`, by a scan from it.
@@ -120,7 +121,8 @@ mod tests {
                 .iter()
                 .map(|&kind| Sig::virtual_at(kind, Position::START, TextRange::default()))
                 .collect();
-            let cx = Cx::new("", &tokens, 0, usize::MAX);
+            let names = Names::new("");
+            let cx = Cx::new("", &tokens, 0, &names);
             let found = closing_angles(&cx);
             for (i, &kind) in seq.iter().enumerate() {
                 let expected = (kind == L_ANGLE).then(|| scanned(&cx, i)).flatten();

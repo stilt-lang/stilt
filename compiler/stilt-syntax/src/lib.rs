@@ -25,6 +25,7 @@ pub mod forms;
 mod grammar;
 mod kind;
 mod lexer;
+mod names;
 mod parser;
 mod report;
 mod sections;
@@ -85,7 +86,8 @@ impl Parse {
         &self.errors
     }
 
-    /// The text of each part with a syntax error, in which no other diagnostic is reported.
+    /// The text of each part with a syntax error, in order, in which no other diagnostic is
+    /// reported.
     #[must_use]
     pub fn held(&self) -> &[TextRange] {
         &self.held
@@ -95,9 +97,10 @@ impl Parse {
     /// `offset`.
     #[must_use]
     pub fn holds_back(&self, offset: TextSize) -> bool {
-        self.held
-            .iter()
-            .any(|r| r.start() <= offset && offset < r.end())
+        let before = self.held.partition_point(|r| r.start() <= offset);
+        before
+            .checked_sub(1)
+            .is_some_and(|i| offset < self.held[i].end())
     }
 
     /// Whether the file breaks lexical.source-text or lexical.nesting, and so declares nothing:

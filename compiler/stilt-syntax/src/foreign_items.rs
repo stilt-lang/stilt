@@ -7,6 +7,8 @@ use stilt_diag::Edit;
 
 use crate::SyntaxKind::*;
 use crate::foreign::{Cx, Foreign};
+use crate::is_keyword;
+use crate::names::Place;
 
 /// What the syntax error at `cx.at` says, if it comes from one of these forms.
 pub(crate) fn items(cx: &Cx<'_>) -> Option<Foreign> {
@@ -50,9 +52,7 @@ fn kinds(cx: &Cx<'_>) -> Option<Foreign> {
 
 /// Whether the braces after the declaration at `at` hold a field, a name and `:` on their own.
 fn holds_fields(cx: &Cx<'_>, at: usize) -> bool {
-    let Some(open) = (at..cx.token_count()).find(|&i| cx.kind(i) == L_CURLY) else {
-        return false;
-    };
+    let open = cx.find(at, |kind| kind == L_CURLY);
     cx.inside(open, COLON)
         .into_iter()
         .any(|c| cx.kind(c - 1) == LOWER_IDENT && matches!(cx.kind(c - 2), L_CURLY | SEP | COMMA))
@@ -75,7 +75,7 @@ fn functions(cx: &Cx<'_>) -> Option<Foreign> {
             "`task.spawn(f)` starts a task and gives its handle, and `t.await()` waits for its \
              value.",
         )),
-        (_, "mutating") if cx.kind(at + 1) == FN_KW => mutating(cx),
+        (_, "mutating") if cx.kind(at + 1) == FN_KW => Some(mutating(cx)),
         (L_PAREN, _) if cx.kind_before(1) == FN_KW => Some(Foreign::new(
             "Stilt declares a method in an `impl` block, as `impl Point { fn norm(self) … }`",
             "A method takes `self` as its first parameter, inside `impl` and the type's name.",
@@ -93,21 +93,21 @@ fn functions(cx: &Cx<'_>) -> Option<Foreign> {
 }
 
 /// `mutating fn bump(self)`, Swift's method that changes its receiver.
-fn mutating(cx: &Cx<'_>) -> Option<Foreign> {
+fn mutating(cx: &Cx<'_>) -> Foreign {
     let at = cx.at;
     let found = Foreign::new(
         "Stilt marks a method that changes its receiver with `inout self`",
         "A method's receiver is a value, `self`; one that changes it takes `inout self`.",
     );
-    let open = (at..cx.token_count()).find(|&i| matches!(cx.kind(i), L_PAREN | L_CURLY | SEP))?;
+    let open = cx.find(at, |kind| matches!(kind, L_PAREN | L_CURLY | SEP));
     if cx.kind(open) != L_PAREN || cx.kind(open + 1) != SELF_KW {
-        return Some(found);
+        return found;
     }
     let edits = vec![
         Edit::delete(cx.with_blanks(at)),
         Edit::insert(cx.range(open + 1).start(), "inout "),
     ];
-    Some(found.fix("write `inout self`", edits))
+    found.fix("write `inout self`", edits)
 }
 
 /// `switch`, `guard`, `go` and `defer`, which begin a statement, and a variable or binding
@@ -177,16 +177,7 @@ fn at_top(cx: &Cx<'_>) -> bool {
 fn names(cx: &Cx<'_>) -> Option<Foreign> {
     let at = cx.at;
     match (cx.kind_before(1), cx.kind(at)) {
-        (FN_KW, UPPER_IDENT) => {
-            let name = lower(cx.word(at));
-            let found = Foreign::new(
-                format!("Stilt names a function in lower case, as `{name}`"),
-                "A function's name is in snake case; `pub` makes it visible outside its module.",
-            );
-            Some(renamed(cx, found, (&name, &name), |i| {
-                i == at || cx.kind(i + 1) == L_PAREN || cx.kind_before_token(i) == DOT
-            }))
-        }
+        (FN_KW, UPPER_IDENT) => Some(upper_function(cx)),
         (CONST_KW, LOWER_IDENT) => {
             let name = cx.word(at).to_uppercase();
             let found = Foreign::new(
@@ -200,12 +191,9 @@ fn names(cx: &Cx<'_>) -> Option<Foreign> {
                 _ => None,
             };
             let declared = typed.as_deref().unwrap_or(&name);
-            Some(renamed(cx, found, (&name, declared), |i| {
-                let before = cx.kind_before_token(i);
-                i == at
-                    || !(matches!(before, LET_KW | VAR_KW | FN_KW | DOT | PIPE)
-                        || cx.kind(i + 1) == COLON
-                        || cx.kind(i + 1) == FAT_ARROW)
+            Some(renamed(cx, found, (&name, declared), |place| {
+                !matches!(place.before, LET_KW | VAR_KW | FN_KW | DOT | PIPE)
+                    && !matches!(place.after, COLON | FAT_ARROW)
             }))
         }
         (UPPER_IDENT, _) if cx.kind_before(2) == TYPE_KW && cx.word(at) == "struct" => {
@@ -224,26 +212,63 @@ fn names(cx: &Cx<'_>) -> Option<Foreign> {
     }
 }
 
+/// A function named in upper case. The name of an `extern fn` is its C symbol, so no fix renames
+/// it: a foreign function's would then name no function of C (c.foreign-functions), and an
+/// exported one's is what C calls (c.exported-names).
+fn upper_function(cx: &Cx<'_>) -> Foreign {
+    let written = cx.word(cx.at);
+    let name = lower(written);
+    let message = format!("Stilt names a function in lower case, as `{name}`");
+    if cx.kind_before(2) != EXTERN_KW {
+        let found = Foreign::new(
+            message,
+            "A function's name is in snake case; `pub` makes it visible outside its module.",
+        );
+        return renamed(cx, found, (&name, &name), |place| {
+            place.after == L_PAREN || place.before == DOT
+        });
+    }
+    if cx.kind(cx.find(cx.at, |kind| kind == L_CURLY)) == L_CURLY {
+        return Foreign::new(
+            message,
+            "An exported function's name is its C symbol: C calls it by the name written here.",
+        );
+    }
+    Foreign::new(
+        "Stilt calls a C function by its C name, which must start with a lower-case letter",
+        format!(
+            "So `{written}` can't be declared directly. Write a C function with a lower-case \
+             name, such as `{name}`, that calls it, in a C library that `link` names in \
+             `stilt.toml`, and declare that one."
+        ),
+    )
+}
+
 /// `found` with the fix that renames the declaration at `cx.at` to `name`, writing `declared`
-/// there, and each other token of the file that writes its name, when `safe` says every one of
-/// them names it and no token writes `name` already.
+/// there, and every other place of the file that writes its name, when `safe` says each of them
+/// names it and nothing is named `name` already. The first declaration of a name carries the fix,
+/// which renames the others too.
 fn renamed(
     cx: &Cx<'_>,
     found: Foreign,
     (name, declared): (&str, &str),
-    safe: impl Fn(usize) -> bool,
+    safe: impl Fn(&Place) -> bool,
 ) -> Foreign {
-    let (kind, old) = (cx.kind(cx.at), cx.word(cx.at));
-    let uses: Vec<usize> = (0..cx.token_count())
-        .filter(|&i| cx.kind(i) == kind && cx.word(i) == old)
-        .collect();
-    let taken = (0..cx.token_count()).any(|i| cx.word(i) == name);
-    if taken || !uses.iter().all(|&i| safe(i)) {
+    let at = cx.range(cx.at);
+    let Some(uses) = cx.names.uses(cx.word(cx.at)) else {
+        return found;
+    };
+    if uses.declared != Some(at)
+        || is_keyword(name)
+        || cx.names.uses(name).is_some()
+        || !uses.places.iter().all(|p| p.range == at || safe(p))
+    {
         return found;
     }
     let edits = uses
-        .into_iter()
-        .map(|i| Edit::replace(cx.range(i), if i == cx.at { declared } else { name }))
+        .places
+        .iter()
+        .map(|p| Edit::replace(p.range, if p.range == at { declared } else { name }))
         .collect();
     found.fix(&format!("rename it `{name}`"), edits)
 }
@@ -259,11 +284,17 @@ fn literal_type(kind: crate::SyntaxKind) -> Option<&'static str> {
     }
 }
 
-/// A name in snake case.
+/// A name in snake case, where a run of capitals is one word, as in `SDL_Init`, `sdl_init`, and
+/// `parseHTTPBody`, `parse_http_body`: a capital begins a word after a letter in lower case or a
+/// digit, and before one in lower case.
 fn lower(name: &str) -> String {
+    let chars: Vec<char> = name.chars().collect();
     let mut out = String::new();
-    for (i, c) in name.chars().enumerate() {
-        if c.is_uppercase() && i > 0 {
+    for (i, c) in chars.iter().enumerate() {
+        let before = i.checked_sub(1).map(|j| chars[j]);
+        let ends_a_run = chars.get(i + 1).is_some_and(|next| next.is_lowercase());
+        if c.is_uppercase() && before.is_some_and(|b| b != '_' && (!b.is_uppercase() || ends_a_run))
+        {
             out.push('_');
         }
         out.extend(c.to_lowercase());
@@ -322,5 +353,71 @@ fn parameters(cx: &Cx<'_>) -> Option<Foreign> {
             Some(found.fix("write `:`", edits))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lower;
+
+    /// The message, the help and how many fixes the one error of `text` has.
+    fn error(text: &str) -> (String, String, usize) {
+        let parse = crate::parse(text);
+        let [error] = parse.errors() else {
+            panic!("{:?}", parse.errors());
+        };
+        let help = error.help().to_owned();
+        (error.message.clone(), help, error.fixes.len())
+    }
+
+    #[test]
+    fn a_run_of_capitals_is_one_word() {
+        for (name, snake) in [
+            ("SDL_Init", "sdl_init"),
+            ("parseHTTPBody", "parse_http_body"),
+            ("HTTPServer", "http_server"),
+            ("Area", "area"),
+            ("AreaOf", "area_of"),
+            ("Vec2Add", "vec2_add"),
+            ("GetX", "get_x"),
+            ("URL", "url"),
+            ("already_snake", "already_snake"),
+        ] {
+            assert_eq!(lower(name), snake);
+        }
+    }
+
+    /// The name of a foreign function is its C symbol (c.foreign-functions), so a fix that
+    /// renames it would declare a function that C doesn't have.
+    #[test]
+    fn a_foreign_function_in_upper_case_has_no_rename() {
+        for text in [
+            "extern fn SDL_Init(flags: u32) -> i32\n",
+            "pub extern fn SDL_Init(flags: u32) -> i32\n\nfn f() {}\n",
+        ] {
+            let (message, help, fixes) = error(text);
+            assert!(message.contains("C name"), "{message}");
+            assert!(
+                help.contains("`sdl_init`") && help.contains("`link`"),
+                "{help}"
+            );
+            assert_eq!(fixes, 0);
+        }
+    }
+
+    /// An exported function's name is the symbol that C calls (c.exported-names).
+    #[test]
+    fn an_exported_function_in_upper_case_has_no_rename() {
+        let (message, help, fixes) = error("pub extern fn AreaOf(w: i64) -> i64 { w }\n");
+        assert!(message.contains("`area_of`"), "{message}");
+        assert!(help.contains("C symbol"), "{help}");
+        assert_eq!(fixes, 0);
+    }
+
+    #[test]
+    fn an_ordinary_function_in_upper_case_is_renamed() {
+        let (message, _, fixes) = error("fn ParseHTTPBody() {}\n");
+        assert!(message.contains("`parse_http_body`"), "{message}");
+        assert_eq!(fixes, 1);
     }
 }

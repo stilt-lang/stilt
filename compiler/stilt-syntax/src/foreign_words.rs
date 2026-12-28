@@ -225,7 +225,7 @@ pub(crate) fn declarations(cx: &Cx<'_>) -> Option<Foreign> {
             format!("Stilt imports a module with `use`, not `{word}`"),
             "`use std.fs` imports a module, whose items are then named through it, as `fs.exists`.",
         ),
-        "struct" if named => record(cx),
+        "struct" if named => Some(record(cx)),
         "class" if named => Some(Foreign::new(
             "Stilt declares a record type as `type Point = { x: i64 }`, and its methods in `impl Point`",
             "A type holds data, and its methods are in an `impl` block of their own.",
@@ -236,20 +236,20 @@ pub(crate) fn declarations(cx: &Cx<'_>) -> Option<Foreign> {
 }
 
 /// `struct Point { x: i64 }`, which Stilt writes `type Point = { x: i64 }`.
-fn record(cx: &Cx<'_>) -> Option<Foreign> {
-    let open = (cx.at..cx.token_count()).find(|&i| matches!(cx.kind(i), L_CURLY | SEP | EOF))?;
+fn record(cx: &Cx<'_>) -> Foreign {
+    let open = cx.find(cx.at, |kind| matches!(kind, L_CURLY | SEP | EOF));
     let found = Foreign::new(
         "Stilt declares a record type as `type Point = { x: i64, y: i64 }`",
         "A record type is `type`, its name, `=` and its fields in braces.",
     );
     if cx.kind(open) != L_CURLY {
-        return Some(found);
+        return found;
     }
     let edits = vec![
         Edit::replace(cx.range(cx.at), "type"),
         Edit::insert(cx.range(open).start(), "= "),
     ];
-    Some(found.fix("write `type … =`", edits))
+    found.fix("write `type … =`", edits)
 }
 
 /// `enum Color { Red, Green }`, which Stilt writes `type Color = | Red | Green`. The fix
@@ -259,12 +259,10 @@ fn variants(cx: &Cx<'_>) -> Option<Foreign> {
         "Stilt declares a variant type as `type Color = | Red | Green`",
         "A variant type is `type`, its name, `=` and its variants, each after `|`.",
     );
-    let Some(open) = (cx.at..cx.token_count())
-        .find(|&i| matches!(cx.kind(i), L_CURLY | SEP | EOF))
-        .filter(|&i| cx.kind(i) == L_CURLY)
-    else {
+    let open = cx.find(cx.at, |kind| matches!(kind, L_CURLY | SEP | EOF));
+    if cx.kind(open) != L_CURLY {
         return Some(found);
-    };
+    }
     let commas = cx.inside(open, COMMA);
     let close = cx.closing(open)?;
     if close == open + 1 || (open..close).any(|i| cx.kind(i) == SEP) {
