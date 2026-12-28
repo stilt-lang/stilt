@@ -253,7 +253,7 @@ A value is freed once nothing that the running program holds reaches it any more
 
 So every value a program made is freed by the time it ends, unless one of these holds:
 
-- it ends by a panic, an `exit`, a stack overflow or running out of memory;
+- it ends by a panic, by an `exit`, or with a `fatal:` line, as by a stack overflow or running out of memory;
 - it ends while a thread of code that the sequential run never reaches holds values ([tasks.scope-failure](#tasks.scope-failure)).
 
 A program that lets cycles go runs out of memory only when what it still reaches doesn't fit in the heap ([program.exit-statuses](04-programs.md#program.exit-statuses)).

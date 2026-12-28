@@ -228,11 +228,12 @@ impl<'a> Lower<'a> {
         if code.packed {
             let args = l.b.param(Repr::Heap, ParamMode::Borrowed, None);
             l.unpack(args, code.params);
+            l.operation_body(code.body);
         } else {
             l.params(code);
+            let value = l.expr(code.body);
+            l.return_(value);
         }
-        let value = l.expr(code.body);
-        l.return_(value);
         l.finish()
     }
 

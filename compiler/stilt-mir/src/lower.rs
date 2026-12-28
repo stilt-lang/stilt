@@ -222,6 +222,9 @@ pub(crate) struct Lower<'a> {
     /// What the `with`s and `when`s around the code being lowered hold, which a jump out of
     /// them ends, the innermost last (`handlers`, `shared`).
     pub(crate) withs: Vec<Exit>,
+    /// In the body of an operation that resumes and may raise, whether it has resumed
+    /// (`handlers`).
+    pub(crate) resumed: Option<Local>,
     /// The names of the typed body's locals.
     pub(crate) names: Vec<stilt_hir::hir::Name>,
     /// The functions of the closures the body holds, lowered.
@@ -287,6 +290,7 @@ impl<'a> Lower<'a> {
             loop_places: Vec::new(),
             catchers: Vec::new(),
             withs: Vec::new(),
+            resumed: None,
             names: Vec::new(),
             closures: Vec::new(),
             next_closure: 0,

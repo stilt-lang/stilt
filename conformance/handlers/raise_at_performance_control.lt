@@ -1,0 +1,38 @@
+//~ tier: advanced
+//~ rule: handlers.with, handlers.resuming
+//~ stdout:
+//~ | caught: 2 is refused
+//~ | the block gives 61
+//~ | the body goes on
+//~ | 161
+
+// A raise in an operation's row is the performance's alone under a handler that takes control
+// too. The body for 1 waits at its `resume` for the rest of the block, where the performance
+// for 2 raises and its own `catch` gives 60. The rest gives 61, and the body adds 100 to it.
+effect Risky {
+  fn risky(n: i64) -> i64 / raise<str>
+}
+
+fn asked(n: i64, otherwise: i64) -> i64 / {io, Risky} {
+  try Risky.risky(n) catch e because "the message says enough" => {
+    print("caught: {e}")
+    otherwise
+  }
+}
+
+fn main() / io {
+  let h = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / raise<str> {
+      if n == 2 { raise "{n} is refused" }
+      let rest = resume(n)
+      print("the body goes on")
+      rest + 100
+    }
+  }
+  let r = with h {
+    let sum = asked(1, 50) + asked(2, 60)
+    print("the block gives {sum}")
+    sum
+  }
+  print("{r}")
+}

@@ -1,0 +1,30 @@
+//~ tier: advanced
+//~ rule: handlers.raise-after-resume
+//~ exit: 134
+//~ stderr:
+//~ | fatal: an operation raised after it resumed
+
+// The code around the `with` raises a list, and the body a `str` after its `resume`, in a call
+// that raises it.
+
+effect Risky {
+  fn risky(n: i64) -> i64 / raise<str>
+}
+
+fn small(n: i64) -> i64 / raise<str> {
+  if n > 1 { raise "large" }
+  n
+}
+
+fn run(n: i64) -> i64 / raise<List<str>> {
+  let h = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / raise<str> { try small(resume(n)) }
+  }
+  if n > 100 { raise ["n", "is", "large"] }
+  with h { try Risky.risky(n) catch { why => why.len() } }
+}
+
+fn main() / io {
+  let got = try run(5) catch { words => words.len() }
+  print("{got}")
+}

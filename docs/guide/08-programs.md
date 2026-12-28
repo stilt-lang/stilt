@@ -206,6 +206,7 @@ How a program ends decides its exit status ([program.exit-statuses](../../refere
 | A raise escapes `main` | `1`, after printing `error: {e}` to stderr ([Errors that escape `main`](05-errors.md#errors-that-escape-main)) |
 | A panic | `101`, after the panic report ([Panics](05-errors.md#panics)) |
 | A stack overflow, or running out of memory | `134`, after printing `fatal: ` and a reason to stderr ([Memory and recursion](#memory-and-recursion)) |
+| A handler's code raises after its `resume`, and doesn't catch it | `134`, after printing `fatal: an operation raised after it resumed` to stderr ([Handlers](17-effects.md)) |
 | Its standard output is closed, as by `head` once it has read enough | `141`, printing nothing more |
 | The program has errors | `2`, however it ends ([Programs with errors](#programs-with-errors)) |
 | `run` finds no `main` | `2`, without running anything |

@@ -1,0 +1,55 @@
+//~ tier: advanced
+//~ rule: handlers.raise-after-resume
+//~ stdout:
+//~ | 9
+//~ | 5
+//~ | 105
+//~ | [2, 1]
+
+// A `raise` written after a `resume` raises at the performance on a path that didn't resume, and
+// the block goes on from its `catch`. So does one before every `resume`.
+
+type Small = { by: i64, why: str }
+
+effect Risky {
+  fn risky(n: i64) -> i64 / raise<str>
+}
+
+effect Sized {
+  fn sized(n: i64) -> List<i64> / raise<Small>
+}
+
+fn ask(n: i64) -> i64 / Risky {
+  try Risky.risky(n) catch { why => why.len() }
+}
+
+fn large(n: i64) -> i64 / raise<Small> {
+  if n < 3 { raise Small { by: 3 - n, why: "small" } }
+  n
+}
+
+fn sizes() -> List<i64> / Sized {
+  let first = try Sized.sized(1) catch { Small { by, .. } => [by] }
+  let second = try Sized.sized(2) catch { Small { by, .. } => [by] }
+  [first[0], second[0]]
+}
+
+fn main() / io {
+  let h = handler Risky -> i64 {
+    fn risky(n: i64) -> i64 / raise<str> {
+      let r = if n > 5 { resume(n) } else { -1 }
+      if r < 0 { raise "small" }
+      r
+    }
+  }
+  print("{with h { ask(9) }}")
+  print("{with h { ask(1) }}")
+  print("{with h { ask(1) + 100 }}")
+  let sized = handler Sized -> List<i64> {
+    fn sized(n: i64) -> List<i64> / raise<Small> {
+      let kept = try large(n)
+      resume([kept])
+    }
+  }
+  print("{with sized { sizes() }}")
+}

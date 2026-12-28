@@ -121,6 +121,7 @@ For `Dice.roll(6)`, the handler resumes with `6`, so the block goes on and its s
 An operation that doesn't resume ends every call between the performance and the `with`, as a raise does: the code after the performance never runs, and an `inout` argument keeps what the call wrote before it ([calls that a handler ends](../../reference/12-effects.md#handlers.call-that-handler-ends)). A few rules keep `resume` simple:
 
 - A handler resumes at most once on each path. A `resume` in a loop, in a closure or after another `resume` is E0514.
+- A handler raises its operation's error before it resumes, and the performance raises it. Once the handler has resumed, the performance is over, so a raise that the handler doesn't catch ends the program, with `fatal: an operation raised after it resumed` and status 134. A failure of the whole block goes in the handler's own value, as an `R` of `Result<i64, str>` holds it ([raising](../../reference/12-effects.md#handlers.raise-after-resume)).
 - `resume` outside an operation of a `-> R` handler is E0513.
 - An operation takes its arguments by value, so an `inout` parameter is E0517. An operation that changes a value takes it and returns the new one, as `hp = Heal.heal(hp)`.
 - A `with` handles every performance of its effect that reaches it, as a `catch` handles every raise. So a call of a function value inside a `with` must pair that value's row with the effect, as for `raise<E>` ([pairing](../../reference/12-effects.md#handlers.with-pairing)); otherwise it is E0516.

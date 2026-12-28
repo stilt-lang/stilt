@@ -184,10 +184,12 @@ fn run_image(image: &Image<'_>, call: &Call, item: Item) -> Outcome {
                 "a macro raises only `meta.Error`, as checking found (macros.procedural-declarations)"
             )
         }
-        Err(Flow::Return(_) | Flow::Break | Flow::Continue | Flow::Abandon) => unreachable!(
-            "a body's run ends with its value, a raise or a stop: its `return`, `break`, \
+        Err(Flow::Return(_) | Flow::Break | Flow::Continue | Flow::Abandon | Flow::Leaving(_)) => {
+            unreachable!(
+                "a body's run ends with its value, a raise or a stop: its `return`, `break`, \
              `continue` and dropped blocks end inside it"
-        ),
+            )
+        }
     }
 }
 

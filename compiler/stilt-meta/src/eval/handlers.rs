@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use stilt_hir::hir::{Item, Name};
 use stilt_types::tast::{Block, Expr, HandlerExpr};
 
-use super::{Flow, Frame, Machine, R};
+use super::{Flow, Frame, Machine, R, Stop};
 use crate::fiber::{Controlled, Down, Installed, Resumption, Up, nearest, push, receive, send};
 use crate::value::{HandlerValue, Value};
 
@@ -117,7 +117,8 @@ impl<'a> Machine<'a> {
 
     /// handlers.resuming: the body of the operation `name` on `args`, run with the handlers outside
     /// its `with`. A body that never resumes drops the rest of the block, which ends before the
-    /// body's value is the `with`'s.
+    /// body's value is the `with`'s. A raise that leaves a body after its `resume` stops the run
+    /// (handlers.raise-after-resume).
     fn take_control(
         &mut self,
         with: &Controlled<'a>,
@@ -140,8 +141,13 @@ impl<'a> Machine<'a> {
         let result = self.apply_value(&op, &mut args);
         if !resumption.resumed.load(Ordering::Relaxed) {
             self.drop_block(&resumption);
+            return result;
         }
-        result
+        match result {
+            Err(Flow::Leaving(ended)) => Err(*ended),
+            Err(Flow::Raise(_)) => Err(Flow::Stop(Stop::LateRaise)),
+            result => result,
+        }
     }
 
     /// Tells the performance that waits for `r` to leave, and waits for the block's fiber to
@@ -162,7 +168,7 @@ impl<'a> Machine<'a> {
 
     /// `resume(v)` in the body of the operation that runs: the rest of its `with`'s block from
     /// the performance, with the handlers and the `resume`s it had there, and what the block
-    /// ends with (handlers.resuming).
+    /// ends with, or how it leaves the `with` (handlers.resuming).
     pub(super) fn resume(&mut self, v: Value<'a>) -> R<'a> {
         let r = Arc::clone(
             self.fx
@@ -177,7 +183,10 @@ impl<'a> Machine<'a> {
         let result = self.drive(&r.with);
         self.fx.stack = r.with.outside.clone();
         self.fx.resumes = mine;
-        result
+        result.map_err(|ended| match ended {
+            Flow::Stop(_) | Flow::Abandon => ended,
+            _ => Flow::Leaving(Box::new(ended)),
+        })
     }
 
     /// handlers.performing-operation: a performance of `name` of `effect` on the nearest handler of

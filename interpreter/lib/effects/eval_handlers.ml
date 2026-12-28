@@ -32,6 +32,11 @@ let resumes : (value -> value) list ref = ref []
    control, on its arguments. *)
 type _ Effect.t += Op : int * string * value array -> value Effect.t
 
+(* How the rest of a [with]'s block ended, by a raise or a jump, which ends the
+   [with]: it leaves the body that waits at its [resume] without any [catch] or
+   call of the body seeing it (handlers.resuming). *)
+exception Leaving of exn
+
 let literal t fr ~expr (h : Tast.handler) =
   let op (name, e) =
     match expr t fr e with
@@ -48,13 +53,16 @@ let operation (h : handler) name =
 (* handlers.resuming: the body of an operation that takes control, run with the
    handlers outside its [with]. [resume v] runs the rest of the block from
    the performance, with the handlers and the [resume]s it had there, and
-   gives what the block ends with. A body that never resumes drops the
-   block, whose value is the body's. *)
+   gives what the block ends with. A body that raises before it resumes raises
+   at the performance: the rest of the block runs from there too, and gives
+   the [with]'s value. One that raises after ends the program
+   (handlers.raise-after-resume). A body that does neither drops the block,
+   whose value is the body's. *)
 let take_control t entry name values
     (k : (value, value) Effect.Deep.continuation) =
   let site = !stack and site_resumes = !resumes in
   let resumed = ref false in
-  let resume v =
+  let rest run =
     resumed := true;
     let mine = !resumes in
     stack := site;
@@ -65,7 +73,12 @@ let take_control t entry name values
       ~finally:(fun () ->
         stack := entry.outside;
         resumes := mine)
-      (fun () -> Effect.Deep.continue k v)
+      run
+  in
+  let resume v =
+    try rest (fun () -> Effect.Deep.continue k v)
+    with (Raised _ | Return _ | Break | Continue) as ended ->
+      raise (Leaving ended)
   in
   let drop () =
     if not !resumed then
@@ -78,6 +91,11 @@ let take_control t entry name values
   | v ->
       drop ();
       v
+  | exception Leaving ended -> raise ended
+  | exception Raised _ when !resumed ->
+      raise (Fatal "an operation raised after it resumed")
+  | exception (Raised _ as error) ->
+      rest (fun () -> Effect.Deep.discontinue k error)
   | exception e ->
       drop ();
       raise e
