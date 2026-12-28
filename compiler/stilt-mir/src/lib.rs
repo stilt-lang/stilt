@@ -15,6 +15,7 @@
 
 #![warn(missing_docs)]
 
+mod answers;
 mod build;
 mod cases;
 pub mod check_errors;
@@ -40,6 +41,7 @@ use std::sync::Arc;
 
 use stilt_db::{Db, Program};
 
+pub use answers::{Answers, answers_of};
 pub use cases::{TestBody, std_tests, tests};
 pub use check_errors::{CheckError, CheckErrors};
 pub use guards::{Guard, Guards, guards, key_of};

@@ -12,8 +12,10 @@ impl Interface {
     /// What `now` doesn't declare as this does, each as a message names it after "the edit", as
     /// "changed the signature of `f`" or "removed the type `Order`", in the order of these texts.
     /// A declaration that only `now` has is no change: no code compiled before it names it.
+    /// `answered` are the impls of `Hash`, `Eq` and `Ord` that answer otherwise in `now`, as
+    /// [`crate::Answers::changed`] gives them.
     #[must_use]
-    pub fn changes(&self, now: &Interface) -> Vec<String> {
+    pub fn changes(&self, now: &Interface, answered: &[(Item, Item)]) -> Vec<String> {
         let mut out = Vec::new();
         let own = |i: &Item| format!("`{}`", i.name);
         let mut all = Changes(&mut out);
@@ -45,6 +47,13 @@ impl Interface {
         if self.tested != now.tested {
             out.push("changed the traits that bound tests name".to_owned());
         }
+        // An impl that is gone is told as one.
+        let answered = answered.iter().filter(|i| now.impls.contains_key(i));
+        out.extend(
+            answered.map(|(of, owner)| {
+                format!("changed what `{}` answers for `{}`", of.name, owner.name)
+            }),
+        );
         out.sort_unstable();
         out
     }

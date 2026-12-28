@@ -7,15 +7,17 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use stilt_hir::hir::{GenericId, Item, ListRest, LocalId, Name};
+use stilt_hir::hir::{GenericId, Item, LocalId, Name};
 
 use crate::tast::{
-    Arg, Arm, Binding, Block, Callee, Catch, Expr, ExprKind, Iterable, Pat, PatKind, Segment,
-    StmtKind, TypedBody,
+    Arg, Arm, Binding, Block, Callee, Catch, Code, Expr, ExprKind, Iterable, Segment, StmtKind,
+    TypedBody,
 };
 use crate::ty::Ty;
 
+mod generics;
 mod handlers;
+mod patterns;
 
 /// Writes the print of a body.
 struct Printer<'a> {
@@ -24,8 +26,8 @@ struct Printer<'a> {
     names: &'a dyn Fn(&GenericId) -> Name,
 }
 
-/// The print of a function's typed body, whose block is `block`.
-pub(super) fn print(body: &TypedBody, block: &Block, names: &dyn Fn(&GenericId) -> Name) -> String {
+/// The print of a typed body whose code is `code`: a function's block, or a constant's value.
+pub(super) fn print(body: &TypedBody, code: &Code, names: &dyn Fn(&GenericId) -> Name) -> String {
     let mut p = Printer {
         out: String::new(),
         locals: HashMap::new(),
@@ -34,7 +36,10 @@ pub(super) fn print(body: &TypedBody, block: &Block, names: &dyn Fn(&GenericId) 
     for &(_, local) in &body.params {
         p.local(local);
     }
-    p.block(block);
+    match code {
+        Code::Block(block) => p.block(block),
+        Code::Expr(value) => p.expr(value),
+    }
     p.out
 }
 
@@ -430,67 +435,5 @@ impl Printer<'_> {
             self.expr(&arm.body);
         }
         self.tag("end");
-    }
-
-    fn pats(&mut self, pats: &[Pat]) {
-        self.tag("(");
-        for p in pats {
-            self.pat(p);
-        }
-        self.tag(")");
-    }
-
-    fn pat(&mut self, p: &Pat) {
-        match &p.kind {
-            PatKind::Wild => self.tag("_"),
-            PatKind::Bind(id) => {
-                self.local(*id);
-                self.ty(&p.ty);
-            }
-            PatKind::Int(text) => {
-                self.text(&text.replace('_', ""));
-                self.ty(&p.ty);
-            }
-            PatKind::Str(text) => self.text(text),
-            PatKind::Bool(b) => self.tag(if *b { "true" } else { "false" }),
-            PatKind::Tuple(items) => {
-                self.tag("tuple");
-                self.pats(items);
-            }
-            PatKind::Const(e) => {
-                self.tag("const");
-                self.expr(e);
-            }
-            PatKind::Variant(item, payload) => {
-                self.tag("variant");
-                self.item(item);
-                self.pats(payload);
-            }
-            PatKind::Record(fields) => {
-                self.tag("record");
-                for (name, field) in fields {
-                    self.text(name);
-                    self.pat(field);
-                }
-                self.tag("end");
-            }
-            PatKind::List(items, rest) => {
-                self.tag("list");
-                self.pats(items);
-                match rest {
-                    ListRest::Exact => self.tag("exact"),
-                    ListRest::Rest => self.tag(".."),
-                    ListRest::Bind(id) => {
-                        self.tag("..");
-                        self.local(*id);
-                    }
-                }
-            }
-            PatKind::Or(alternatives) => {
-                self.tag("or");
-                self.pats(alternatives);
-            }
-            PatKind::Error => self.tag("!"),
-        }
     }
 }

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use stilt_db::{Database, Program};
 use stilt_mir::mir::Function;
-use stilt_mir::{CheckErrors, FnRef, Interface, interface_of};
+use stilt_mir::{Answers, CheckErrors, FnRef, Interface, answers_of, interface_of};
 use stilt_rc::{Counted, Reach};
 
 /// What starting a run needs of its program.
@@ -69,6 +69,9 @@ pub(crate) struct Lowering {
     reach: Reach,
     /// What the code of the version its image holds relies on.
     interface: Arc<Interface>,
+    /// What the impls of `Hash`, `Eq` and `Ord` answered there, which its maps and its heaps rely
+    /// on.
+    answers: Answers,
     /// The latest version of each function given to the image, so that an update gives it
     /// only the functions an edit changed.
     given: HashMap<FnRef, Arc<Function>>,
@@ -95,11 +98,13 @@ impl Lowering {
             return Start { diagnostics, code };
         }
         let now = interface_of(db, program);
+        let answers = answers_of(db, program);
         let files = files(db, program);
         // Nothing reads the database after the walk, which keeps it last, so that an engine's
         // edit, which cancels what reads it, never leaves a version half given.
         let functions = self.reach.update(db, program, roots(), &errors, counted);
         self.interface = now;
+        self.answers = answers;
         let guards = stilt_mir::guards(db, program, &functions);
         let functions = self.give(functions);
         let code = Ok(Code {
@@ -126,12 +131,15 @@ impl Lowering {
             return Update::NoMain;
         }
         let now = interface_of(db, program);
+        let answers = answers_of(db, program);
         let files = files(db, program);
         // As in `start`, nothing reads the database after the walk.
         let errors = CheckErrors::default();
         let functions = self.reach.update(db, program, roots(), &errors, counted);
-        let changes = self.interface.changes(&now);
+        let answered = self.answers.changed(&answers, &self.interface);
+        let changes = self.interface.changes(&now, &answered);
         self.interface = now;
+        self.answers = answers;
         let guards = stilt_mir::guards(db, program, &functions);
         Update::Patch {
             functions: self.give(functions),

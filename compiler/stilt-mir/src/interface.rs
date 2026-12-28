@@ -13,6 +13,8 @@
 //! type parameter that it reflects on or names (meta.reflects), and unshared storage for each
 //! parameter that it writes in place (facts.in-place-promise). A descriptor holds the impls of the
 //! traits that the program's bound tests name (meta.bound-tests), each at its place in their list.
+//! What the impls of `Hash`, `Eq` and `Ord` answer, which maps and heaps rely on, is told apart
+//! ([`crate::Answers`]), since it follows bodies alone.
 //!
 //! A declaration says the same wherever it stands in its file, so an [`Interface`] forgets the
 //! places of the declarations that its generics name ([`unplaced`]).
@@ -24,8 +26,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use stilt_db::{Db, Program};
-use stilt_hir::decls::{EffectInfo, FnSig, ImplInfo, MemberInfo, TraitInfo, TypeInfo};
+use stilt_hir::decls::{
+    Declarations, EffectInfo, FnSig, ImplInfo, MemberInfo, TraitInfo, TypeInfo,
+};
 use stilt_hir::hir::{GenericId, Item, Name, Ty};
+use stilt_types::has_structural_impl;
 use stilt_types::promises::{Key, in_place_params};
 use stilt_types::reflects::{described, tested_traits};
 
@@ -58,6 +63,28 @@ impl Interface {
     #[must_use]
     pub fn type_info(&self, item: &Item) -> Option<&TypeInfo> {
         self.types.get(item)
+    }
+
+    /// Those of `impls`, each a trait and a type constructor, that the program has as structural
+    /// impls (traits.structural-impls).
+    pub(crate) fn structural_among<'a>(
+        &self,
+        impls: impl Iterator<Item = &'a (Item, Item)>,
+    ) -> Vec<(Item, Item)> {
+        let declared: Vec<_> = impls
+            .filter(|(_, owner)| self.types.contains_key(owner))
+            .collect();
+        if declared.is_empty() {
+            return Vec::new();
+        }
+        let mut decls = Declarations::default();
+        decls.types.clone_from(&self.types);
+        decls.trait_impls.clone_from(&self.impls);
+        declared
+            .into_iter()
+            .filter(|(of, owner)| has_structural_impl(&decls, owner, of))
+            .cloned()
+            .collect()
     }
 }
 

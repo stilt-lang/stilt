@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use stilt_db::{Database, Program};
 use stilt_hir::hir::Name;
 use stilt_mir::mir::Function;
-use stilt_mir::{CheckErrors, FnRef, Interface};
+use stilt_mir::{Answers, CheckErrors, FnRef, Interface, answers_of};
 use stilt_rc::{Counted, Reach};
 
 use super::bindings::Binding;
@@ -95,6 +95,8 @@ pub(crate) struct Front {
     given: HashMap<FnRef, Arc<Function>>,
     /// What the program declared when the front last looked.
     interface: Arc<Interface>,
+    /// What its impls of `Hash`, `Eq` and `Ord` answered then, once a binding relies on it.
+    answers: Option<Answers>,
     /// The paths of the program's files, as the image last had them.
     files: Vec<String>,
     /// The program's diagnostics when they were last reported, if they held an error.
@@ -108,6 +110,7 @@ struct Prepared {
     module: Option<Name>,
     roots: Vec<FnRef>,
     interface: Arc<Interface>,
+    answers: Option<Answers>,
     reported: String,
 }
 
@@ -125,6 +128,7 @@ impl Front {
             reach: Reach::default(),
             given: HashMap::new(),
             interface: stilt_mir::interface_of(db, program),
+            answers: None,
             files: files.clone(),
             reported: reported.clone(),
         };
@@ -206,6 +210,7 @@ impl Front {
         self.bindings = p.bindings;
         self.roots = p.roots;
         self.interface = p.interface;
+        self.answers = p.answers;
         self.reported = p.reported;
         answer.functions.retain(|f| {
             let before = self.given.insert(f.name.clone(), Arc::clone(f));
@@ -227,16 +232,21 @@ impl Front {
         if files != self.files {
             answer.files = Some(files);
         }
-        let interface = stilt_mir::interface_of(db, program);
-        let changes = if Arc::ptr_eq(&interface, &self.interface) {
-            Vec::new()
-        } else {
-            self.interface.changes(&interface)
-        };
         let mut bindings = self.bindings.clone();
         bindings.retain(|b| live.contains(&b.id));
+        let interface = stilt_mir::interface_of(db, program);
+        let answers = answers_for(db, program, &bindings);
+        let answered = match (&self.answers, &answers) {
+            (Some(before), Some(now)) => before.changed(now, &self.interface),
+            _ => Vec::new(),
+        };
+        let changes = if Arc::ptr_eq(&interface, &self.interface) && answered.is_empty() {
+            Vec::new()
+        } else {
+            self.interface.changes(&interface, &answered)
+        };
         bindings.retain(|b| {
-            let note = b.dropped(&interface, &changes);
+            let note = b.dropped(&interface, &changes, &answered);
             if let Some(note) = &note {
                 answer.dropped.push(b.id);
                 answer.report += note;
@@ -249,6 +259,7 @@ impl Front {
             module: None,
             roots: self.roots.clone(),
             interface,
+            answers,
             reported,
         }
     }
@@ -295,6 +306,9 @@ impl Front {
             });
             p.bindings.push(binding);
         }
+        if p.answers.is_none() {
+            p.answers = answers_for(db, program, &p.bindings);
+        }
         let entry = (compiled.functions.iter())
             .find(|f| matches!(f.name, FnRef::InputEntry(_)))
             .map(|f| f.name.clone());
@@ -309,6 +323,13 @@ impl Front {
             binds,
         });
     }
+}
+
+/// What the program's impls of `Hash`, `Eq` and `Ord` answer, if one of `bindings` relies on it, so
+/// that a session without such a binding never asks.
+fn answers_for(db: &Database, program: Program, bindings: &[Binding]) -> Option<Answers> {
+    let relied = bindings.iter().any(Binding::relies_on_answers);
+    relied.then(|| answers_of(db, program))
 }
 
 /// The program's diagnostics, rendered as `check` renders them, if it has errors, and otherwise

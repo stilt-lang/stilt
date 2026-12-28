@@ -40,9 +40,12 @@ fn all(answers: impl IntoIterator<Item = Answer>) -> Answer {
     }
 }
 
-/// The traits that types implement structurally (traits.structural-impls).
+/// The traits of the prelude that types implement structurally (traits.structural-impls).
+const STRUCTURAL: [&str; 4] = ["Eq", "Ord", "Hash", "Show"];
+
+/// Whether types implement a trait structurally (traits.structural-impls).
 pub(crate) fn structural(trait_item: &Item) -> bool {
-    &*trait_item.home == "std.prelude" && ["Eq", "Ord", "Hash", "Show"].contains(&&*trait_item.name)
+    &*trait_item.home == "std.prelude" && STRUCTURAL.contains(&&*trait_item.name)
 }
 
 /// Where trait implementations are looked up: the declarations, the arguments the bounds in
@@ -250,15 +253,12 @@ impl Traits<'_> {
     }
 
     /// Whether a type constructor has a structural impl of a trait: whether its type would
-    /// implement it with every type parameter implementing it (traits.structural-impls).
-    fn structural_impl(&self, item: &Item, trait_item: &Item) -> bool {
+    /// implement it with every type parameter implementing `given` (traits.structural-impls).
+    fn structural_impl(&self, item: &Item, trait_item: &Item, given: &[Item]) -> bool {
         structural(trait_item)
             && self.decls.type_info(item).is_some_and(|info| {
                 let params: Vec<Ty> = info.params.iter().cloned().map(Ty::Param).collect();
-                let bounds = params
-                    .iter()
-                    .map(|p| (p.clone(), vec![trait_item.clone()]))
-                    .collect();
+                let bounds = params.iter().map(|p| (p.clone(), given.to_vec())).collect();
                 let ty = Ty::Con(item.clone(), params);
                 self.implements(&bounds, &ty, trait_item) == Answer::Yes
             })
@@ -271,7 +271,7 @@ impl Traits<'_> {
         match &self.table.shape(ty) {
             Ty::Con(item, _) => {
                 self.decls.trait_impl(trait_item, item).is_some()
-                    || self.structural_impl(item, trait_item)
+                    || self.structural_impl(item, trait_item, std::slice::from_ref(trait_item))
             }
             Ty::Tuple(_) => structural(trait_item),
             Ty::Handler(_)
@@ -320,6 +320,20 @@ pub fn implements_trait(
     }
     .implements(bounds, ty, trait_item)
         == Answer::Yes
+}
+
+/// Whether a type constructor has a structural impl of a trait for some type arguments, those that
+/// implement every trait which types implement structurally (traits.structural-impls): a map whose
+/// keys are a type's argument is compared through their `Hash` too (std.map-key-bounds).
+#[must_use]
+pub fn has_structural_impl(decls: &dyn Lookup, item: &Item, trait_item: &Item) -> bool {
+    let table = Table::default();
+    Traits {
+        decls,
+        scope: &[],
+        table: &table,
+    }
+    .structural_impl(item, trait_item, &STRUCTURAL.map(prelude_item))
 }
 
 /// Whether a frozen type holds a variable.

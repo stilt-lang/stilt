@@ -375,7 +375,7 @@ Checked by: the toolchain's tests of edits of running programs (`compiler/stilt-
 <a id="run.starting-again"></a>
 The code already running, and the values it holds, rely on what the program declared when that code was compiled. So the program starts again after each edit that changes a type that holds code, by the list of [repl.bindings-across-edits](#repl.bindings-across-edits). It stops where it is, and `main` runs again from its start, with the same arguments. A note on stderr says what the edit changed. What the program wrote before it stopped stays written, the text of a line that it hadn't ended included, and so does everything else that it did outside its memory.
 
-Checked by: the toolchain's tests of edits of running programs, which change signatures, types and what a function reflects on (`compiler/stilt-cli/tests/run.rs` and `compiler/stilt-cli/tests/run/again.rs`).
+Checked by: the toolchain's tests of edits of running programs, which change signatures, types, what a function reflects on and what `Hash` and `Ord` answer (`compiler/stilt-cli/tests/run.rs` and `compiler/stilt-cli/tests/run/again.rs`).
 
 <a id="run.closures-across-edits"></a>
 A closure of the running program takes the new code of the closure at the same place in its function's code, as long as both capture variables of the same types, in the same order, and have the same function type. Otherwise it keeps the code that it was made with, and the calls in that code reach the latest code of the functions they name. The closures that the function makes after the edit have the new code either way.
@@ -435,9 +435,12 @@ A type **holds code** when it is a function type, a handler's type ([handlers.ha
 - an `impl` of a trait is removed, or its type parameters, its bounds or its trait's arguments change;
 - a constant is removed, or its type changes;
 - a function, a method included, reflects on other type parameters than before ([meta.reflects](16-meta.md#meta.reflects)), or names others with `T.name()` ([meta.shape-and-name](16-meta.md#meta.shape-and-name)), or has other in-place parameters ([facts.in-place-parameters](15-facts.md#facts.in-place-parameters));
-- the program's bound tests name other traits, or name them in another order ([meta.bound-tests](16-meta.md#meta.bound-tests)).
+- the program's bound tests name other traits, or name them in another order ([meta.bound-tests](16-meta.md#meta.bound-tests));
+- an `impl` of `Hash`, `Eq` or `Ord` **answers otherwise**, since a map or a set that the code holds was built with the old answers. The body of one of its members changes, or the body of a function that such a member calls, directly or through others, or the value of a constant that one of them reads. A type that gains such an `impl` where its structural one stood ([traits.structural-impls](11-traits.md#traits.structural-impls)), or that loses one, answers otherwise too.
 
-Any other edit of a body, the new name of a parameter and a new declaration change no type.
+A map, a set and a heap ([std.heap](17-std.md#std.heap)) rely on those answers even when they hold no code. So a type that names a `Map<K, V>`, a `Set<K>` or a `Heap<K>`, itself or through the fields and payloads of the types it names, also changes when an `impl` for a type that `K` names answers otherwise. `K` names types in the same way. A list of such keys keeps its type, and its elements.
+
+Any other edit of a body, the new name of a parameter and any other new declaration change no type.
 
 Checked by: the toolchain's tests of sessions, which edit the program's files between inputs (`compiler/stilt-cli/tests/repl.rs`).
 

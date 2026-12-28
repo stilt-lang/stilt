@@ -22,6 +22,7 @@ mod bindings;
 mod front;
 mod held;
 mod input;
+mod keys;
 mod session;
 
 use std::io::{IsTerminal as _, Write as _};

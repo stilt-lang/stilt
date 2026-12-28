@@ -33,6 +33,7 @@ import Stilt.Names
 import Stilt.Lexical
 import Stilt.Grammar
 import Stilt.Recovery
+import Stilt.Edits
 import Stilt.Programs
 import Stilt.Library
 import Stilt.Builds

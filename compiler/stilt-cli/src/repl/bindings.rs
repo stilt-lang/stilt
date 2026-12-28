@@ -7,13 +7,17 @@
 //! that holds code relies on more than its type names: the code reads values of any type, and
 //! calls functions of the program with the arguments that they took when it was compiled. So a
 //! binding whose type holds code is dropped when anything changes that the program declares
-//! ([`stilt_mir::Interface`]), while an edit of bodies alone drops none.
+//! ([`stilt_mir::Interface`]). An edit of bodies alone drops a binding only when it changes what
+//! `Hash`, `Eq` or `Ord` answers ([`stilt_mir::Answers`]): one that holds code, and one whose maps,
+//! sets or heaps have keys of a type that the impl is for ([`keys`]).
 
 use stilt_db::{Database, Program};
 use stilt_hir::decls::{TypeDefInfo, TypeInfo};
 use stilt_hir::hir::{self, Item, Name};
 use stilt_mir::Interface;
 use stilt_types::ty::Ty;
+
+use super::keys;
 
 /// The native types whose values hold code that their declarations don't show, each by its module
 /// and its name: the function that computes a lazy value and those of an iterator's adapters. A
@@ -33,12 +37,15 @@ pub(super) struct Binding {
     decls: Vec<(Item, Option<TypeInfo>)>,
     /// Whether its type holds code: a function type, a handler's or one of [`HOLD_CODE`].
     holds_code: bool,
+    /// The types that the keys of its maps, its sets and its heaps name.
+    keys: Vec<Item>,
 }
 
 impl Binding {
     pub(super) fn new(db: &Database, program: Program, id: u32, name: Name, ty: Ty) -> Self {
+        let interface = stilt_mir::interface_of(db, program);
         let mut named = Named {
-            interface: &stilt_mir::interface_of(db, program),
+            interface: &interface,
             decls: Vec::new(),
             holds_code: false,
         };
@@ -48,21 +55,40 @@ impl Binding {
             id,
             name,
             shown: stilt_types::input::shown(db, program, &ty),
+            keys: keys::of(&interface, &ty),
             ty,
             decls,
             holds_code,
         }
     }
 
+    /// Whether its value relies on what an impl of `Hash`, `Eq` or `Ord` answers.
+    pub(super) fn relies_on_answers(&self) -> bool {
+        self.holds_code || !self.keys.is_empty()
+    }
+
     /// The note that drops the binding, if an edit changed its type, in the program that
-    /// declares `now`, where `changes` tells what changed since the binding's last look.
-    pub(super) fn dropped(&self, now: &Interface, changes: &[String]) -> Option<String> {
+    /// declares `now`, where `changes` tells what changed since the binding's last look, and
+    /// `answered` which impls of `Hash`, `Eq` and `Ord` answer otherwise since.
+    pub(super) fn dropped(
+        &self,
+        now: &Interface,
+        changes: &[String],
+        answered: &[(Item, Item)],
+    ) -> Option<String> {
         let (name, shown) = (self.name, &self.shown);
         let differs =
             |(item, info): &(Item, Option<TypeInfo>)| now.type_info(item) != info.as_ref();
         if self.decls.iter().any(differs) {
             return Some(format!(
                 "note: `{name}` is dropped, since the edit changed its type, `{shown}`\n"
+            ));
+        }
+        if let Some((of, owner)) = answered.iter().find(|(_, o)| self.keys.contains(o)) {
+            let (of, owner) = (of.name, owner.name);
+            return Some(format!(
+                "note: `{name}` is dropped, since its type, `{shown}`, relies on what `{of}` \
+                 answers for `{owner}`, which the edit changed\n"
             ));
         }
         let first = changes.first().filter(|_| self.holds_code)?;

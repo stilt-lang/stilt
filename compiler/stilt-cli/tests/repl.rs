@@ -3,6 +3,8 @@
 //! the program's files between inputs where the record's rules need it.
 
 mod common;
+#[path = "repl/nested.rs"]
+mod nested;
 
 use std::fs;
 use std::io::Write as _;
@@ -342,6 +344,42 @@ fn a_changed_signature_drops_what_holds_code() {
         "(3, [\"r\"], \"<a>\"): (i64, List<str>, str)",
     );
     assert_eq!(s.stderr().matches("note:").count(), 2, "{}", s.stderr());
+    assert_eq!(s.end(), 0);
+}
+
+/// repl.bindings-across-edits: an edit of what `Hash` or `Ord` answers for a type drops the maps, the
+/// sets and the heaps with keys of it, with a note that names the trait and the type, and no list of
+/// them, nor a map with other keys.
+#[test]
+fn a_changed_answer_drops_what_was_built_with_it() {
+    let main = "use std.collections\n\ntype Key = { id: i64 }\n\nfn mixed(n: i64) -> u64 { n.hash() }\n\nimpl Eq for Key {\n  fn eq(self, other: Key) -> bool { self.id == other.id }\n}\n\nimpl Hash for Key {\n  fn hash(self) -> u64 { mixed(self.id) }\n}\n\ntype Task = { p: i64 }\n\nfn key() -> Key { Key { id: 3 } }\n\nfn tasks() -> collections.Heap<Task> { collections.Heap.from_list([Task { p: 2 }]) }\n\nfn main() {}\n";
+    let mut s = Session::start("answers_of_keys", &[("main.lt", main)]);
+    s.answers("let m = Map.from_entries([(key(), 1)])", "m: Map<Key, i64>");
+    s.answers("let p = Set.from_list([(key(), 1)])", "p: Set<(Key, i64)>");
+    s.answers("let keys = [key()]", "keys: List<Key>");
+    s.answers(
+        "let words = Map.from_entries([(\"a\", 1)])",
+        "words: Map<str, i64>",
+    );
+    s.answers("let h = tasks()", "h: Heap<Task>");
+    s.edit("{ n.hash() }", "{ (n * 31 + 5).hash() }");
+    s.reports("m", "Unknown name `m`");
+    for (name, ty) in [("m", "Map<Key, i64>"), ("p", "Set<(Key, i64)>")] {
+        let note = format!(
+            "note: `{name}` is dropped, since its type, `{ty}`, relies on what `Hash` answers for `Key`, which the edit changed\n"
+        );
+        assert!(s.stderr().contains(&note), "{}", s.stderr());
+    }
+    s.answers("keys.len() + words.len() + h.len()", "3: i64");
+    s.edit(
+        "fn main()",
+        "impl Ord for Task {\n  fn compare(self, other: Task) -> Ordering { Ord.compare(other.p, self.p) }\n}\n\nfn main()",
+    );
+    s.reports("h", "Unknown name `h`");
+    let note = "note: `h` is dropped, since its type, `Heap<Task>`, relies on what `Ord` answers for `Task`, which the edit changed\n";
+    assert!(s.stderr().contains(note), "{}", s.stderr());
+    s.answers("keys.len() + words.len()", "2: i64");
+    assert_eq!(s.stderr().matches("note:").count(), 3, "{}", s.stderr());
     assert_eq!(s.end(), 0);
 }
 

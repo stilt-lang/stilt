@@ -68,6 +68,28 @@ fn a_member_of_an_impl_kept_out_of_the_program_is_not_compared() {
     assert_eq!(found, ["1:6: E0211"]);
 }
 
+/// docs.same-body: two bodies whose updates replace other fields, or that test other bounds, aren't
+/// the same, and two whose updates replace the same field are.
+#[test]
+fn an_update_and_a_bound_test_tell_bodies_apart() {
+    let update = |name: &str, field: &str| {
+        format!(
+            "fn {name}(p: P, n: i64) -> P {{ P {{ ..p, {field}: n * 2 + 1 - n * 3 + p.x }} }}\n"
+        )
+    };
+    let test = |name: &str, bound: &str| {
+        let sum = "n * 2 + 1 - n * 3 + 4";
+        format!("fn {name}<T>(x: T, n: i64) -> i64 {{ if T: {bound} {{ {sum} }} else {{ n }} }}\n")
+    };
+    let program = "type P = { x: i64, y: i64 }\n".to_owned()
+        + &update("left", "x")
+        + &update("right", "y")
+        + &update("again", "x")
+        + &test("shown", "Show")
+        + &test("hashed", "Hash");
+    assert_eq!(diagnostics(&program), ["4:4: W0302"]);
+}
+
 /// A long sum is checked in a time that grows with it: going down to its first operand from each
 /// `+` would take most of a minute.
 #[test]

@@ -49,7 +49,7 @@ impl Printer<'_> {
                     self.expr(&s.value);
                 }
             }
-            _ => self.tag("!"),
+            _ => self.generic(e),
         }
     }
 }

@@ -18,7 +18,9 @@ use salsa::{Durability, Setter as _};
 use stilt_codegen_clif::Image;
 use stilt_db::{Database, Program};
 use stilt_mir::mir::Function;
-use stilt_mir::{CheckErrors, FnRef, Interface, every_function, interface_of, reached_from};
+use stilt_mir::{
+    Answers, CheckErrors, FnRef, Interface, answers_of, every_function, interface_of, reached_from,
+};
 use stilt_rc::{Counted, Reach};
 
 use crate::clock::Clock;
@@ -59,6 +61,7 @@ struct Held {
     reach: Reach,
     counted: Counted,
     interface: Arc<Interface>,
+    answers: Answers,
     /// The latest code given to the image of each function.
     given: HashMap<FnRef, Arc<Function>>,
 }
@@ -70,6 +73,7 @@ impl Held {
             reach: Reach::default(),
             counted: Counted::default(),
             interface: interface_of(db, program),
+            answers: answers_of(db, program),
             given: HashMap::new(),
         };
         held.update(db, program)?;
@@ -97,8 +101,11 @@ impl Held {
         }
         let start = Clock::own();
         let now = interface_of(db, program);
-        let restarts = !self.interface.changes(&now).is_empty();
+        let answers = answers_of(db, program);
+        let answered = self.answers.changed(&answers, &self.interface);
+        let restarts = !self.interface.changes(&now, &answered).is_empty();
         self.interface = now;
+        self.answers = answers;
         Ok(Update {
             compiled: loaded.compiled.len(),
             restarts,

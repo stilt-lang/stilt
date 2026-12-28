@@ -51,7 +51,7 @@ fn changes_of(before: &str, edits: &[(&str, &str)]) -> Vec<String> {
         let main = source_file(&db, "main.lt".into(), vec!["main".into()], text.into());
         interface_of(&db, program(&db, vec![main]))
     };
-    of(before).changes(&of(&text))
+    of(before).changes(&of(&text), &[])
 }
 
 #[test]

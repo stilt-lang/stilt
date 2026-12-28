@@ -87,6 +87,72 @@ fn a_body_that_starts_to_reflect_starts_the_program_again() {
     starts_again("reflects", &source, &edits, ["old", "List<i64>"], changed);
 }
 
+/// run.patches: an edit that changes no code which `hash` reaches is patched, and the program keeps
+/// its map, even when the edit moves the `impl` and writes a comment in `hash`.
+#[test]
+fn an_edit_that_no_hash_reaches_is_patched() {
+    let source = "type Key = { id: i64 }\n\n\
+        fn mixed(n: i64) -> u64 { n.hash() }\n\n\
+        impl Eq for Key {\n  fn eq(self, other: Key) -> bool { self.id == other.id }\n}\n\n\
+        impl Hash for Key {\n  fn hash(self) -> u64 { mixed(self.id) }\n}\n\n\
+        fn look(m: Map<Key, str>) -> str { \"old {m.get(Key { id: 3 }) else \"none\"}\" }\n\n"
+        .to_owned()
+        + &forever(
+            "let m = Map.from_entries([(Key { id: 3 }, \"three\")])",
+            "\"{look(m)} {i}\"",
+        );
+    let r = Run::start("no_hash", &source);
+    r.wait("the first output", |out, _| out.contains("old three 2\n"));
+    r.edits(&[
+        ("\"old ", "\"new "),
+        ("fn mixed", "// The hash of a key's number.\nfn mixed"),
+        ("{ mixed(self", "{\n    // By its number.\n    mixed(self"),
+    ]);
+    r.wait("the new code", |out, _| out.contains("new three "));
+    r.wait_patches(1);
+    assert!(!r.stdout().contains("new three 0\n"), "{}", r.stdout());
+    assert_eq!(r.stderr().lines().count(), 1, "{}", r.stderr());
+}
+
+#[test]
+fn a_changed_hash_starts_the_program_again() {
+    // The edit is of a function that `hash` calls. Without a new run, the map loses its key.
+    let source = "type Key = { id: i64 }\n\n\
+        fn mixed(n: i64) -> u64 { n.hash() }\n\n\
+        impl Eq for Key {\n  fn eq(self, other: Key) -> bool { self.id == other.id }\n}\n\n\
+        impl Hash for Key {\n  fn hash(self) -> u64 { mixed(self.id) }\n}\n\n\
+        fn look(m: Map<Key, str>) -> str { m.get(Key { id: 3 }) else \"none\" }\n\n"
+        .to_owned()
+        + &forever(
+            "let m = Map.from_entries([(Key { id: 3 }, \"three\")])",
+            "\"old {look(m)} {i}\"",
+        );
+    let edits = [
+        ("{ n.hash() }", "{ (n * 31 + 5).hash() }"),
+        ("\"old ", "\"new "),
+    ];
+    let changed = "changed what `Hash` answers for `Key`";
+    starts_again("hash", &source, &edits, ["old three", "new three"], changed);
+}
+
+#[test]
+fn a_type_that_gains_an_order_starts_the_program_again() {
+    // The heap was built with the structural order. Without a new run, its first element stays.
+    let task = "type Task = { p: i64 }\n\n";
+    let source = "use std.collections\n\n".to_owned()
+        + task
+        + "fn top(h: collections.Heap<Task>) -> i64 { (h.peek() else Task { p: 0 }).p }\n\n"
+        + &forever(
+            "let h = collections.Heap.from_list([Task { p: 2 }, Task { p: 7 }])",
+            "\"old {top(h)} {i}\"",
+        );
+    let ordered = task.to_owned()
+        + "impl Ord for Task {\n  fn compare(self, other: Task) -> Ordering { Ord.compare(other.p, self.p) }\n}\n\n";
+    let edits = [(task, ordered.as_str()), ("\"old ", "\"new ")];
+    let changed = "changed what `Ord` answers for `Task`";
+    starts_again("order", &source, &edits, ["old 2", "new 7"], changed);
+}
+
 /// A program that holds a closure of `make`'s and prints what it gives, beside what a new one gives.
 fn closures() -> String {
     "fn make(n: i64) -> fn() -> i64 {\n  let all = [n, n]\n  || n\n}\n\n".to_owned()
