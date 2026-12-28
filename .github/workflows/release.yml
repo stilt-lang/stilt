@@ -75,8 +75,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-        with:
-          cache-key: release-${{ matrix.host }}
       - name: Install zig and cargo-zigbuild (Linux)
         if: runner.os == 'Linux'
         # `just dist` links Linux's `stilt` against glibc 2.31 with them.

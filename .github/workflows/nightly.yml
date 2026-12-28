@@ -2,8 +2,9 @@
 # back end and the reference interpreter, a tenth of them under the release back end too, 20,000
 # programs of loops and of writes in place under the release back end, every run test of the
 # conformance suite as a release build, commands answered by engines, the whole matrix of hosts
-# and targets, the sanitizers and the debuggers. The release builds and the engines on macOS run
-# in nightly-macos.yml.
+# and targets, the sanitizers and the debuggers. The recipes that ci.yml runs on arm64 alone run
+# here on x86-64, and with none of the interpreter's answers kept from a run before. The release
+# builds and the engines on macOS run in nightly-macos.yml, by hand.
 
 name: Nightly
 
@@ -22,32 +23,53 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
-  differential:
-    name: ${{ matrix.count }} generated programs from seed ${{ matrix.seed }}
+  build:
+    name: build ${{ matrix.what }}
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 355
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        what: [debug, release]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/build
+        with:
+          what: ${{ matrix.what }}
+          artifact: build-${{ matrix.what }}
+
+  differential:
+    name: ${{ matrix.count }} generated programs from seed ${{ matrix.seed }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
     strategy:
       fail-fast: false
+      # GitHub gives the project 20 machines at once: some are left to pull requests.
+      max-parallel: 12
       matrix:
-        count: [62500]
-        # Sixteen runs of 62,500 programs from consecutive seeds, a million together, offset by
+        count: [31250]
+        # Thirty-two runs of 31,250 programs from consecutive seeds, a million together, offset by
         # the date each night.
-        seed: [1, 62501, 125001, 187501, 250001, 312501, 375001, 437501, 500001, 562501, 625001,
-               687501, 750001, 812501, 875001, 937501]
+        seed: [1, 31251, 62501, 93751, 125001, 156251, 187501, 218751, 250001, 281251, 312501,
+               343751, 375001, 406251, 437501, 468751, 500001, 531251, 562501, 593751, 625001,
+               656251, 687501, 718751, 750001, 781251, 812501, 843751, 875001, 906251, 937501,
+               968751]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
-          cache-key: nightly-differential
-      - run: just build
+          cargo: 'false'
+          debugger: 'true'
+      - uses: ./.github/actions/built
+        with:
+          artifacts: build-*
       - name: Run and compare the programs, a tenth of them and the loops as release builds
-        env:
-          STILT_BUILT: '1'
         run: |
-          cargo build --release --workspace
           # A new million programs each night: the shard's seed, offset by the date, logged so
           # that a failure can be generated again.
           seed=$(( $(date -u +%Y%m%d) * 1000000 + ${{ matrix.seed }} ))
@@ -75,8 +97,40 @@ jobs:
           path: target/differential-logs
           if-no-files-found: ignore
 
+  # What ci.yml runs on arm64 alone.
+  recipes:
+    name: ${{ matrix.recipe }} on x86-64
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        recipe:
+          - parse coverage examples check
+          - conformance guide generated mutated stress grammar scale memory
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          cargo: 'false'
+      - uses: ./.github/actions/built
+        with:
+          artifacts: build-*
+      - name: Run the recipes
+        env:
+          RECIPES: ${{ matrix.recipe }}
+        run: for recipe in $RECIPES; do just "$recipe"; done
+      - name: Keep the logs of a failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ matrix.recipe }}
+          path: target/*-logs
+          if-no-files-found: ignore
+
   # The same job runs on macOS in a workflow of its own (nightly-macos.yml), since GitHub often has
-  # no macOS runner to give it: a failure of this workflow is one of something that ran.
+  # no macOS runner to give it.
   release-builds:
     name: release builds
     uses: ./.github/workflows/release-builds.yml
@@ -101,51 +155,50 @@ jobs:
       - run: just cross
 
   sanitizers:
-    name: sanitizers
-    if: ${{ !github.event.repository.private }}
+    name: sanitizers, ${{ matrix.what }}
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - what: the suite's run tests
+            recipes: just sanitizers
+          # Tasks, threads, std.par and shared values.
+          - what: threads
+            recipes: STILT_SANITIZER=thread just sanitizers
+          - what: generated programs
+            recipes: just differential 5000 1 25 && just sanitizers target/differential
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+      - uses: ./.github/actions/built
         with:
-          cache-key: nightly-sanitizers
-      - run: just build
-      - name: The conformance suite's run tests under the sanitizers
+          artifacts: build-*
+      - name: Run the recipes
         env:
-          STILT_BUILT: '1'
-        run: just sanitizers
-      - name: Tasks, threads, std.par and shared values under ThreadSanitizer
-        env:
-          STILT_BUILT: '1'
-          STILT_SANITIZER: thread
-        run: just sanitizers
-      - name: Generated programs under the sanitizers
-        env:
-          STILT_BUILT: '1'
-        run: |
-          cargo build --release --workspace
-          just differential 5000 1 25
-          just sanitizers target/differential
+          RECIPES: ${{ matrix.recipes }}
+        run: bash -euo pipefail -c "$RECIPES"
       - name: Keep the logs of a failure
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sanitizer-logs
+          name: sanitizer-logs-${{ matrix.what }}
           path: target/sanitize-logs
           if-no-files-found: ignore
 
   debuggers:
     name: debuggers
-    if: ${{ !github.event.repository.private }}
+    needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
-          cache-key: nightly-debuggers
-      - run: just build
-      - env:
-          STILT_BUILT: '1'
-        run: just debuggers
+          debugger: 'true'
+      - uses: ./.github/actions/built
+        with:
+          artifacts: build-*
+      - run: just debuggers
