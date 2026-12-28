@@ -126,12 +126,13 @@ val inherent_members : t -> Hir.item -> member list
 val trait_impl : t -> trait:Hir.item -> Hir.item -> impl option
 val in_broken_impl : t -> Hir.item option -> string -> bool
 val traits_of : t -> string -> Hir.item list
-(** Whose row a row is: a function's, an inherent member's, by its type
-    constructor and name, or a trait's method's, by its trait and name. *)
+
 type row_owner =
   | Function_row of Hir.item
   | Member_row of Hir.item * string
   | Trait_row of Hir.item * string
+(** Whose row a row is: a function's, an inherent member's, by its type
+    constructor and name, or a trait's method's, by its trait and name. *)
 
 val raising_error : t -> row_owner -> t
 (** The environment where a row also raises the error type
