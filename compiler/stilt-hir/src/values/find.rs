@@ -66,12 +66,11 @@ pub(super) fn source(db: &dyn Db, program: Program, constant: Constant) -> Optio
         Constant::OfImpl { of, owner, name } => {
             let given = implementing(db, program, &of, &owner)
                 .find_map(|(home, given)| Some((home, given.get(&name)?.clone())));
-            let (home, declared) = match given {
-                Some(given) => given,
-                None => {
-                    let of_trait = constants(db, program, &of.home)?.traits.get(&of.name)?;
-                    (of.home, of_trait.get(&name)?.clone()?)
-                }
+            let (home, declared) = if let Some(given) = given {
+                given
+            } else {
+                let of_trait = constants(db, program, &of.home)?.traits.get(&of.name)?;
+                (of.home, of_trait.get(&name)?.clone()?)
             };
             Some(Source {
                 declared,
