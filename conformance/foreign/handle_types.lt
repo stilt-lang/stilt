@@ -1,0 +1,29 @@
+//~ tier: systems
+//~ rule: c.records, c.types-c-takes
+
+// A record with no fields names a struct that C doesn't show, so the address of one isn't taken for
+// the address of another.
+
+use std.c
+
+/// C's `sqlite3`.
+type Database = {}
+
+/// C's `sqlite3_stmt`.
+type Statement = {}
+
+extern fn sqlite3_close(db: c.Ptr<Database>) -> i32
+
+extern fn sqlite3_finalize(stmt: c.Ptr<Statement>) -> i32
+
+extern fn sqlite3_open(path: c.Str, db: c.Ptr<c.Ptr<Database>>) -> i32
+
+fn close(db: c.Ptr<Database>, stmt: c.Ptr<Statement>) -> i32 {
+  unsafe because "each is an address that sqlite3 gave" {
+    let _ = sqlite3_close(stmt) //~ ERROR E0311
+    let _ = sqlite3_finalize(stmt)
+    sqlite3_close(db)
+  }
+}
+
+fn main() {}

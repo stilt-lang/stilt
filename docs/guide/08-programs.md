@@ -667,6 +667,48 @@ fn main() / io {
 [9, 9, 9, 4]
 ```
 
+**C records.** A `c.Ptr` can point at a record whose fields are numbers, `bool`, `c.Ptr`, `c.Str`, arrays or other such records. C reads and writes it as the struct with the same members in the same order ([Calls into C](../../reference/20-builds.md#c.records)). `c.zero()` makes a value whose bytes are all 0, for C to fill:
+
+```stilt
+use std.c
+
+/// C's `struct tm`, from `<time.h>`.
+type Tm = {
+  second: i32,
+  minute: i32,
+  hour: i32,
+  day: i32,
+  month: i32,
+  year: i32,
+  weekday: i32,
+  yearday: i32,
+  dst: i32,
+  offset: i64,
+  zone: c.Str,
+}
+
+extern fn gmtime_r(time: c.Ptr<i64>, tm: c.Ptr<Tm>) -> c.Ptr<Tm>
+
+fn date(seconds: i64) -> str {
+  var tm: List<Tm> = [c.zero()]
+  let found = tm.with_mut_ptr(
+    |out| [seconds].with_ptr(|time| {
+      unsafe because "out has room for one struct tm" { gmtime_r(time, out) }
+    }),
+  )
+  assert !found.is_null()
+  "{tm[0].year + 1900}-{tm[0].month + 1}-{tm[0].day}"
+}
+
+fn main() / io { print(date(1_700_000_000)) }
+```
+
+```output
+2023-11-14
+```
+
+Write the fields in the order of the C header, with its types: no check compares them. A list of C records is lent as a copy, so `with_ptr` of one allocates. A record with no fields, as `type Database = {}`, stands for a struct that C doesn't show, and `c.Ptr<Database>` is its address.
+
 **What C code may do.** A call of a C function counts as one that can panic, allocates and might not end, and that has every capability when it performs `io`, since nothing reads C code. A wrapper has those facts, and so has each of its callers, so `without alloc` rejects a call of `c_length`. A declaration that ends with a `without` clause says what its C code doesn't do, and its calls then add none of it. That statement is trusted, not checked, and `stilt show` says so at each call ([Foreign functions](../../reference/20-builds.md#c.effects)):
 
 ```stilt

@@ -3,6 +3,7 @@
 //! effects.panicking-operations; facts.writes-in-place, facts.copy-at-call and facts.div), and
 //! those that can overflow (effects.overflow-effect).
 
+mod lending;
 mod overflow;
 mod promised;
 
@@ -297,7 +298,10 @@ impl<'a> Finder<'a> {
                 self.stored_call(e, f);
                 self.inout_args(args);
             }
-            ExprKind::Callee(c, targs) => self.push(Site::new(e.at, callee_names(decls, c, targs))),
+            ExprKind::Callee(c, targs) => {
+                self.push(Site::new(e.at, callee_names(decls, c, targs)));
+                self.lends(e, c, targs);
+            }
             ExprKind::Binary(BinaryOp::Eq | BinaryOp::Ne, a, b) => {
                 let names = method_names(decls, &[], &prelude("Eq"), "eq", &a.ty);
                 self.add(e.at, names, Some(&[&**a, &**b]));
@@ -345,6 +349,7 @@ impl<'a> Finder<'a> {
         self.inout_args(args);
         self.passed(args);
         self.copies(c, args);
+        self.lends(e, c, targs);
     }
 
     /// facts.allocation: the expressions that allocate, apart from calls and interpolations.

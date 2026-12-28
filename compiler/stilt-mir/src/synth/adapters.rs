@@ -264,7 +264,11 @@ pub(crate) fn value(cx: &Cx<'_>, f: &FnRef, target: &FnRef) -> Option<Function> 
     let mut hidden = l.generic_hidden(0);
     // The descriptors it takes after them.
     hidden.extend(l.descriptors_from(&described, (env, len), &mut next));
-    let target = FnRef::instance(target.clone(), f.held().to_vec());
+    let target = if l.native(target) {
+        target.clone()
+    } else {
+        FnRef::instance(target.clone(), f.held().to_vec())
+    };
     let forms = l.forms_of(&Target::Direct(target.clone(), Vec::new()));
     let values = adapted_params(&mut l, &sig, view.as_ref(), &forms, |_| Form::Layout);
     let ret = Ty::from_hir(&sig.ret, view.as_ref());

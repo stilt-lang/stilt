@@ -167,7 +167,8 @@ let pipeline ?(std = Lazy.force std) ?(host = Procs.none) packages reads =
   in
   let trees = List.map (fun r -> (r.source, r.tree)) reads in
   let exports =
-    Check_exports.check packages trees @ Check_foreign_decls.check trees program
+    Check_exports.check packages trees
+    @ Check_foreign_decls.check env trees program
   in
   let with_bodies bodies =
     let of_body (b : Raising_rows.body) = b.errors @ b.later in

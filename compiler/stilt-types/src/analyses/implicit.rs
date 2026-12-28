@@ -142,6 +142,8 @@ pub struct Site {
     because: Option<(TextRange, String)>,
     /// How to keep the operation from panicking, when a rewrite does.
     remedy: Option<Remedy>,
+    /// What to do about its allocation, when that isn't what `without alloc` asks of any other.
+    help: Option<&'static str>,
     /// The check that a rule of acceptance proves the operation can't fail, with the rule, which
     /// then adds no `panic`, itself or through what it names (facts.what-proofs-change and
     /// facts.range-loops and facts.keys).
@@ -195,6 +197,7 @@ impl Site {
             pending: None,
             because: None,
             remedy: None,
+            help: None,
             proved: None,
             need: None,
             stored: None,

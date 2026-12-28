@@ -166,6 +166,9 @@ impl Lower<'_> {
         if let Some(v) = self.array_call(callee, args, row, e) {
             return v;
         }
+        if let Some(v) = self.zero_call(callee, &e.ty) {
+            return v;
+        }
         let target = self.resolve(callee, targs);
         if let Target::Crossing(c) = &target {
             return self.call_crossing(c, args, row, e);
@@ -222,6 +225,9 @@ impl Lower<'_> {
         }
         let sig = signature(&self.decls(), &f);
         let native = self.native(&f);
+        if let Some(hidden) = self.c_hidden(&f, targs) {
+            return Target::Direct(f, hidden);
+        }
         // A projection's access would cross with it, which the bridge doesn't convert: its
         // instances follow its type arguments.
         if let Some(sig) = &sig

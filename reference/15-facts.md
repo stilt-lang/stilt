@@ -143,27 +143,29 @@ These operations add the implicit effect `alloc`:
 - a `with`, which installs its handler, and a performance of an operation of an effect, whose rest a handler may keep ([handlers.implicit-effects-and-capabilities](12-effects.md#handlers.implicit-effects-and-capabilities));
 - a `for` over an `Iter`, which keeps the loop's state as it pulls ([views.for-over-view](13-modes.md#views.for-over-view)).
 
-A type is **recursive** when its declaration names it again, directly or through the declarations of the types it names ([declarations.recursive-types](10-declarations.md#declarations.recursive-types)). The types it names include its type arguments, and the parameter, result and error types of its function types. Naming a constant adds nothing, and neither does making, copying, reading or writing an array ([generics.array-effects](07-types.md#generics.array-effects)).
+One allocation isn't counted. On a target whose addresses aren't 8 bytes wide, `with_ptr` lends a list of `c.Ptr` or `c.Str` as a copy ([c.lending-buffer](20-builds.md#c.lending-buffer)). That copy adds no `alloc`, on such a target or on any other, so a function has the same facts on every target.
 
-Tests: [declarations/function_limits.lt](../conformance/declarations/function_limits.lt), [implicit/allocating_natives.lt](../conformance/implicit/allocating_natives.lt), [implicit/without_alloc](../conformance/implicit/without_alloc/), [names/repeated_without_is_ignored.lt](../conformance/names/repeated_without_is_ignored.lt).
+A type is **recursive** when its declaration names it again, directly or through the declarations of the types it names ([declarations.recursive-types](10-declarations.md#declarations.recursive-types)). The types it names include its type arguments, and the parameter, result and error types of its function types. They don't include the `T` of a `c.Ptr<T>`, which is an address and holds no `T` ([c.records](20-builds.md#c.records)). Naming a constant adds nothing, and neither does making, copying, reading or writing an array ([generics.array-effects](07-types.md#generics.array-effects)).
+
+Tests: [declarations/function_limits.lt](../conformance/declarations/function_limits.lt), [foreign/lent_addresses.lt](../conformance/foreign/lent_addresses.lt), [foreign/record_nodes.lt](../conformance/foreign/record_nodes.lt), [implicit/allocating_natives.lt](../conformance/implicit/allocating_natives.lt), [implicit/without_alloc](../conformance/implicit/without_alloc/), [names/repeated_without_is_ignored.lt](../conformance/names/repeated_without_is_ignored.lt).
 
 <a id="facts.native-allocation"></a>
 A native function ([declarations.native-items](10-declarations.md#declarations.native-items)) allocates, but for those this list names, which don't:
 
 - the native methods of the integer and float types;
 - of `str`: `len`, `is_empty`, `contains`, `starts_with`, `ends_with`, `find`, `rfind`, `count`, `char_count`, the `is_ascii` tests, and the parsers `to_i8` to `to_f64`;
-- of `List<T>`: `len`, `is_empty`, `get` and `with_ptr`; of `Map<K, V>`: `len`, `is_empty`, `contains` and `get`;
+- of `List<T>`: `len`, `is_empty`, `get`, and `with_ptr` of a list whose elements aren't C records ([c.lending-methods](20-builds.md#c.lending-methods)); of `Map<K, V>`: `len`, `is_empty`, `contains` and `get`;
 - the natives of `std.array`, which hold an array inline ([generics.array-effects](07-types.md#generics.array-effects));
 - of `std.view`: `View.of`, `View.all`, `len`, `is_empty` and `view` of `View<T>`, `view.get` and `view.part`, since a view is held inline ([views.what-view-is](13-modes.md#views.what-view-is));
 - the functions of `std.math`;
 - the natives of `std.meta`, whose accessors read a shape and whose `make`s allocate where the type they make does ([meta.accessor-effects](16-meta.md#meta.accessor-effects));
-- of `std.c`: `null`, the `is_null`, `offset`, `address`, `read` and `write` of `Ptr<T>`, and `Str.is_null`;
+- of `std.c`: `null`, `zero`, the `is_null`, `offset`, `address`, `read` and `write` of `Ptr<T>`, and `Str.is_null`;
 - `unix_ms`, `monotonic_ns` and `sleep_ms` of `std.clock`, and `entropy` of `std.random`;
 - a native whose result type is `Never`, as `panic`, `unreachable` and `exit` are, which ends the program.
 
 Every other native allocates, so a native the library adds allocates until this list names it. A method of an impl that no source declares, as a primitive type's impl or a structural one ([traits.structural-impls](11-traits.md#traits.structural-impls)), allocates when its declared result type names `str`, `List` or `Map`. So `str.split`, `List.push`, `Shared.new`, `Lazy.new`, every function of an iterator, `print` and the built-in `show` allocate, while `str.len`, `List.get` and `eq` don't.
 
-Tests: [effects/natives_under_limits.lt](../conformance/effects/natives_under_limits.lt), [implicit/allocating_natives.lt](../conformance/implicit/allocating_natives.lt), [implicit/allocation_free_natives.lt](../conformance/implicit/allocation_free_natives.lt), [implicit/without_alloc](../conformance/implicit/without_alloc/).
+Tests: [effects/natives_under_limits.lt](../conformance/effects/natives_under_limits.lt), [foreign/lent_addresses.lt](../conformance/foreign/lent_addresses.lt), [foreign/record_facts.lt](../conformance/foreign/record_facts.lt), [implicit/allocating_natives.lt](../conformance/implicit/allocating_natives.lt), [implicit/allocation_free_natives.lt](../conformance/implicit/allocation_free_natives.lt), [implicit/without_alloc](../conformance/implicit/without_alloc/).
 
 <a id="facts.without-alloc"></a>
 Code limited by `without alloc` holds no operation that adds `alloc`, its own or one that it inherits, checked as every limit is ([facts.without](#facts.without)). Under the limit, a function holds the storage of its list parameters ([facts.own-storage](#facts.own-storage)). Its writes through an index can then be in place, and its callers make the copy that a shared argument needs ([facts.copy-at-call](#facts.copy-at-call)). A list operation counts as allocating even when the list isn't shared and has room.

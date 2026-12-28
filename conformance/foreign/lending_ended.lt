@@ -1,0 +1,71 @@
+//~ tier: systems
+//~ rule: c.lending-buffer, values.inout-arguments, handlers.call-that-handler-ends, c.both-implementations
+//~ stdout:
+//~ | stop [1, 9]
+//~ | stop 7 4
+//~ | 0 [5, 2]
+//~ | 0 1 8
+
+// A list that `with_mut_ptr` lends holds what C wrote before a raise passes through the closure, and
+// before a handler ends the call, as every `inout` argument does: a list of numbers, and one of C
+// records, which is lent as a copy.
+
+use std.c
+
+type Point = { x: i32, y: i64 }
+
+effect Ask {
+  fn ask() -> i64
+}
+
+fn numbers(inout xs: List<u8>) / raise<str> {
+  try xs.with_mut_ptr(|p| {
+    unsafe because "p holds two bytes" { p.offset(1).write(9) }
+    raise "stop"
+  })
+}
+
+fn points(inout ps: List<Point>) / raise<str> {
+  try ps.with_mut_ptr(|p| {
+    unsafe because "p holds one point" { p.write(Point { x: 7, y: 4 }) }
+    raise "stop"
+  })
+}
+
+fn asked(inout xs: List<u8>) / Ask {
+  xs.with_mut_ptr(|p| {
+    unsafe because "p holds two bytes" { p.write(5) }
+    let n = Ask.ask()
+    unsafe because "p holds two bytes" { p.write(n.wrap_to_u8()) }
+  })
+}
+
+fn asked_points(inout ps: List<Point>) / Ask {
+  ps.with_mut_ptr(|p| {
+    unsafe because "p holds one point" { p.write(Point { x: 1, y: 8 }) }
+    let n = Ask.ask()
+    unsafe because "p holds one point" { p.write(Point { x: 0, y: n }) }
+  })
+}
+
+fn main() / io {
+  var xs: List<u8> = [1, 2]
+  let first = try { numbers(inout xs); "none" } catch why => why
+  print("{first} {xs}")
+  var ps = [Point { x: 0, y: 0 }]
+  let second = try { points(inout ps); "none" } catch why => why
+  print("{second} {ps[0].x} {ps[0].y}")
+  let ended = handler Ask -> i64 { fn ask() -> i64 { 0 } }
+  var ys: List<u8> = [1, 2]
+  let third = with ended {
+    asked(inout ys)
+    1
+  }
+  print("{third} {ys}")
+  var qs = [Point { x: 0, y: 0 }]
+  let fourth = with ended {
+    asked_points(inout qs)
+    1
+  }
+  print("{fourth} {qs[0].x} {qs[0].y}")
+}

@@ -16,6 +16,9 @@ let primitive = function
   | Deferred _ | Handler _ | Shared _ | Meta _ ->
       false
 
+(* An address of [std.c] compares and prints as its number (c.module-std-c). *)
+let address = { Ints.bits = 64; signed = false }
+
 let ordering c =
   let name = if c < 0 then "Less" else if c > 0 then "Greater" else "Equal" in
   Variant (T.prelude_item name, [])
@@ -108,6 +111,7 @@ and structural_compare t fr loc ty a b =
   in
   match (numeric ty, a, b) with
   | Integer k, Int x, Int y -> Ints.compare k x y
+  | _, Int x, Int y -> Ints.compare address x y
   | _, Float x, Float y -> Floats.total_compare x y
   | _, Bool x, Bool y -> Bool.compare x y
   | _, Str x, Str y -> String.compare x y
@@ -140,6 +144,7 @@ and structural_show t fr loc name ty v =
   in
   match (numeric ty, v) with
   | Integer k, Int x -> Ints.to_string k x
+  | _, Int x -> Ints.to_string address x
   | Floating f32, Float x -> Floats.to_string ~f32 x
   | _, Bool b -> Bool.to_string b
   | _, Str s -> if name = "show_nested" then Strings.quote s else s

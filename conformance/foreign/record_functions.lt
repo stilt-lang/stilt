@@ -1,0 +1,40 @@
+//~ tier: systems
+//~ rule: c.element-types, c.module-std-c, c.lending-buffer, traits.qualified-calls, c.both-implementations
+//~ stdout:
+//~ | Point { x: 1, y: 2 } Point { x: 1, y: 2 }
+//~ | [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
+//~ | Point { x: 0, y: 0 }
+//~ | 32
+//~ | [Point { x: 5, y: 6 }, Point { x: 3, y: 4 }]
+
+// The functions of `std.c` and those that lend a list are values as any other, which generic code
+// calls: each reads and writes the record of its instantiation as C holds it. A `Point` is 16 bytes.
+
+use std.c
+
+type Point = { x: i32, y: i64 }
+
+fn twice<T>(p: c.Ptr<T>, read: fn(c.Ptr<T>) -> T) -> (T, T) { (read(p), read(p)) }
+
+fn made<T>(make: fn() -> T) -> T { make() }
+
+fn lent<T, R>(xs: List<T>, escaping f: fn(c.Ptr<T>) -> R, lend: fn(List<T>, fn(c.Ptr<T>) -> R) -> R) -> R {
+  lend(xs, f)
+}
+
+fn main() / io {
+  let points = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
+  let (a, b) = points.with_ptr(|p| twice(p, unsafe because "p holds a Point" { c.Ptr.read }))
+  print("{a} {b}")
+  let read_list: fn(c.Ptr<Point>, i64) -> List<Point> = unsafe because "each call gives a list's length" {
+    c.Ptr.read_list
+  }
+  print("{points.with_ptr(|p| read_list(p, 2))}")
+  let zero: Point = made(c.zero)
+  print("{zero}")
+  print("{lent(points, |p| p.offset(2).address() - p.address(), List.with_ptr)}")
+  var changed = points
+  let write: fn(c.Ptr<Point>, Point) = unsafe because "each call gives a list's address" { c.Ptr.write }
+  changed.with_mut_ptr(|p| write(p, Point { x: 5, y: 6 }))
+  print("{changed}")
+}

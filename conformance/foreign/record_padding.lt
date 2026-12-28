@@ -1,0 +1,36 @@
+//~ tier: systems
+//~ rule: c.records, c.element-types, c.both-implementations
+//~ stdout:
+//~ | [1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 255, 255, 255, 255]
+//~ | 4 5 6
+//~ | [255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+// The bytes that no field holds are written as 0, between fields and after the last, and never
+// read. A `Gap` is 12 bytes: `a` at 0, `b` at 4 and `c` at 8, then 3 bytes that make its size a multiple
+// of 4. `memchr` gives back the address of the first byte that is 255 as that of a `Gap`.
+
+use std.c
+
+type Gap = { a: u8, b: u32, c: u8 }
+
+type Outer = { a: u8, gap: Gap }
+
+extern fn memchr(s: c.Ptr<u8>, byte: i32, n: u64) -> c.Ptr<Gap>
+
+extern fn memcpy(dest: c.Ptr<u8>, src: c.Ptr<Outer>, n: u64) -> c.Ptr<u8>
+
+fn main() / io {
+  var bytes: List<u8> = List.repeat(255, 16)
+  bytes.with_mut_ptr(|s| unsafe because "s holds 16 bytes, and a Gap takes 12" {
+    memchr(s, 255, 16).write(Gap { a: 1, b: 2, c: 3 })
+  })
+  print("{bytes}")
+  let given: List<u8> = [255, 255, 255, 255, 5, 0, 0, 0, 6, 255, 255, 255]
+  let read = given.with_ptr(|s| unsafe because "s holds the 12 bytes of a Gap" { memchr(s, 255, 12).read() })
+  print("{read.a - 251} {read.b} {read.c}")
+  var outer: List<u8> = List.repeat(9, 16)
+  outer.with_mut_ptr(|dest| [Outer { a: 255, gap: Gap { a: 0, b: 0, c: 0 } }].with_ptr(|src| {
+    unsafe because "both hold 16 bytes" { let _ = memcpy(dest, src, 16) }
+  }))
+  print("{outer}")
+}

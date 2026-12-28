@@ -1,0 +1,8 @@
+use std.c
+
+/// sqlite's `sqlite3`, whose members its header doesn't show.
+type Database = {}
+
+fn opened(db: c.Ptr<Database>) -> Database {
+  unsafe because "db is open" { db.read() }
+}

@@ -1,0 +1,70 @@
+//~ tier: systems
+//~ rule: c.module-std-c, traits.structural-impls, traits.operators, c.both-implementations
+//~ stdout:
+//~ | true false true
+//~ | true false true true
+//~ | true true
+//~ | true true true
+//~ | Some("two") None 2 true
+//~ | true false true
+//~ | true true
+//~ | true true
+//~ | true true true
+
+// A `c.Ptr` compares, orders, hashes and prints as the number of its address, for every `T`: one
+// without `Hash`, one whose own `Eq` panics, and a handle type. So does what holds
+// one. Addresses are unsigned, so the one before 0 is the last.
+
+use std.c
+
+type Database = {}
+
+/// Its `Eq` isn't its address's.
+type Row = { n: i64 }
+
+impl Eq for Row {
+  fn eq(self, other: Row) -> bool { panic("an address isn't what it points at") }
+}
+
+type Link = { to: c.Ptr<Row>, n: i64 }
+
+fn at(n: i64) -> c.Ptr<u8> {
+  let start: c.Ptr<u8> = c.null()
+  start.offset(n)
+}
+
+fn row(n: i64) -> c.Ptr<Row> {
+  let start: c.Ptr<Row> = c.null()
+  start.offset(n)
+}
+
+fn float(n: i64) -> c.Ptr<f64> {
+  let start: c.Ptr<f64> = c.null()
+  start.offset(n)
+}
+
+fn same<T: Eq>(a: T, b: T) -> bool { a == b }
+
+/// Comparing two addresses compares no `Row`, so it can't panic.
+fn unmoved(p: c.Ptr<Row>, q: c.Ptr<Row>) -> bool without panic { p == q }
+
+fn main() / io {
+  let one = at(1)
+  let two = at(2)
+  let last = at(-1)
+  print("{one == one} {one == two} {one != two}")
+  print("{one < two} {two < one} {two < last} {one <= one}")
+  print("{[last, two, one].sorted() == [one, two, last]} {[one, two].contains(two)}")
+  print("{"{two}" == "{two.address()}"} {"{Some(two)}" == "Some({two.address()})"} {"{two:>4}|" == "   2|"}")
+  var names = Map.from_entries([(one, "one"), (two, "two"), (one, "one again")])
+  names[last] = "last"
+  let _ = names.remove(last)
+  print("{names.get(two)} {names.get(last)} {names.len()} {names[one] == "one again"}")
+  let link = Link { to: row(1), n: 5 }
+  print("{link == Link { to: row(1), n: 5 }} {link == Link { to: row(2), n: 5 }} {unmoved(link.to, row(1))}")
+  print("{(one, 1) < (two, 0)} {Some(one) == Some(at(1))}")
+  let floats: Map<c.Ptr<f64>, i64> = Map.from_entries([(float(1), 1), (float(2), 2)])
+  print("{floats.get(float(2)) == Some(2)} {same(one, at(1))}")
+  let open: c.Ptr<Database> = c.null()
+  print("{open == c.null()} {"{open}" == "0"} {[open].contains(open)}")
+}

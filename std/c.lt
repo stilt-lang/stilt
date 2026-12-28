@@ -1,22 +1,32 @@
 module std.c
 
 // What C reads and writes (c.module-std-c): addresses and the strings C ends with a
-// NUL, which foreign functions take and give, and the operations on them.
+// NUL, which foreign functions take and give, and the operations on them. A type
+// that C holds is a number, `bool`, an address, or a record of these, which C holds
+// as a struct (c.records).
 // Reading and writing through an address, and reading a string C gave, are
 // unsafe (c.unsafe-operations), so their examples stand in `unsafe` blocks; the lists and
 // strings that the prelude lends C give the addresses they read (c.lending-buffer).
 // Every item here is native (views.std-view).
 
 /// An address that C reads or writes, of values of type `T`, as C holds
-/// them: `T *`.
+/// them: `T *`. A record with no fields names a struct that C doesn't show.
+/// Two are equal when their addresses are, and `"{p}"` prints `p.address()`.
 pub type Ptr<T> = ?
 
-/// A string that C ends with a NUL: `const char *`.
+/// A string that C ends with a NUL: `const char *`. `==` compares addresses, not
+/// texts: compare what `to_str` gives for those.
 pub type Str = ?
 
 /// The address 0, which points at nothing: C's `NULL`.
 /// ex: { let p: Ptr<u8> = null(); p.is_null() }
 pub fn null<T>() -> Ptr<T> = ?
+
+/// The value that C holds as bytes that are all 0, as for a struct that C
+/// fills: 0 for a number, `false`, the address 0, and a record of these.
+/// ex: { let s: Str = zero(); s.is_null() }
+/// ex: { let n: i32 = zero(); n == 0 }
+pub fn zero<T>() -> T = ?
 
 impl<T> Ptr<T> {
   /// Whether the address is 0.

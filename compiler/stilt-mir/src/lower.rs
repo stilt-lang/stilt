@@ -9,6 +9,7 @@
 
 pub(crate) mod arrays;
 pub(crate) mod bridge;
+mod c_types;
 pub(crate) mod calls;
 mod closures;
 pub(crate) mod cons;

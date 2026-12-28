@@ -17,23 +17,25 @@ val call :
 
     @raise Eval_state.Fatal for a name that nothing defines. *)
 
-val size : Types.ty -> int
-(** The bytes that C holds a value of a type in: its width for a number, one for
-    [bool], and an address's for a [c.Ptr] (c.element-types). *)
-
 val read : Types.ty -> int64 -> Value.value
-(** [read t address] is the value of type [t] at [address]. *)
+(** [read t address] is the value at [address] of a type [t] that C holds as one
+    number, [bool] or address, in its width. A byte other than 0 is [true]
+    (c.element-types). *)
 
 val write : Types.ty -> int64 -> Value.value -> unit
-(** [write t address v] writes [v], of type [t], at [address]. *)
+(** [write t address v] writes [v], of such a type [t], at [address]. *)
 
-val lend : Types.ty -> Value.value list -> int64
-(** [lend t xs] copies the elements of a list of [t] into a new C buffer, one
-    after another as C holds them, and gives its address, which isn't 0 even for
-    no element (c.lending-buffer). {!free} frees it. *)
+val zero : Types.ty -> Value.value
+(** The value of such a type that C holds as bytes that are all 0. *)
 
-val read_list : Types.ty -> int64 -> int -> Value.value list
-(** [read_list t address n] reads [n] values of [t] from [address] on. *)
+val alloc : int -> int64
+(** A new C buffer of a number of bytes, each 0, whose address isn't 0 even for
+    no byte. {!free} frees it.
+
+    @raise Out_of_memory when there is no room for it. *)
+
+val clear : int64 -> int -> unit
+(** [clear address n] writes 0 in the [n] bytes from [address] on. *)
 
 val c_string : string -> int64
 (** A new C buffer holding the bytes of a string and a NUL. {!free} frees it. *)

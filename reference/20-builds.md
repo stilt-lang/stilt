@@ -235,13 +235,31 @@ Tests: [foreign/body_without_pub.lt](../conformance/foreign/body_without_pub.lt)
 <a id="c.types-c-takes"></a>
 A foreign function's parameters and result have the types of [c.exported-signatures](#c.exported-signatures), or one of three more:
 
-- `c.Ptr<T>`, from the module `std.c` ([c.module-std-c](#c.module-std-c)), an address that C reads or writes, for `T` one of those types, `()` for `void`, or another `c.Ptr`;
+- `c.Ptr<T>`, from the module `std.c` ([c.module-std-c](#c.module-std-c)), an address that C reads or writes, for `T` one of those types, `()` for `void`, `c.Str`, another `c.Ptr`, a C record or a handle type ([c.records](#c.records));
 - `c.Str`, from `std.c`, a NUL-terminated string, C's `const char *`;
 - `()`, as a result only.
 
-Any other type is E0353, *type C can't take*, at the type.
+Any other type is E0353, *type C can't take*, at the type. A record by itself is one, since C takes a record's address and not the record. When a record in a `c.Ptr` isn't a C record because of a field, the message names the first such field and its type.
 
-Tests: [foreign/broken_pointee.lt](../conformance/foreign/broken_pointee.lt), [foreign/signatures.lt](../conformance/foreign/signatures.lt), [foreign/types.lt](../conformance/foreign/types.lt).
+Tests: [foreign/broken_pointee.lt](../conformance/foreign/broken_pointee.lt), [foreign/handle_types.lt](../conformance/foreign/handle_types.lt), [foreign/record_fields.lt](../conformance/foreign/record_fields.lt), [foreign/record_inside_itself.lt](../conformance/foreign/record_inside_itself.lt), [foreign/record_out.lt](../conformance/foreign/record_out.lt), [foreign/signatures.lt](../conformance/foreign/signatures.lt), [foreign/types.lt](../conformance/foreign/types.lt), [foreign/zlib_stream/main.lt](../conformance/foreign/zlib_stream/main.lt).
+
+<a id="c.records"></a>
+A **C record** is a declared record type ([declarations.records](10-declarations.md#declarations.records)) with one or more fields and no generics, whose fields all have types that C holds. C holds these:
+
+- the types of [c.exported-signatures](#c.exported-signatures) other than `()`;
+- `c.Ptr<T>`, for a `T` that [c.types-c-takes](#c.types-c-takes) allows, and `c.Str`;
+- `Array<T, n>` ([generics.arrays](07-types.md#generics.arrays)) of a type that C holds, with `n` at least 1;
+- another C record.
+
+C holds a C record as a struct whose members are its fields in their order, and an `Array<T, n>` as an array of `n` members. The alignment of a number, a `bool` or an address is its size. The alignment of an array is its element's, and a record's is the greatest of its fields'. Each field stands at the first multiple of its alignment after the field before it. The size of a record is the first multiple of its alignment that holds its fields. The bytes that no field holds are written as 0, and never read. A type whose size is 2^63 bytes or more isn't one that C holds, with addresses counted as 8 bytes wide. Nor is a record that holds itself through an array, as `type Two = { x: i32, more: Array<Two, 2> }` does, since no size is enough for it. This says what C reads and writes at an address, and nothing about how a program holds the record elsewhere.
+
+A `c.Ptr` is an address, so a C record may hold one to its own type, as `type Node = { value: i32, next: c.Ptr<Node> }` does.
+
+A record with no fields and no generics is a **handle type**. It stands in a `c.Ptr` for a struct whose members C doesn't show, as `type Database = {}` for `sqlite3`.
+
+Tests: [foreign/handle_types.lt](../conformance/foreign/handle_types.lt), [foreign/record_fields.lt](../conformance/foreign/record_fields.lt), [foreign/record_generic.lt](../conformance/foreign/record_generic.lt), [foreign/record_inside_itself.lt](../conformance/foreign/record_inside_itself.lt), [foreign/record_layout.lt](../conformance/foreign/record_layout.lt), [foreign/record_nodes.lt](../conformance/foreign/record_nodes.lt), [foreign/record_out.lt](../conformance/foreign/record_out.lt), [foreign/record_padding.lt](../conformance/foreign/record_padding.lt), [foreign/record_sizes.lt](../conformance/foreign/record_sizes.lt), [foreign/record_values.lt](../conformance/foreign/record_values.lt), [foreign/zlib_stream/main.lt](../conformance/foreign/zlib_stream/main.lt).
+
+Checked by: also the toolchain's tests of C records (`compiler/stilt-cli/tests/c_records.rs`), which compare the layout with the offsets that clang gives the same structs on each target.
 
 <a id="c.effects"></a>
 A foreign function's code is outside what inference reads, so a call of it adds what any C code may do: the implicit effects `panic`, `alloc` and `div`, and, when its row holds `io`, every capability: `fs`, `net`, `clock`, `env`, `console`, `rand`, `spawn` and `exec` ([facts.inferred-facts](15-facts.md#facts.inferred-facts)). It adds no `overflow`, `copy` or `locks`, which count operations that Stilt's own code performs on its values. So a function that wraps a call of C in an `unsafe` block has these facts, and so has each of its callers: `without alloc` or `without net` rejects a call of such a wrapper as it rejects one of a native that allocates.
@@ -272,32 +290,37 @@ Tests: [foreign/lending.lt](../conformance/foreign/lending.lt), [foreign/reasons
 The module `std.c` declares the native types `Ptr<T>` and `Str` ([declarations.native-items](10-declarations.md#declarations.native-items)), each held as one word, an address. It declares the operations on them, none of which is in the prelude. Its safe operations, which may be written anywhere, are these:
 
 - `c.null()`, a `c.Ptr<T>` whose address is 0, its `T` inferred;
+- `c.zero()`, the `T` that C holds as bytes that are all 0, its `T` inferred: 0 for a number, `false`, the address 0, and a C record whose fields are these. `T` is a type that `read` takes ([c.element-types](#c.element-types)), or the call is E0353, at the call;
 - `p.is_null()` and `s.is_null()`, whether a `c.Ptr` or a `c.Str` is 0;
 - `p.offset(n)`, which moves an address by `n` elements of `T`, wrapping as a `u64` does;
 - `p.address()`, its value as a `u64`.
 
-Tests: [foreign/lending.lt](../conformance/foreign/lending.lt), [foreign/memory.lt](../conformance/foreign/memory.lt).
+Both types implement `Eq`, `Ord`, `Hash` and `Show` by their address ([traits.structural-impls](11-traits.md#traits.structural-impls)), and a `c.Ptr<T>` does for every `T`. Two are equal when their addresses are the same number, the lower address comes first, and each prints as the number of its address, which for a `c.Ptr` is what `p.address()` gives. So `==` on two `c.Str`s compares where the strings are, not their texts: two copies of one text aren't equal. To compare the texts, compare what `to_str` gives, as in `a.to_str() == b.to_str()`. The address of a list, a string or anything that C gives can differ from one run to the next, so what a program prints or orders by it can differ too.
+
+Tests: [foreign/address_traits.lt](../conformance/foreign/address_traits.lt), [foreign/addresses_absent.lt](../conformance/foreign/addresses_absent.lt), [foreign/c_string_traits.lt](../conformance/foreign/c_string_traits.lt), [foreign/lending.lt](../conformance/foreign/lending.lt), [foreign/memory.lt](../conformance/foreign/memory.lt), [foreign/record_fields.lt](../conformance/foreign/record_fields.lt), [foreign/record_functions.lt](../conformance/foreign/record_functions.lt), [foreign/record_generic.lt](../conformance/foreign/record_generic.lt), [foreign/record_inside_itself.lt](../conformance/foreign/record_inside_itself.lt), [foreign/record_layout.lt](../conformance/foreign/record_layout.lt), [foreign/record_out.lt](../conformance/foreign/record_out.lt).
 
 <a id="c.element-types"></a>
-`read`, `write`, `read_list` and `offset` take a `c.Ptr<T>` whose `T` is a type of [c.exported-signatures](#c.exported-signatures) other than `()`, or a `c.Ptr`. They read and write each `T` as C holds it. An integer or a float is held in its width, `bool` in one byte, 0 or 1, and a `c.Ptr` in the width of the target's addresses. With any other `T`, a type parameter among them, the call is E0353, at the call. `p.read_list(n)` reads `n` elements one after another from the address of `p`, and gives `[]` when `n <= 0`. `s.to_str()` replaces each maximal subpart of an invalid UTF-8 sequence with one U+FFFD, as `read_line` does ([std.read-line](17-std.md#std.read-line)).
+`read`, `write`, `read_list` and `offset` take a `c.Ptr<T>` whose `T` is a type of [c.exported-signatures](#c.exported-signatures) other than `()`, a `c.Ptr`, a `c.Str` or a C record ([c.records](#c.records)). They read and write each `T` as C holds it. An integer or a float is held in its width, and a `c.Ptr` or a `c.Str` in the width of the target's addresses. A `bool` is held in one byte, 0 or 1, and any other byte is read as `true`. With any other `T`, a type parameter or a handle type among them, the call is E0353, at the call. `p.read_list(n)` reads `n` elements one after another from the address of `p`, and gives `[]` when `n <= 0`. `s.to_str()` replaces each maximal subpart of an invalid UTF-8 sequence with one U+FFFD, as `read_line` does ([std.read-line](17-std.md#std.read-line)).
 
-Tests: [foreign/elements.lt](../conformance/foreign/elements.lt), [foreign/lending.lt](../conformance/foreign/lending.lt), [foreign/memory.lt](../conformance/foreign/memory.lt).
+Tests: [foreign/bool_bytes.lt](../conformance/foreign/bool_bytes.lt), [foreign/elements.lt](../conformance/foreign/elements.lt), [foreign/lending.lt](../conformance/foreign/lending.lt), [foreign/memory.lt](../conformance/foreign/memory.lt), [foreign/record_fields.lt](../conformance/foreign/record_fields.lt), [foreign/record_functions.lt](../conformance/foreign/record_functions.lt), [foreign/record_inside_itself.lt](../conformance/foreign/record_inside_itself.lt), [foreign/record_layout.lt](../conformance/foreign/record_layout.lt), [foreign/record_lists.lt](../conformance/foreign/record_lists.lt), [foreign/record_padding.lt](../conformance/foreign/record_padding.lt).
 
 <a id="c.lending-buffer"></a>
 For a list whose elements are of a type that `read` takes ([c.element-types](#c.element-types)), and for a `str`, these methods lend C a buffer:
 
 - `xs.with_ptr(f)` calls `f` with the address of the list's first element, a `c.Ptr<T>`, and returns what `f` returns. The list stays alive and unmoved until `f` returns. An empty list lends an address that isn't 0 and that C may not read.
-- `xs.with_mut_ptr(f)`, with `xs` taken `inout`, lends an address that C may write through, and the list holds what C wrote when `f` returns. The list is made unique first, as any write makes it ([facts.own-storage](15-facts.md#facts.own-storage)).
+- `xs.with_mut_ptr(f)`, with `xs` taken `inout`, lends an address that C may write through, and the list holds what C wrote when `f` returns, each element as `read` reads it. So it does when `f` raises and when a handler ends the call, as every `inout` argument does ([values.inout-arguments](05-values.md#values.inout-arguments)). The list is made unique first, as any write makes it ([facts.own-storage](15-facts.md#facts.own-storage)).
 - `s.with_c_str(f)` on a `str` calls `f` with a NUL-terminated copy, a `c.Str` that lives until `f` returns. A `str` that holds a NUL panics at the call with the kind `nul-in-string` ([effects.panic-kinds](12-effects.md#effects.panic-kinds)), which counts against `without panic`. The detail is `the string holds a NUL at byte N`, where `N` is the first NUL's offset.
+
+A list of C records is lent as a copy: the address is that of its elements as C holds them, one after another, and it stays the same until `f` returns. When the call ends, `with_mut_ptr` reads the copy back into the list. Each call makes a copy of its own, one inside another call or in another task among them. A list of `c.Ptr` or `c.Str` is lent as a copy too, on a target whose addresses aren't 8 bytes wide.
 
 With a list of any other type, `with_ptr` and `with_mut_ptr` are E0353, at the call. An address kept after `f` returns dangles, and only unsafe code can read through it.
 
-Tests: [foreign/elements.lt](../conformance/foreign/elements.lt), [foreign/lending.lt](../conformance/foreign/lending.lt), [foreign/memory.lt](../conformance/foreign/memory.lt), [foreign/nul.lt](../conformance/foreign/nul.lt).
+Tests: [foreign/bool_bytes.lt](../conformance/foreign/bool_bytes.lt), [foreign/elements.lt](../conformance/foreign/elements.lt), [foreign/lending.lt](../conformance/foreign/lending.lt), [foreign/lending_ended.lt](../conformance/foreign/lending_ended.lt), [foreign/memory.lt](../conformance/foreign/memory.lt), [foreign/nul.lt](../conformance/foreign/nul.lt), [foreign/record_fields.lt](../conformance/foreign/record_fields.lt), [foreign/record_functions.lt](../conformance/foreign/record_functions.lt), [foreign/record_lists.lt](../conformance/foreign/record_lists.lt), [foreign/record_nested_lending.lt](../conformance/foreign/record_nested_lending.lt), [foreign/record_out.lt](../conformance/foreign/record_out.lt), [foreign/zlib_stream/main.lt](../conformance/foreign/zlib_stream/main.lt).
 
 <a id="c.lending-methods"></a>
-`with_ptr` and `with_mut_ptr` are methods of `List<T>`, and `with_c_str` a method of `str`. They are declared in the prelude, their types' home module ([traits.impl-blocks](11-traits.md#traits.impl-blocks)). `with_c_str` panics and allocates. `with_mut_ptr` allocates, as a native whose `inout` parameter names `List` does ([facts.native-allocation](15-facts.md#facts.native-allocation)). `with_ptr` does neither. Calling them leaves a module in its tier ([c.systems-tier](#c.systems-tier)).
+`with_ptr` and `with_mut_ptr` are methods of `List<T>`, and `with_c_str` a method of `str`. They are declared in the prelude, their types' home module ([traits.impl-blocks](11-traits.md#traits.impl-blocks)). `with_c_str` panics and allocates. `with_mut_ptr` allocates, as a native whose `inout` parameter names `List` does ([facts.native-allocation](15-facts.md#facts.native-allocation)). `with_ptr` doesn't panic, and has the fact `alloc` only for a list of C records, which it lends as a copy ([c.lending-buffer](#c.lending-buffer)). The copy that some targets need of a list of `c.Ptr` or `c.Str` isn't counted ([facts.allocation](15-facts.md#facts.allocation)). Calling them leaves a module in its tier ([c.systems-tier](#c.systems-tier)).
 
-Tests: [foreign/nul.lt](../conformance/foreign/nul.lt).
+Tests: [foreign/lent_addresses.lt](../conformance/foreign/lent_addresses.lt), [foreign/nul.lt](../conformance/foreign/nul.lt), [foreign/record_facts.lt](../conformance/foreign/record_facts.lt).
 
 Checked by: also the facts suite, whose `tests/facts/foreign.lt` gives a call of `with_c_str` `PANIC` and `ALLOC`, which `just facts` checks.
 
@@ -365,9 +388,9 @@ Under `run` and `test`, and on a target whose executables load libraries, a fore
 Tests: [foreign/missing.lt](../conformance/foreign/missing.lt), [foreign/zlib/main.lt](../conformance/foreign/zlib/main.lt).
 
 <a id="c.both-implementations"></a>
-The reference interpreter calls C as the compiler does, through the platform's foreign-function interface. It copies a lent list into a C buffer and, for `with_mut_ptr`, back into the list when the closure returns. So a program that calls C means the same under both, and the conformance tests of this chapter run under both.
+The reference interpreter calls C as the compiler does, through the platform's foreign-function interface. It copies a lent list into a C buffer and, for `with_mut_ptr`, back into the list when the call ends. So a program that calls C means the same under both, and the conformance tests of this chapter run under both.
 
-Tests: [foreign/granted/main.lt](../conformance/foreign/granted/main.lt), [foreign/lending.lt](../conformance/foreign/lending.lt), [foreign/memory.lt](../conformance/foreign/memory.lt), [foreign/missing.lt](../conformance/foreign/missing.lt), [foreign/nul.lt](../conformance/foreign/nul.lt), [foreign/types.lt](../conformance/foreign/types.lt), [foreign/zlib/main.lt](../conformance/foreign/zlib/main.lt), [foreign/c_trusted.lt](../conformance/foreign/c_trusted.lt).
+Tests: [foreign/address_traits.lt](../conformance/foreign/address_traits.lt), [foreign/addresses_absent.lt](../conformance/foreign/addresses_absent.lt), [foreign/bool_bytes.lt](../conformance/foreign/bool_bytes.lt), [foreign/c_string_traits.lt](../conformance/foreign/c_string_traits.lt), [foreign/c_trusted.lt](../conformance/foreign/c_trusted.lt), [foreign/granted/main.lt](../conformance/foreign/granted/main.lt), [foreign/lending.lt](../conformance/foreign/lending.lt), [foreign/lending_ended.lt](../conformance/foreign/lending_ended.lt), [foreign/lent_addresses.lt](../conformance/foreign/lent_addresses.lt), [foreign/memory.lt](../conformance/foreign/memory.lt), [foreign/missing.lt](../conformance/foreign/missing.lt), [foreign/nul.lt](../conformance/foreign/nul.lt), [foreign/record_functions.lt](../conformance/foreign/record_functions.lt), [foreign/record_generic.lt](../conformance/foreign/record_generic.lt), [foreign/record_layout.lt](../conformance/foreign/record_layout.lt), [foreign/record_lists.lt](../conformance/foreign/record_lists.lt), [foreign/record_nested_lending.lt](../conformance/foreign/record_nested_lending.lt), [foreign/record_nodes.lt](../conformance/foreign/record_nodes.lt), [foreign/record_out.lt](../conformance/foreign/record_out.lt), [foreign/record_padding.lt](../conformance/foreign/record_padding.lt), [foreign/record_values.lt](../conformance/foreign/record_values.lt), [foreign/types.lt](../conformance/foreign/types.lt), [foreign/zlib/main.lt](../conformance/foreign/zlib/main.lt), [foreign/zlib_stream/main.lt](../conformance/foreign/zlib_stream/main.lt).
 
 ## WebAssembly
 

@@ -1,0 +1,48 @@
+//~ tier: systems
+//~ rule: c.lending-methods, facts.native-allocation
+
+// `with_ptr` has the fact `alloc` only for a list of C records, which it lends as a copy
+// (`foreign/lent_addresses.lt` lends the others). Making a C record of zeros, and reading, writing
+// and moving through an address of one, allocate nothing. Each call is given a function by its name,
+// since a closure literal allocates.
+
+use std.c
+
+type Point = { x: f32, y: f32 }
+
+fn address<T>(p: c.Ptr<T>) -> u64 without panic, alloc { p.address() }
+
+fn bytes(xs: List<u8>) -> u64 without panic, alloc {
+  xs.with_ptr(address)
+}
+
+fn flags(xs: List<bool>) -> u64 without panic, alloc {
+  xs.with_ptr(address)
+}
+
+fn points(xs: List<Point>) -> u64 without alloc {
+  xs.with_ptr(address) //~ ERROR E0204
+}
+
+fn named() -> fn(List<Point>, fn(c.Ptr<Point>) -> u64) -> u64 without alloc {
+  List.with_ptr //~ ERROR E0204
+}
+
+fn unlimited(xs: List<Point>) -> u64 without panic {
+  xs.with_ptr(address)
+}
+
+fn through(xs: List<Point>) -> u64 without alloc {
+  unlimited(xs) //~ ERROR E0204
+}
+
+fn moved(p: c.Ptr<Point>) -> c.Ptr<Point> without panic, alloc {
+  let zero: Point = c.zero()
+  unsafe because "p holds two points" {
+    p.offset(1).write(p.read())
+    p.write(zero)
+  }
+  p.offset(1)
+}
+
+fn main() {}

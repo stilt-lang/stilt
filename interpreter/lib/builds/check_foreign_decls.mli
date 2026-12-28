@@ -2,7 +2,10 @@
     c.types-c-takes). *)
 
 val check :
-  (Program.source * Ast.module_) list -> Hir.program -> Diagnostic.t list
+  Env.t ->
+  (Program.source * Ast.module_) list ->
+  Hir.program ->
+  Diagnostic.t list
 (** E0353 at each part of a foreign function's signature that C can't take: a
     generic's name, [self], the name of an [inout] or [escaping] parameter, the
     type of another parameter or of the result, and a row's element other than

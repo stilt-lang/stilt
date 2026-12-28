@@ -21,6 +21,7 @@ macro_rules! exports {
 pub(crate) use exports;
 
 pub mod abi;
+mod c_layout;
 #[cfg(not(target_os = "wasi"))]
 pub mod c_libraries;
 mod constants;

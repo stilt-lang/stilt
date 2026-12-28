@@ -203,9 +203,11 @@ and builtin item args trait each =
   if builtin_has item trait then each (held_types item args) else No
 
 (* generics.array-traits: an array holds values of its element type, whatever its
-   size. *)
+   size. A [c.Ptr] is an address, and holds none of the type it points at
+   (c.module-std-c). *)
 and held_types (item : Hir.item) args =
   match ((item.home, item.name), args) with
+  | ("std.c", "Ptr"), _ -> []
   | ("std.array", "Array"), [ elem; _ ] -> [ elem ]
   | _ -> args
 

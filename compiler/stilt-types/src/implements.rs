@@ -4,6 +4,7 @@
 
 use stilt_hir::decls::Lookup;
 use stilt_hir::decls::{ImplInfo, KeptOut, TypeDefInfo, prelude_item};
+use stilt_hir::foreign::is_c;
 use stilt_hir::hir::{self, Item, Name};
 
 use stilt_hir::hir::GenericId;
@@ -237,6 +238,8 @@ impl Traits<'_> {
                 let key = self.implements_in(bounds, visiting, &args[0], &prelude_item("Hash"));
                 all([each(), key])
             }
+            // c.module-std-c: an address compares and prints as its number, whatever it points at.
+            TypeDefInfo::Builtin if is_c(item, "Ptr") => Answer::Yes,
             TypeDefInfo::Builtin if builtin_has(item, trait_item) => each(),
             TypeDefInfo::Builtin => Answer::No,
             TypeDefInfo::Record(fields) => held(&mut fields.iter().map(|(_, t)| t)),

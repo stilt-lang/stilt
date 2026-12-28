@@ -86,16 +86,8 @@ let read t address =
   | _ -> of_bits t (peek address (size t) (signed t))
 
 let write t address v = poke address (size t) (bits t v)
-
-let lend t xs =
-  let n = size t in
-  let buffer = alloc (n * List.length xs) in
-  List.iteri (fun i x -> write t (Int64.add buffer (Int64.of_int (i * n))) x) xs;
-  buffer
-
-let read_list t address count =
-  List.init (max count 0) (fun i ->
-      read t (Int64.add address (Int64.of_int (i * size t))))
+let zero t = of_bits t 0L
+let clear address n = write_bytes address (String.make n '\000')
 
 let c_string s =
   let buffer = alloc (String.length s + 1) in

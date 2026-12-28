@@ -2175,7 +2175,7 @@ title = "type C can't take"
 reference = "c.types-c-takes"
 tier = "systems"
 phase = "types"
-help = "A foreign function takes what C passes: numbers, `bool`, a `c.Ptr<T>` of them and a `c.Str`. Lend a list's elements with `with_ptr`, as a `c.Ptr<u8>`."
+help = "A foreign function takes what C passes: numbers, `bool`, a `c.Str`, and a `c.Ptr<T>` of them or of a record of them. Lend a list's elements with `with_ptr`, as a `c.Ptr<u8>`."
 span = "The part of the signature that C can't take: the type, the generic's name, `self`, the parameter's name or the row's element; or the call whose `T` C can't hold."
 
 [[E0353.examples]]

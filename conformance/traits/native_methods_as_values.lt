@@ -1,0 +1,21 @@
+//~ rule: traits.qualified-calls
+//~ stdout:
+//~ | Some(Order { id: 2, name: "b" }) None
+//~ | Some("a")
+//~ | [Order { id: 1, name: "a" }]
+
+// A native method is a function value as any other, which generic code calls with elements of one
+// word or of several.
+
+type Order = { id: i64, name: str }
+
+fn at<T>(xs: List<T>, i: i64, get: fn(List<T>, i64) -> Option<T>) -> Option<T> { get(xs, i) }
+
+fn cut<T>(xs: List<T>, slice: fn(List<T>, i64, i64) -> List<T>) -> List<T> { slice(xs, 0, 1) }
+
+fn main() / io {
+  let orders = [Order { id: 1, name: "a" }, Order { id: 2, name: "b" }]
+  print("{at(orders, 1, List.get)} {at(orders, 2, List.get)}")
+  print("{at(["a"], 0, List.get)}")
+  print("{cut(orders, List.slice)}")
+}

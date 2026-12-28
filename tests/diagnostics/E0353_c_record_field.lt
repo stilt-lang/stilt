@@ -1,0 +1,6 @@
+use std.c
+
+/// A row of the users table.
+type User = { id: u32, name: str }
+
+extern fn user_load(user: c.Ptr<User>) -> i32

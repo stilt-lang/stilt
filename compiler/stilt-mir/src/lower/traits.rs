@@ -11,7 +11,7 @@ use super::exprs::immediate;
 use super::words::word;
 use crate::items::ImplRef;
 use crate::mir::{Const, NumKind, Operand, Prim, Repr, Runtime, Rvalue};
-use crate::repr::num_kind;
+use crate::repr::{is_address, num_kind};
 
 /// `Less`, `Equal` and `Greater`, as immediates (std.option-result-and-ordering).
 pub(crate) const LESS: u64 = immediate(0);
@@ -31,6 +31,7 @@ fn returns(name: &str) -> Ty {
 /// Whether a type is primitive: its structural impls of the prelude's traits compile inline.
 pub(crate) fn primitive(ty: &Ty) -> bool {
     match ty {
+        _ if is_address(ty) => true,
         Ty::Tuple(ts) => ts.is_empty(),
         Ty::Con(item, args) => {
             args.is_empty()
@@ -62,7 +63,8 @@ impl Lower<'_> {
         _loc: Operand,
     ) -> Operand {
         let _ = t;
-        let kind = num_kind(ty);
+        // An address of `std.c` compares, hashes and prints as its number (c.module-std-c).
+        let kind = num_kind(ty).or(is_address(ty).then_some(NumKind::U64));
         let is_str = ty.is_prelude("str");
         let unit = matches!(ty, Ty::Tuple(_));
         let first = args.first().cloned().unwrap_or(Operand::word(0));

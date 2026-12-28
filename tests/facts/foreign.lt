@@ -5,8 +5,9 @@
 // each line that names a foreign function has `foreign` for it, a use as a value included.
 // Neither is inherited. A foreign function's code is C, so naming one adds what any C code may do,
 // `panic`, `alloc` and `div`, which its callers inherit (c.effects); `with_c_str` panics and
-// allocates, `with_mut_ptr` allocates and `with_ptr` does neither (c.lending-buffer). A module that
-// declares a foreign function is in the systems tier (c.systems-tier).
+// allocates, `with_mut_ptr` allocates, and `with_ptr` allocates only the copy that it lends of a list
+// of C records (c.lending-methods). A module that declares a foreign function is in the systems tier
+// (c.systems-tier).
 
 use std.c
 
@@ -36,4 +37,26 @@ fn chosen() -> fn(i32) -> i32 {
   unsafe because "abs takes any i32 but the least" { //~ UNSAFE
     abs //~ PANIC ALLOC DIV FOREIGN abs
   }
+}
+
+type Point = { x: i32, y: i64 }
+
+fn address<T>(p: c.Ptr<T>) -> u64 { p.address() }
+
+fn lent_numbers(xs: List<u8>) -> u64 { xs.with_ptr(address) }
+
+fn lent_addresses(ps: List<c.Ptr<Point>>) -> u64 { ps.with_ptr(address) }
+
+fn lent_records(points: List<Point>) -> u64 {
+  points.with_ptr(address) //~ ALLOC
+}
+
+fn lending() -> fn(List<Point>, fn(c.Ptr<Point>) -> u64) -> u64 {
+  List.with_ptr //~ ALLOC
+}
+
+fn blank() -> Point { c.zero() }
+
+fn node(p: c.Ptr<Point>) -> Point {
+  unsafe because "p holds a Point" { p.read() } //~ UNSAFE
 }

@@ -1,0 +1,29 @@
+//~ tier: systems
+//~ rule: c.module-std-c, traits.structural-impls, c.both-implementations
+//~ stdout:
+//~ | true false true
+//~ | false true true
+//~ | true
+//~ | true true true
+//~ | true Some(1)
+
+// `==` on a `c.Str` compares addresses: a string is equal to itself, and two copies of one text, which
+// are lent at once, aren't equal. What `to_str` gives compares the texts.
+
+use std.c
+
+type Named = { name: c.Str, n: i64 }
+
+fn main() / io {
+  "hat".with_c_str(|a| {
+    print("{a == a} {a != a} {[a].contains(a)}")
+    "hat".with_c_str(|b| {
+      print("{a == b} {a != b} {(a < b) != (b < a)}")
+      print("{unsafe because "each is a copy of hat" { a.to_str() == b.to_str() }}")
+      print("{Named { name: a, n: 1 } == Named { name: a, n: 1 }} {Named { name: a, n: 1 } != Named { name: b, n: 1 }} {"{a}" != "{b}"}")
+    })
+    let none: c.Str = c.zero()
+    let counts = Map.from_entries([(a, 1)])
+    print("{none == c.zero()} {counts.get(a)}")
+  })
+}

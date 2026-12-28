@@ -5,46 +5,28 @@
 //! `c.Ptr<u8>` is `std.c`'s however the module names it.
 
 use stilt_db::{Db, Program, SourceFile};
-use stilt_diag::{Diagnostic, codes};
+use stilt_diag::{Diagnostic, Edit, Fix, codes};
 use stilt_syntax::TextRange;
 use stilt_syntax::ast::{self, AstNode};
 
+use crate::decls::{Lookup, Queried};
 use crate::hir::{DeclKind, FnDecl, ItemHir, Param, Ty};
 use crate::lower::module_hir;
 
-/// The types of a number, which C holds in its width, and `bool`, which it holds in a byte.
-const SCALARS: [&str; 11] = [
-    "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool",
-];
+pub mod layout;
+mod messages;
 
-/// Whether C holds a value of type `t` as Stilt does (c.element-types): a number, `bool`, or a
-/// `c.Ptr` to one of these or to `()`. A type with an error holds, since its error is reported.
-#[must_use]
-pub fn c_holds(t: &Ty) -> bool {
-    match t {
-        Ty::Error => true,
-        Ty::Con(item, args) if args.is_empty() => {
-            item.home.as_str() == "std.prelude" && SCALARS.contains(&item.name.as_str())
-        }
-        Ty::Con(item, args) if is_c(item, "Ptr") && args.len() == 1 => {
-            c_holds(&args[0]) || matches!(&args[0], Ty::Tuple(ts) if ts.is_empty())
-        }
-        _ => false,
-    }
-}
-
-/// Whether `item` is the type `name` of `std.c`.
-fn is_c(item: &crate::hir::Item, name: &str) -> bool {
-    item.home.as_str() == "std.c" && item.name.as_str() == name
-}
+use layout::Refusal;
+pub use layout::{Form, Layout, Member, WIDEST_ADDRESS, is_c, is_c_record, layout};
+pub use messages::unheld;
 
 /// Whether a foreign function takes a value of type `t`, or gives one as its result
-/// (c.types-c-takes): what C holds, a `c.Str`, and `()` as a result only.
-fn c_takes(t: &Ty, result: bool) -> bool {
+/// (c.types-c-takes): what C holds but a record, whose address it takes, and `()` as a result
+/// only.
+fn c_takes(decls: &dyn Lookup, t: &Ty, result: bool) -> bool {
     match t {
         Ty::Tuple(ts) => result && ts.is_empty(),
-        Ty::Con(item, args) if is_c(item, "Str") => args.is_empty(),
-        _ => c_holds(t),
+        _ => !layout::is_record(decls, t) && layout(decls, t, WIDEST_ADDRESS).is_some(),
     }
 }
 
@@ -61,15 +43,103 @@ pub fn foreign_errors(db: &dyn Db, program: Program, file: SourceFile) -> Vec<Di
             _ => None,
         })
     };
+    let tree = stilt_db::parse(db, file).tree();
+    let types = Types {
+        decls: &Queried { db, program },
+        module: module.name.as_str(),
+        tree: &tree,
+    };
     let mut found = Vec::new();
-    for item in stilt_db::parse(db, file).tree().items() {
+    for item in tree.items() {
         let ast::Item::Fn(f) = item else { continue };
         if f.is_foreign() {
             let decl = f.name().and_then(|n| resolved(&n.text()));
-            found.extend(signature(&f, decl));
+            found.extend(signature(&types, &f, decl));
         }
     }
     found
+}
+
+/// What the error of a type in a signature is written from.
+struct Types<'a> {
+    decls: &'a dyn Lookup,
+    /// The module's name, and its tree.
+    module: &'a str,
+    tree: &'a ast::SourceFile,
+}
+
+impl Types<'_> {
+    /// c.types-c-takes: the error of the type `t`, written as `ty`, that C can't take, or give
+    /// when it is a `result`.
+    fn refused(&self, ty: &ast::Type, t: &Ty, result: bool) -> Diagnostic {
+        let at = ty.syntax().text_range();
+        if layout::is_record(self.decls, t) {
+            return self.by_itself(at, result);
+        }
+        let mut pointed = t;
+        while let Ty::Con(item, args) = pointed
+            && let [inner] = args.as_slice()
+            && is_c(item, "Ptr")
+        {
+            pointed = inner;
+        }
+        if let Refusal::Field(record, field, ty) = layout::refusal(self.decls, pointed) {
+            let (message, help) = unheld(self.decls, pointed);
+            let d = error(at, &message).with_help(help);
+            let written = (record.home.as_str() == self.module)
+                .then(|| self.field(record.name.as_str(), field.as_str()))
+                .flatten();
+            return match written {
+                Some(at) => d.with_note(at, messages::a(&messages::shown(&ty))),
+                None => d,
+            };
+        }
+        error(
+            at,
+            if result {
+                "C can't give this type: a foreign function returns an integer, a float, `bool`, \
+                 a `c.Ptr`, a `c.Str` or `()`"
+            } else {
+                "C can't take this type: a foreign function takes an integer, a float, `bool`, a \
+                 `c.Ptr` or a `c.Str`"
+            },
+        )
+    }
+
+    /// The error of a record where C takes its address, with the fix that takes it where the
+    /// module names `std.c`.
+    fn by_itself(&self, at: TextRange, result: bool) -> Diagnostic {
+        let verb = if result { "gives" } else { "takes" };
+        let d = error(at, &format!("C {verb} a record's address, not the record")).with_help(
+            "When the C function has the struct itself in its signature, write a C function that \
+             takes its address, and link it.",
+        );
+        let named = (self.tree.items()).any(|item| {
+            matches!(item, ast::Item::Use(u) if !u.is_meta()
+                && u.path().is_some_and(|p| p.syntax().text() == "std.c"))
+        });
+        if !named {
+            return d;
+        }
+        let edits = vec![
+            Edit::insert(at.start(), "c.Ptr<"),
+            Edit::insert(at.end(), ">"),
+        ];
+        d.with_fix(Fix::new("take the address", edits))
+    }
+
+    /// Where the module writes the type of the field `field` of its record `record`.
+    fn field(&self, record: &str, field: &str) -> Option<TextRange> {
+        let def = self.tree.items().find_map(|item| match item {
+            ast::Item::TypeDecl(t) if t.name().is_some_and(|n| n.text() == record) => t.def(),
+            _ => None,
+        })?;
+        let ast::TypeDef::RecordDef(def) = def else {
+            return None;
+        };
+        let field = (def.fields()).find(|f| f.name().is_some_and(|n| n.text() == field))?;
+        Some(field.ty()?.syntax().text_range())
+    }
 }
 
 fn error(range: TextRange, message: &str) -> Diagnostic {
@@ -78,7 +148,7 @@ fn error(range: TextRange, message: &str) -> Diagnostic {
 
 /// c.foreign-functions's errors of `f`'s generics, receiver, modes and row, and c.types-c-takes's
 /// of its types, which `decl` gives as they resolve.
-fn signature(f: &ast::Fn, decl: Option<&FnDecl>) -> Vec<Diagnostic> {
+fn signature(types: &Types<'_>, f: &ast::Fn, decl: Option<&FnDecl>) -> Vec<Diagnostic> {
     let mut found = Vec::new();
     for g in f.generic_list().iter().flat_map(ast::GenericList::generics) {
         if let Some(name) = g.name() {
@@ -96,16 +166,14 @@ fn signature(f: &ast::Fn, decl: Option<&FnDecl>) -> Vec<Diagnostic> {
         }
         let own = declared.iter().filter(|p| matches!(p, Param::Param(..)));
         for (p, d) in list.params().zip(own) {
-            found.extend(param(&p, d));
+            found.extend(param(types, &p, d));
         }
     }
     if let (Some(ret), Some(Some(t))) = (f.ret_type(), decl.map(|d| d.ret.as_ref()))
         && let Some(ty) = ret.ty()
-        && (ret.is_inout() || !c_takes(t, true))
+        && (ret.is_inout() || !c_takes(types.decls, t, true))
     {
-        let message = "C can't give this type: a foreign function returns an integer, a float, \
-                       `bool`, a `c.Ptr`, a `c.Str` or `()`";
-        found.push(error(ty.syntax().text_range(), message));
+        found.push(types.refused(&ty, t, true));
     }
     for e in f.row().iter().flat_map(ast::Row::elements) {
         if !matches!(e, ast::RowElem::RowIo(_)) {
@@ -118,7 +186,7 @@ fn signature(f: &ast::Fn, decl: Option<&FnDecl>) -> Vec<Diagnostic> {
 
 /// A parameter's error: at its name for a mode C can't pass, and at its type for a type it
 /// can't take.
-fn param(p: &ast::Param, declared: &Param) -> Option<Diagnostic> {
+fn param(types: &Types<'_>, p: &ast::Param, declared: &Param) -> Option<Diagnostic> {
     let at_name = |message: &str| p.name().map(|n| error(n.syntax().text_range(), message));
     if p.inout_token().is_some() {
         return at_name("C can't give back an `inout` parameter");
@@ -130,9 +198,5 @@ fn param(p: &ast::Param, declared: &Param) -> Option<Diagnostic> {
         return None;
     };
     let ty = p.ty()?;
-    (!c_takes(t, false)).then(|| {
-        let message = "C can't take this type: a foreign function takes an integer, a float, \
-                       `bool`, a `c.Ptr` or a `c.Str`";
-        error(ty.syntax().text_range(), message)
-    })
+    (!c_takes(types.decls, t, false)).then(|| types.refused(&ty, t, false))
 }

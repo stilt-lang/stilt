@@ -1,18 +1,33 @@
 //! The natives of `std.c`, and the prelude's `with_ptr`, `with_mut_ptr` and `with_c_str`
 //! (c.module-std-c and c.lending-buffer). A `c.Ptr<T>` and a `c.Str` are one word, an address. A
-//! `T` is read and written as C holds it, in the size its shape gives (`crate::shape`), a narrow
-//! scalar's sign extended as the shape says; a list holds its elements so, one after the other, so
-//! it lends C the address of its first element. `with_c_str` lends a NUL-terminated copy, which it
-//! frees when the closure returns.
+//! `T` is read and written as C holds it, which compiled code describes in place of `T`'s shape
+//! (`crate::c_layout`). A list of numbers holds its elements as C does, one after the other, so it
+//! lends C the address of its first element. A list of C records, or of addresses narrower than a
+//! word, lends a copy. `with_c_str` lends a NUL-terminated copy too. A copy is freed when the
+//! closure returns.
 
 use crate::abi::{Ret, call1, call1_out};
+use crate::c_layout::Layout;
 use crate::list;
-use crate::object::Header;
+use crate::object::{Header, data_field};
 use crate::shape::Shape;
 use crate::text;
 
-/// The address a list lends C: its first element's, or for an empty list, an address that
-/// isn't 0 and that C may not read (c.lending-buffer).
+/// The bytes of `n` values of `size` bytes, or the end of the run as when memory runs out, which
+/// it would.
+fn bytes(n: usize, size: usize) -> usize {
+    n.checked_mul(size)
+        .filter(|&b| isize::try_from(b).is_ok())
+        .unwrap_or_else(|| crate::panic::stilt_rt_out_of_memory())
+}
+
+/// The address lent for an empty list, which isn't 0 and which C may not read
+/// (c.lending-buffer).
+fn empty() -> u64 {
+    std::ptr::NonNull::<u64>::dangling().as_ptr() as u64
+}
+
+/// The address of the first element of a list that holds its elements as C does.
 ///
 /// # Safety
 ///
@@ -21,10 +36,38 @@ unsafe fn list_address(xs: *mut Header) -> u64 {
     // SAFETY: the caller guarantees the list; its first element is at the start of its memory.
     unsafe {
         if list::len(xs) == 0 {
-            std::ptr::NonNull::<u64>::dangling().as_ptr() as u64
+            empty()
         } else {
             list::at(xs, 0) as u64
         }
+    }
+}
+
+/// The elements of a list as C holds them, one after another, in memory of its own, which holds 0
+/// between them (c.records). C aligns no value to more than a word.
+///
+/// # Safety
+///
+/// `xs` is a live list of elements that C holds as `t` says.
+unsafe fn copied(xs: *mut Header, t: Layout) -> Vec<u64> {
+    // SAFETY: the caller guarantees the list, and the copy has room for as many elements.
+    unsafe {
+        let (n, size) = (list::len(xs), t.size());
+        let mut copy = vec![0u64; bytes(n, size).div_ceil(8)];
+        let at = copy.as_mut_ptr().cast::<u8>();
+        for i in 0..n {
+            t.fill(at.add(i * size), list::at(xs, i).cast());
+        }
+        copy
+    }
+}
+
+/// The address lent for a copy of a list's elements.
+fn copy_address(copy: &mut [u64]) -> u64 {
+    if copy.is_empty() {
+        empty()
+    } else {
+        copy.as_mut_ptr() as u64
     }
 }
 
@@ -52,11 +95,11 @@ unsafe fn lend(loc: u64, f: u64, p: u64, r: Shape, (out, err): (u64, u64)) -> Re
 ///
 /// # Safety
 ///
-/// `xs` is a live list, and the rest as for [`lend`].
+/// `xs` is a live list of elements that C holds as `t` says, and the rest as for [`lend`].
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn stilt_std_prelude_List_with_ptr(
     loc: u64,
-    _t: u64,
+    t: u64,
     r: u64,
     xs: u64,
     f: u64,
@@ -65,21 +108,28 @@ pub(crate) unsafe extern "C" fn stilt_std_prelude_List_with_ptr(
 ) -> Ret {
     // SAFETY: as the caller guarantees; the list lives until the call returns.
     unsafe {
-        let p = list_address(xs as *mut Header);
+        let (xs, t) = (xs as *mut Header, Layout(t));
+        if t.in_place() {
+            return lend(loc, f, list_address(xs), Shape(r), (out, err));
+        }
+        let mut copy = copied(xs, t);
+        let p = copy_address(&mut copy);
         lend(loc, f, p, Shape(r), (out, err))
     }
 }
 
 /// `xs.with_mut_ptr(f)`: `f` of the address of the first element of the list the slot holds,
-/// made unique first, so that what C writes there is the list's (c.lending-buffer).
+/// made unique first, so that what C writes there is the list's (c.lending-buffer). The list then
+/// holds each element as `read` reads it, also when `f` raises or a handler ends the call, as
+/// `lend` returns in both cases.
 ///
 /// # Safety
 ///
-/// `slot` holds a live list, and the rest as for [`lend`].
+/// `slot` holds a live list of elements that C holds as `t` says, and the rest as for [`lend`].
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn stilt_std_prelude_List_with_mut_ptr(
     loc: u64,
-    _t: u64,
+    t: u64,
     r: u64,
     slot: u64,
     f: u64,
@@ -88,8 +138,38 @@ pub(crate) unsafe extern "C" fn stilt_std_prelude_List_with_mut_ptr(
 ) -> Ret {
     // SAFETY: as the caller guarantees; the slot holds the list until the call returns.
     unsafe {
+        let t = Layout(t);
         let xs = crate::object::unique_list(slot as usize as *mut u64);
-        lend(loc, f, list_address(xs), Shape(r), (out, err))
+        if t.in_place() {
+            let ret = lend(loc, f, list_address(xs), Shape(r), (out, err));
+            if t.is_bool() {
+                truths(list::at(xs, 0), list::len(xs));
+            }
+            return ret;
+        }
+        let mut copy = copied(xs, t);
+        let p = copy_address(&mut copy);
+        let ret = lend(loc, f, p, Shape(r), (out, err));
+        for i in 0..list::len(xs) {
+            t.read(
+                (p as usize as *const u8).add(i * t.size()),
+                list::at(xs, i).cast(),
+            );
+        }
+        ret
+    }
+}
+
+/// Makes each of the `n` bytes at `at` the `bool` it is read as, 1 for any other than 0
+/// (c.element-types).
+///
+/// # Safety
+///
+/// `at` points to `n` bytes of a unique list.
+unsafe fn truths(at: *mut u8, n: usize) {
+    // SAFETY: as the caller guarantees.
+    for b in unsafe { std::slice::from_raw_parts_mut(at, n) } {
+        *b = u8::from(*b != 0);
     }
 }
 
@@ -137,7 +217,7 @@ pub(crate) extern "C" fn stilt_std_c_Ptr_is_null(_loc: u64, _t: u64, p: u64) -> 
 /// `p.offset(n)`: the address `n` values of `T` further on, wrapping as a `u64` does.
 #[unsafe(no_mangle)]
 pub(crate) extern "C" fn stilt_std_c_Ptr_offset(_loc: u64, t: u64, p: u64, n: u64) -> Ret {
-    let size = Shape(t).size() as u64;
+    let size = Layout(t).size() as u64;
     Ret::ok(p.wrapping_add(n.wrapping_mul(size)))
 }
 
@@ -147,51 +227,44 @@ pub(crate) extern "C" fn stilt_std_c_Ptr_address(_loc: u64, _t: u64, p: u64) -> 
     Ret::ok(p)
 }
 
-/// The value of shape `t` at `at`, in the word that holds it.
+/// `p.read()`: the value of `T` at the address (c.element-types), whose words go to `out` when it
+/// has several.
 ///
 /// # Safety
 ///
-/// `at` holds a value of that shape.
-unsafe fn read_at(at: u64, t: Shape) -> u64 {
-    let at = at as usize as *const u8;
-    // SAFETY: as the caller guarantees; C's values need not be aligned as Rust's are.
+/// The address holds a value that C holds as `t` says, and `out` points to room for its words.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn stilt_std_c_Ptr_read(_loc: u64, t: u64, p: u64, out: u64) -> Ret {
+    let (t, at) = (Layout(t), p as usize as *const u8);
+    let mut word = 0;
+    // SAFETY: as the caller guarantees; a value of one word has room in `word`.
     unsafe {
-        match (t.size(), t.signed()) {
-            (1, true) => i64::from(at.cast::<i8>().read_unaligned()).cast_unsigned(),
-            (1, false) => u64::from(at.read_unaligned()),
-            (2, true) => i64::from(at.cast::<i16>().read_unaligned()).cast_unsigned(),
-            (2, false) => u64::from(at.cast::<u16>().read_unaligned()),
-            (4, true) => i64::from(at.cast::<i32>().read_unaligned()).cast_unsigned(),
-            (4, false) => u64::from(at.cast::<u32>().read_unaligned()),
-            _ => at.cast::<u64>().read_unaligned(),
+        if t.words() == 1 {
+            t.read(at, &raw mut word);
+        } else {
+            t.read(at, out as usize as *mut u64);
         }
     }
+    Ret::ok(word)
 }
 
-/// `p.read()`: the value of `T` at the address (c.element-types).
+/// `p.write(v)`: writes `v` at the address as C holds it, from its own word, or from its box when
+/// it has several.
 ///
 /// # Safety
 ///
-/// The address holds a value of `T`.
-#[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn stilt_std_c_Ptr_read(_loc: u64, t: u64, p: u64, _out: u64) -> Ret {
-    // SAFETY: as the caller guarantees.
-    Ret::ok(unsafe { read_at(p, Shape(t)) })
-}
-
-/// `p.write(v)`: writes `v` at the address, in the size of `T`.
-///
-/// # Safety
-///
-/// The address has room for a value of `T`, which C lets the program write.
+/// The address has room for a value that C holds as `t` says, which C lets the program write, and
+/// `v` is a live value.
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn stilt_std_c_Ptr_write(_loc: u64, t: u64, p: u64, v: u64) -> Ret {
-    let size = Shape(t).size().min(8);
-    // SAFETY: as the caller guarantees; the low `size` bytes of the word are the value as C
-    // holds it, on a little-endian target.
+    let (t, at) = (Layout(t), p as usize as *mut u8);
+    // SAFETY: as the caller guarantees; the box of a value holds its words one after another.
     unsafe {
-        let bytes = v.to_le_bytes();
-        std::ptr::copy_nonoverlapping(bytes.as_ptr(), p as usize as *mut u8, size);
+        if t.words() == 1 {
+            t.write(at, &raw const v);
+        } else {
+            t.write(at, data_field(v as usize as *mut Header, 0));
+        }
     }
     Ret::unit()
 }
@@ -200,7 +273,7 @@ pub(crate) unsafe extern "C" fn stilt_std_c_Ptr_write(_loc: u64, t: u64, p: u64,
 ///
 /// # Safety
 ///
-/// The address holds `n` values of `T`.
+/// The address holds `n` values that C holds as `t` says.
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn stilt_std_c_Ptr_read_list(
     _loc: u64,
@@ -208,12 +281,27 @@ pub(crate) unsafe extern "C" fn stilt_std_c_Ptr_read_list(
     p: u64,
     n: u64,
 ) -> Ret {
-    let shape = Shape(t);
-    let n = usize::try_from(n.cast_signed()).unwrap_or(0);
+    let (t, at) = (Layout(t), p as usize as *const u8);
+    let n = match n.cast_signed() {
+        ..=0 => 0,
+        n => usize::try_from(n).unwrap_or(usize::MAX),
+    };
+    let (shape, size) = (t.shape(), t.size());
+    let all = bytes(n, size);
+    bytes(n, shape.size());
     let xs = list::new(n, shape);
     // SAFETY: as the caller guarantees; the new list has room for `n` elements of the shape.
     unsafe {
-        std::ptr::copy_nonoverlapping(p as usize as *const u8, list::at(xs, 0), n * shape.size());
+        if t.in_place() {
+            std::ptr::copy_nonoverlapping(at, list::at(xs, 0), all);
+            if t.is_bool() {
+                truths(list::at(xs, 0), n);
+            }
+        } else {
+            for i in 0..n {
+                t.read(at.add(i * size), list::at(xs, i).cast());
+            }
+        }
         list::set_len(xs, n);
     }
     Ret::ok(xs as u64)

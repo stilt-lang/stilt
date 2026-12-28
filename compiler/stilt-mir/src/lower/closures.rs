@@ -322,7 +322,14 @@ impl<'a> Lower<'a> {
         let (code, hidden) = match target {
             Target::Direct(f, hidden) => {
                 let value = FnRef::Value(Box::new(f.generic().clone()));
-                (FnRef::instance(value, f.held().to_vec()), hidden)
+                // A native's own code takes a value of a type parameter in one word, whatever
+                // its layout, so the code of its value is what holds the layouts.
+                let code = if self.native(&f) {
+                    self.instance(value, targs)
+                } else {
+                    FnRef::instance(value, f.held().to_vec())
+                };
+                (code, hidden)
             }
             // The code of a method past the caps calls it as calls past the caps do.
             Target::Crossing(c) => {

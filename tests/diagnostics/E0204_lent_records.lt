@@ -1,0 +1,9 @@
+use std.c
+
+type Point = { x: f32, y: f32 }
+
+fn address(p: c.Ptr<Point>) -> u64 { p.address() }
+
+fn draw(points: List<Point>) -> u64 without alloc {
+  points.with_ptr(address)
+}

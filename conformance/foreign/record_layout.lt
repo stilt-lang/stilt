@@ -1,0 +1,60 @@
+//~ tier: systems
+//~ rule: c.records, c.module-std-c, c.element-types, c.both-implementations
+//~ stdout:
+//~ | 48 18446744073709551568
+//~ | [1, 0, 0, 0, 0, 0, 0, 0, 254, 255, 255, 255, 255, 255, 255, 255]
+//~ | [4, 3, 5, 6, 7, 0, 8, 0, 9, 10, 11, 0, 12, 13, 1, 0]
+//~ | [0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64]
+//~ | true
+//~ | 0 0 [0, 0, 0] false 0.0
+
+// Where C holds each field of a record that mixes widths, holds arrays and holds another record:
+// each at the first multiple of its alignment after the field before it. `tag` is at 0, `wide` at 8,
+// `half` at 16, `bytes` at 18, `inner`, whose records align to 2, at 22, `flag` at 30, `x` at 32 and `y`
+// at 40, and the whole is 48 bytes, a multiple of 8, by which `offset` moves. `memcpy` gives the bytes of a lent copy, each
+// number with its lowest byte first: `half` is 0x0304, the `b`s of `inner` are 0x0A09 and 0x0D0C,
+// 1.0 as an `f32` is 0x3F800000, and 2.0 as an `f64` is 0x4000000000000000.
+
+use std.array
+use std.c
+
+type Inner = { a: u8, b: u16 }
+
+type Mixed = {
+  tag: u8,
+  wide: i64,
+  half: i16,
+  bytes: array.Array<u8, 3>,
+  inner: array.Array<Inner, 2>,
+  flag: bool,
+  x: f32,
+  y: f64,
+}
+
+extern fn memcpy(dest: c.Ptr<u8>, src: c.Ptr<Mixed>, n: u64) -> c.Ptr<u8>
+
+fn main() / io {
+  let mixed = Mixed {
+    tag: 1,
+    wide: -2,
+    half: 0x0304,
+    bytes: [5, 6, 7],
+    inner: [Inner { a: 8, b: 0x0A09 }, Inner { a: 11, b: 0x0D0C }],
+    flag: true,
+    x: 1.0,
+    y: 2.0,
+  }
+  let at: c.Ptr<Mixed> = c.null()
+  print("{at.offset(1).address()} {at.offset(-1).address()}")
+  var bytes: List<u8> = List.repeat(9, 48)
+  bytes.with_mut_ptr(|dest| [mixed].with_ptr(|src| {
+    unsafe because "both hold 48 bytes" { let _ = memcpy(dest, src, 48) }
+  }))
+  print("{bytes.slice(0, 16)}")
+  print("{bytes.slice(16, 32)}")
+  print("{bytes.slice(32, 48)}")
+  let back = [mixed].with_ptr(|p| unsafe because "p holds one Mixed" { p.read() })
+  print("{back == mixed}")
+  let zero: Mixed = c.zero()
+  print("{zero.tag} {zero.wide} {zero.bytes} {zero.flag} {zero.y}")
+}

@@ -166,6 +166,7 @@ impl Lower<'_> {
             .or_else(|| self.inline_native(target, values, ret))
             .or_else(|| self.inline_window(target.generic(), values))
             .or_else(|| self.inline_view(target.generic(), &words))
+            .or_else(|| self.inline_zero(target.generic(), ret))
     }
 
     /// A closure that a native can call, which takes and gives each value in one word: the

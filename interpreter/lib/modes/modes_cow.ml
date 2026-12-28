@@ -2,9 +2,11 @@
 
 module T = Types
 
-(* The declared types that a type names, at any depth. *)
+(* The declared types that a type names, at any depth. A [c.Ptr] is an address,
+   which holds no value of the type it points at (facts.allocation). *)
 let rec named (ty : T.ty) =
   match T.resolve ty with
+  | Con (item, _) when item = Foreign_layout.ptr -> [ item ]
   | Con (item, args) -> item :: List.concat_map named args
   | Tuple ts -> List.concat_map named ts
   | Record fields -> List.concat_map (fun (_, t) -> named t) fields

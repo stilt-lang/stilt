@@ -1,0 +1,53 @@
+//~ tier: systems
+//~ rule: c.lending-buffer, c.element-types, c.both-implementations
+//~ stdout:
+//~ | 1 7 | 3 4
+//~ | 1 2 | 3 4
+//~ | 2 3 4
+//~ | false 0
+//~ | [2, 1]
+//~ | -1 -300 65535
+//~ | true false true
+
+// A list of C records is lent as C holds them, one after another, and `with_mut_ptr` reads them back
+// into it: a change through `offset` and `write` is in the list, and in no other list that held the same
+// records. `read_list` reads as many as it is asked. An empty list lends an address that isn't 0.
+
+use std.c
+
+type Point = { x: i32, y: i64 }
+
+type Narrow = { a: i8, b: i16, c: u16 }
+
+type One = { on: bool }
+
+fn points(xs: List<Point>) -> str {
+  " | ".join(xs.map(|p| "{p.x} {p.y}"))
+}
+
+fn main() / io {
+  let first = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
+  var second = first
+  second.with_mut_ptr(|p| unsafe because "p holds two points" { p.write(Point { x: 1, y: 7 }) })
+  print(points(second))
+  print(points(first))
+  let read = first.with_ptr(|p| unsafe because "p holds two points" { p.offset(1).read_list(1) })
+  let last = first.with_ptr(|p| unsafe because "p holds two points" { p.read_list(2) })
+  print("{last.len()} {read[0].x} {last[1].y}")
+  var none: List<Point> = []
+  let null = none.with_mut_ptr(|p| p.is_null())
+  print("{null} {none.len()}")
+  var swapped = [Point { x: 1, y: 0 }, Point { x: 2, y: 0 }]
+  swapped.with_mut_ptr(|p| unsafe because "p holds two points" {
+    let a = p.read()
+    p.write(p.offset(1).read())
+    p.offset(1).write(a)
+  })
+  print("{swapped.map(.x)}")
+  let narrow = [Narrow { a: 0, b: 0, c: 0 }, Narrow { a: -1, b: -300, c: 65535 }]
+  let n = narrow.with_ptr(|p| unsafe because "p holds two" { p.offset(1).read() })
+  print("{n.a} {n.b} {n.c}")
+  var ones = [One { on: true }, One { on: true }, One { on: true }]
+  ones.with_mut_ptr(|p| unsafe because "p holds three" { p.offset(1).write(One { on: false }) })
+  print("{ones[0].on} {ones[1].on} {ones[2].on}")
+}
