@@ -465,6 +465,7 @@ import Stilt.ValueParams.Theorem
 import Stilt.Unreachable.Arms
 import Stilt.Run.Checks
 import Stilt.Coverage
+import Stilt.Staging
 
 /-!
 # Stilt
