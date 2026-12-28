@@ -85,7 +85,7 @@ theorem Decls.payloadRecursive_substRows (s : RowSubst) (T C : Name) (args : Lis
     | _ => rfl
 
 theorem Op.allocates_substTys (s : TySubst) (o : Op) : (o.substTys s).allocates = o.allocates :=
-  Op.substTys_congr Op.allocates (fun _ _ => rfl) s o
+  Op.substTys_congr Op.allocates (fun _ _ => rfl) (fun _ _ _ => rfl) s o
 
 section
 

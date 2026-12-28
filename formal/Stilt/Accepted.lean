@@ -27,6 +27,7 @@ import Stilt.Handling.WithPaired
 import Stilt.Natives.Theorem
 import Stilt.Analysis.Agree.Theorem
 import Stilt.Kinds
+import Stilt.ValueParams.Theorem
 
 /-!
 # Accepted programs and their soundness
@@ -123,7 +124,14 @@ array's size (`Decls.Arrays`), and lets no `with` take a performance that belong
   facts.what-proofs-change);
 * each use of a function with constructor parameters, which runs as an instance, is made of
   types, and finds for each method of its bounds the member of its constructor's one impl, of the
-  trait's signature at the constructor (`Kinds.Checked.kept`).
+  trait's signature at the constructor (`Kinds.Checked.kept`);
+* a value parameter reads as the constant that the use gives it, of its type and in its range, in
+  every function value of a run and from every state; every instance that the program reaches is
+  made of types, each argument of the kind that its parameter takes; a function's type at a use
+  determines its value arguments; types over value parameters that every choice of values makes
+  equal are the same; and a constant given as an argument is the value it runs to
+  (`Program.ValueParams.kept`, generics.value-parameters-in-body, generics.value-arguments,
+  generics.value-parameters-determined, generics.equal-types and generics.constant-arguments).
 -/
 
 namespace Stilt
@@ -212,6 +220,11 @@ structure Program.Accepted (p : Program) : Prop where
   /-- The kinds of the traits over type constructors, their impls and the functions they bound,
   as the program writes them (`Kinds.Checked`, E0337, E0338, E0304, E0311 and E0318). -/
   kinds : p.kinds.Checked
+  /-- Value parameters: their types (E0345) and names (E0208, E0348), that a signature determines
+  them (E0346), and that each type the program writes is one, with as many arguments as its
+  constructor has parameters (E0300), each of the kind that its parameter takes (E0311, E0320 and
+  E0347, `Program.ValueParams`). -/
+  valueParams : p.ValueParams
 
 /-- What an accepted program's run at a fuel, on an input, keeps of the Reference's promises. -/
 structure Program.Promises (p : Program) (fuel : Nat) (input : String) : Prop where
@@ -395,6 +408,11 @@ structure Program.Promises (p : Program) (fuel : Nat) (input : String) : Prop wh
   each constructor parameter's constructor has one impl of each trait of its bounds, which holds
   the trait's members at the constructor (`Kinds.Checked.kept`). -/
   kinds : p.kinds.Kept
+  /-- Each value parameter reads as the constant that the use gives it, instances are made of
+  types, types determine value arguments and are equal only where they are the same at every
+  choice, and a constant argument is the value its expression runs to
+  (`Program.ValueParams.kept`). -/
+  valueParams : p.ValueParamsKept
 
 /-- **Soundness**: every run of an accepted program, on every input, keeps the promises. -/
 def Soundness : Prop :=
@@ -426,6 +444,6 @@ theorem soundness : Soundness := fun p fuel input h =>
     fun n _ _ _ _ _ _ _ _ hf hio hp hγ =>
       call_keeps (h.wellTyped.typedDecls.quiet n) h.wellTyped.typedDecls hf hp hio _ hγ,
     fun hio => h.wellTyped.quiet hio fuel input, Natives.kept,
-    Program.runRelease_eq p fuel input, h.kinds.kept⟩
+    Program.runRelease_eq p fuel input, h.kinds.kept, h.valueParams.kept h.wellTyped.decls⟩
 
 end Stilt

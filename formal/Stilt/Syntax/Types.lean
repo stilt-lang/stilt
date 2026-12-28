@@ -33,6 +33,16 @@ inductive FloatTy where
   | f32 | f64
   deriving DecidableEq, Repr
 
+/-- A value argument, the constant that a type with a value parameter takes in that parameter's
+position (generics.value-arguments): an integer of an integer type, as `7` in `Mod<7>`, or a
+Boolean. Two of them are one when they are the same value of the same type
+(generics.equal-types), so a constant given as an argument, `Mod<PRIME>`, is the argument that
+its value is, as elaboration writes it (generics.constant-arguments). -/
+inductive ValueArg where
+  | int (k : IntTy) (n : Int)
+  | bool (b : Bool)
+  deriving DecidableEq, Repr
+
 mutual
 
 /-- Types (declarations.records and declarations.variant-types). Records and variant types are nominal (declarations.records and declarations.variant-types)
@@ -75,6 +85,11 @@ inductive Ty where
   | view (viewed : Ty)
   /-- `Shared<T>`, a handle to a value that tasks share (shared.std-sync). -/
   | shared (elem : Ty)
+  /-- A value argument, in the place of a type among a type's arguments, where the constructor
+  has a value parameter (generics.value-arguments). It is no type: no value has it, and no
+  position but such an argument takes it. A value parameter in scope is a `param`, as a type
+  parameter is, and its declaration says which it is (generics.value-argument-names). -/
+  | value (v : ValueArg)
 
 /-- An effect row (effects.rows). Its elements are unordered, `io` appears
 at most once, and a row holds at most one `raise<E>` (effects.one-error-type and
@@ -112,7 +127,21 @@ def Operation.resume : Operation := ⟨"resume", "resume"⟩
 /-- `i64`, the type of lengths, indexes and counts (numbers.lengths-are-i64). -/
 @[match_pattern] abbrev Ty.i64 : Ty := .int .i64
 
-/-! ## Equality of types -/
+/-- The type of a value argument's value. -/
+def ValueArg.type : ValueArg → Ty
+  | .int k _ => .int k
+  | .bool _ => .bool
+
+/-- Whether a type is one that a value parameter may have: an integer type or `bool`; any other,
+as `f64`, `str` or a declared type, is E0345 (generics.value-parameters). -/
+def Ty.isValueType : Ty → Bool
+  | .int _ | .bool => true
+  | _ => false
+
+/-! ## Equality of types
+
+The comparisons recurse on their first argument's structure, so that Lean's kernel computes them,
+as a check decided in a proof needs. -/
 
 mutual
 
@@ -122,41 +151,48 @@ def Ty.beq : Ty → Ty → Bool
   | .float k, .float k' => k == k'
   | .bool, .bool | .str, .str | .unit, .unit | .never, .never => true
   | .param a, .param b => a == b
+  | .value v, .value w => v == w
   | .record a as, .record b bs | .variant a as, .variant b bs => a == b && Ty.beqs as bs
   | .list a, .list b | .set a, .set b | .view a, .view b | .shared a, .shared b => Ty.beq a b
   | .tuple as, .tuple bs => Ty.beqs as bs
   | .map a b, .map c d => Ty.beq a c && Ty.beq b d
   | .fn ps r ρ, .fn qs s σ => Ty.beqParams ps qs && Ty.beq r s && Row.beq ρ σ
   | _, _ => false
+termination_by structural τ => τ
 
 /-- Whether two lists of types are the same, position by position. -/
 def Ty.beqs : List Ty → List Ty → Bool
   | [], [] => true
   | a :: as, b :: bs => Ty.beq a b && Ty.beqs as bs
   | _, _ => false
+termination_by structural τ => τ
 
 /-- Whether two lists of parameter types are the same, modes included. -/
 def Ty.beqParams : List (Mode × Ty) → List (Mode × Ty) → Bool
   | [], [] => true
   | (m, a) :: ps, (n, b) :: qs => m == n && Ty.beq a b && Ty.beqParams ps qs
   | _, _ => false
+termination_by structural τ => τ
 
 /-- Whether two rows are the same, written the same way. -/
 def Row.beq : Row → Row → Bool
   | ⟨i, r, vs, es, re⟩, ⟨i', r', vs', es', re'⟩ =>
     i == i' && Ty.beqRaise r r' && vs == vs' && es == es' && Ty.beqResume re re'
+termination_by structural ρ => ρ
 
 /-- Whether two optional error types are the same. -/
 def Ty.beqRaise : Option Ty → Option Ty → Bool
   | none, none => true
   | some a, some b => Ty.beq a b
   | _, _ => false
+termination_by structural τ => τ
 
 /-- Whether two optional pairs of types are the same. -/
 def Ty.beqResume : Option (Ty × Ty) → Option (Ty × Ty) → Bool
   | none, none => true
   | some (a, b), some (c, d) => Ty.beq a c && Ty.beq b d
   | _, _ => false
+termination_by structural τ => τ
 
 end
 
@@ -164,7 +200,7 @@ mutual
 
 theorem Ty.eq_of_beq : ∀ (a : Ty) {b : Ty}, Ty.beq a b = true → a = b
   | .int _, b, h | .float _, b, h | .bool, b, h | .str, b, h | .unit, b, h | .never, b, h
-  | .param _, b, h => by cases b <;> simp_all [Ty.beq]
+  | .param _, b, h | .value _, b, h => by cases b <;> simp_all [Ty.beq]
   | .record _ as, b, h | .variant _ as, b, h => by
     cases b <;> simp only [Ty.beq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq] at h
     rw [h.1, Ty.eq_of_beqs as h.2]
@@ -216,7 +252,7 @@ end
 mutual
 
 theorem Ty.beq_refl : ∀ a : Ty, Ty.beq a a = true
-  | .int _ | .float _ | .bool | .str | .unit | .never | .param _ => by
+  | .int _ | .float _ | .bool | .str | .unit | .never | .param _ | .value _ => by
     simp [Ty.beq]
   | .record _ as | .variant _ as => by simp [Ty.beq, Ty.beqs_refl as]
   | .list a | .set a | .view a | .shared a => by simp [Ty.beq, Ty.beq_refl a]

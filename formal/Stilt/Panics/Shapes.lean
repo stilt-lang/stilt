@@ -263,7 +263,8 @@ theorem Expr.factsAs_substTys : ∀ (b : Bool) (e : Expr), (e.substTys s).factsA
       Expr.factsAs_substTys false y]
   | b, .op o es => by
     simp only [Expr.substTys, Expr.factsAs]
-    rw [Op.substTys_congr (fun o => opFacts b o (substExprTys s es)) fun _ _ => by
+    rw [Op.substTys_congr (fun o => opFacts b o (substExprTys s es)) (fun _ _ => by
+      rcases substExprTys s es with _ | ⟨_, _ | ⟨_, _ | _⟩⟩ <;> rfl) fun _ _ _ => by
       rcases substExprTys s es with _ | ⟨_, _ | ⟨_, _ | _⟩⟩ <;> rfl]
     exact opFacts_substTys b o es
   | _, .assign ⟨_, _⟩ _ => rfl

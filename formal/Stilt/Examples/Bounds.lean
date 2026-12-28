@@ -17,7 +17,7 @@ private def decls : Decls := ⟨[], [], [], [], [], [], [], []⟩
 
 /-- The scope of `fn f<T: …>`, with the bounds of `T`. -/
 private def scopeWith (bounds : List Name) : RowScope :=
-  ⟨[], fun _ _ => False, fun _ _ => False, [⟨"T", bounds, [], []⟩]⟩
+  ⟨[], fun _ _ => False, fun _ _ => False, [⟨"T", bounds, [], [], none⟩]⟩
 
 /-- `a` and `b` of the type `τ`. -/
 private def ctx (τ : Ty) : Ctx := [("a", ⟨τ, false⟩), ("b", ⟨τ, false⟩)]
@@ -27,12 +27,12 @@ private def eq : Expr := .op (.structural .eq []) [.var "a", .var "b"]
 /-- `a == b` on `T: Eq` has a type. -/
 example (fx : Effects) : HasType decls (scopeWith ["Eq"]) (ctx (.param "T")) fx eq .bool :=
   .op .structural (.cons (.var rfl) (.refl _) (.cons (.var rfl) (.refl _) .nil))
-    (Op.keysIn_of_nil rfl) (fun p hp => by
+    (Op.keysIn_of_nil rfl) ⟨fun p hp => by
       simp only [Op.traitsNeeded, Cmp.trait, List.mem_singleton] at hp
       subst hp
       exact ⟨fun τ => τ = .param "T", rfl, by
         rintro _ rfl
-        exact ⟨⟨"T", ["Eq"], [], []⟩, List.mem_singleton_self _, rfl, List.mem_singleton_self _⟩⟩) (Op.noIo rfl)
+        exact ⟨⟨"T", ["Eq"], [], [], none⟩, List.mem_singleton_self _, rfl, List.mem_singleton_self _⟩⟩, fun _ hp => nomatch hp⟩ (Op.noIo rfl)
 
 /-- An operand of `==` has the type of the variable it reads, or one with a larger row. -/
 private theorem eq_operand {s : RowScope} {σ : Ty} {fx : Effects} {τ : Ty}
@@ -45,7 +45,7 @@ private theorem eq_operand {s : RowScope} {σ : Ty} {fx : Effects} {τ : Ty}
     | cons he hfit _ =>
       cases he with
       | var hl =>
-        refine ⟨_, ?_, hb _ List.mem_cons_self⟩
+        refine ⟨_, ?_, hb.1 _ List.mem_cons_self⟩
         simp [ctx, Ctx.lookup] at hl
         rw [hl.1]
         exact hfit

@@ -184,6 +184,7 @@ theorem Ty.close_substRows (s : RowSubst) (η : REnv) :
   | .variant T τs, h =>
     .variant T (closeTys_substRows s η τs fun σ hσ => h σ (by simpa [Ty.rows] using hσ))
   | .param T, _ => .param T
+  | .value v, _ => .value v
   | .list τ, h => .list (Ty.close_substRows s η τ h)
   | .tuple τs, h => .tuple (closeTys_substRows s η τs fun σ hσ => h σ (by simpa [Ty.rows] using hσ))
   | .map κ τ, h => .map (Ty.close_substRows s η κ fun σ hσ => h σ (by simp [Ty.rows, hσ]))

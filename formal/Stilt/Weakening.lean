@@ -184,8 +184,9 @@ theorem Satisfies.of_le {τ : Ty} {B : Name} (h : Satisfies D s τ B) (hs : s.Le
 theorem MethodAt.of_le {τ : Ty} {Tr : Name} {args : List Ty} (h : MethodAt D s τ Tr args)
     (hs : s.Le s') : MethodAt D s' τ Tr args :=
   h.imp (fun ⟨hp, q, hq, h⟩ => ⟨hp, q, hs.types q hq, h⟩)
-    fun ⟨h, i, hh, hi, ⟨hl, hv, hb⟩, ha⟩ =>
-      ⟨h, i, hh, hi, ⟨hl, hv, fun pa hpa B hB => (hb pa hpa B hB).of_le hs⟩, ha⟩
+    fun ⟨h, i, hh, hi, ⟨hl, hv, hb, ht⟩, ha⟩ =>
+      ⟨h, i, hh, hi, ⟨hl, hv, fun pa hpa B hB => (hb pa hpa B hB).of_le hs,
+        fun pa hpa => TypeParam.takes_of_types hs.types (ht pa hpa)⟩, ha⟩
 
 theorem TraitArgs.of_le {τ : Ty} {B : Name} {args : List Ty} (h : TraitArgs D s τ B args)
     (hs : s.Le s') : TraitArgs D s' τ B args :=
@@ -201,7 +202,8 @@ theorem TypeArgsFit.of_le {ps : List TypeParam} {τs : List Ty} (h : TypeArgsFit
   exact Forall₂.imp (fun hx => ⟨hx.1, hx.2.1.of_le hs, fun B hB =>
     ⟨(hx.2.2.1 B hB).1.of_le hs, fun args ha =>
       ⟨((hx.2.2.1 B hB).2 args ha).1, ((hx.2.2.1 B hB).2 args ha).2.of_le hs⟩⟩,
-    fun fT hfT => ⟨(hx.2.2.2 fT hfT).1, (hx.2.2.2 fT hfT).2.of_le hs⟩⟩) h
+    fun fT hfT => ⟨(hx.2.2.2.1 fT hfT).1, (hx.2.2.2.1 fT hfT).2.of_le hs⟩,
+    TypeParam.takes_of_types hs.types hx.2.2.2.2⟩) h
 
 /-- The scope without its type parameters grows with the scope. -/
 theorem RowScope.Le.withoutTypes (hs : s.Le s') :

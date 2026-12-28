@@ -458,6 +458,10 @@ import Stilt.Library
 import Stilt.Builds
 import Stilt.Modes.Keeps
 import Stilt.Panics.Atoms
+import Stilt.Declarations.Constants
+import Stilt.Typing.ValueArgs
+import Stilt.Positions
+import Stilt.ValueParams.Theorem
 
 /-!
 # Stilt

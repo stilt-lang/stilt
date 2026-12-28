@@ -20,13 +20,13 @@ namespace Stilt.Examples.Patterns
 
 /-- `type Shape = | Circle(i64) | Rect(i64, i64) | Empty`. -/
 private def shape : VariantDecl :=
-  ⟨"Shape", [("Circle", [.i64]), ("Rect", [.i64, .i64]), ("Empty", [])], []⟩
+  ⟨"Shape", [("Circle", [.i64]), ("Rect", [.i64, .i64]), ("Empty", [])], [], []⟩
 
 /-- `type Opt = | Some(Shape) | None`. -/
-private def opt : VariantDecl := ⟨"Opt", [("Some", [.variant "Shape" []]), ("None", [])], []⟩
+private def opt : VariantDecl := ⟨"Opt", [("Some", [.variant "Shape" []]), ("None", [])], [], []⟩
 
 /-- `type P = { x: i64, y: i64 }`. -/
-private def point : RecordDecl := ⟨"P", [("x", .i64), ("y", .i64)], []⟩
+private def point : RecordDecl := ⟨"P", [("x", .i64), ("y", .i64)], [], []⟩
 
 private def decls : Decls := ⟨[point], [shape, opt], [], [], [], [], [], []⟩
 
@@ -220,9 +220,9 @@ example : Exhaustive decls [[lst [] .exact], [lst [.bool true] .any], [lst [.boo
 
 /-- `type OptNever = | Some(Never) | None`, `type Loop = | Loop(Loop)`, and
 `type Holds = { n: i64, loop: Loop }`. -/
-private def optNever : VariantDecl := ⟨"OptNever", [("Some", [.never]), ("None", [])], []⟩
-private def loopTy : VariantDecl := ⟨"Loop", [("Loop", [.variant "Loop" []])], []⟩
-private def holds : RecordDecl := ⟨"Holds", [("n", .i64), ("loop", .variant "Loop" [])], []⟩
+private def optNever : VariantDecl := ⟨"OptNever", [("Some", [.never]), ("None", [])], [], []⟩
+private def loopTy : VariantDecl := ⟨"Loop", [("Loop", [.variant "Loop" []])], [], []⟩
+private def holds : RecordDecl := ⟨"Holds", [("n", .i64), ("loop", .variant "Loop" [])], [], []⟩
 private def empties : Decls := ⟨[holds], [optNever, loopTy], [], [], [], [], [], []⟩
 
 /-- A match on an `Option<Never>` is exhaustive with `None` alone: `Some`'s payload

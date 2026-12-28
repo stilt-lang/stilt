@@ -1,4 +1,4 @@
-import Stilt.Generics
+import Stilt.Typing.ValueArgs
 import Stilt.Ops
 
 /-!
@@ -99,7 +99,7 @@ def Decls.ImplStep (D : Decls) (scope : RowScope) (t : PreludeTrait) (S : Ty →
     | .show => S κ
     | .ord | .hash => False
   | .param p => ∃ q ∈ scope.types, q.name = p ∧ t.name ∈ q.bounds
-  | .fn .. | .view _ | .shared _ => False
+  | .fn .. | .view _ | .shared _ | .value _ => False
 
 /-- A type that implements the prelude trait `t`, part by part: some set of types holds
 it, and each of them implements `t` at its outermost type with its components in the set.
@@ -116,15 +116,23 @@ def Op.traitsNeeded : Op → List Ty → List (PreludeTrait × Ty)
   | .sortedByKey .., .list κ :: _ => [(.ord, κ)]
   | _, _ => []
 
+/-- The value argument that an operation reads as a value, with the type of its values: a read of
+a value parameter's (generics.value-parameters-in-body). No other operation reads one. -/
+def Op.valueArg? : Op → Option (Ty × Ty)
+  | .valueOf a υ => some (a, υ)
+  | _ => none
+
 /-- The types of an operation's operands implement the traits it needs, where the
-operation is: a use whose type lacks one is E0318 (traits.unsatisfied-bounds). -/
+operation is: a use whose type lacks one is E0318 (traits.unsatisfied-bounds). A read of a value
+parameter reads one in scope, of the type it is declared with. -/
 def Op.BoundsIn (D : Decls) (scope : RowScope) (o : Op) (τs : List Ty) : Prop :=
-  ∀ p ∈ o.traitsNeeded τs, D.Implements scope p.1 p.2
+  (∀ p ∈ o.traitsNeeded τs, D.Implements scope p.1 p.2) ∧
+    ∀ p, o.valueArg? = some p → p.1.valueOf scope.types p.2 = true
 
 /-- An operation that needs no trait needs no impl. -/
 theorem Op.boundsIn_of_nil {D : Decls} {scope : RowScope} {o : Op} {τs : List Ty}
-    (h : o.traitsNeeded τs = []) : o.BoundsIn D scope τs :=
-  fun _ hp => by rw [h] at hp; exact nomatch hp
+    (h : o.traitsNeeded τs = []) (hv : o.valueArg? = none := by rfl) : o.BoundsIn D scope τs :=
+  ⟨fun _ hp => (by rw [h] at hp; exact nomatch hp), fun _ hp => (by rw [hv] at hp; cases hp)⟩
 
 section
 
@@ -132,7 +140,7 @@ variable {D : Decls} {s s' : RowScope} {t : PreludeTrait}
 
 theorem Decls.ImplStep.mono {S S' : Ty → Prop} (hS : ∀ σ, S σ → S' σ) :
     ∀ {τ : Ty}, D.ImplStep s t S τ → D.ImplStep s t S' τ
-  | .int _, h | .float _, h | .bool, h | .str, h | .unit, h | .never, h => h
+  | .int _, h | .float _, h | .bool, h | .str, h | .unit, h | .never, h | .value _, h => h
   | .tuple _, h => fun τ hτ => hS τ (h τ hτ)
   | .list _, h => hS _ h
   | .record .., ⟨hn, r, hr, hl, hf⟩ => ⟨hn, r, hr, hl, fun f hf' => hS _ (hf f hf')⟩
@@ -157,7 +165,7 @@ theorem Decls.ImplStep.of_types {S : Ty → Prop} (hs : ∀ p ∈ s.types, p ∈
     ∀ {τ : Ty}, D.ImplStep s t S τ → D.ImplStep s' t S τ
   | .param _, ⟨q, hq, h⟩ => ⟨q, hs q hq, h⟩
   | .int _, h | .float _, h | .bool, h | .str, h | .unit, h | .never, h | .tuple _, h
-  | .list _, h | .record .., h | .variant .., h | .map .., h | .set _, h => h
+  | .list _, h | .record .., h | .variant .., h | .map .., h | .set _, h | .value _, h => h
 
 theorem Decls.Implements.of_types (hs : ∀ p ∈ s.types, p ∈ s'.types) {τ : Ty}
     (h : D.Implements s t τ) : D.Implements s' t τ :=
@@ -173,7 +181,7 @@ theorem Decls.Implements.step {τ : Ty} (h : D.Implements s t τ) :
 
 theorem Op.BoundsIn.of_types (hs : ∀ p ∈ s.types, p ∈ s'.types) {o : Op} {τs : List Ty}
     (h : o.BoundsIn D s τs) : o.BoundsIn D s' τs :=
-  fun p hp => (h p hp).of_types hs
+  ⟨fun p hp => (h.1 p hp).of_types hs, fun p hp => Ty.valueOf_of_types hs (h.2 p hp)⟩
 
 end
 

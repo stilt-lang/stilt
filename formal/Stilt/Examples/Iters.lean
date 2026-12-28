@@ -16,8 +16,8 @@ namespace Stilt.Examples.Iters
 open Iter
 
 private def decls : Decls :=
-  ⟨[⟨iterName, [("next", Ty.iterNext (.param "T"))], ["T"]⟩],
-    [⟨optionName, [("None", []), ("Some", [.param "T"])], ["T"]⟩],
+  ⟨[⟨iterName, [("next", Ty.iterNext (.param "T"))], ["T"], []⟩],
+    [⟨optionName, [("None", []), ("Some", [.param "T"])], ["T"], []⟩],
     IterFn.every.map IterFn.decl, [], [], [], [], []⟩
 
 /-- What a run ends with: its value, or the kind of its panic. -/

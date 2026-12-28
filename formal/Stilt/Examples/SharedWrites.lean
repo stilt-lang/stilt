@@ -95,7 +95,7 @@ theorem writtenBack_runs :
 private def treeTy : Ty := .record "Tree" []
 
 /-- `type Tree = { items: List<i64>, kids: List<Tree> }`. -/
-def treeDecl : RecordDecl := ⟨"Tree", [("items", listTy), ("kids", .list treeTy)], []⟩
+def treeDecl : RecordDecl := ⟨"Tree", [("items", listTy), ("kids", .list treeTy)], [], []⟩
 
 /-- `Tree { items: [i], kids }`. -/
 private def tree (i : Int) (kids : List Expr) : Expr :=

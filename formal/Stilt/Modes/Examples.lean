@@ -43,7 +43,7 @@ private def grownBody : Expr := .varIn "out" lst (v "xs") (.seq (push "out" (v "
 programs call: `len` reads, `push` writes, `grown` consumes its first
 parameter, `run` calls its parameter once and `repeat` in a loop. -/
 private def D : Decls :=
-  ⟨[⟨"Pair", [("left", lst), ("right", lst)], []⟩], [],
+  ⟨[⟨"Pair", [("left", lst), ("right", lst)], [], []⟩], [],
     [decl "len" [param "xs"] (.int 0) .i64,
      decl "push" [param "xs" lst .inout, param "x" .i64]
        (.assign ⟨"xs", [.index (.int 0)]⟩ (v "x")) .unit,
@@ -443,7 +443,7 @@ example : (M.bodyFacts [] (.call (lam (.int 1)) [] .i64)).map Fact.words = [["on
 /-- `type Box = { cell: Shared<i64> }` and `type Tree = { kids: List<Tree> }`: a record whose
 field is a `Shared<T>` holds one, and a recursive type that holds none is no reason. -/
 private def threadDecls : Decls :=
-  ⟨[⟨"Box", [("cell", .shared .i64)], []⟩, ⟨"Tree", [("kids", .list (.record "Tree" []))], []⟩],
+  ⟨[⟨"Box", [("cell", .shared .i64)], [], []⟩, ⟨"Tree", [("kids", .list (.record "Tree" []))], [], []⟩],
     [], [], [], [], [], [], []⟩
 
 private def TM : ModeEnv := ⟨threadDecls, threadDecls.consumed, threadDecls.onceParams⟩

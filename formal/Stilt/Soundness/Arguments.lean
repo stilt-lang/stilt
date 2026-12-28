@@ -59,7 +59,7 @@ mutual
 parameters by the arguments read. -/
 theorem Ty.close_substTys (s : TySubst) (η : REnv) :
     ∀ τ : Ty, (τ.substTys s).close η = (τ.close η).substParams (s.map (Prod.map id (Ty.close η)))
-  | .int _ | .float _ | .bool | .str | .unit | .never => rfl
+  | .int _ | .float _ | .bool | .str | .unit | .never | .value _ => rfl
   | .param T => by
     simp only [Ty.substTys, Ty.close, STy.substParams, lookup_map_snd]
     cases s.lookup T <;> rfl
@@ -161,6 +161,7 @@ theorem STy.substParams_eqv {π π' : SParams} (h : π.Eqv π') :
   | .str => .str
   | .unit => .unit
   | .never => .never
+  | .value v => .value v
   | .effect E => .effect E
   | .resume a r => .resume a r
   | .io => .io
@@ -184,7 +185,8 @@ mutual
 
 /-- A declared type without type parameters reads as itself at no arguments. -/
 theorem STy.substParams_nil : ∀ a : STy, a.substParams [] = a
-  | .param _ | .int _ | .float _ | .bool | .str | .unit | .never | .effect _ | .resume _ _ | .io => rfl
+  | .param _ | .int _ | .float _ | .bool | .str | .unit | .never | .value _ | .effect _
+  | .resume _ _ | .io => rfl
   | .record R as => by rw [STy.substParams, STys.substParams_nil]
   | .variant T as => by rw [STy.substParams, STys.substParams_nil]
   | .list a => by rw [STy.substParams, STy.substParams_nil]

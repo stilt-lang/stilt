@@ -56,7 +56,7 @@ namespace Stilt.Counterexamples
 /-! ## The programs -/
 
 /-- `type Box = { v: i64 }`. -/
-def box : RecordDecl := ⟨"Box", [("v", .i64)], []⟩
+def box : RecordDecl := ⟨"Box", [("v", .i64)], [], []⟩
 
 /-- The row `/ e`. -/
 abbrev eRow : Row := ⟨false, none, ["e"], [], none⟩

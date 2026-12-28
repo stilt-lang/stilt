@@ -429,7 +429,7 @@ theorem TypeArgsFit.fits (hD : D.WellFormed) {d : FnDecl} (hd : d ∈ D.fns) {sc
     (hscope : scope.types = []) {types : List Ty} (h : TypeArgsFit D scope d.typeParams types) :
     (d.typeArgs types).Fits D d.scope d.scope.instantiated := by
   refine ⟨fun p hp => ?_, fun p hp => ?_, fun p hp => ?_, fun _ h => h, fun _ _ h => h,
-    fun _ _ h => h, fun p hp σ hl fT hfT => ?_⟩
+    fun _ _ h => h, fun p hp σ hl fT hfT => ?_, fun p hp σ hl => ?_⟩
   · obtain ⟨-, hτ⟩ := List.of_mem_zip hp
     obtain ⟨_, _, hc, hw, _⟩ := Forall₂.exists_of_mem_right h hτ
     exact Ty.ground_of_wellFormed hc hw hscope
@@ -449,10 +449,16 @@ theorem TypeArgsFit.fits (hD : D.WellFormed) {d : FnDecl} (hd : d ∈ D.fns) {sc
     rw [FnDecl.typeArgs] at hl
     rw [hl] at hl'
     cases hl'
-    rcases (hb.2 fT hfT).2 with hr | ⟨q, hq, _⟩
+    rcases (hb.2.1 fT hfT).2 with hr | ⟨q, hq, _⟩
     · exact .inl hr
     · rw [hscope] at hq
       exact nomatch hq
+  · obtain ⟨τ, hl', _, _, hb⟩ := Forall₂.lookup_zip h (hD.typeParams d hd) hp
+    rw [FnDecl.typeArgs] at hl
+    rw [hl] at hl'
+    cases hl'
+    have := hb.2.2
+    rwa [hscope] at this
 
 /-- Closed type arguments have no row variable for an instantiation to replace. -/
 theorem TypeArgsFit.substRows {scope : RowScope} {ps : List TypeParam} {τs : List Ty}

@@ -12,7 +12,7 @@ namespace Stilt
 mutual
 
 theorem Ty.substRows_nil : ∀ τ : Ty, τ.substRows [] = τ
-  | .int _ | .float _ | .bool | .str | .unit | .never | .param _ => rfl
+  | .int _ | .float _ | .bool | .str | .unit | .never | .param _ | .value _ => rfl
   | .record _ τs | .variant _ τs => by rw [Ty.substRows, substTysRows_nil τs]
   | .list τ => by rw [Ty.substRows, Ty.substRows_nil τ]
   | .tuple τs => by rw [Ty.substRows, substTysRows_nil τs]

@@ -37,7 +37,8 @@ theorem Ty.rows_raise : ∀ (τ : Ty) {ρ : Row} {E : Ty}, ρ ∈ τ.rows → ρ
     · exact fun ρ' h' => .inl (.inl (paramRows_raise ps h hE ρ' h'))
     · exact fun ρ' h' => .inl (.inr (Ty.rows_raise r h hE ρ' h'))
     · exact fun ρ' h' => .inr (Row.rows_raise σ h hE ρ' h')
-  | .i64, _, _, h, _ | .bool, _, _, h, _ | .unit, _, _, h, _ | .never, _, _, h, _ => nomatch h
+  | .i64, _, _, h, _ | .bool, _, _, h, _ | .unit, _, _, h, _ | .never, _, _, h, _
+  | .value _, _, _, h, _ => nomatch h
 
 theorem tysRows_raise : ∀ (τs : List Ty) {ρ : Row} {E : Ty}, ρ ∈ tysRows τs →
     ρ.raise = some E → ∀ ρ' ∈ E.rows, ρ' ∈ tysRows τs

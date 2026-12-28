@@ -87,7 +87,7 @@ example : (Expr.letIn "g" (.fn [] .i64 Row.pure) (.closure [] .i64 Row.pure (.in
 /-! ## Descending recursion -/
 
 /-- `type Tree = | Leaf | Node(Tree, i64, Tree)`. -/
-private def tree : VariantDecl := ⟨"Tree", [("Leaf", []), ("Node", [.variant "Tree" [], .i64, .variant "Tree" []])], []⟩
+private def tree : VariantDecl := ⟨"Tree", [("Leaf", []), ("Node", [.variant "Tree" [], .i64, .variant "Tree" []])], [], []⟩
 
 private def leaf : Expr := .variant "Tree" [] "Leaf" []
 private def node (l v r : Expr) : Expr := .variant "Tree" [] "Node" [l, v, r]
@@ -128,10 +128,10 @@ example : (treeProgram (onTree (.seq (.assign ⟨"l", []⟩ leaf) (call "sum" (.
 
 /-- `type Cell = { head: i64, rest: List }`, `type List = | Nil | Cons(Cell)` and `fn len(xs: List)`,
 which calls itself on `c.rest`: a place made of fields, rooted in a strict part, is one too. -/
-private def cell : RecordDecl := ⟨"Cell", [("head", .i64), ("rest", .variant "List" [])], []⟩
+private def cell : RecordDecl := ⟨"Cell", [("head", .i64), ("rest", .variant "List" [])], [], []⟩
 
 private def wrapped : Decls :=
-  ⟨[cell], [⟨"List", [("Nil", []), ("Cons", [.record "Cell" []])], []⟩],
+  ⟨[cell], [⟨"List", [("Nil", []), ("Cons", [.record "Cell" []])], [], []⟩],
     [⟨"len", [], [], [⟨.let, "xs", .variant "List" [], none⟩], .i64, Row.pure,
       .match (.var "xs") .i64 [⟨.variant "List" "Nil" [], [], none, .int 0⟩,
         ⟨.variant "List" "Cons" [.bind "c"], ["c"], none, add (.int 1) (call "len" (.field (.var "c") "rest"))⟩],

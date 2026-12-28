@@ -1,6 +1,7 @@
 import Stilt.Run.Decode
 import Stilt.Run.Kinds
 import Stilt.Kinds
+import Stilt.ValueParams.Theorem
 import Stilt.Semantics
 import Stilt.Windows.Eval
 import Stilt.Sharing.Eval
@@ -25,7 +26,7 @@ namespace Stilt.Run
 open Lean (Json)
 
 def typeParam : Decoder TypeParam
-  | .arr #[n, bs] => return ⟨← str n, ← list str bs, [], []⟩
+  | .arr #[n, bs] => return ⟨← str n, ← list str bs, [], [], none⟩
   | j => throw s!"a type parameter, not {j.compress}"
 
 /-- Limits: an array of their names, `"panic"`, `"overflow"`, `"div"`, `"alloc"` and `"copy"`,
@@ -74,15 +75,15 @@ def decls (j : Json) : Except String Decls := do
   let get (k : String) : Except String Json := j.getObjVal? k
   return {
     records := ← get "records" >>= list (fun r => match r with
-      | .arr #[n, fs, ps] => return ⟨← str n, ← list (pair str ty) fs, ← list str ps⟩
+      | .arr #[n, fs, ps] => return ⟨← str n, ← list (pair str ty) fs, ← list str ps, []⟩
       | _ => do
         let (n, fs) ← pair str (list (pair str ty)) r
-        pure ⟨n, fs, []⟩)
+        pure ⟨n, fs, [], []⟩)
     variants := ← get "variants" >>= list (fun v => match v with
-      | .arr #[n, cs, ps] => return ⟨← str n, ← list (pair str (list ty)) cs, ← list str ps⟩
+      | .arr #[n, cs, ps] => return ⟨← str n, ← list (pair str (list ty)) cs, ← list str ps, []⟩
       | _ => do
         let (n, cs) ← pair str (list (pair str (list ty))) v
-        pure ⟨n, cs, []⟩)
+        pure ⟨n, cs, [], []⟩)
     functions := ← get "functions" >>= list fnDecl
     impls := ← get "impls" >>= list (fun i => do
       let (t, fs) ← pair str (list fnDecl) i
@@ -252,6 +253,9 @@ def run (p : Program) (input : String) (fuel : Nat) : Except Problem Shown := do
   -- The checks of kinds (`Kinds.Checked`) hold of every program the checker accepts.
   if !decide p.kinds.Checked then
     throw (.fails "the declarations as written fail the checks of kinds")
+  -- And so do the checks of value parameters and of every type the program writes.
+  if !decide p.ValueParams then
+    throw (.fails "the program fails the checks of its value parameters and types")
   let copy ← shown (p.runCopy fuel input)
   let agrees (o : Except Problem Shown) : Bool := match o with
     | .ok s => s == copy

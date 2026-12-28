@@ -35,7 +35,8 @@ def PassesOnPairs (scope : RowScope) (d : FnDecl) (s : RowSubst) : Prop :=
 /-- `τ` implements the trait `B`, as far as a body whose type parameters `scope` describes
 knows: a type parameter through its bounds, which are all the body knows of it; a type
 with a head through the program's impl of `B` for that head, whose parameters' bounds the
-type's arguments meet (traits.unsatisfied-bounds and traits.implementing-trait); and for `Eq`, `Ord`, `Show` and `Hash`, a type that implements them
+type's arguments meet, each one that its parameter takes (traits.unsatisfied-bounds,
+traits.implementing-trait and generics.value-arguments); and for `Eq`, `Ord`, `Show` and `Hash`, a type that implements them
 through the built-in and structural impls, which the calculus's operations compute
 (traits.built-in-impls and traits.structural-impls). A bound of a prelude trait is met only
 through those: an impl of one of them that the program writes is reached through
@@ -46,6 +47,7 @@ inductive Satisfies (D : Decls) (scope : RowScope) : Ty → Name → Prop
   | impl {τ : Ty} {B : Name} {h : Head} {i : TraitImpl} :
       PreludeTrait.ofName? B = none → τ.head? = some h → D.traitImpl? B h = some i →
       i.typeParams.length = τ.args.length → (∀ a ∈ τ.args, a.ViewsViewable) →
+      (∀ pa ∈ i.typeParams.zip τ.args, pa.1.takes scope.types pa.2 = true) →
       (∀ pa ∈ i.typeParams.zip τ.args, ∀ B' ∈ pa.1.bounds, Satisfies D scope pa.2 B') →
       Satisfies D scope τ B
   | prelude {τ : Ty} {B : Name} {t : PreludeTrait} :
@@ -56,15 +58,18 @@ theorem Satisfies.of_types {D : Decls} {s s' : RowScope} (hs : ∀ p ∈ s.types
     {τ : Ty} {B : Name} (h : Satisfies D s τ B) : Satisfies D s' τ B := by
   induction h with
   | param hp hB => exact .param (hs _ hp) hB
-  | impl hn hh hi hl hv _ ih => exact .impl hn hh hi hl hv ih
+  | impl hn hh hi hl hv ht _ ih =>
+    exact .impl hn hh hi hl hv (fun pa hpa => TypeParam.takes_of_types hs (ht pa hpa)) ih
   | prelude ht hi => exact .prelude ht (hi.of_types hs)
 
 /-- The impl of a trait for a type's head applies to the type: one argument for each of the
-impl's parameters, each meeting its bounds (traits.implementing-trait), and each with views
-of viewable types alone, as a type argument has. -/
+impl's parameters, each one that the parameter takes, a value of its type for a value parameter
+(generics.value-arguments), and meeting its bounds (traits.implementing-trait), and each with
+views of viewable types alone, as a type argument has. -/
 def ImplApplies (D : Decls) (scope : RowScope) (i : TraitImpl) (τ : Ty) : Prop :=
   i.typeParams.length = τ.args.length ∧ (∀ a ∈ τ.args, a.ViewsViewable) ∧
-    ∀ pa ∈ i.typeParams.zip τ.args, ∀ B ∈ pa.1.bounds, Satisfies D scope pa.2 B
+    (∀ pa ∈ i.typeParams.zip τ.args, ∀ B ∈ pa.1.bounds, Satisfies D scope pa.2 B) ∧
+      ∀ pa ∈ i.typeParams.zip τ.args, pa.1.takes scope.types pa.2 = true
 
 /-- The arguments `args` that `τ` gives the parameters of the trait `B`, as far as a body
 whose type parameters `scope` describes knows: a type parameter through a bound of `B` that
@@ -126,12 +131,15 @@ theorem Forall₂.length_eq {α β : Type} {R : α → β → Prop} :
 parameters: closed, well formed where the use is, and meeting the parameter's
 bounds (traits.unsatisfied-bounds), a bound that writes its trait's arguments at the use's
 type arguments, which its arguments may name (traits.bound-arguments), and a record bound with
-each field it names at the use's type arguments (`FieldOf`, records.record-bounds). -/
+each field it names at the use's type arguments (`FieldOf`, records.record-bounds). Each is one
+that its parameter takes: a type for a type parameter, and for a value parameter a value of its
+type (`TypeParam.takes`, generics.value-arguments). -/
 def TypeArgsFit (D : Decls) (scope : RowScope) (ps : List TypeParam) (τs : List Ty) : Prop :=
   Forall₂ (fun p τ => τ.Closed ∧ τ.WellFormed scope ∧ (∀ B ∈ p.bounds, Satisfies D scope τ B ∧
       ∀ args, p.argsOf B = some args → (∀ a ∈ args, ∀ T ∈ a.params, T ∈ ps.map TypeParam.name) ∧
         TraitArgs D scope τ B (args.map (Ty.substTys ((ps.map TypeParam.name).zip τs)))) ∧
-      ∀ fT ∈ p.fields, (∀ T ∈ fT.2.params, T ∈ ps.map TypeParam.name) ∧
-        FieldOf D scope τ fT.1 (fT.2.substTys ((ps.map TypeParam.name).zip τs))) ps τs
+      (∀ fT ∈ p.fields, (∀ T ∈ fT.2.params, T ∈ ps.map TypeParam.name) ∧
+        FieldOf D scope τ fT.1 (fT.2.substTys ((ps.map TypeParam.name).zip τs))) ∧
+      p.takes scope.types τ = true) ps τs
 
 end Stilt

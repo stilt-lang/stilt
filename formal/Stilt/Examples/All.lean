@@ -35,6 +35,7 @@ import Stilt.Examples.SharedWritesFlow
 import Stilt.Examples.SharedHandles
 import Stilt.Examples.SharedReaders
 import Stilt.Examples.Kinds
+import Stilt.Examples.ValueParams
 
 /-!
 # The examples

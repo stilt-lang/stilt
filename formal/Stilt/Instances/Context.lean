@@ -92,6 +92,9 @@ structure TySubst.Fits (D : Decls) (scope scope' : RowScope) (s : TySubst) : Pro
   (records.record-bounds). -/
   records : ∀ p ∈ scope.types, ∀ σ, s.lookup p.name = some σ → ∀ fT ∈ p.fields,
     FieldOf D scope' σ fT.1 (fT.2.substTys s)
+  /-- Each parameter's instance is one that it takes: a value parameter's is a value of its type
+  (generics.value-arguments). -/
+  args : ∀ p ∈ scope.types, ∀ σ, s.lookup p.name = some σ → p.takes scope'.types σ = true
 
 section
 
@@ -101,6 +104,14 @@ theorem TySubst.Fits.isSome (hs : s.Fits D scope scope') {p : TypeParam} (hp : p
     (s.lookup p.name).isSome := by
   obtain ⟨σ, hl, _⟩ := hs.covers p hp
   simp [hl]
+
+/-- An argument that a parameter takes, instantiated, is one that it takes where the instance
+is. -/
+theorem TySubst.Fits.takes (hs : s.Fits D scope scope') {p : TypeParam} {a : Ty}
+    (h : p.takes scope.types a = true) : p.takes scope'.types (a.substTys s) = true :=
+  TypeParam.takes_substTys (fun q hq =>
+    let ⟨σ, hl, _⟩ := hs.covers q hq
+    ⟨σ, hl, hs.args q hq σ hl⟩) h
 
 theorem TySubst.Fits.wellFormed (hs : s.Fits D scope scope') {τ : Ty} (h : τ.WellFormed scope) :
     (τ.substTys s).WellFormed scope' :=
@@ -166,7 +177,7 @@ theorem Decls.ImplStep.substTys (hD : D.WellFormed) (hs : s.Fits D scope scope')
       rw [PreludeTrait.ofName?_name] at ht'
       cases ht'
       exact hi.step.mono hI
-  | .fn .., h | .view _, h | .shared _, h => h.elim
+  | .fn .., h | .view _, h | .shared _, h | .value _, h => h.elim
 
 /-- An instance of a type that implements a prelude trait implements it where the
 instance is (traits.unsatisfied-bounds). -/
@@ -186,13 +197,16 @@ theorem TySubst.Fits.satisfies (hD : D.WellFormed) (hs : s.Fits D scope scope') 
   | @param p B hp hB =>
     obtain ⟨σ, hl, hσ⟩ := hs.covers p hp
     simpa [Ty.substTys, hl] using (hσ B hB).1
-  | @impl τ B h i hn hh hi hl hv _ ih =>
+  | @impl τ B h i hn hh hi hl hv ht _ ih =>
     refine .impl hn (Ty.head?_substTys hh s) hi
       (by rw [Ty.args_substTys hh, List.length_map]; exact hl) (fun a ha => ?_)
-      fun pa hpa B' hB' => ?_
+      (fun pa hpa => ?_) fun pa hpa B' hB' => ?_
     · rw [Ty.args_substTys hh] at ha
       obtain ⟨b, hb, rfl⟩ := List.mem_map.1 ha
       exact Ty.ViewsViewable.substTys s hs.viewable b (hv b hb)
+    · rw [Ty.args_substTys hh, List.zip_map_right] at hpa
+      obtain ⟨⟨p, a⟩, hmem, rfl⟩ := List.mem_map.1 hpa
+      exact hs.takes (ht _ hmem)
     rw [Ty.args_substTys hh, List.zip_map_right] at hpa
     obtain ⟨⟨p, a⟩, hmem, rfl⟩ := List.mem_map.1 hpa
     exact ih _ hmem B' hB'
@@ -230,13 +244,15 @@ theorem ImplApplies.substTys (hD : D.WellFormed) (hs : s.Fits D scope scope') {�
     {h : Head} (hh : τ.head? = some h) {i : TraitImpl} (happ : ImplApplies D scope i τ) :
     ImplApplies D scope' i (τ.substTys s) := by
   refine ⟨by rw [Ty.args_substTys hh, List.length_map]; exact happ.1, fun a ha => ?_,
-    fun pa hpa B hB => ?_⟩
+    fun pa hpa B hB => ?_, fun pa hpa => ?_⟩
   · rw [Ty.args_substTys hh] at ha
     obtain ⟨b, hb, rfl⟩ := List.mem_map.1 ha
     exact Ty.ViewsViewable.substTys s hs.viewable b (happ.2.1 b hb)
-  rw [Ty.args_substTys hh, List.zip_map_right] at hpa
-  obtain ⟨⟨p, a⟩, hmem, rfl⟩ := List.mem_map.1 hpa
-  exact hs.satisfies hD (happ.2.2 _ hmem B hB)
+  all_goals
+    rw [Ty.args_substTys hh, List.zip_map_right] at hpa
+    obtain ⟨⟨p, a⟩, hmem, rfl⟩ := List.mem_map.1 hpa
+  · exact hs.satisfies hD (happ.2.2.1 _ hmem B hB)
+  · exact hs.takes (happ.2.2.2 _ hmem)
 
 /-- A type with a head that meets a bound of a trait other than the prelude's meets it
 through the impl for its head, which applies to it. -/
@@ -245,12 +261,12 @@ theorem Satisfies.applies {sc : RowScope} {σ : Ty} {Tr : Name} (h : Satisfies D
     (hi : D.traitImpl? Tr h' = some i) : ImplApplies D sc i σ := by
   cases h with
   | param => exact nomatch hh
-  | impl _ hh' hi' hl hv hb =>
+  | impl _ hh' hi' hl hv ht hb =>
     rw [hh] at hh'
     cases hh'
     rw [hi] at hi'
     cases hi'
-    exact ⟨hl, hv, hb⟩
+    exact ⟨hl, hv, hb, ht⟩
   | prelude ht => rw [hn] at ht; exact nomatch ht
 
 /-- The arguments a type gives a trait, in an instance: a type parameter's through the type
@@ -284,12 +300,12 @@ theorem MethodAt.substTys (hD : D.WellFormed) (hs : s.Fits D scope scope') {τ :
     rw [hsub, List.map_nil]
     cases (hσ Tr hB).1 with
     | param hr hrB => exact .inl ⟨hn, _, hr, rfl, hrB, .inr ⟨rfl, t, ht, htp⟩⟩
-    | impl _ hh hi hl' hv hb =>
+    | impl _ hh hi hl' hv htk hb =>
       obtain ⟨t', ht', hl'', -⟩ := hD.implOf hi
       rw [ht] at ht'
       cases ht'
       rw [htp] at hl''
-      exact .inr ⟨_, _, hh, hi, ⟨hl', hv, hb⟩, by rw [List.eq_nil_of_length_eq_zero hl'']; rfl⟩
+      exact .inr ⟨_, _, hh, hi, ⟨hl', hv, hb, htk⟩, by rw [List.eq_nil_of_length_eq_zero hl'']; rfl⟩
     | prelude ht' => rw [hn] at ht'; exact nomatch ht'
   · refine .inr ⟨h, i, Ty.head?_substTys hh s, hi, happ.substTys hD hs hh, ?_⟩
     rw [Ty.args_substTys hh]
@@ -399,6 +415,9 @@ theorem Op.Sig.substTys {o : Op} {τs : List Ty} {τ : Ty} (h : Op.Sig o τs τ)
     cases h with
     | sharedNew hu => exact .world (.sharedNew (hu.substTys hs))
     | _ => exact .world (by constructor)
+  | valueOf h =>
+    rw [show τ.substTys s = τ by cases τ <;> first | rfl | cases h]
+    exact .valueOf h
   | _ => constructor
 
 /-- An instance of an operation finds keys of the same key types: a key type names no
@@ -425,21 +444,27 @@ theorem Op.BoundsIn.substTys {D : Decls} {scope scope' : RowScope} {s : TySubst}
     (o.substTys s).BoundsIn D scope' (τs.map (Ty.substTys s)) := by
   cases h with
   | structural =>
-    intro p hp
+    refine ⟨fun p hp => ?_, fun _ hp => nomatch hp⟩
     simp only [Op.substTys, List.map, Op.traitsNeeded, List.mem_singleton] at hp
     subst hp
-    exact (hb _ List.mem_cons_self).substTys hD hs
+    exact (hb.1 _ List.mem_cons_self).substTys hD hs
   | showValue =>
-    intro p hp
+    refine ⟨fun p hp => ?_, fun _ hp => nomatch hp⟩
     simp only [Op.substTys, List.map, Op.traitsNeeded, List.mem_singleton] at hp
     subst hp
-    exact (hb _ List.mem_cons_self).substTys hD hs
+    exact (hb.1 _ List.mem_cons_self).substTys hD hs
   | sortedByKey =>
-    intro p hp
+    refine ⟨fun p hp => ?_, fun _ hp => nomatch hp⟩
     simp only [Op.substTys, List.map, Ty.substTys, Op.traitsNeeded, List.mem_singleton] at hp
     subst hp
-    exact (hb _ List.mem_cons_self).substTys hD hs
+    exact (hb.1 _ List.mem_cons_self).substTys hD hs
   | world h => exact Op.boundsIn_of_nil (by cases h <;> rfl)
+  | valueOf =>
+    refine ⟨fun _ hp => (nomatch hp), fun p hp => ?_⟩
+    cases hp
+    exact Ty.valueOf_substTys (fun q hq =>
+      let ⟨σ, hl, _⟩ := hs.covers q hq
+      ⟨σ, hl, hs.args q hq σ hl⟩) (hb.2 _ rfl)
   | _ => exact Op.boundsIn_of_nil rfl
 
 /-- A place with its indexes' types instantiated. -/

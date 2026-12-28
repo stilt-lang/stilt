@@ -197,6 +197,11 @@ inductive Op where
   | copy
   /-- An operation on the world (std.io and shared.std-sync). -/
   | world (op : WorldOp)
+  /-- The name of a value parameter read as a value of its type, `n` in `0..n`: the argument is
+  the parameter, in the body of its function or impl, and in an instance the value argument that
+  the use gives it (generics.value-parameters-in-body). Elaboration writes it apart from a
+  variable's read, which no binding hides (E0348). -/
+  | valueOf (arg type : Ty)
   deriving DecidableEq
 
 /-- The name of a tuple's field at a position, which `.0`, `.1`, … read

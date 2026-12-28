@@ -1,4 +1,5 @@
 import Stilt.Inhabited
+import Stilt.Declarations.Constants
 import Stilt.Modes.Threads
 
 /-!
@@ -37,7 +38,7 @@ def Decls.eqWritten (σ : Ty) : Bool :=
   | none => false
 
 /-- No type that `τ` holds, at any depth (`Decls.holds`: itself, its type arguments, its
-elements, and the fields and payloads of its records and variants at its arguments), has an
+elements, and the fields and payloads of its records and variants), has an
 `Eq` that the program writes (patterns.constants-with-written-eq). -/
 def Decls.EqNotWritten (τ : Ty) : Prop := D.holds D.eqWritten τ = false
 
