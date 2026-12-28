@@ -23,6 +23,9 @@ type entry = {
 
 type t = {
   name : string option;  (** The valid name of [[package]], if it gives one. *)
+  edition : string option;
+      (** The edition that [[package]] names validly, if it names one
+          (editions.edition). *)
   links : (string * int) list;
       (** The C libraries that [[package]]'s [link] names validly, in order,
           each with the byte offset of its string (c.linking). *)

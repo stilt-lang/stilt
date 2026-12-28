@@ -154,6 +154,15 @@ pub fn package_of(db: &dyn Db, program: Program, file: SourceFile) -> usize {
     file_packages(db, program).get(&file).copied().unwrap_or(0)
 }
 
+/// The edition that a file is read with: its package's, or the first for a file of the standard
+/// library (editions.edition).
+pub fn edition_of(db: &dyn Db, program: Program, file: SourceFile) -> &'static str {
+    match program.packages(db).list.get(package_of(db, program, file)) {
+        Some(p) if !program.std(db).contains(&file) => p.edition,
+        _ => stilt_pkg::edition::first().name,
+    }
+}
+
 /// The files whose diagnostics a program reports: all but those of fetched packages, whose
 /// errors each give one E0607 instead (packages.dependencies-with-errors).
 #[salsa::tracked(returns(ref))]

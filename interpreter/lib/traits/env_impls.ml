@@ -270,13 +270,15 @@ let add_trait_impl d env site (owner : Hir.item) (trait : Hir.item) args =
         }
       in
       check_trait_methods d env site impl ~trait ~owner members;
-      (* traits.method-resolution *)
+      (* traits.name-clashes: what a release added to [std] clashes with no
+         trait's in a package where it yields (editions.added-methods). *)
       List.iter
         (fun (mb : member) ->
           if
             List.exists
               (fun tm -> tm.method_name = mb.name)
               (methods_of env trait)
+            && not (Editions.yields ~edition:m.edition owner mb.name)
           then
             report d m Code.e0308 site.node.loc
               "`%s` has an inherent member `%s`, which this impl of `%s` would \

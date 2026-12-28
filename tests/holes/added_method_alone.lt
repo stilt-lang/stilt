@@ -1,0 +1,17 @@
+// With no trait's method of its name in scope, a method that a release added to a type of `std`
+// is offered as any other (editions.added-methods).
+
+// A function has no order, so `min` and `max` don't fit, and the list has room for `pop_at`.
+type Job = { run: fn(i64) -> i64 }
+
+fn taken(jobs: List<Job>) -> Option<Job> {
+  var ys = jobs
+  ? //~ HOLE
+  //~ expects: Option<Job>
+  //~ effects: none
+  //~ type: type Job = { run: fn(i64) -> i64 }
+  //~ in scope: jobs: List<Job>
+  //~ in scope: ys: List<Job>
+  //~ fits: List.pop(inout self) -> Option<T>
+  //~ fits: List.pop_at(inout self, i: i64) -> Option<T>
+}

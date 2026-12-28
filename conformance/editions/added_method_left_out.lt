@@ -1,0 +1,16 @@
+//~ rule: editions.added-methods, errors.error-type
+
+trait Taking {
+  fn pop_at(inout self, i: i64) -> str
+}
+
+// An impl with an error leaves out its `pop_at`, which a call may have meant. So the call has
+// the error type, and is no second error, though `List` has a `pop_at` of another type.
+impl Taking for List<i64> { //~ ERROR E0302
+  fn pop_at(inout self, i: i64) -> str { "took {i}" }
+}
+
+fn first(xs: List<i64>) -> str {
+  var rest = xs
+  rest.pop_at(0)
+}

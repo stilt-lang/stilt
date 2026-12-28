@@ -1273,6 +1273,7 @@ dependencies = [
  "serde",
  "stilt-db",
  "stilt-diag",
+ "stilt-pkg",
  "stilt-syntax",
 ]
 

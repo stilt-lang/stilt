@@ -1,6 +1,7 @@
 //! The editions of the language (editions.edition): each named for a year, with the methods of
-//! `std`'s types that it renames. A package's manifest names its edition, and every edition is read
-//! with its own meaning.
+//! `std`'s types that it renames, and what later releases added to those types, with the edition
+//! it yields until. A package's manifest names its edition, and every edition is read with its
+//! own meaning.
 
 use std::sync::RwLock;
 
@@ -97,6 +98,35 @@ pub fn renames(edition: &str) -> Vec<(Rename, &'static str)> {
         .collect()
 }
 
+/// A function or a constant that a release after the first added to an inherent `impl` block of
+/// `std` (editions.added-methods).
+struct Added {
+    /// The type, by its module and its name.
+    owner: (&'static str, &'static str),
+    /// The name of the function or the constant.
+    name: &'static str,
+    /// Its first edition, the year of the first January release that has it.
+    first: &'static str,
+}
+
+/// Everything that later releases than the first added to the inherent `impl` blocks of `std`.
+const ADDED: &[Added] = &[Added {
+    owner: ("std.prelude", "List"),
+    name: "pop_at",
+    first: "2028",
+}];
+
+/// Whether the inherent function or constant `name` of the type `owner`, of the module `home`, is
+/// one that a release added to `std` and that yields to a trait's in a package of `edition`: one
+/// whose first edition is later (editions.added-methods). An edition is named for its year, so
+/// the names' order is the editions'.
+#[must_use]
+pub fn yields(edition: &str, (home, owner): (&str, &str), name: &str) -> bool {
+    ADDED
+        .iter()
+        .any(|a| a.owner == (home, owner) && a.name == name && edition < a.first)
+}
+
 /// The editions as messages list them: `2027`, or `2027 and 2028`.
 #[must_use]
 pub fn listed() -> String {
@@ -157,4 +187,20 @@ pub fn resolve<'a>(renames: &[(Rename, &'static str)], owner: &str, written: &'a
         }
     }
     Named::Declared(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::yields;
+
+    /// editions.added-methods. The interpreter's `test_editions.ml` checks the same.
+    #[test]
+    fn an_added_method_yields_before_its_first_edition() {
+        let list = ("std.prelude", "List");
+        assert!(yields("2027", list, "pop_at"));
+        assert!(!yields("2028", list, "pop_at"));
+        assert!(!yields("2031", list, "pop_at"));
+        assert!(!yields("2027", list, "pop"));
+        assert!(!yields("2027", ("main", "List"), "pop_at"));
+    }
 }

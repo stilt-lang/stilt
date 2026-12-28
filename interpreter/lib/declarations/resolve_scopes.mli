@@ -11,6 +11,7 @@ type unit_ = {
       (** Its name in its package (packages.modules-of-dependencies). *)
   valid : bool;
   std : bool;
+  edition : string;  (** The edition its package is read with. *)
   source : Program.source;
   tree : Ast.module_;
 }

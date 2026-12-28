@@ -1,0 +1,35 @@
+//~ rule: editions.added-methods, traits.method-resolution, traits.name-clashes
+
+// Only what a release added to `std` yields. A method of the first release doesn't, and neither
+// does a method of the program's own type, whatever its name.
+trait Popping {
+  fn pop(inout self) -> str
+}
+
+impl<T> Popping for List<T> { //~ ERROR E0308
+  fn pop(inout self) -> str { "popped" }
+}
+
+trait Taking {
+  fn pop_at(inout self, i: i64) -> str
+}
+
+type Shelf = { size: i64 }
+
+impl Shelf {
+  fn pop_at(inout self, i: i64) -> str { "shelf {i}" }
+}
+
+impl Taking for Shelf { //~ ERROR E0308
+  fn pop_at(inout self, i: i64) -> str { "took {i}" }
+}
+
+// `List.pop_at` yields to the trait's whether or not the type arguments meet the impl's bounds.
+impl<T: Show> Taking for List<T> {
+  fn pop_at(inout self, i: i64) -> str { "took {i} of {self}" }
+}
+
+fn call() -> str {
+  var fs = [|x: i64| x + 1]
+  fs.pop_at(0) //~ ERROR E0318
+}

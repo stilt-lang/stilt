@@ -321,7 +321,7 @@ These are the methods of `List<T>`, by job:
 | --- | --- |
 | `List.new`, `List.repeat`, `List.generate` | Build a list. A literal such as `[a, b]` builds one too |
 | `len`, `is_empty`, `get`, `first`, `last` | Read the length or an element. `xs[i]` reads one and panics out of range |
-| `push`, `pop`, `insert`, `remove`, `swap`, `extend`, `clear`, `truncate`, `retain`, `dedup` | Change the list in place |
+| `push`, `pop`, `insert`, `remove`, `pop_at`, `swap`, `extend`, `clear`, `truncate`, `retain`, `dedup` | Change the list in place |
 | `map`, `filter`, `filter_map`, `flat_map`, `fold`, `scan`, `reduce` | Transform the elements |
 | `any`, `all`, `find`, `find_index`, `index_of`, `contains`, `count` | Search |
 | `min`, `max`, `min_by`, `max_by` | The smallest or largest element |
@@ -330,6 +330,8 @@ These are the methods of `List<T>`, by job:
 | `take`, `skip`, `take_last`, `skip_last`, `take_while`, `skip_while`, `split_at`, `slice`, `chunks`, `windows` | Cut out a part |
 | `partition`, `group_by`, `count_by`, `distinct`, `deduped` | Group the elements |
 | `concat`, `zip`, `enumerate`, `reversed`, `List.flatten`, `List.unzip` | Combine and rearrange |
+
+`xs.remove(i)` gives element `i` and panics out of range. `xs.pop_at(i)` gives it in an `Option`, and is `None` there.
 
 Some methods need more of the element type. `contains`, `index_of`, `dedup` and `deduped` need `Eq`, `distinct` needs `Eq` and `Hash`, and `sorted`, `min`, `max` and `binary_search` need `Ord`. A key path such as `.hp` can stand for a callback that reads a field ([Key paths](03-expressions.md#key-paths)):
 

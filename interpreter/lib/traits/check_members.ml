@@ -42,6 +42,30 @@ let bounded st ty =
            st.bounds)
   | _ -> None
 
+(* The type constructor at the head of a type. *)
+let head ty = match T.resolve ty with Con (item, _) -> Some item | _ -> None
+
+let unknown_in st name trait =
+  match Env.trait_info st.env trait with
+  | Some info -> List.mem name info.unknown_methods
+  | None -> false
+
+(* Whether a method that [ty] lacks is one that an error leaves out, whose
+   uses have the error type (errors.error-type): a member of an impl with an
+   error, or a method that a syntax error leaves without a signature, of an
+   impl or of a trait that [ty] implements or is bounded by. *)
+let left_out st ty name =
+  (* A program's impls add no member to the library's types, so the library's own code never
+     meets one that an error leaves out, whatever type a broken impl names. *)
+  ((not st.module_.std) && Env.in_broken_impl st.env (head ty) name)
+  ||
+  let traits =
+    match bounded st ty with
+    | Some traits -> traits
+    | None -> List.filter (fun trait -> Env.has_impl st.env ty trait) st.traits
+  in
+  List.exists (unknown_in st name) traits
+
 (* traits.method-resolution *)
 let find_method st ty name =
   let via traits =
@@ -68,6 +92,12 @@ let find_method st ty name =
           (fun (m : Env.member) -> m.name = name)
           (Env.inherent_members st.env item)
       with
+      (* One that a release added yields to a trait's, and to one that an error
+         leaves out (editions.added-methods). *)
+      | Some m when Editions.yields ~edition:st.module_.edition item name -> (
+          match via (implemented ()) with
+          | Missing when not (left_out st ty name) -> Inherent m
+          | found -> found)
       | Some m -> Inherent m
       | None -> via (implemented ()))
   | (Tuple _ | Record _ | Fn _), None -> via (implemented ())
@@ -75,30 +105,6 @@ let find_method st ty name =
       | Error ),
       None ) ->
       Missing
-
-(* The type constructor at the head of a type. *)
-let head ty = match T.resolve ty with Con (item, _) -> Some item | _ -> None
-
-let unknown_in st name trait =
-  match Env.trait_info st.env trait with
-  | Some info -> List.mem name info.unknown_methods
-  | None -> false
-
-(* Whether a method that [ty] lacks is one that an error leaves out, whose
-   uses have the error type (errors.error-type): a member of an impl with an
-   error, or a method that a syntax error leaves without a signature, of an
-   impl or of a trait that [ty] implements or is bounded by. *)
-let left_out st ty name =
-  (* A program's impls add no member to the library's types, so the library's own code never
-     meets one that an error leaves out, whatever type a broken impl names. *)
-  ((not st.module_.std) && Env.in_broken_impl st.env (head ty) name)
-  ||
-  let traits =
-    match bounded st ty with
-    | Some traits -> traits
-    | None -> List.filter (fun trait -> Env.has_impl st.env ty trait) st.traits
-  in
-  List.exists (unknown_in st name) traits
 
 let visible st (m : Env.member) = m.pub || m.owner.home = st.module_.name
 

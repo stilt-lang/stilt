@@ -447,6 +447,11 @@ type module_ = {
           a program can refer to. *)
   file : string;  (** The path that reports name the module's file by. *)
   std : bool;  (** Whether the module is part of the standard library. *)
+  edition : string;
+      (** The edition that its package is read with (editions.edition), which
+          decides whether what a release added to [std] yields to a trait's of
+          its name (editions.added-methods). The standard library's is the
+          first. *)
   tier : tier;
       (** The first tier that allows every feature the module uses, which it
           infers (program.module-tier): [Meta] for a module that declares a

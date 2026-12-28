@@ -1,0 +1,31 @@
+//~ rule: std.list-changes, std.method-names
+//~ stdout:
+//~ | Some(1) [2, 3]
+//~ | None None None [2, 3]
+//~ | Some(3) [2]
+//~ | Some("b") ["a", "c"] ["a", "b", "c"]
+//~ | Some(2) None
+
+// `pop_at` panics for no index, so code that can't panic may call it with any.
+fn taken(xs: List<i64>, i: i64) -> Option<i64> without panic, overflow, div {
+  var rest = xs
+  rest.pop_at(i)
+}
+
+fn main() / io {
+  var xs = [1, 2, 3]
+  let first = xs.pop_at(0)
+  print("{first} {xs}")
+  let past = xs.pop_at(2)
+  let negative = xs.pop_at(-1)
+  let far = xs.pop_at(i64.MIN)
+  print("{past} {negative} {far} {xs}")
+  let last = xs.pop_at(1)
+  print("{last} {xs}")
+  // A copy of the list keeps its elements.
+  let words = ["a", "b", "c"]
+  var rest = words
+  let middle = rest.pop_at(1)
+  print("{middle} {rest} {words}")
+  print("{taken([1, 2], 1)} {taken([], 0)}")
+}

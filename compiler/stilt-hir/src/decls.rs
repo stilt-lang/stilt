@@ -321,6 +321,7 @@ pub fn declarations(db: &dyn Db, program: Program) -> Declarations {
             file,
             path: file.path(db),
             hir: module_hir(db, program, file),
+            edition: stilt_db::edition_of(db, program, file),
         })
         .collect();
     let mut builder = Builder {

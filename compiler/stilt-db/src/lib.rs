@@ -29,7 +29,8 @@ pub use extras::{
     Extras, NamedFile, Unread, named_file, program_of, read_named, refresh_named_files,
 };
 pub use packages::{
-    Dependency, Grant, Granting, PackageInfo, Packages, file_packages, package_of, reported_files,
+    Dependency, Grant, Granting, PackageInfo, Packages, edition_of, file_packages, package_of,
+    reported_files,
 };
 pub use program::{
     PINS, Source, install_library_finder, load, load_with, read, read_with, sources,

@@ -375,6 +375,8 @@ impl Creature {
 
 Implement `Show` for `Creature` instead ([Showing values](#showing-values)).
 
+A method that a release adds to a type of `std` is the exception. `List.pop_at` is one: a trait of yours may still give `List` a method `pop_at`, and the calls where the trait is in scope name the trait's ([editions.added-methods](../../reference/04-programs.md#editions.added-methods)).
+
 Resolution never looks at the arguments' types, and each method has one home for each type, so Stilt has no overloading ([traits.no-overloading](../../reference/11-traits.md#traits.no-overloading)).
 
 ## Qualified calls

@@ -4,6 +4,7 @@
 use stilt_diag::{Diagnostic, Edit, Fix, MAX_FIXES, codes};
 use stilt_hir::decls::{MemberInfo, MemberKindInfo, TraitMethod, TypeDefInfo};
 use stilt_hir::hir::{Arg, Ident, Item, MemberOwner, Name, TypeRef};
+use stilt_pkg::edition::yields;
 use stilt_syntax::{TextRange, TextSize};
 
 use super::types::{Instance, Sig};
@@ -99,11 +100,21 @@ impl<'a> State<'a> {
             .collect();
         let decls = self.env.decls;
         match self.table.shape(ty) {
-            Ty::Con(item, _) => decls
-                .inherent_members(&item)
-                .iter()
-                .find(|m| &*m.name == name)
-                .map_or_else(|| via(&implemented), Found::Inherent),
+            Ty::Con(item, _) => {
+                let members = decls.inherent_members(&item);
+                match members.iter().find(|m| &*m.name == name) {
+                    None => via(&implemented),
+                    // One that a release added yields to a trait's, and to one that an error
+                    // leaves out (editions.added-methods).
+                    Some(m) if yields(self.env.edition, (&item.home, &item.name), name) => {
+                        match via(&implemented) {
+                            Found::Missing if !self.left_out(ty, name) => Found::Inherent(m),
+                            found => found,
+                        }
+                    }
+                    Some(m) => Found::Inherent(m),
+                }
+            }
             Ty::App(head, _) if self.table.unsolved(&head).is_some() => Found::Missing,
             rigid @ (Ty::Param(_) | Ty::SelfTy | Ty::App(..)) => via(&self.bounded(&rigid)),
             Ty::Tuple(_) | Ty::Fn(_) | Ty::Spread(_) | Ty::Handler(_) => via(&implemented),

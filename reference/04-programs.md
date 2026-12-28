@@ -565,6 +565,19 @@ An edition may rename methods of the types of `std`. In a package of that editio
 
 Checked by: the toolchain's tests of `stilt migrate` (`compiler/stilt-cli/src/migrate/tests.rs`), with a second edition that only they define.
 
+<a id="editions.added-methods"></a>
+Each function and constant of an inherent `impl` block of `std` has a **first edition**, which is a year. For one that the first release has, it is 2027. For one that a later release adds, it is the year of the first January release that has it, whether or not that release introduces an edition. `List.pop_at` ([std.list-changes](17-std.md#std.list-changes)) is the only added one, and its first edition is 2028.
+
+In a package of an earlier edition than its first, an added function or constant **yields** to a trait's of its name:
+
+- An impl of the trait for the type isn't E0308 ([traits.name-clashes](11-traits.md#traits.name-clashes)).
+- A method call, or a member `T.m`, names the trait's wherever the trait is in scope ([traits.traits-in-scope](11-traits.md#traits.traits-in-scope)) and has an impl for the type. It names the added one everywhere else.
+- Where an error leaves out a member of that name, as in an impl with an error, a use of the name has the error type ([errors.error-type](18-errors.md#errors.error-type)).
+
+In a package of its first edition or a later one, an added function or constant is an inherent one as any other. Every package is of edition 2027 ([editions.edition](#editions.edition)), so `List.pop_at` yields in every package.
+
+Tests: [editions/added_method_ambiguous.lt](../conformance/editions/added_method_ambiguous.lt), [editions/added_method_clashes.lt](../conformance/editions/added_method_clashes.lt), [editions/added_method_in_scope/](../conformance/editions/added_method_in_scope/), [editions/added_method_left_out.lt](../conformance/editions/added_method_left_out.lt), [editions/added_method_yields.lt](../conformance/editions/added_method_yields.lt).
+
 <a id="editions.migrate"></a>
 `stilt migrate [PATH]` moves the package at `PATH`, by default the working directory, to the newest edition:
 

@@ -108,6 +108,12 @@ Without editions, every release would keep everything forever, and a mistake in 
 
 A package without an `edition` is of the first edition. If it took the newest, it would change meaning when a new edition arrives, which is the break editions exist to prevent. Editions don't change what `std` does ([editions.what-an-edition-changes](../04-programs.md#editions.what-an-edition-changes)). Otherwise an item would mean one thing to one package and another to its dependency, while their values cross between them. So the promise holds by construction: a program keeps its edition until its author runs `migrate`, and every toolchain keeps each edition's renames ([editions.renames](../04-programs.md#editions.renames)).
 
+A method added to a type of `std` could break a package that gives the type a method of the same name through a trait of its own. So the added method yields to the trait's in every package of an edition before its first ([editions.added-methods](../04-programs.md#editions.added-methods)). A package of edition 2027 may declare a trait `Taking` with a method `pop_at` and implement it for `List<T>`. It was accepted before `List` had a `pop_at`, and it means the same now that it has one.
+
+Rust and Go let an addition break such a program, and say so in their promises. That costs nothing to implement, and turns "every program" into "nearly every program" for a case that a table and one step of lookup close. The cost here is that a module where `Taking` isn't in scope calls the library's `pop_at`, and a module where it is calls the trait's. The rule ends with the edition: a package that moves to the method's first edition renames its own.
+
+The first edition is a year even when no edition comes that year. If it were the next edition, which nobody knows when the method is added, a package's meaning would depend on an edition that doesn't exist.
+
 ## Pinned docs
 
 Models treat comments as true even when they contradict the code. So a doc is pinned to its declaration's signature ([docs.pins](../04-programs.md#docs.pins)), and a doc left untouched after its signature changed is stale ([docs.stale](../04-programs.md#docs.stale)).

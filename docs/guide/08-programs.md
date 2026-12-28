@@ -514,6 +514,8 @@ $ stilt migrate
 arena: edition 2027, the newest
 ```
 
+A release may add a method to a type of `std`, as `List.pop_at`. If a trait of yours gives the type a method of that name, your calls keep naming the trait's until the package moves to the method's first edition ([editions.added-methods](../../reference/04-programs.md#editions.added-methods)).
+
 ## Release builds
 
 `stilt build` writes a debug build, which compiles in milliseconds and keeps every check. `stilt build --release` lowers the program to C and compiles it with clang, which takes longer and runs faster. Both builds mean the same, with the same output, exit status and panic report. A release build drops each check that verification proves can't fail ([Release builds](../../reference/20-builds.md#release-builds)).

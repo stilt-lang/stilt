@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 stilt-db = { path = "../stilt-db" }
 stilt-diag = { path = "../stilt-diag" }
+stilt-pkg = { path = "../stilt-pkg" }
 stilt-syntax = { path = "../stilt-syntax" }
 rowan.workspace = true
 rustc-hash.workspace = true

@@ -1,0 +1,11 @@
+// The impl clashes with no method of `List` in a package of edition 2027.
+pub trait Taking {
+  fn pop_at(inout self, i: i64) -> str
+}
+
+impl<T> Taking for List<T> {
+  fn pop_at(inout self, i: i64) -> str {
+    let _ = self.remove(i)
+    "took {i}"
+  }
+}

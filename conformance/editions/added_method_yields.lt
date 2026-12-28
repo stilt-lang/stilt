@@ -1,0 +1,45 @@
+//~ rule: editions.added-methods, traits.method-resolution, traits.name-clashes, traits.qualified-calls
+//~ stdout:
+//~ | took 1 [1, 3]
+//~ | took 0 [3]
+//~ | took 5 [3]
+//~ | ["took 0", "took 0"]
+//~ | kept 7
+
+// A program with no manifest is of edition 2027, earlier than the first edition of
+// `List.pop_at`. So `List` may implement a trait with a method of that name, and where the
+// trait is in scope, every form of the name is the trait's.
+trait Taking {
+  fn pop_at(inout self, i: i64) -> str
+}
+
+impl<T> Taking for List<T> {
+  fn pop_at(inout self, i: i64) -> str {
+    if i < self.len() { let _ = self.remove(i) }
+    "took {i}"
+  }
+}
+
+fn both(xs: List<i64>, take: fn(inout List<i64>, i64) -> str) -> List<str> {
+  var rest = xs
+  [take(inout rest, 0), take(inout rest, 0)]
+}
+
+// A method that the first release has, on another type, is untouched by the rule.
+type Shelf = { size: i64 }
+
+impl Shelf {
+  fn pop_at(self, i: i64) -> str { "kept {self.size + i}" }
+}
+
+fn main() / io {
+  var xs = [1, 2, 3]
+  let called = xs.pop_at(1)
+  print("{called} {xs}")
+  let named = List.pop_at(inout xs, 0)
+  print("{named} {xs}")
+  let qualified = Taking.pop_at(inout xs, 5)
+  print("{qualified} {xs}")
+  print("{both([4, 5], List.pop_at)}")
+  print(Shelf { size: 4 }.pop_at(3))
+}

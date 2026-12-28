@@ -42,6 +42,9 @@ type package = {
           (c.linking). *)
   deps : dep list;
   declares : bool;  (** Whether its manifest declares dependencies. *)
+  edition : string;
+      (** The edition its files are read with: its manifest's, or the first
+          (editions.edition). *)
 }
 
 type packages = {

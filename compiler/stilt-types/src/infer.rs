@@ -139,6 +139,9 @@ pub(crate) struct Env<'a> {
     /// Whether the body is a procedural macro's, whose row is empty or `raise<meta.Error>`
     /// (macros.procedural-declarations), so that no fix declares anything else in it.
     pub(crate) procedural: bool,
+    /// The edition of the body's package, which decides whether what a release added to `std`
+    /// yields to a trait's of its name (editions.added-methods).
+    pub(crate) edition: &'static str,
     /// The renames of `std`'s methods in force in the body's package, each with the edition
     /// that made it (editions.renames).
     pub(crate) renames: &'a [(Rename, &'static str)],

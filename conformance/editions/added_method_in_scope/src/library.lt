@@ -1,0 +1,13 @@
+// No trait with a `pop_at` is in scope here, so it is the library's, as a method and as a
+// member of the type.
+pub fn first(xs: List<i64>) -> str {
+  var rest = xs
+  let taken: Option<i64> = rest.pop_at(0)
+  "{taken} {rest}"
+}
+
+pub fn past(xs: List<i64>) -> str {
+  var rest = xs
+  let taken: Option<i64> = List.pop_at(inout rest, 3)
+  "{taken} {rest}"
+}

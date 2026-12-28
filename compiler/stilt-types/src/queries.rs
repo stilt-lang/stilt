@@ -45,7 +45,7 @@ pub(crate) struct ModuleInfo {
     pub(crate) name: Name,
     pub(crate) std: bool,
     /// The edition its package is read with; the standard library's is the first
-    /// (editions.renames).
+    /// (editions.renames and editions.added-methods).
     pub(crate) edition: &'static str,
     /// What the header's `without` limits (program.header-limits).
     limits: Limits,
@@ -55,15 +55,10 @@ pub(crate) struct ModuleInfo {
 #[salsa::tracked(returns(ref))]
 pub(crate) fn module_info(db: &dyn Db, program: Program, file: SourceFile) -> ModuleInfo {
     let m = module_hir(db, program, file);
-    let packages = &program.packages(db).list;
-    let edition = match packages.get(stilt_db::package_of(db, program, file)) {
-        Some(p) if !m.std => p.edition,
-        _ => stilt_pkg::edition::first().name,
-    };
     ModuleInfo {
         name: m.name,
         std: m.std,
-        edition,
+        edition: stilt_db::edition_of(db, program, file),
         limits: m.limits,
         imports: m.imports.clone(),
     }
@@ -153,6 +148,7 @@ pub fn infer_body(db: &dyn Db, program: Program, file: SourceFile, index: u32) -
         signature: body.signature.as_ref().filter(|_| owns_signature(owner)),
         main: is_main(module, owner),
         procedural: is_procedural(owner),
+        edition: module.edition,
         renames: &renames,
     };
     let (body, diagnostics) = check_body(env, body, body_kind(owner), module.std);

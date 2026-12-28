@@ -10,6 +10,7 @@ type unit_ = {
   local : string;
   valid : bool;
   std : bool;
+  edition : string;
   source : Program.source;
   tree : Ast.module_;
 }

@@ -1,0 +1,27 @@
+// A method that a release added to a type of `std` yields to a trait's of its name where the
+// trait is in scope (editions.added-methods). `ys.pop_at(…)` there calls the trait's, so only
+// the trait's fits.
+
+// A function has no order, so `min` and `max` don't fit, and the list has room for `pop_at`.
+type Job = { run: fn(i64) -> i64 }
+
+trait Taking {
+  fn pop_at(inout self, i: i64) -> Option<Job>
+}
+
+impl<T> Taking for List<T> {
+  fn pop_at(inout self, i: i64) -> Option<Job> { None }
+}
+
+fn taken(jobs: List<Job>) -> Option<Job> {
+  var ys = jobs
+  ? //~ HOLE
+  //~ expects: Option<Job>
+  //~ effects: none
+  //~ type: type Job = { run: fn(i64) -> i64 }
+  //~ in scope: jobs: List<Job>
+  //~ in scope: ys: List<Job>
+  //~ fits: List.pop(inout self) -> Option<T>
+  //~ fits: Taking.pop_at(inout self, i: i64) -> Option<Job>
+  //~ not: List.pop_at(inout self, i: i64) -> Option<T>
+}

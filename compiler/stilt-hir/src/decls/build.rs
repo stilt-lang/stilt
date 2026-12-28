@@ -45,6 +45,8 @@ pub(super) struct Unit<'a> {
     pub(super) file: SourceFile,
     pub(super) path: &'a str,
     pub(super) hir: &'a ModuleHir,
+    /// The edition its package is read with (editions.edition).
+    pub(super) edition: &'static str,
 }
 
 impl Unit<'_> {
