@@ -424,9 +424,9 @@ Tests: [procedural/errors/main.lt](../conformance/procedural/errors/main.lt), [p
 Checked by: also the toolchain's tests of named files, a link inside the package to a file outside it (`compiler/stilt-cli/tests/macros.rs`).
 
 <a id="macros.running"></a>
-A procedural macro's body runs once per use, given its parts. Its result replaces the use, which is then resolved and checked as code written there ([macros.expansion](#macros.expansion)). A macro sees only its parts and the files they name. So the same parts and files give the same expansion, and the order in which uses expand is not observable.
+A procedural macro's body runs once per use, given its parts. Its result replaces the use, which is then resolved and checked as code written there ([macros.expansion](#macros.expansion)). A macro sees only its parts and the files they name. So the same parts and files give the same expansion, and the order in which uses expand shows only when they pass a limit ([macros.expansion-size](#macros.expansion-size)).
 
-Tests: [procedural/bodies/main.lt](../conformance/procedural/bodies/main.lt), [procedural/forms/main.lt](../conformance/procedural/forms/main.lt), [procedural/hygiene/main.lt](../conformance/procedural/hygiene/main.lt), [procedural/natives_both_ways/main.lt](../conformance/procedural/natives_both_ways/main.lt), [procedural/numbers](../conformance/procedural/numbers/), [procedural/splices/main.lt](../conformance/procedural/splices/main.lt).
+Tests: [macros/order_of_limits.lt](../conformance/macros/order_of_limits.lt), [procedural/bodies/main.lt](../conformance/procedural/bodies/main.lt), [procedural/forms/main.lt](../conformance/procedural/forms/main.lt), [procedural/hygiene/main.lt](../conformance/procedural/hygiene/main.lt), [procedural/natives_both_ways/main.lt](../conformance/procedural/natives_both_ways/main.lt), [procedural/numbers](../conformance/procedural/numbers/), [procedural/splices/main.lt](../conformance/procedural/splices/main.lt).
 
 <a id="macros.raised-errors"></a>
 A macro that raises `e` gives one diagnostic, E0225, *error raised by a macro*, at `e`'s span. It carries `e`'s message and notes, and a note that names the macro. A span in a named file places the diagnostic at the literal that names the file, with a note that gives the file's line and column.
@@ -480,12 +480,16 @@ Tests: [procedural/tier/main.lt](../conformance/procedural/tier/main.lt).
 <a id="macros.nested-expansions"></a>
 A template or a quote may use macros, its own macro among them, and each use in an expansion is expanded in turn. A use expanded inside 128 nested expansions, of pattern and procedural macros together, is E0224, *expansion too deep*, at the use that the user wrote. Its message names the chain of macros.
 
-Tests: [macros/exponential.lt](../conformance/macros/exponential.lt), [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt), [procedural/limits/main.lt](../conformance/procedural/limits/main.lt).
+Tests: [macros/exponential.lt](../conformance/macros/exponential.lt), [macros/expressions.lt](../conformance/macros/expressions.lt), [macros/order_of_limits.lt](../conformance/macros/order_of_limits.lt), [macros/use_errors.lt](../conformance/macros/use_errors.lt), [procedural/limits/main.lt](../conformance/procedural/limits/main.lt).
 
 <a id="macros.expansion-size"></a>
-The expansions that a use the user wrote leads to hold at most 100,000 tokens in all. They are the use's own expansion and every expansion nested in it, of pattern and procedural macros together. Each counts the tokens of the code it gives: a pattern macro's template with its fragments substituted, or a procedural macro's result. An expansion that takes the count past 100,000 is E0231, *expansion too large*, at the use that the user wrote. Its message names the macro that gave it. After an expansion too large, or too deep ([macros.nested-expansions](#macros.nested-expansions)), nothing more of that use's expansions is resolved or reported, and the use has no expansion.
+The expansions that a use the user wrote leads to hold at most 100,000 tokens in all. They are the use's own expansion and every expansion nested in it, of pattern and procedural macros together. Each counts the tokens of the code it gives: a pattern macro's template with its fragments substituted, or a procedural macro's result. An expansion that takes the count past 100,000 is E0231, *expansion too large*, at the use that the user wrote. Its message names the macro that gave it.
 
-Tests: [macros/expansion_size.lt](../conformance/macros/expansion_size.lt), [macros/exponential.lt](../conformance/macros/exponential.lt), [procedural/expansion_size/main.lt](../conformance/procedural/expansion_size/main.lt).
+Uses expand in the order of the source: a use before those in its expansion, and all that is nested in a use before the next one in the code. So a use whose expansions would pass both limits is reported for the one that comes first. With `deep!()` that nests too deep and `large!()` that is too large, an expansion to `deep!() + large!()` is E0224, and one to `large!() + deep!()` is E0231. Another error in the expansions is reported only when it comes before the limit. Nothing else depends on this order ([macros.running](#macros.running)).
+
+After an expansion too large, or too deep ([macros.nested-expansions](#macros.nested-expansions)), nothing more of that use's expansions is resolved or reported, and the use has no expansion.
+
+Tests: [macros/expansion_size.lt](../conformance/macros/expansion_size.lt), [macros/exponential.lt](../conformance/macros/exponential.lt), [macros/order_of_limits.lt](../conformance/macros/order_of_limits.lt), [procedural/expansion_size/main.lt](../conformance/procedural/expansion_size/main.lt).
 
 <a id="macros.errors-in-expansions"></a>
 A diagnostic in expanded code is reported at the tokens the user wrote:

@@ -86,6 +86,8 @@ let self_value ctx loc =
       errorf ctx Code.e0215 loc "`self` exists only in methods";
       Error
 
+(* The parts of an expression resolve in the order of the source, since the
+   uses of macros in them expand in that order (macros.expansion-size). *)
 let rec resolve_expr ctx (e : Ast.expr) : expr =
   let at desc = { desc; loc = e.loc } in
   match path_of e with
@@ -106,9 +108,11 @@ let rec resolve_expr ctx (e : Ast.expr) : expr =
       | Tuple es -> at (Tuple (List.map (resolve_expr ctx) es))
       | List es -> at (List (List.map (resolve_expr ctx) es))
       | Call (f, args) ->
-          at (Call (resolve_expr ctx f, List.map (resolve_arg ctx) args))
+          let f = resolve_expr ctx f in
+          at (Call (f, List.map (resolve_arg ctx) args))
       | Index (base, index) ->
-          at (Index (resolve_expr ctx base, resolve_expr ctx index))
+          let base = resolve_expr ctx base in
+          at (Index (base, resolve_expr ctx index))
       | Struct _ | Record_literal _ | Spread _ -> at (resolve_record ctx e)
       | Unary (op, operand) -> at (Unary (op, resolve_expr ctx operand))
       | Binary (op, a, b) ->

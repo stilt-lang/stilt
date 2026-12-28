@@ -7,25 +7,27 @@ open Resolve_paths
 (* macros.nested-expansions: how deep expansions nest. *)
 let depth_limit = 128
 
-exception Too_deep of string list
+(* The place of the use, which is the user's own or a fragment of it
+   (macros.errors-in-expansions), and the chain of macros. *)
+exception Too_deep of loc * string list
 
 (* macros.expansion-size: how many tokens the expansions of a use the user
    wrote hold in all, and the tokens of those of the use being resolved. *)
 let size_limit = 100_000
 
-exception Too_large of string * string
+exception Too_large of loc * string * string
 
 let spent = ref 0
 
 (* macros.expansion-size: counts an expansion of the macro [name], which ends
    the use the user wrote once its expansions hold too many tokens. *)
-let spend st name tokens =
+let spend st loc name tokens =
   spent := !spent + List.length tokens;
   if !spent > size_limit then
     let outer =
       match List.rev st.chain with outer :: _ -> outer | [] -> name
     in
-    raise (Too_large (outer, name))
+    raise (Too_large (loc, outer, name))
 
 (* macros.uses: a macro's name is resolved as a function's is. *)
 let find ctx (path : Ast.path) =
@@ -86,14 +88,14 @@ let matched ctx (path : Ast.path) (m : macro) groups =
 
 (* macros.nested-expansions: a use inside 128 nested expansions, of pattern macros and
    procedural macros alike (macros.nested-expansions), is too deep. *)
-let deepen st =
-  if List.length st.chain >= depth_limit then raise (Too_deep st.chain)
+let deepen st loc =
+  if List.length st.chain >= depth_limit then raise (Too_deep (loc, st.chain))
 
 (* The expansion [tokens] of the macro [name], parsed and resolved in its
    place, inside the chain of expansions. *)
-let in_place ctx name tokens parse resolve =
+let in_place ctx loc name tokens parse resolve =
   let st = ctx.env.st in
-  spend st name tokens;
+  spend st loc name tokens;
   let ctx = { ctx with expanding = true; quoting = None } in
   match parse ctx tokens with
   | Stdlib.Error d ->
@@ -110,10 +112,10 @@ let in_place ctx name tokens parse resolve =
 let expanded ctx loc (item : item) (m : macro) (arm : Ast.macro_arm) env parse
     resolve =
   let st = ctx.env.st in
-  deepen st;
+  deepen st loc;
   let id = expansion ctx loc m.home in
   let tokens = Macro_expand.substitute ~id ~at:loc arm.template env in
-  in_place ctx item.name tokens parse resolve
+  in_place ctx loc item.name tokens parse resolve
 
 let pattern_macro ctx loc path groups form parse resolve =
   match find ctx path with
@@ -145,9 +147,9 @@ let proc_macro ctx loc (path : Ast.path) (item : item) state groups form parse
         (form_name (code_form signature.result));
       None
   | Usable signature -> (
-      deepen ctx.env.st;
+      deepen ctx.env.st loc;
       match Resolve_procs.run ctx loc item signature groups with
-      | Some tokens -> in_place ctx item.name tokens parse resolve
+      | Some tokens -> in_place ctx loc item.name tokens parse resolve
       | None -> None)
 
 let expand ctx loc path groups form parse resolve =
@@ -161,7 +163,7 @@ let expand ctx loc path groups form parse resolve =
     | Missing -> None
     | Not_proc -> pattern_macro ctx loc path groups form parse resolve
   with
-  | Too_deep chain when outermost ->
+  | Too_deep (loc, chain) when outermost ->
       errorf ctx Code.e0224 loc
         "this use expands inside %d nested expansions, which is too deep: %s"
         depth_limit
@@ -171,7 +173,7 @@ let expand ctx loc path groups form parse resolve =
               (List.filteri (fun i _ -> i < 3) chain))
         ^ " …");
       None
-  | Too_large (outer, name) when outermost ->
+  | Too_large (loc, outer, name) when outermost ->
       if outer = name then
         errorf ctx Code.e0231 loc
           "the expansion of `%s!` holds more than 100,000 tokens" name
