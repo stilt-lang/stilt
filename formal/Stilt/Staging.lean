@@ -5,6 +5,7 @@ import Stilt.Staging.SmallGrammar
 import Stilt.Staging.BlindRuns
 import Stilt.Staging.Erasure
 import Stilt.Staging.FoldTyped
+import Stilt.Staging.FoldedProgram
 import Stilt.Staging.FoldExamples
 import Stilt.Staging.FillExamples
 import Stilt.Staging.MetaExamples
@@ -36,7 +37,8 @@ The model of chapter 16 of the Reference, over the expressions and types of the 
   one error of an expansion that fails, and `Placed` puts each token of an expansion where the user
   wrote it, or at a use that they wrote.
 * **A use that no arm matches**: `Stops` lists where the arms can't go on, and `Furthest` proves that
-  the token reported is the furthest, and its arm the first that reaches it.
+  the token reported is the furthest, its arm the first that reaches it, and what the message names the
+  first that this arm tried there.
 * **Filling**: `Fill`, `FillFree` and `FillTyped` replace the holes of a template or a quote with
   code, hygienically, and keep its type. `FillNames` and `FillHoles` say whose each name of the
   result is when a quote binds a name that it was given.
@@ -52,7 +54,9 @@ The model of chapter 16 of the Reference, over the expressions and types of the 
   its form stands, all from the productions of the Reference.
 * **Staging**: `Static` says what is known at build time, `Folding` replaces a staged form with
   what it leaves, `Erasure` proves that the program does the same and `FoldTyped` that it keeps
-  its type.
+  its type. `Shell` and `ShellTyped` prove that no typing rule reads the body of another function, and
+  `FoldEscape` that no parameter escapes from folded code. So `FoldedProgram` types the folded program at
+  its own declarations, after each folding of a build.
 * **Reflection**: `Shapes`, `Made`, `Collections` and `Fields` are what a type's shape reads and
   builds, `Walk` the check of the types it holds, which ends on every type (`WalkEnds`), `Derive` a
   function over shapes, and `Arms` the typing of an arm and of a bound test. `TypeFold`, `TypeHeads`

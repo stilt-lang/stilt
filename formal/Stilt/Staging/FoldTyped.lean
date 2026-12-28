@@ -9,9 +9,8 @@ import Stilt.Staging.OutOfLoop
 the parts they stand for, as those of `Stilt.Staging.Lift` do. So code that a build folded has
 the type and the row that its function had before (`folding_typed`).
 
-The types are those at the program's own declarations. A folding changes no signature, and the
-typing of a body reads the others' signatures only; that the judgment itself is the same at the
-folded declarations is read off its rules, not proved.
+The types are those at the declarations of the program that is folded. `Stilt.Staging.FoldedProgram`
+types the folded program at its own, which have the folded bodies.
 -/
 
 namespace Stilt.Staging
@@ -179,6 +178,10 @@ variable {D : Decls} {s : RowScope}
 def FitsAnywhere (D : Decls) (s : RowScope) (e : Expr) (τ : Ty) : Prop :=
   ∀ Γ fx, ∃ σ, HasType D s Γ fx e σ ∧ Fits σ τ
 
+/-- An expression that names no variable, as a literal does: no parameter escapes from it
+(effects.no-escape). -/
+def _root_.Stilt.Expr.Nameless (D : Decls) (e : Expr) : Prop := ∀ N, e.noEscape D N false = true
+
 /-- Literals for the parts that a pattern binds, each with the type of its part. -/
 inductive PartsFit (D : Decls) (s : RowScope) : List (Ty × Expr) → List Ty → Prop
   | nil : PartsFit D s [] []
@@ -218,20 +221,22 @@ theorem typed_takes {Γ : Ctx} {fx : Effects} {v : Value} {arms : List Stilt.Arm
   | next _ _ ih => cases h with | cons _ _ _ _ _ _ h => exact ih h
 
 /-- A folding whose literals have the types of what they stand for: a loop's elements that of
-its variable, and the parts of a matched value those that the pattern gives its names. -/
+its variable, and the parts of a matched value those that the pattern gives its names, a literal
+for each. No literal names a variable (`Lifts.nameless`). -/
 inductive TFold (D : Decls) (s : RowScope) (D' : Decls) (wb : WriteBack) (C : Nat) (σ : Known) :
     Expr → Expr → Prop
   | «if» {c a b e' : Expr} {τ : Ty} : Fold D D' wb C σ (.if c τ a b) e' →
       TFold D s D' wb C σ (.if c τ a b) e'
   | «for» {x : Name} {τ : Ty} {e b : Expr} {es : List Expr} :
       Fold D D' wb C σ (.for x τ e b) (unroll x τ b es) → b.exits false true = true →
-      (∀ e ∈ es, FitsAnywhere D s e τ) → TFold D s D' wb C σ (.for x τ e b) (unroll x τ b es)
+      (∀ e ∈ es, FitsAnywhere D s e τ) → (∀ e ∈ es, e.Nameless D) →
+      TFold D s D' wb C σ (.for x τ e b) (unroll x τ b es)
   | «match» {e b : Expr} {τ : Ty} {v : Value} {arms : List Stilt.Arm} {xs : List Name}
       {us : List Value} {es : List (Ty × Expr)} {y : Name} :
       Fold D D' wb C σ (.match e τ arms) (.letIn y τ (lets xs es b) (.var y)) →
       Takes v arms xs us b →
       (∀ Γ fx σ, HasType D s Γ fx e σ → ∀ q σs, PatFits D q σ σs → q.matchOn v = some us →
-        PartsFit D s es σs) →
+        PartsFit D s es σs) → xs.length = es.length → (∀ p ∈ es, p.2.Nameless D) →
       TFold D s D' wb C σ (.match e τ arms) (.letIn y τ (lets xs es b) (.var y))
 
 theorem TFold.fold {D' : Decls} {wb : WriteBack} {C : Nat} {σ : Known} {e e' : Expr}
@@ -248,10 +253,10 @@ theorem TFold.typed {D' : Decls} {wb : WriteBack} {C : Nat} {σ : Known} {e e' :
     cases h with
     | ifTrue _ _ => cases ht with | «if» hwf _ _ h hf _ _ => exact typed_letIt hwf h hf
     | ifFalse _ _ => cases ht with | «if» hwf _ _ _ _ h hf => exact typed_letIt hwf h hf
-  | «for» _ hb hes =>
+  | «for» _ hb hes _ =>
     cases ht with
     | «for» hwf _ h hf => exact typed_unroll hwf (HasType.ofLoop h hb) hf hes
-  | «match» _ hta hes =>
+  | «match» _ hta hes _ _ =>
     cases ht with
     | «match» hwf he _ harms =>
       obtain ⟨q, σs, ρ, hp, hq, hb, hf⟩ := typed_takes hta harms

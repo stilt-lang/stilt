@@ -1,12 +1,14 @@
-import Stilt.Staging.Lift
+import Stilt.Staging.FoldedProgram
+import Stilt.Check.DeclsProgram
+import Stilt.Check.Expr
 
 /-!
 # Staged code folded, and code that isn't static
 
 `shown` is `comptime for i in [0, 1] { comptime if i == 1 { println("one") } else { println("other") } }`.
 A build unrolls the loop, then keeps one branch in each turn, whose `i` it knows, and is left with
-two prints (`shown_folds`), so the program prints what it printed (`shown_runs`). Below are
-expressions that aren't static (meta.not-static).
+two prints (`shown_folds`), so the program prints what it printed, and each program on the way is well
+typed (`folded_typed`). Below are expressions that aren't static (meta.not-static).
 -/
 
 namespace Stilt.Staging.FoldExamples
@@ -51,8 +53,14 @@ private theorem static_isOne {D : Decls} (n : Int) (b : Bool) (h : decide (n = 1
 private theorem elements_lift : LiftsAll [.int 0, .int 1] [.i64, .i64] [.int 0, .int 1] :=
   .cons (.int (by decide)) (.cons (.int (by decide)) .nil)
 
+private theorem int_fits {D : Decls} (n : Int) (h : IntTy.i64.Contains n) : FitsAnywhere D .closed (.int n) .i64 :=
+  fun _ _ => ⟨.i64, .int h, .refl _⟩
+
+private theorem mem_elements {e : Expr} (h : e ∈ [Expr.int 0, .int 1]) : e = .int 0 ∨ e = .int 1 := by
+  simpa using h
+
 /-- The first folding writes the turns of the loop out. -/
-private theorem unrolls : ∃ C, Folding wb C (fun _ => unrolled) shown := by
+private theorem unrolls : ∃ C, TFolding FnDecl.scope wb C (fun _ => unrolled) shown := by
   obtain ⟨k, hk⟩ := Static.settles no_fns
     (show Static shown.decls [] wb [] elements (.list [.int 0, .int 1]) from
       .list (.cons .int (.cons .int .nil)))
@@ -61,27 +69,41 @@ private theorem unrolls : ∃ C, Folding wb C (fun _ => unrolled) shown := by
       have : τ = .i64 := by simpa using hτ
       subst this
       exact ⟨fun _ h => (by cases h), Ty.concrete_of_check rfl⟩
-  refine ⟨k + j + 2, fun d hd => (by cases hd), .base (.for (hk.mono (by omega)) fixed_elements
-    (hj.mono (by omega)) (by simp) rfl)⟩
+  refine ⟨k + j + 2, fun d hd => (by cases hd), .base (.for (.for (hk.mono (by omega)) fixed_elements
+    (hj.mono (by omega)) (by simp) rfl) rfl (fun e he => ?_) fun e he N => ?_)⟩
+  · rcases mem_elements he with rfl | rfl
+    · exact int_fits 0 (by decide)
+    · exact int_fits 1 (by decide)
+  · rcases mem_elements he with rfl | rfl <;> rfl
 
 /-- The second one keeps the branch that each turn takes. -/
-private theorem keeps : ∃ C, Folding wb C (fun _ => folded) (program unrolled) := by
+private theorem keeps : ∃ C, TFolding FnDecl.scope wb C (fun _ => folded) (program unrolled) := by
   obtain ⟨k, hk⟩ := Static.settles no_fns (static_isOne (D := (program unrolled).decls) (wb := wb) 0 false rfl)
   obtain ⟨j, hj⟩ := Static.settles no_fns (static_isOne (D := (program unrolled).decls) (wb := wb) 1 true rfl)
   have lit : ∀ n : Int, KnownInit (program unrolled).decls wb (k + j + 1) [] (.int n) (.int n) := fun n =>
     ⟨fun m hm s _ => by obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' (show 1 ≤ m by omega); rfl, fixed_int n⟩
   exact ⟨k + j + 1, fun d hd => (by cases hd),
     .seq (.letKnown (lit 0) (Cong.refl _ _) (by decide) (by decide)
-        (.base (.ifFalse (hk.mono (by omega)) fixed_isOne)))
+        (.base (.if (.ifFalse (hk.mono (by omega)) fixed_isOne))))
       (.seq (.letKnown (lit 1) (Cong.refl _ _) (by decide) (by decide)
-        (.base (.ifTrue (hj.mono (by omega)) fixed_isOne))) (.leaf rfl))⟩
+        (.base (.if (.ifTrue (hj.mono (by omega)) fixed_isOne)))) (.leaf rfl))⟩
+
+/-- A program without functions declares none of those that the forms of iterators name. -/
+private theorem keepsStd (e : Expr) (f : Expr → Expr) :
+    KeepsStd (program e).decls ((program e).mapBodies f).decls := ⟨fun _ h => (by cases h), fun h => (by cases h)⟩
+
+private theorem shown_tfolds : TFolds wb shown (program folded) :=
+  let ⟨_, h⟩ := unrolls
+  let ⟨_, h'⟩ := keeps
+  .step h (keepsStd _ _) (.step h' (keepsStd _ _) .refl)
 
 /-- **A `comptime for` whose turns test its variable is left with what each turn does**: the
 variable is static in the body, so the `comptime if` folds in each turn (meta.staged-loops). -/
-theorem shown_folds : Folds wb shown (program folded) :=
-  let ⟨_, h⟩ := unrolls
-  let ⟨_, h'⟩ := keeps
-  .step h (.step h' .refl)
+theorem shown_folds : Folds wb shown (program folded) := shown_tfolds.folds
+
+/-- The program that a build is left with is well typed, since the one that was written is. -/
+theorem folded_typed : (program folded).WellTyped :=
+  (shown_tfolds (wb := .leftToRight)).wellTyped (Program.wellTyped_of_checkWith (checker := Check.exprChecker) (by decide +kernel))
 
 /-- The folded program prints the same lines. -/
 example : (shown.runCopy 40).shows = ((program folded).runCopy 40).shows ∧
