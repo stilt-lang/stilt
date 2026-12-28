@@ -8,7 +8,7 @@ inputs:
   what:
     description: >-
       `debug` for what `just build` builds, `tests` for that and cargo's tests, `release` for the
-      optimized binaries alone.
+      optimized binaries alone, `interpreter` for the interpreter and the test runner alone.
     default: debug
   artifact:
     description: The name of the artifact, or nothing to keep none.
@@ -23,6 +23,12 @@ runs:
         WHAT: ${{ inputs.what }}
       run: |
         if [ "$WHAT" = release ]; then exec cargo build --release --workspace; fi
+        if [ "$WHAT" = interpreter ]; then
+          just _dune build
+          cargo build -p stilt-test
+          mkdir -p target/bin
+          exec cp target/debug/stilt-test target/bin/
+        fi
         # The three write to directories of their own, and cargo's build is a long chain of crates
         # that leaves cores idle.
         logs=$RUNNER_TEMP/build-logs

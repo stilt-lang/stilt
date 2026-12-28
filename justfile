@@ -1470,9 +1470,14 @@ formal: build
     if [ "$axioms" != "'Stilt.soundness' depends on axioms: [propext, Classical.choice, Quot.sound]" ]; then \
         echo "ERROR $axioms"; exit 1; \
     fi
+    # The map takes one core and minutes, so it is drawn while the suite runs.
+    just proof-map --check > target/proof-map.log 2>&1 & map=$!; \
+    suite=0; \
     {{ runner }} --impl tools/runner/model.sh --declines 77 --locations absent --time-limit 90 \
-        --known-declines tools/runner/model-declines.txt --kinds run --logs target/model-logs
-    just proof-map --check
+        --known-declines tools/runner/model-declines.txt --kinds run --logs target/model-logs || suite=$?; \
+    drawn=0; wait "$map" || drawn=$?; \
+    cat target/proof-map.log; \
+    [ "$suite" = 0 ] && [ "$drawn" = 0 ]
 
 # Check the Lean model of the syntax against the Reference and the compiler: that the productions
 # of formal/Stilt/Grammar/Productions.lean generate what those of reference/03-syntax.md do

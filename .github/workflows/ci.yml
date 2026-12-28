@@ -115,26 +115,28 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
-        name: [runs, built programs, differential 1, differential 2]
+        name: [runs, built programs, differential 1, differential 2, differential 3]
         include:
           - name: runs
             recipes: just run-in-memory && just ports
           - name: built programs
             recipes: just run-built
-          # The 5,000 programs of `just differential`, half to each.
+          # The 5,000 programs of `just differential`, a third to each.
           - name: differential 1
-            recipes: just differential 2500 1 25
+            recipes: just differential 1700 1 25
           - name: differential 2
-            recipes: just differential 2500 2501 25
+            recipes: just differential 1700 1701 25
+          - name: differential 3
+            recipes: just differential 1600 3401 25
           - name: suite agrees
             os: ubuntu-24.04-arm
             recipes: just parse && just check-suite && just coverage && just examples && just scale
           - name: generated agree
             os: ubuntu-24.04-arm
-            recipes: just check-generated
+            recipes: just check-generated && just mutated && just stress
           - name: conformance
             os: ubuntu-24.04-arm
-            recipes: just conformance && just guide && just generated && just mutated && just stress
+            recipes: just conformance && just guide && just generated
           - name: grammar and memory
             os: ubuntu-24.04-arm
             recipes: just grammar && just memory
@@ -245,6 +247,8 @@ jobs:
         with:
           lean: 'true'
       - uses: ./.github/actions/build
+        with:
+          what: interpreter
       - name: Build the model
         run: cd formal && lake build --wfail Stilt stilt-model stilt-syntax
       # As soon as it is built, so that a run that fails later leaves it to the next one.
