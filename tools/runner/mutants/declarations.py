@@ -39,6 +39,9 @@ def edit_effect(e: Json) -> Faults:
     for k, one in enumerate(e[1]):
         if one[1]:
             yield "operation-of-unbound", put(e, [1, k, 1], [UNBOUND, *one[1][1:]])
+        error = one[1][2][1]
+        if error is not None:
+            yield "operation-raises-other", put(e, [1, k, 1, 2, 1], other(error))
 
 
 def edit_const(c: Json) -> Faults:

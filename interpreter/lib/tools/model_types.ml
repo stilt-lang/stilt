@@ -294,14 +294,6 @@ and row cx r =
       let key (e, args) = Str (effect_key cx e args) in
       Arr [ Bool io; raise; Arr []; Arr (List.map key effects); Null ]
 
-(* What an operation gives in the calculus, whose operations have no row: its result, or, for
-   one whose row raises an error, a [Result] of the two. An operation's raise is the
-   performance's alone (handlers.with), so the performance raises the error it is given. *)
-and op_result b r =
-  match (Types.row_contents r).raise with
-  | None -> b
-  | Some err -> Types.Con ({ home = "std.prelude"; name = "Result" }, [ b; err ])
-
 (* An effect's operations at its arguments: each with its parameters as one value, [()]
    for none and a tuple for several, its result and its own row
    (handlers.declaring-effect). *)
@@ -335,7 +327,7 @@ and effect_key cx (eff : Hir.item) args =
   if not (List.mem_assoc key cx.effects) then (
     cx.effects <- (key, Null) :: cx.effects;
     let op (name, a, b, r) =
-      Arr [ Str name; Arr [ ty cx a; ty cx (op_result b r) ] ]
+      Arr [ Str name; Arr [ ty cx a; ty cx b; row cx r ] ]
     in
     let decl = Arr [ Str key; Arr (List.map op (operations cx eff args)) ] in
     cx.effects <- (key, decl) :: List.remove_assoc key cx.effects);
@@ -353,16 +345,14 @@ and body_row (h : Types.handler) r =
     effects = own.effects @ news beyond.effects;
   }
 
-(* The row of the closure that a body is in the calculus, which gives the operation's error
-   as a value ([op_result]) and holds [resume] when the handler takes control. *)
+(* The row of the closure that such a body is in the calculus, which holds [resume] when the
+   handler takes control: a body raises its operation's error there, which its performance
+   raises (handlers.with). *)
 and clause_row cx (h : Types.handler) b r =
-  let own = body_row h r in
-  if own.raise <> None && h.answer <> None then
-    outside "an operation that raises, of a handler that takes control";
   let resume =
     match h.answer with None -> Null | Some a -> Arr [ ty cx b; ty cx a ]
   in
-  match row cx { own with raise = None } with
+  match row cx (body_row h r) with
   | Arr (io :: raise :: vars :: effects) ->
       let effects = match effects with e :: _ -> e | [] -> Arr [] in
       Arr [ io; raise; vars; effects; resume ]
@@ -387,7 +377,7 @@ and handler_record cx (h : Types.handler) =
   if not (List.mem_assoc key cx.handlers) then (
     cx.handlers <- (key, Null) :: cx.handlers;
     let field (name, a, b, r) =
-      let gives = Option.value h.answer ~default:(op_result b r) in
+      let gives = Option.value h.answer ~default:b in
       let a = Arr [ Arr [ Str "let"; ty cx a ] ] in
       Arr [ Str name; tag "fn" [ a; ty cx gives; clause_row cx h b r ] ]
     in

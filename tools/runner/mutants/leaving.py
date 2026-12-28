@@ -12,11 +12,12 @@ TYPED = {"letIn": 2, "varIn": 2, "if": 2, "match": 2, "list": 1, "closure": 2}
 
 
 def raises(e: Json, scope: Scope) -> bool:
-    """Whether `e` holds a `raise`, or a call of a function that the program writes as raising, which
-    no `catch` in `e` takes. A closure raises where it is called."""
+    """Whether `e` holds a `raise`, an operation that raises, or a call of a function that the program
+    writes as raising, which no `catch` in `e` takes. A closure raises where it is called."""
     for x in within(e, ("closure", "tryCatch")):
         callee = x[1] if tag(x) == "call" else None
-        if tag(x) == "raise" or (callee and tag(callee) == "fnRef" and raising(callee[1], scope)):
+        named = callee and tag(callee) == "fnRef"
+        if tag(x) == "raise" or scope.raises(x) or (named and raising(callee[1], scope)):
             return True
     return False
 

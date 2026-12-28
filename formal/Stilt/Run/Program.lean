@@ -73,9 +73,8 @@ def head (j : Json) : Except String Head := do
   | some h => pure h
   | none => throw s!"no impl is for the type {j.compress}"
 
-/-- An operation's parameter type, result type and row, pure when it isn't given. -/
+/-- An operation's parameter type, result type and row. -/
 def operation : Decoder (Ty × Ty × Row)
-  | .arr #[a, r] => return (← ty a, ← ty r, Row.pure)
   | .arr #[a, r, ρ] => return (← ty a, ← ty r, ← row ρ)
   | j => throw s!"an operation's types, not {j.compress}"
 

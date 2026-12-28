@@ -36,15 +36,6 @@ conformance/foreign/zlib
 conformance/foreign/zlib_stream
 conformance/generics/large_array.lt
 conformance/handlers/overflow_in_a_body.lt
-conformance/handlers/raise_after_resume.lt
-conformance/handlers/raise_at_performance_control.lt
-conformance/handlers/raise_before_resume.lt
-conformance/handlers/raise_late.lt
-conformance/handlers/raise_late_as_a_list.lt
-conformance/handlers/raise_late_as_an_integer.lt
-conformance/handlers/raise_late_in_generic_code.lt
-conformance/handlers/raise_late_of_the_same_type.lt
-conformance/handlers/raise_unless_resumed.lt
 conformance/http/chunk_sizes.lt
 conformance/http/exchange.lt
 conformance/http/raising_handler.lt

@@ -28,7 +28,9 @@ trap 'rm -rf "$dir"' EXIT
 (ulimit -t 60 && exec "$root/formal/.lake/build/bin/stilt-model" "$dir/program.json" "$dir/underived") \
     > "$dir/out" 2> "$dir/err"
 status=$?
-if [ $status -gt 128 ]; then
+# A signal ended the run, unless its last line says that the program ended itself so, with the status
+# 134: a handler's body raised after its `resume` (handlers.raise-after-resume).
+if [ $status -gt 128 ] && ! tail -n 1 "$dir/err" | grep -qx 'fatal: an operation raised after it resumed'; then
     echo "stilt-model: declined: a run that needs more than the model's 60 s of processor time" >&2
     exit 77
 fi

@@ -229,19 +229,14 @@ val operations :
 (** An effect's operations at its arguments: each name, with its parameters as
     one type, its result and its own row. *)
 
-val op_result : Types.ty -> Types.row -> Types.ty
-(** What an operation of a result and a row gives in the calculus, whose
-    operations have no row: the result, or, when the row raises, a [Result] of
-    it and the error, which the performance raises (handlers.with). *)
-
 val body_row : Types.handler -> Types.row -> Types.row
 (** The row of a handler's body for an operation of a row: the operation's, and
     what the handler's type performs beyond it (handlers.handler-types). *)
 
 val clause_row : cx -> Types.handler -> Types.ty -> Types.row -> Model_json.t
 (** The row of the closure that such a body is in the calculus, for an operation
-    of a result and a row: without its raise, which {!op_result} gives, and with
-    [resume] for a handler that takes control. *)
+    of a result and a row: the body's, and [resume] for a handler that takes
+    control. *)
 
 val effect_key : cx -> Hir.item -> Types.ty list -> string
 (** An effect at its arguments, which the export declares: its name in the

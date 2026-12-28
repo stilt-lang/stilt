@@ -29,6 +29,13 @@ class Scope:
     functions: dict[str, Json]
     # The type of each name that the function binds: it binds a name once.
     types: dict[str, Json]
+    # The operations that raise, each as its effect and its name.
+    raising: frozenset[tuple[str, str]] = frozenset()
+
+    def raises(self, e: Json) -> bool:
+        """Whether `e` performs an operation that raises, which is marked as a call is
+        (handlers.performing-operation)."""
+        return tag(e) == "perform" and (e[1], e[2]) in self.raising
 
 
 def other(t: Json) -> Json:
@@ -187,11 +194,11 @@ def raised(e: Json) -> Faults:
     yield "raise-other", put(e, [1], CLOSURE)
 
 
-def marked(e: Json, site: Site) -> Faults:
-    """A call without the `try` that marks it. A `try` around this one would mark it too, and one
-    that holds no call marks nothing (effects.marking)."""
+def marked(e: Json, site: Site, scope: Scope) -> Faults:
+    """A call, or an operation that raises, without the `try` that marks it. A `try` around this one
+    would mark it too, and one that holds neither marks nothing (effects.marking)."""
     calls = ("call", "iter", "iterFold", "scopeSpawn", "await")
-    if not site.tried and any(tag(x) in calls for x in within(e[1])):
+    if not site.tried and any(tag(x) in calls or scope.raises(x) for x in within(e[1])):
         yield "try-removed", e[1]
 
 

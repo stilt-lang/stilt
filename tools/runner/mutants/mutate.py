@@ -55,7 +55,7 @@ def faults(site: Site, scope: on.Scope) -> on.Faults:
     elif form == "call":
         yield from on.call(e, scope)
     elif form == "try":
-        yield from on.marked(e, site)
+        yield from on.marked(e, site, scope)
     elif form in FAULTS:
         yield from FAULTS[form](e)
     yield from leaving.faults(site, scope)
@@ -81,6 +81,7 @@ def places(decls: dict[str, Json]) -> Iterator[tuple[str, str, Callable[[], dict
     library = ("foldTree", "iterFold")
     written = [(k, f) for k, f in enumerate(functions) if not isinstance(f, str) and f[0] not in library]
     named = {f[0]: f for _, f in written}
+    raising = frozenset((e[0], o[0]) for e in decls["effects"] for o in e[1] if o[1][2][1] is not None)
 
     def edited(k: int, f: Json) -> Callable[[], dict[str, Json]]:
         return lambda: {**decls, "functions": put(functions, [k], f)}
@@ -90,7 +91,7 @@ def places(decls: dict[str, Json]) -> Iterator[tuple[str, str, Callable[[], dict
     for k, f in written:
         for kind, new in signature(f):
             yield kind, f[0], edited(k, new)
-        scope = on.Scope(named, bound(f))
+        scope = on.Scope(named, bound(f), raising)
         for kind, new in leaving.result(f, scope):
             yield kind, f[0], edited(k, new)
         for site in sites(body([6], f[6], f[5])):
