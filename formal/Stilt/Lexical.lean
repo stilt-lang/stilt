@@ -19,6 +19,8 @@ import Stilt.Lexical.Nesting
 import Stilt.Lexical.Stream
 import Stilt.Lexical.Printing
 import Stilt.Lexical.Comments
+import Stilt.Lexical.Ordinary
+import Stilt.Lexical.Single
 import Stilt.Lexical.Examples
 
 /-!

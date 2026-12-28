@@ -1,4 +1,5 @@
 import Stilt.Grammar.Checked
+import Stilt.Grammar.Commented
 import Stilt.Grammar.DeclExamples
 import Stilt.Grammar.Docs
 import Stilt.Grammar.Examples
@@ -34,6 +35,8 @@ and `error_first` that it reports an error at the first token from which no prog
 one for each of its parts (`textReader`), and `breaks_at_next` says that a declaration that leaves a
 bracket open breaks by the next one. `opTree_allowed` and `allowed_written` say that the levels of
 an expression are the table of precedence, no more and no less.
+
+`isCode_iff` says which comments hold code that is commented out: those whose text has a tree.
 
 `Rules/` has what the chapter says of its forms beside the productions, such as what an `else`
 belongs to and what can come before a struct literal's `{`, and what the lexical chapter says of
