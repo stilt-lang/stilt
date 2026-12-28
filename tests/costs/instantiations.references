@@ -6,4 +6,6 @@ main.total: none
 main.depth: none
 main.both: none
 main.quoted: line 41: 1 operation, 0 copies
-main.main: line 46: 5 operations, 0 copies; line 47: 3 operations, 0 copies; line 48: 9 operations, 0 copies
+main.turned: none
+main.lowered: none
+main.main: line 56: 5 operations, 0 copies; line 57: 3 operations, 0 copies; line 58: 3 operations, 0 copies; line 59: 8 operations, 0 copies

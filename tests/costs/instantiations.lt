@@ -40,10 +40,21 @@ fn both(f: fn<T: Show>(T) -> str, n: i64) -> str { "{f(n)} {f("s")}" } //~ ONCE 
 
 fn quoted<T: Show>(x: T) -> str { "'{x}'" } //~ DICTIONARIES
 
+// `turned` calls itself with its parameters exchanged, and `lowered` calls itself at `i64`, so
+// each has finitely many instantiations, and neither keeps its dictionaries.
+fn turned<A: Show, B: Show>(a: A, b: B, n: i64) -> str { //~ FOR A = i64, B = str | A = str, B = i64
+  if n <= 0 { "{a}" } else { turned(b, a, n - 1) } //~ PROVED overflow
+}
+
+fn lowered<T: Show>(x: T, n: i64) -> str { //~ FOR T = str | T = i64
+  if n <= 0 { "{x}" } else { lowered(n, n - 1) } //~ PROVED overflow
+}
+
 fn main() / io { //~ ONCE
   let three: array.Array<i64, 3> = [1, 2, 3]
   let five: array.Array<i64, 5> = [1, 2, 3, 4, 5]
   print("{largest([3, 1, 2])} {largest(["b", "a"])} {swap((1, "a"))}")
   print("{width(three)} {width(five)} {total([1, 2])}")
   print("{depth(Nest(Flat([1])))} {both(quoted, 2)}")
+  print("{turned(1, "a", 3)} {lowered("a", 3)}")
 }
