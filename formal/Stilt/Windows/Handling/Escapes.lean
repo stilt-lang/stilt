@@ -98,7 +98,7 @@ theorem noRet_leaveCall {σ : Type} (M : Memory σ) (bound : List (Name × Passe
     split
     · trivial
     · exact noRet_fault _ _
-  | .done .. | .raised .. | .panicked .. => by
+  | .done .. | .raised .. | .ended .. => by
     simp only [Outcome.leaveCall]
     split
     · trivial
@@ -144,7 +144,7 @@ theorem escFree_settle (n : Nat) : ∀ o : Outcome WState Value, o.NoRet → (o.
     · exact escFree_fault _ _
   | .jumped (.ret _) _, h => h.elim
   | .performed op v s k, h => fun w x => escFree_settle n (k w x) (h w x)
-  | .jumped .brk _, _ | .jumped .cont _, _ | .panicked .., _ | .outOfFuel, _ | .stuck, _ => trivial
+  | .jumped .brk _, _ | .jumped .cont _, _ | .ended .., _ | .outOfFuel, _ | .stuck, _ => trivial
 
 theorem escFree_resolveE (v : Value) (s : WState) : (resolveE v s).EscFree := by
   show (Eval.ofExcept _ s).EscFree
@@ -157,7 +157,7 @@ theorem escFree_bind_resolveE : ∀ {o : Outcome WState Value}, o.EscFree →
     (o.bind fun v s => resolveE v s).EscFree
   | .done a s, _ => escFree_resolveE a s
   | .performed _ _ _ _, h => fun w x => escFree_bind_resolveE (h w x)
-  | .raised .., h | .jumped .., h | .panicked .., h | .outOfFuel, h | .stuck, h => h
+  | .raised .., h | .jumped .., h | .ended .., h | .outOfFuel, h | .stuck, h => h
 
 /-- A clause called as the model of windows calls it: its raised error holds no window. -/
 theorem escFree_call (D : Decls) (run' : Expr → Eval WState Value) (ctl : Bool) (f : Value)

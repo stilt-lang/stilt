@@ -24,7 +24,7 @@ def Outcome.Keeps {α : Type} (W L : List Name) (P : α → Prop) (s : Copy.Fram
   | .raised _ s' => Frame.Keeps W L s s'.1
   | .jumped _ s' => Frame.Keeps W L s s'.1
   | .performed _ _ s' k => Frame.Keeps W L s s'.1 ∧ ∀ w x, Outcome.Keeps W L P s (k w x)
-  | .panicked _ _ => True
+  | .ended _ _ => True
   | .outOfFuel => True
   | .stuck => True
 
@@ -49,7 +49,7 @@ theorem base {s₀ s : Copy.Frame} (h : Frame.Keeps W L s₀ s) :
   | .raised _ _, h' => h.trans h'
   | .jumped _ _, h' => h.trans h'
   | .performed _ _ _ _, ⟨h', hk⟩ => ⟨h.trans h', fun w x => base h (hk w x)⟩
-  | .panicked _ _, _ => trivial
+  | .ended _ _, _ => trivial
   | .outOfFuel, _ => trivial
   | .stuck, _ => trivial
 
@@ -60,7 +60,7 @@ theorem bind {s₀ : Copy.Frame} {f : α → Copy.State → Outcome Copy.State �
   | .raised _ _, h => h
   | .jumped _ _, h => h
   | .performed _ _ _ _, ⟨h, hk⟩ => ⟨h, fun w x => bind hf (hk w x)⟩
-  | .panicked _ _, _ => trivial
+  | .ended _ _, _ => trivial
   | .outOfFuel, _ => trivial
   | .stuck, _ => trivial
 
@@ -71,7 +71,7 @@ theorem handle {s₀ : Copy.Frame} {h : Value → Copy.State → Outcome Copy.St
   | .raised e s, h' => hh e s h'
   | .jumped _ _, h' => h'
   | .performed _ _ _ _, ⟨h', hk⟩ => ⟨h', fun w x => handle hh (hk w x)⟩
-  | .panicked _ _, _ => trivial
+  | .ended _ _, _ => trivial
   | .outOfFuel, _ => trivial
   | .stuck, _ => trivial
 
@@ -83,7 +83,7 @@ theorem turn {R : Value → Prop} {s₀ : Copy.Frame} :
   | .jumped .cont _, h => ⟨trivial, h⟩
   | .jumped (.ret _) _, h => h
   | .performed _ _ _ _, ⟨h, hk⟩ => ⟨h, fun w x => turn (hk w x)⟩
-  | .panicked _ _, _ => trivial
+  | .ended _ _, _ => trivial
   | .outOfFuel, _ => trivial
   | .stuck, _ => trivial
 
@@ -94,7 +94,7 @@ theorem unbind (w : WriteBack) {s : Copy.State} {x : Name} {v : Value} :
   | .raised _ _, h => Frame.Keeps.tail h
   | .jumped _ _, h => Frame.Keeps.tail h
   | .performed _ _ _ _, ⟨h, hk⟩ => ⟨Frame.Keeps.tail h, fun w' x' => unbind w (hk w' x')⟩
-  | .panicked _ _, _ => trivial
+  | .ended _ _, _ => trivial
   | .outOfFuel, _ => trivial
   | .stuck, _ => trivial
 
@@ -104,22 +104,35 @@ theorem lift (w : WriteBack) {s₀ : Copy.Frame} {s : Copy.State} (h : Frame.Kee
   | .done _ _ => ⟨trivial, h⟩
   | .raised _ _ => h
   | .jumped _ _ => h
-  | .panicked _ _ => trivial
+  | .ended _ _ => trivial
   | .performed _ _ _ k => ⟨h, fun w' x => lift w h (k w' x)⟩
   | .outOfFuel => trivial
   | .stuck => trivial
 
-theorem runBody (w : WriteBack) {s₀ : Copy.Frame} {resume : Value → World → Outcome Copy.State Value}
+theorem answer {s₀ : Copy.Frame} {f : Answer → Copy.State → Outcome Copy.State β}
+    (hf : ∀ a t, Frame.Keeps W L s₀ t.1 → (f a t).Keeps W L Q s₀) :
+    ∀ {o : Outcome Copy.State Value}, o.Keeps W L (fun _ => True) s₀ → (o.answer f).Keeps W L Q s₀
+  | .done a t, ⟨_, h⟩ => hf (.value a) t h
+  | .raised e t, h => hf (.error e) t h
+  | .jumped _ _, h => h
+  | .performed _ _ _ _, ⟨h, hk⟩ => ⟨h, fun w x => answer hf (hk w x)⟩
+  | .ended _ _, h => h
+  | .outOfFuel, _ => trivial
+  | .stuck, _ => trivial
+
+theorem runBody (w : WriteBack) {s₀ : Copy.Frame} {resume : Answer → World → Outcome Copy.State Value}
     (hr : ∀ u x, (resume u x).Keeps W L (fun _ => True) s₀) :
-    ∀ {o : Outcome Copy.State Value}, o.Keeps W L (fun _ => True) s₀ →
-      (o.runBody (Copy.memoryWith w) resume).Keeps W L (fun _ => True) s₀
-  | .performed op u s k, ⟨h, hk⟩ => by
+    ∀ {resumed : Bool} {o : Outcome Copy.State Value}, o.Keeps W L (fun _ => True) s₀ →
+      (o.runBody (Copy.memoryWith w) resume resumed).Keeps W L (fun _ => True) s₀
+  | true, .raised _ _, _ => trivial
+  | false, .raised _ _, _ => hr _ _
+  | _, .performed op u s k, ⟨h, hk⟩ => by
     unfold Outcome.runBody
     split
-    · exact bind (fun _ _ _ hs' => lift w hs' _) (hr u _)
+    · exact bind (fun _ _ _ hs' => lift w hs' _) (hr _ _)
     · exact ⟨h, fun w' x => runBody w hr (hk w' x)⟩
-  | .done _ _, h | .raised _ _, h | .jumped _ _, h | .panicked _ _, h | .outOfFuel, h
-  | .stuck, h => h
+  | _, .done _ _, h | _, .jumped _ _, h | _, .ended _ _, h | _, .outOfFuel, h
+  | _, .stuck, h => h
 
 /-- A `with` keeps what its block and its clauses keep (handlers.with). -/
 theorem handleWith (w : WriteBack) {s₀ : Copy.Frame} {effect : Name} {control : Bool}
@@ -134,9 +147,9 @@ theorem handleWith (w : WriteBack) {s₀ : Copy.Frame} {effect : Name} {control 
       · trivial
       · split
         · exact runBody w (fun u x => handleWith w hcall (hk u x)) (hcall _ v s h)
-        · exact bind (fun u _ _ _ => handleWith w hcall (hk u _)) (hcall _ v s h)
+        · exact answer (fun u _ _ => handleWith w hcall (hk u _)) (hcall _ v s h)
     · exact ⟨h, fun w' x => handleWith w hcall (hk w' x)⟩
-  | .done _ _, h | .raised _ _, h | .jumped _ _, h | .panicked _ _, h | .outOfFuel, h
+  | .done _ _, h | .raised _ _, h | .jumped _ _, h | .ended _ _, h | .outOfFuel, h
   | .stuck, h => h
 
 end Outcome.Keeps
@@ -283,7 +296,7 @@ theorem leaveCall {bound : List (Name × Passed)} {s : Copy.State}
     | ok fr => exact hl s'.1 fr h
     | error f => exact fault f _ _
   | .jumped .brk _ | .jumped .cont _ => trivial
-  | .panicked k s' => by
+  | .ended k s' => by
     simp only [Outcome.leaveCall, memoryWith_leave]
     cases Copy.leave s.1 s'.1 (w.order bound) with
     | ok _ => trivial

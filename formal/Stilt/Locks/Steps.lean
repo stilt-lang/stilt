@@ -112,7 +112,8 @@ performance left, in the world it is resumed in. -/
 theorem perform (w : WriteBack) {op : Operation} {v : Value} (hv : v.Clear S D L) :
     Eval.Clear K D L (Value.Clear S D L)
       (Eval.perform (Copy.memoryWith w) op v : Eval Copy.State Value) := fun s hs =>
-  ⟨hv, hs, K.refl s.2, fun _ y hu hy => ⟨hu, ⟨hs.1, hy⟩, K.refl y⟩⟩
+  ⟨hv, hs, K.refl s.2, fun
+    | .value _, y, hu, hy | .error _, y, hu, hy => ⟨hu, ⟨hs.1, hy⟩, K.refl y⟩⟩
 
 theorem forEach {body : Value → Eval Copy.State Bool}
     (hb : ∀ v, v.Clear S D L → Eval.Clear K D L (fun _ => True) (body v)) :

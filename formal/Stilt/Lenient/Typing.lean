@@ -212,10 +212,10 @@ inductive HasType : List Name → Ctx → Effects → Expr → Ty → Prop
   | «return» {N Γ fx e σ} :
       HasType N Γ fx e σ → LenientFits vs N e σ fx.result →
       HasType N Γ fx (.return e) .never
-  | perform {N Γ fx op e A B σ} :
+  | perform {N Γ fx op e A B r σ} :
       op ≠ Operation.resume →
-      D.operation? op = some (A, B) → A.Ground → B.Ground →
-      op.effect ∈ fx.row.effects →
+      D.operation? op = some (A, B, r) → A.Ground → B.Ground → r.OfOperation →
+      CallAllowed scope fx (r.withEffect op.effect) →
       HasType N Γ fx e σ → LenientFits vs N e σ A →
       HasType N Γ fx (.perform op e) B
   | resume {N Γ fx e B R σ} :

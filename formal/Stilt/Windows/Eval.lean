@@ -148,7 +148,7 @@ def _root_.Stilt.Outcome.settle (n : Nat) :
     | .ok w => .raised w (freeFrom n s)
     | .error f => .fault f (freeFrom n s)
   | .jumped j s => .jumped j (freeFrom n s)
-  | .panicked k s => .panicked k (freeFrom n s)
+  | .ended k s => .ended k (freeFrom n s)
   | .performed op v s k => .performed op v (freeFrom n s) fun w x => (k w x).settle n
   | .outOfFuel => .outOfFuel
   | .stuck => .stuck

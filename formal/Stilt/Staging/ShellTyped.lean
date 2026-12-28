@@ -75,8 +75,8 @@ theorem HasType.shell (h : Shell D D') (hs : KeepsStd D D') :
   | _, _, _, _, .break h => .break h
   | _, _, _, _, .continue h => .continue h
   | _, _, _, _, .return he hfit => .return (HasType.shell h hs he) hfit
-  | _, _, _, _, .perform hne hop hA hB hm he hfit =>
-    .perform hne ((h.operation? _).trans hop) hA hB hm (HasType.shell h hs he) hfit
+  | _, _, _, _, .perform hne hop hA hB hr hm he hfit =>
+    .perform hne ((h.operation? _).trans hop) hA hB hr hm (HasType.shell h hs he) hfit
   | _, _, _, _, .resume hr hB hR he hfit => .resume hr hB hR (HasType.shell h hs he) hfit
   | _, _, _, _, .withH hne heff hh hr hfs hb hops =>
     .withH hne ((h.effect? _).trans heff) (HasType.shell h hs hh) ((h.record? _).trans hr) hfs (HasType.shell h hs hb) hops

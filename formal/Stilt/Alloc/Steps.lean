@@ -24,7 +24,7 @@ def Outcome.Good (D : Decls) (lim : Limited) (P : α → Prop) : Outcome Copy.St
   | .raised e s => e.AllocFree D lim ∧ State.AllocFree D lim s
   | .jumped j s => j.AllocFree D lim ∧ State.AllocFree D lim s
   | .performed .. => False
-  | .panicked _ _ | .outOfFuel | .stuck => True
+  | .ended _ _ | .outOfFuel | .stuck => True
 
 /-- From every state whose values allocate nothing when called, with any count beside it, `m'`
 ends as `m` does with the count unchanged, and `m` ends well (`Outcome.Good`). -/
@@ -36,7 +36,7 @@ def Eval.Counts (D : Decls) (lim : Limited) (P : α → Prop) (m' : Eval Count.S
 /-- A scope's end with the count beside each state. -/
 theorem Outcome.unbind_atCount (c : Nat) :
     ∀ o : Outcome Copy.State α, (o.atCount c).unbind Count.memory = (o.unbind Copy.memory).atCount c
-  | .done _ (_, _) | .raised _ (_, _) | .jumped _ (_, _) | .panicked _ (_, _) | .outOfFuel
+  | .done _ (_, _) | .raised _ (_, _) | .jumped _ (_, _) | .ended _ (_, _) | .outOfFuel
   | .stuck => rfl
   | .performed op v (fr, w) k => by
     simp only [Outcome.atCount, Outcome.unbind]
@@ -47,7 +47,7 @@ theorem Outcome.unbind_atCount (c : Nat) :
 theorem Outcome.Good.unbind {P : α → Prop} :
     ∀ {o : Outcome Copy.State α}, o.Good D lim P → (o.unbind Copy.memory).Good D lim P
   | .done _ (_, _), h | .raised _ (_, _), h | .jumped _ (_, _), h => ⟨h.1, h.2.1.tail, h.2.2⟩
-  | .panicked _ (_, _), _ | .outOfFuel, _ | .stuck, _ => trivial
+  | .ended _ (_, _), _ | .outOfFuel, _ | .stuck, _ => trivial
   | .performed .., h => h.elim
 
 /-- An operation on the world with the count beside its state. -/
@@ -79,7 +79,7 @@ theorem bind {m' : Eval Count.State α} {m : Eval Copy.State α} {f' : α → Ev
   | done a s₁ => rw [hms] at hg; exact hf a hg.1 c s₁ hg.2
   | raised e s₁ => rw [hms] at hg; exact ⟨rfl, hg⟩
   | jumped j s₁ => rw [hms] at hg; exact ⟨rfl, hg⟩
-  | panicked k s₁ => exact ⟨rfl, trivial⟩
+  | ended k s₁ => exact ⟨rfl, trivial⟩
   | performed _ _ _ _ => rw [hms] at hg; exact hg.elim
   | outOfFuel => exact ⟨rfl, trivial⟩
   | stuck => exact ⟨rfl, trivial⟩
@@ -138,7 +138,7 @@ theorem handle {m' : Eval Count.State α} {m : Eval Copy.State α} {h' : Value �
   | raised e s₁ => rw [hms] at hg; exact hh e hg.1 c s₁ hg.2
   | done a s₁ => rw [hms] at hg; exact ⟨rfl, hg⟩
   | jumped j s₁ => rw [hms] at hg; exact ⟨rfl, hg⟩
-  | panicked k s₁ => exact ⟨rfl, trivial⟩
+  | ended k s₁ => exact ⟨rfl, trivial⟩
   | performed _ _ _ _ => rw [hms] at hg; exact hg.elim
   | outOfFuel => exact ⟨rfl, trivial⟩
   | stuck => exact ⟨rfl, trivial⟩
@@ -159,7 +159,7 @@ theorem turn {R : Value → Prop} {m' : Eval Count.State Value} {m : Eval Copy.S
     | brk => exact ⟨rfl, trivial, hg.2⟩
     | cont => exact ⟨rfl, trivial, hg.2⟩
     | ret v => exact ⟨rfl, hg⟩
-  | panicked k s₁ => exact ⟨rfl, trivial⟩
+  | ended k s₁ => exact ⟨rfl, trivial⟩
   | performed _ _ _ _ => rw [hms] at hg; exact hg.elim
   | outOfFuel => exact ⟨rfl, trivial⟩
   | stuck => exact ⟨rfl, trivial⟩

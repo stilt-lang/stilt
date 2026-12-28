@@ -81,9 +81,9 @@ theorem Corr.leaveCall {fr : Copy.State} {s : State × World} (hs : AgreesIn fr 
         exact ⟨rfl, hj, hag'', hev''⟩
       | brk | cont => exact (trivial : Corr Value.Safe s.1 .stuck .stuck)
     | _ => exact absurd h id
-  | panicked k fr' =>
+  | ended k fr' =>
     cases o' with
-    | panicked k' s' =>
+    | ended k' s' =>
       obtain ⟨rfl, hag, hev⟩ := h
       obtain ⟨_, h₁, h₂, hag'', hev''⟩ := leave_in (shared := shared) hs hent hcompat halone hag hev
       simp only [Outcome.leaveCall, h₁, h₂]

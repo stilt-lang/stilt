@@ -16,7 +16,7 @@ namespace Stilt
 /-- `o` reaches the value `a` in the state `s`. -/
 inductive Outcome.Reaches {σ α : Type} : Outcome σ α → α → σ → Prop
   | done {a : α} {s : σ} : Outcome.Reaches (.done a s) a s
-  | rest {op : Operation} {v : Value} {s : σ} {k : Value → World → Outcome σ α} (w : Value)
+  | rest {op : Operation} {v : Value} {s : σ} {k : Answer → World → Outcome σ α} (w : Answer)
       (x : World) {a : α} {s' : σ} :
       Outcome.Reaches (k w x) a s' → Outcome.Reaches (.performed op v s k) a s'
 
@@ -38,7 +38,7 @@ theorem bind {f : α → σ → Outcome σ β} {b : β} {s'' : σ} :
   | .performed _ _ _ _, .rest w x h => by
     obtain ⟨a, s', h₁, h₂⟩ := bind h
     exact ⟨a, s', .rest w x h₁, h₂⟩
-  | .raised _ _, h | .jumped _ _, h | .panicked _ _, h | .outOfFuel, h | .stuck, h => by cases h
+  | .raised _ _, h | .jumped _ _, h | .ended _ _, h | .outOfFuel, h | .stuck, h => by cases h
 
 /-- What a scope's end reaches, its body reaches in a state with one more binding. -/
 theorem unbind (M : Memory σ) {a : α} {s : σ} :
@@ -47,7 +47,7 @@ theorem unbind (M : Memory σ) {a : α} {s : σ} :
   | .performed _ _ _ _, .rest w x h => by
     obtain ⟨s', h₁, h₂⟩ := unbind M h
     exact ⟨s', .rest w x h₁, h₂⟩
-  | .raised _ _, h | .jumped _ _, h | .panicked _ _, h | .outOfFuel, h | .stuck, h => by cases h
+  | .raised _ _, h | .jumped _ _, h | .ended _ _, h | .outOfFuel, h | .stuck, h => by cases h
 
 /-- A value that a run reaches, from a frame, keeps what the run keeps. -/
 theorem keeps {W L : List Name} {P : α → Prop} {s₀ : Copy.Frame} {a : α} {s : Copy.State} :

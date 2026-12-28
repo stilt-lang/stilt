@@ -133,9 +133,9 @@ theorem MCorr.leaveCall {params : List Param} {bound : List (Name × Passed)}
         exact ⟨rfl, hj, hpost⟩
       | brk | cont => exact (trivial : MCorr VOk L X m s.1 .stuck .stuck)
     | _ => exact absurd h id
-  | panicked k fr' =>
+  | ended k fr' =>
     cases o' with
-    | panicked k' s' =>
+    | ended k' s' =>
       obtain ⟨rfl, hp⟩ := h
       obtain ⟨fr₂, hl, hpost⟩ := hr.finish hent hinout hp
       simp only [Outcome.leaveCall, copy_leave_in hl, moving_leave]

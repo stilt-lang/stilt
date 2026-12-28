@@ -21,7 +21,7 @@ theorem Outcome.sat_turn {P : Value → Copy.State → Prop} {B C B' C' : Copy.S
   | .jumped .cont _, h => ⟨fun _ => .inr h, fun e => nomatch e⟩
   | .jumped (.ret _) _, _ => trivial
   | .performed _ _ _ _, h => fun w x => Outcome.sat_turn (h w x)
-  | .raised _ _, _ | .panicked _ _, _ | .outOfFuel, _ | .stuck, _ => trivial
+  | .raised _ _, _ | .ended _ _, _ | .outOfFuel, _ | .stuck, _ => trivial
 
 /-- A turn of a loop's body: it goes on where the body ends or continues, and stops at a
 `break`. -/

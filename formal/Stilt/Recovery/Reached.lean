@@ -233,7 +233,7 @@ theorem Stops.leaveBody {o' o : Outcome (τ × World) Value} (h : Stops F o' o) 
     Stops F o'.leaveBody o.leaveBody := by
   cases o' with
   | performed => obtain ⟨k', rfl, _⟩ := h; exact .inl rfl
-  | panicked k s =>
+  | ended k s =>
     rcases h with rfl | ⟨hk, h⟩
     · exact .inl rfl
     · exact .inr ⟨hk, h.leaveBody⟩
@@ -355,7 +355,7 @@ theorem stops_at_an_error {p q : Program} (hq : Corrects q p) {init : τ × Worl
   rw [Program.run_mono hm hr] at hq'
   generalize (withErrors (faulty p) p).run F.withWorld init n = r at *
   cases r with
-  | panicked k s =>
+  | ended k s =>
     rcases hs with hs | ⟨hk, _⟩
     · cases hs
     · rcases hq' with hq' | ⟨_, h⟩

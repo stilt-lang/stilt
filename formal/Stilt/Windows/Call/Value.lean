@@ -88,7 +88,7 @@ theorem fault_settle {c : Ctx} {pend : List (Window × Value)}
   cases e with
   | stuck => trivial
   | panic k =>
-    show Outcome.Rel _ (.panicked k si) (.panicked k (freeFrom sw.1.store.length sw))
+    show Outcome.Rel _ (.ended (.panic k) si) (.ended (.panic k) (freeFrom sw.1.store.length sw))
     rw [freeFrom_self]
     exact ⟨hp, rfl, rfl⟩
 

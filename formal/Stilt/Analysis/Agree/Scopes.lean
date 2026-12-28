@@ -91,7 +91,7 @@ theorem Outcome.meets_unbind (w : WriteBack) {x : Name} {v : Value} {fr : Copy.F
     exact Facts.holds_join (.inr h.unbind)
   | .jumped (.ret _) _, _, _ => trivial
   | .performed _ _ _ _, ⟨_, hk⟩, h => fun w' x' => Outcome.meets_unbind w (hk w' x') (h w' x')
-  | .raised _ _, _, _ | .panicked _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
+  | .raised _ _, _, _ | .ended _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
 
 /-- `let x = init` and the rest of its block: the binding's terms the value's, and dropped where
 its scope ends (facts.bindings-and-assignments). -/

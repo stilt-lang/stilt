@@ -74,8 +74,14 @@ theorem Quiet.step (hq : Quiet D n) (hs : Sound D n) (hD : D.Typed) {scope : Row
   | _, _, _, _, .break _, _, _, _, _ | _, _, _, _, .continue _, _, _, _, _ => Eval.KeepsIo.jump
   | _, _, _, _, .return he _, _, hη, hio, θ =>
     Eval.KeepsIo.bindAny (hq he hη hio θ) fun _ _ => rfl
-  | _, _, _, _, .perform _ _ _ _ _ he _, _, hη, hio, θ | _, _, _, _, .resume _ _ _ he _, _, hη, hio, θ =>
-    Eval.KeepsIo.bindAny (hq he hη hio θ) fun _ _ => ⟨rfl, fun _ _ _ _ => rfl⟩
+  | _, _, _, _, .perform _ hop _ _ _ hE he _, _, hη, hio, θ =>
+    Eval.KeepsIo.bindAny (hq he hη hio θ) fun _ => Outcome.KeepsIo.perform fun _ _ _ _ hop' => by
+      rw [hop] at hop'
+      cases hop'
+      exact hE.within.silent hio
+  | _, _, _, _, .resume _ _ _ he _, _, hη, hio, θ =>
+    Eval.KeepsIo.bindAny (hq he hη hio θ) fun _ =>
+      Outcome.KeepsIo.perform fun h => absurd rfl h
   | _, _, _, _, .withH hne heff hh hr hfits hb _, _, hη, hio, θ =>
     withH_keeps hq hs hη θ hio hD hne heff hh hr hfits hb
   | _, _, _, _, .withControl hne heff hh hr hfits hb hfit _ _, _, hη, hio, θ =>
@@ -106,7 +112,7 @@ theorem Row.io_not_mem_close_closed {ρ : Row} (hio : ρ.io = false) :
 /-- What a quiet outcome ends in, as `main`'s body: the world it started in, but for cells. -/
 theorem Outcome.KeepsIo.world_leaveBody {D : Decls} {X : Exits} {c : World.Io} :
     ∀ {o : Outcome Copy.State Value}, o.KeepsIo D X c → ∀ w ∈ o.leaveBody.world, w.io = c
-  | .done _ _, h, _, hw | .raised _ _, h, _, hw | .panicked _ _, h, _, hw
+  | .done _ _, h, _, hw | .raised _ _, h, _, hw | .ended _ _, h, _, hw
   | .jumped (.ret _) _, h, _, hw | .jumped .brk _, h, _, hw | .jumped .cont _, h, _, hw => by
     simp only [Outcome.leaveBody, Outcome.world, Option.mem_def, Option.some.injEq] at hw
     subst hw

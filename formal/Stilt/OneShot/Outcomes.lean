@@ -20,11 +20,11 @@ def Outcome.OneShot {α : Type} (P : α → Prop) : Nat → Outcome Copy.State �
   | _, .done a s => P a ∧ State.OneShot s
   | _, .raised e s => e.OneShot ∧ State.OneShot s
   | _, .jumped j s => j.OneShot ∧ State.OneShot s
-  | _, .panicked _ s => State.OneShot s
+  | _, .ended _ s => State.OneShot s
   | n, .performed op v s k => v.OneShot ∧ State.OneShot s ∧
       if op = Operation.resume then
-        0 < n ∧ ∀ w x, w.OneShot → x.All Value.OneShot → Outcome.OneShot P (n - 1) (k w x)
-      else ∀ w x, w.OneShot → x.All Value.OneShot → Outcome.OneShot P n (k w x)
+        0 < n ∧ ∀ w x, w.Holds Value.OneShot → x.All Value.OneShot → Outcome.OneShot P (n - 1) (k w x)
+      else ∀ w x, w.Holds Value.OneShot → x.All Value.OneShot → Outcome.OneShot P n (k w x)
   | _, .outOfFuel | _, .stuck => True
 
 /-- From a one-shot state, `m` ends with at most `n` performances of `resume` on
@@ -37,8 +37,8 @@ namespace Outcome.OneShot
 variable {α β : Type} {P : α → Prop} {Q : β → Prop}
 
 /-- A rest taken at a one-shot value, one fewer `resume` left after one. -/
-theorem rest {op : Operation} {n : Nat} {v : Value} {s : Copy.State} {k : Value → World → Outcome Copy.State α}
-    (h : (Outcome.performed op v s k).OneShot P n) {w : Value} {x : World} (hw : w.OneShot)
+theorem rest {op : Operation} {n : Nat} {v : Value} {s : Copy.State} {k : Answer → World → Outcome Copy.State α}
+    (h : (Outcome.performed op v s k).OneShot P n) {w : Answer} {x : World} (hw : w.Holds Value.OneShot)
     (hx : x.All Value.OneShot) :
     (k w x).OneShot P (if op = Operation.resume then n - 1 else n) := by
   obtain ⟨_, _, h⟩ := h
@@ -47,9 +47,9 @@ theorem rest {op : Operation} {n : Nat} {v : Value} {s : Copy.State} {k : Value 
   · exact h w x hw hx
 
 /-- A performance whose rests keep to the count. -/
-theorem performed {op : Operation} {n : Nat} {v : Value} {s : Copy.State} {k : Value → World → Outcome Copy.State α}
+theorem performed {op : Operation} {n : Nat} {v : Value} {s : Copy.State} {k : Answer → World → Outcome Copy.State α}
     (hv : v.OneShot) (hs : State.OneShot s) (hn : op = Operation.resume → 0 < n)
-    (hk : ∀ w x, w.OneShot → x.All Value.OneShot → (k w x).OneShot P (if op = Operation.resume then n - 1 else n)) :
+    (hk : ∀ w x, w.Holds Value.OneShot → x.All Value.OneShot → (k w x).OneShot P (if op = Operation.resume then n - 1 else n)) :
     (Outcome.performed op v s k).OneShot P n := by
   refine ⟨hv, hs, ?_⟩
   split <;> rename_i hop
@@ -65,7 +65,7 @@ theorem mono {Q : α → Prop} (hPQ : ∀ a, P a → Q a) :
       simp only [hop, ↓reduceIte] at h'
       omega
     · split <;> omega
-  | _, _, .raised _ _, _, h | _, _, .jumped _ _, _, h | _, _, .panicked _ _, _, h
+  | _, _, .raised _ _, _, h | _, _, .jumped _ _, _, h | _, _, .ended _ _, _, h
   | _, _, .outOfFuel, _, h | _, _, .stuck, _, h => h
 
 /-- What follows each value an outcome reaches, with at most `b` performances of
@@ -83,7 +83,7 @@ theorem bind {f : α → Copy.State → Outcome Copy.State β} {b : Nat}
       · simp only [hop, ↓reduceIte] at h'
         exact this.mono (fun _ h => h) (by simp only [hop, ↓reduceIte]; omega)
       · simpa [hop] using this
-  | _, .raised _ _, h | _, .jumped _ _, h | _, .panicked _ _, h | _, .outOfFuel, h | _, .stuck, h => h
+  | _, .raised _ _, h | _, .jumped _ _, h | _, .ended _ _, h | _, .outOfFuel, h | _, .stuck, h => h
 
 /-- A raise handed to a handler with at most `b` performances of `resume`. -/
 theorem handle {h : Value → Copy.State → Outcome Copy.State α} {b : Nat}
@@ -100,7 +100,7 @@ theorem handle {h : Value → Copy.State → Outcome Copy.State α} {b : Nat}
         exact this.mono (fun _ h => h) (by simp only [hop, ↓reduceIte]; omega)
       · simpa [hop] using this
   | _, .done _ _, h' => ⟨h'.1, h'.2⟩
-  | _, .jumped _ _, h' | _, .panicked _ _, h' | _, .outOfFuel, h' | _, .stuck, h' => h'
+  | _, .jumped _ _, h' | _, .ended _ _, h' | _, .outOfFuel, h' | _, .stuck, h' => h'
 
 theorem turn {R : Value → Prop} :
     ∀ {n : Nat} {o : Outcome Copy.State Value}, o.OneShot R n → o.turn.OneShot (fun _ => True) n
@@ -110,7 +110,7 @@ theorem turn {R : Value → Prop} :
   | _, .jumped (.ret _) _, h => h
   | _, .performed _ _ _ _, h => performed h.1 h.2.1 (fun hop => by
       have := h.2.2; simp only [hop, ↓reduceIte] at this; exact this.1) fun _ _ hw hx => turn (h.rest hw hx)
-  | _, .raised _ _, h | _, .panicked _ _, h | _, .outOfFuel, h | _, .stuck, h => h
+  | _, .raised _ _, h | _, .ended _ _, h | _, .outOfFuel, h | _, .stuck, h => h
 
 /-- A scope's end, which drops its binding from every frame. -/
 theorem unbind (w : WriteBack) :
@@ -118,7 +118,7 @@ theorem unbind (w : WriteBack) :
   | _, .done _ _, h => ⟨h.1, Frame.OneShot.tail h.2.1, h.2.2⟩
   | _, .raised _ _, h => ⟨h.1, Frame.OneShot.tail h.2.1, h.2.2⟩
   | _, .jumped _ _, h => ⟨h.1, Frame.OneShot.tail h.2.1, h.2.2⟩
-  | _, .panicked _ _, h => ⟨Frame.OneShot.tail h.1, h.2⟩
+  | _, .ended _ _, h => ⟨Frame.OneShot.tail h.1, h.2⟩
   | _, .performed _ _ _ _, h => performed h.1 ⟨Frame.OneShot.tail h.2.1.1, h.2.1.2⟩ (fun hop => by
       have := h.2.2; simp only [hop, ↓reduceIte] at this; exact this.1) fun _ _ hw hx => unbind w (h.rest hw hx)
   | _, .outOfFuel, h | _, .stuck, h => h
@@ -129,7 +129,7 @@ theorem lift (w : WriteBack) {s : Copy.State} (hs : State.OneShot s) :
   | _, .done _ _, h => ⟨h.1, hs.1, h.2.2⟩
   | _, .raised _ _, h => ⟨h.1, hs.1, h.2.2⟩
   | _, .jumped _ _, h => ⟨h.1, hs.1, h.2.2⟩
-  | _, .panicked _ _, h => ⟨hs.1, h.2⟩
+  | _, .ended _ _, h => ⟨hs.1, h.2⟩
   | _, .performed _ _ _ _, h => performed h.1 ⟨hs.1, h.2.1.2⟩ (fun hop => by
       have := h.2.2; simp only [hop, ↓reduceIte] at this; exact this.1) fun _ _ hw hx => lift w hs (h.rest hw hx)
   | _, .outOfFuel, h | _, .stuck, h => h

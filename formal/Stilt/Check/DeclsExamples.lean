@@ -52,7 +52,7 @@ private def pairLeft : ImplDecl :=
   ⟨"Pair", [fn "left" [arg "self" (.record "Pair" [.param "A"])] (.param "A")], [tp "A"]⟩
 
 /-- `effect Ask { fn ask(()) -> i64 }`. -/
-private def ask : EffectDecl := ⟨"Ask", [("ask", .unit, i64)]⟩
+private def ask : EffectDecl := ⟨"Ask", [("ask", .unit, i64, Row.pure)]⟩
 
 /-- `fn each(f: fn(i64)) { … }`, whose parameter is non-escaping. -/
 private def each : FnDecl :=
@@ -89,11 +89,13 @@ example : ¬ ok { good with records := [pair, square,
     ⟨"P", [("f", .fn [] .unit ⟨false, none, ["e"], [], none⟩)], [], []⟩] } := by decide +kernel
 
 /-- declarations.namespaces: a record and an effect of one name. -/
-example : ¬ ok { good with effects := [ask, ⟨"Pair", [("f", .unit, .unit)]⟩] } := by decide +kernel
+example : ¬ ok { good with effects := [ask, ⟨"Pair", [("f", .unit, .unit, Row.pure)]⟩] } := by
+  decide +kernel
 
 /-- handlers.declaring-effect: an effect without operations, and one with an operation twice. -/
 example : ¬ ok { good with effects := [⟨"None", []⟩] } := by decide +kernel
-example : ¬ ok { good with effects := [⟨"Twice", [("a", .unit, .unit), ("a", .unit, i64)]⟩] } := by
+example : ¬ ok { good with effects := [⟨"Twice",
+    [("a", .unit, .unit, Row.pure), ("a", .unit, i64, Row.pure)]⟩] } := by
   decide +kernel
 
 /-- handlers.effects-in-rows: a row that names an effect, declared and not. -/

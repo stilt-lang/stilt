@@ -276,7 +276,7 @@ theorem Outcome.sat_and {α : Type} {P P' : α → Copy.State → Prop} {B C B' 
   | .jumped .cont _, h, h' => ⟨h, h'⟩
   | .jumped (.ret _) _, _, _ => trivial
   | .performed _ _ _ _, h, h' => fun w x => Outcome.sat_and (h w x) (h' w x)
-  | .raised _ _, _, _ | .panicked _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
+  | .raised _ _, _, _ | .ended _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
 
 theorem Outcome.sat_trivial {α : Type} {P : α → Copy.State → Prop} {B C : Copy.State → Prop}
     (hP : ∀ a s, P a s) (hB : ∀ s, B s) (hC : ∀ s, C s) : ∀ {o : Outcome Copy.State α}, o.Sat P B C
@@ -285,7 +285,7 @@ theorem Outcome.sat_trivial {α : Type} {P : α → Copy.State → Prop} {B C : 
   | .jumped .cont _ => hC _
   | .jumped (.ret _) _ => trivial
   | .performed _ _ _ _ => fun _ _ => Outcome.sat_trivial hP hB hC
-  | .raised _ _ | .panicked _ _ | .outOfFuel | .stuck => trivial
+  | .raised _ _ | .ended _ _ | .outOfFuel | .stuck => trivial
 
 /-- A `for`'s iterable: its facts after it, and, over a range, the bounds its values lie
 within. -/

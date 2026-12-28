@@ -246,13 +246,14 @@ def Ty.EffectsIn (D : Decls) (τ : Ty) : Prop :=
 
 /-- The types that the declarations write name only effects of the program
 (handlers.effects-in-rows): those of record fields, variant payloads, function signatures,
-the operations of effects and the methods of traits. The types that a body writes are
+the operations of effects with their rows, and the methods of traits. The types that a body writes are
 outside this check. -/
 structure Decls.EffectsDeclared (D : Decls) : Prop where
   fields : ∀ r ∈ D.records, ∀ f ∈ r.fields, f.2.EffectsIn D
   payloads : ∀ t ∈ D.variants, ∀ c ∈ t.ctors, ∀ τ ∈ c.2, τ.EffectsIn D
   signatures : ∀ d ∈ D.fns, d.type.EffectsIn D
-  operations : ∀ e ∈ D.effects, ∀ o ∈ e.ops, o.2.1.EffectsIn D ∧ o.2.2.EffectsIn D
+  operations : ∀ e ∈ D.effects, ∀ o ∈ e.ops,
+    (Ty.fn [(.let, o.2.1)] o.2.2.1 o.2.2.2).EffectsIn D
   methods : ∀ t ∈ D.traits, ∀ m ∈ t.methods, m.2.EffectsIn D
 
 /-- The head of the record or variant type named `T`. -/

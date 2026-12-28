@@ -109,7 +109,9 @@ theorem asList {v : Value} (hv : v.OneShot) :
 theorem perform (w : WriteBack) {op : Operation} {v : Value} (hv : v.OneShot) :
     Eval.OneShot (if op = Operation.resume then 1 else 0) Value.OneShot
       (Eval.perform (Copy.memoryWith w) op v : Eval Copy.State Value) := fun _ hs =>
-  Outcome.OneShot.performed hv hs (fun hop => by simp [hop]) fun _ _ hw hx => ⟨hw, hs.1, hx⟩
+  Outcome.OneShot.performed hv hs (fun hop => by simp [hop]) fun
+    | .value _, _, hw, hx => ⟨hw, hs.1, hx⟩
+    | .error _, _, hw, hx => ⟨hw, hs.1, hx⟩
 
 theorem forEach {body : Value → Eval Copy.State Bool}
     (hb : ∀ v, v.OneShot → Eval.OneShot 0 (fun _ => True) (body v)) :

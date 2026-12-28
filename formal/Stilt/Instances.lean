@@ -75,9 +75,9 @@ theorem CallAllowed.substTys_effects {sc : RowScope} {fx : Effects} {σ : Row}
 type, and survives a larger scope. -/
 theorem HandlerFits.substTys (hs : s.Fits D scope scope') {fx : Effects} {eff : EffectDecl}
     {fields : List (Name × Ty)} {c : Option Ty} (h : HandlerFits scope fx eff fields c) :
-    HandlerFits scope' (fx.substTys s) eff fields c := fun o A B ho =>
-  let ⟨ρ, h₁, h₂, h₃⟩ := h o A B ho
-  ⟨ρ, h₁, h₂, (hs.callAllowed h₃).substTys_effects s⟩
+    HandlerFits scope' (fx.substTys s) eff fields c := fun o A B r ho =>
+  let ⟨ρ, h₁, h₂, h₃, h₄⟩ := h o A B r ho
+  ⟨ρ, h₁, h₂, h₃, (hs.callAllowed h₄).substTys_effects s⟩
 
 /-- A use of a function, instantiated. -/
 theorem HasType.fnRef_substTys (hD : D.WellFormed) (hs : s.Fits D scope scope') {Γ : Ctx}
@@ -295,11 +295,12 @@ theorem HasType.substTys (hD : D.WellFormed) (hs : s.Fits D scope scope') :
   | _, _, _, _, .break h, _ => .break h
   | _, _, _, _, .continue h, _ => .continue h
   | _, _, _, _, .return he hfit, hfx => .return (HasType.substTys hD hs he hfx) (hfit.substTys s)
-  | _, _, _, _, .perform hne hop hA hB hm he hfit, hfx => by
+  | _, _, _, _, .perform hne hop hA hB hr hm he hfit, hfx => by
     have h := hfit.substTys s
     rw [Ty.substTys_of_params hA.2.1] at h
     rw [Ty.substTys_of_params hB.2.1]
-    exact .perform hne hop hA hB hm (HasType.substTys hD hs he hfx) h
+    exact .perform hne hop hA hB hr ((hs.callAllowed hm).substTys_effects s)
+      (HasType.substTys hD hs he hfx) h
   | _, _, _, _, .resume hr hB hR he hfit, hfx => by
     have h := hfit.substTys s
     rw [Ty.substTys_of_params hB.2.1] at h

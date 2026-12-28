@@ -2,6 +2,7 @@ import Stilt.Soundness.Ops
 import Stilt.Soundness.Loops
 import Stilt.Soundness.Identity
 import Stilt.Soundness.Handlers
+import Stilt.Handling.Late
 import Stilt.Theorems
 
 /-!
@@ -65,7 +66,8 @@ theorem Sound.step (hs : Sound D n) (hD : D.Typed) {scope : RowScope} :
   | _, _, _, _, .break h, _, _, θ => break_ok θ h
   | _, _, _, _, .continue h, _, _, θ => continue_ok θ h
   | _, _, _, _, .return he hfit, _, hη, θ => return_ok hs hη θ he hfit
-  | _, _, _, _, .perform hne hop hA hB hE he hfit, _, hη, θ => perform_ok hs hη θ hne hop hA hB hE he hfit
+  | _, _, _, _, .perform hne hop hA hB hr hE he hfit, _, hη, θ =>
+    perform_ok hs hη θ hne hop hA hB hr hE he hfit
   | _, _, _, _, .resume hr hB hR he hfit, _, hη, θ => resume_ok hs hη θ hr hB hR he hfit
   | _, _, _, _, .withH hne heff hh hr hfits hb _, _, hη, θ =>
     withH_ok hs hη θ hD hne heff hh hr hfits hb
@@ -96,7 +98,8 @@ theorem Program.WellTyped.typedDecls {p : Program} (hp : p.WellTyped) : p.decls.
   ⟨hp.decls, hp.typedIn.fns⟩
 
 /-- **Type soundness**: a well-typed program, run as the reference interpreter runs it,
-finishes with `()`, raises an error of the type its row allows, panics, or
+finishes with `()`, raises an error of the type its row allows, panics, ends by a raise after a
+`resume` (`Program.WellTyped.raisedAfterResume`), or
 runs out of fuel. -/
 theorem typeSoundness : TypeSoundness := by
   intro p fuel input hp
@@ -120,7 +123,10 @@ theorem typeSoundness : TypeSoundness := by
     | brk => exact Bool.false_ne_true hj
     | cont => exact Bool.false_ne_true hj
     | ret v => exact hj.unit_inv
-  | panicked => exact fun _ => trivial
+  | ended why _ =>
+    intro h hwhy
+    subst hwhy
+    exact h.1
   | performed op =>
     intro ⟨⟨_, _, hop, _⟩, _⟩
     obtain ⟨heffs, hres⟩ := hp.unhandled
@@ -136,6 +142,16 @@ theorem typeSoundness : TypeSoundness := by
       all_goals simp_all [Effects.body]
   | outOfFuel => exact fun _ => trivial
   | stuck => exact id
+
+/-- **A raise after a `resume` ends only a program that can make one** (handlers.raise-after-resume): a
+well-typed program that ends so declares an operation that raises, and a handler that takes
+control of it and raises its error. `Stilt.Handling.Late` says which `with` makes that end. -/
+theorem Program.WellTyped.raisedAfterResume {p : Program} (hp : p.WellTyped) {fuel : Nat}
+    {input : String} {s : Copy.State} (h : p.runCopy fuel input = .ended .raisedAfterResume s) :
+    p.decls.RaisesInControl := by
+  have hs := typeSoundness p fuel input hp
+  rw [h] at hs
+  exact hs rfl
 
 /-- **No raise without `raise`**: a well-typed program whose row has no `raise`
 label never raises. -/

@@ -173,7 +173,7 @@ theorem call_post (hsim : Sim P D n) (ht : Table P D) {f : Name} {tys : List Ty}
       obtain ⟨R₃, ρ', _, _, _, hleave, e'⟩ := back default w' ec'
       simp only [Outcome.leaveCall, hleave]
       exact ⟨R₃, wd', s.from hsp, e', hw'⟩
-    | .raised .., h | .performed .., h => exact h.elim
+    | .raised .., h | .ended .raisedAfterResume _, h | .performed .., h => exact h.elim
 
 end Translate
 

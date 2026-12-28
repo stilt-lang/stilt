@@ -16,13 +16,13 @@ namespace Stilt
 variable {D : Decls} {α : Type}
 
 /-- Two runs that no well-typed program tells apart: they end alike, and where they stop at an
-operation it is the same one, in the same state, and what follows is alike for each value that a
-handler can resume with, one of the operation's type. -/
+operation it is the same one, in the same state, and what follows is alike for each answer that a
+handler can give, a value of the operation's type or an error of its row's. -/
 inductive Outcome.Alike (D : Decls) (X : Exits) :
     Outcome Copy.State α → Outcome Copy.State α → Prop
   | refl (o) : Outcome.Alike D X o o
   | performed {op v γ k k' τ ρ} : X.performs op τ ρ →
-      (∀ w x, Value.Typed D w ρ → World.Typed D x → Outcome.Alike D X (k w x) (k' w x)) →
+      (∀ w x, w.Typed D op ρ → World.Typed D x → Outcome.Alike D X (k w x) (k' w x)) →
       Outcome.Alike D X (.performed op v γ k) (.performed op v γ k')
 
 /-- A sound run whose exits allow no error is what it is with a `catch` around it. -/
@@ -30,7 +30,7 @@ theorem Outcome.Ok.handle_alike {Γ : Ctx} {η : REnv} {X : Exits} {P : α → P
     (none : ∀ F ∈ X.raises, ∀ e, ¬Value.Typed D e F)
     (h : Value → Copy.State → Outcome Copy.State α) :
     ∀ {o : Outcome Copy.State α}, o.Ok D Γ η X P → Outcome.Alike D X (o.handle h) o
-  | .done _ _, _ | .jumped _ _, _ | .panicked _ _, _ | .outOfFuel, _ => .refl _
+  | .done _ _, _ | .jumped _ _, _ | .ended _ _, _ | .outOfFuel, _ => .refl _
   | .raised e _, ⟨⟨F, hF, he⟩, _⟩ => absurd he (none F hF e)
   | .performed _ _ _ _, ⟨⟨_, _, hop, _, hk⟩, _⟩ =>
     .performed hop fun w x hw hx => Outcome.Ok.handle_alike none h (hk w x hw hx)

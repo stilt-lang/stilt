@@ -60,7 +60,7 @@ theorem Outcome.sat_turnUnbind (w : WriteBack) {x : Name} {v : Value} {fr : Copy
     exact ⟨fun _ => ⟨(Facts.holds_join (.inr h)).unbind, hQ u rest k⟩, fun e => nomatch e⟩
   | .jumped (.ret _) _, _, _ => trivial
   | .performed _ _ _ _, ⟨_, hk⟩, h => fun w' x' => Outcome.sat_turnUnbind w hQ (hk w' x') (h w' x')
-  | .raised _ _, _, _ | .panicked _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
+  | .raised _ _, _, _ | .ended _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
 
 variable {runR run : Expr → Eval Copy.State Value}
 

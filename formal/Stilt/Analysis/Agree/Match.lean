@@ -72,7 +72,7 @@ theorem Outcome.meets_unbindR (w : WriteBack) {x : Name} {v : Value} {fr : Copy.
     exact Facts.Holds.unbind h
   | .jumped (.ret _) _, _, _ => trivial
   | .performed _ _ _ _, ⟨_, hk⟩, h => fun w' x' => Outcome.meets_unbindR w (hk w' x') (h w' x')
-  | .raised _ _, _, _ | .panicked _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
+  | .raised _ _, _, _ | .ended _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
 
 /-- What a pattern that matched the scrutinee's value adds holds (facts.match-arms). -/
 theorem patFacts_holds {L : Bool} {C : Facts} {ν : Valuation} (hC : C.Holds ν) (hz : ν .zero = 0)

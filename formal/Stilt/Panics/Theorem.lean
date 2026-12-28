@@ -296,7 +296,8 @@ theorem eval_panicFree {D : Decls} (hD : D.PanicCover lim) (w : WriteBack) :
     case «break» => exact jump trivial
     case «continue» => exact jump trivial
     case «return» e => exact bind (ih G e he) (keep e) fun _ hv => jump hv
-    case perform op e => exact bind (ih G e he) (keep e) fun _ hv s hs _ => ⟨hv, hs, fun _ _ hw hx => ⟨hw, hs.1, hx⟩⟩
+    case perform op e => exact bind (ih G e he) (keep e) fun _ hv s hs _ => ⟨hv, hs, fun
+      | .value _, _, hw, hx | .error _, _, hw, hx => ⟨hw, hs.1, hx⟩⟩
     case withH E c h b =>
       exact bind (ih G h he.1) (keep h) fun _ hh s hs hz => Outcome.PanicFree.letGo w _ <|
         Outcome.PanicFree.handleWith w hh (fun _ _ s' hc hv hs' =>
@@ -332,7 +333,7 @@ theorem Program.runCopyWith_panicked {p : Program} (hD : p.decls.PanicCover lim)
   unfold Program.runCopyWith Program.run at h
   cases ho : eval p.decls (Copy.memoryWith w) fuel p.main ([], World.start input) <;> rw [ho] at h hr <;>
     simp only [Outcome.leaveBody] at h
-  case panicked k' s' =>
+  case ended k' s' =>
     cases h
     exact hr.1
   case jumped j s' => cases j <;> cases h
@@ -346,7 +347,7 @@ theorem Program.runInPlace_panicked {p : Program} (hD : p.decls.PanicCover lim)
     lim.Allows k := by
   rw [← inPlaceAgreement_observe p fuel input hwt hex] at h
   cases ho : p.runCopy fuel input <;> rw [ho] at h <;> simp only [Outcome.observe] at h
-  case panicked k' s =>
+  case ended k' s =>
     cases h
     exact p.runCopyWith_panicked hD hm .leftToRight fuel input ho
   all_goals cases h

@@ -298,7 +298,7 @@ def Post (P : Prog) (K : Site) (outs : List Nat) (l : Option (Nat × Nat)) (Γ :
       instr? P K.fn pc = some (.ret (q :: outs)) ∧ q ∉ outs ∧ Rep v (look R' q) ∧ Env R' ρ Γ ∧
       w.out = text wd'.out
   | .panicked k (ρ, w) => ∃ R' wd', Panics P S k wd' ∧ Env R' ρ Γ ∧ w.out = text wd'.out
-  | .raised .. | .performed .. => False
+  | .raised .. | .ended .raisedAfterResume _ | .performed .. => False
   | .outOfFuel | .stuck => True
 
 variable {outs : List Nat} {l : Option (Nat × Nat)} {Γ : Slots} {r' mid fin : Nat} {R' : List Val}
@@ -317,7 +317,7 @@ theorem Post.from {o : Outcome Copy.State α} (h : Post P K outs l Γ r' fin R' 
   | .jumped (.ret v) (ρ, w), ⟨pc, q, R₁, wd₁, s, hi, hq, hv, e, hw⟩ =>
     exact ⟨pc, q, R₁, wd₁, hs.trans s, hi, hq, hv, e, hw⟩
   | .panicked k (ρ, w), ⟨R₁, wd₁, s, e, hw⟩ => exact ⟨R₁, wd₁, s.from hs, e, hw⟩
-  | .raised .., h | .performed .., h => exact h.elim
+  | .raised .., h | .ended .raisedAfterResume _, h | .performed .., h => exact h.elim
   | .outOfFuel, _ | .stuck, _ => trivial
 
 /-- **Code after code**: what follows starts where the first ends. -/
@@ -333,7 +333,7 @@ theorem Post.bind {m : Outcome Copy.State α} {g : α → Copy.State → Outcome
   | .jumped .cont (ρ, w), h => exact h
   | .jumped (.ret v) (ρ, w), h => exact h
   | .panicked k (ρ, w), h => exact h
-  | .raised .., h | .performed .., h => exact h.elim
+  | .raised .., h | .ended .raisedAfterResume _, h | .performed .., h => exact h.elim
   | .outOfFuel, _ | .stuck, _ => trivial
 
 end Translate

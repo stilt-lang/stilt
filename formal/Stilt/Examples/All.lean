@@ -21,6 +21,7 @@ import Stilt.Examples.Views
 import Stilt.Examples.Writable
 import Stilt.Examples.ViewChecks
 import Stilt.Examples.Handlers
+import Stilt.Examples.OperationRows
 import Stilt.Examples.Shared
 import Stilt.Examples.Projections
 import Stilt.Examples.OneShot

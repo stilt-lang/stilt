@@ -42,7 +42,7 @@ theorem HasType.gather_from : ∀ {Γ fx e τ}, HasType D s Γ fx e τ →
   | _, _, _, _, .boundField _ h _, _, here, b, hb | _, _, _, _, .raise _ h _, _, here, b, hb
   | _, _, _, _, .try h, _, here, b, hb | _, _, _, _, .loopBreaks h _, _, here, b, hb
   | _, _, _, _, .loopForever h _, _, here, b, hb | _, _, _, _, .return h _, _, here, b, hb
-  | _, _, _, _, .perform _ _ _ _ _ h _, _, here, b, hb | _, _, _, _, .resume _ _ _ h _, _, here, b, hb
+  | _, _, _, _, .perform _ _ _ _ _ _ h _, _, here, b, hb | _, _, _, _, .resume _ _ _ h _, _, here, b, hb
   | _, _, _, _, .closure _ _ _ h _, _, here, b, hb | _, _, _, _, .letElse _ _ h, _, here, b, hb
   | _, _, _, _, .orElse _ _ _ _ h, _, here, b, hb | _, _, _, _, .form _ h, _, here, b, hb
   | _, _, _, _, .shaped _ h, _, here, b, hb | _, _, _, _, .task _ h, _, here, b, hb => by

@@ -53,8 +53,9 @@ capabilities (facts.capabilities), declares each anonymous record type once, wit
 array's size (`Decls.Arrays`), and lets no `with` take a performance that belongs to a caller.
 `soundness` says what that gives every run, at every fuel and on every input:
 
-* the run of the reference interpreter's model gets stuck nowhere, and raises
-  only an error of the type its row allows (`typeSoundness`);
+* the run of the reference interpreter's model gets stuck nowhere, raises only an error of the
+  type its row allows, and ends by a raise after a `resume` only with a handler that takes control
+  of an operation that raises (`typeSoundness`, handlers.raise-after-resume);
 * no access to a place is ever reached by another that the law forbids, which
   the model states by what such an access would change: copy-in, copy-out,
   where each body works on copies, and in-place mutation, where every `inout`
@@ -142,8 +143,7 @@ array's size (`Decls.Arrays`), and lets no `with` take a performance that belong
   alphabetical order, and a literal of an array gives as many elements as its type's size
   (`Decls.AnonymousKept`, `Program.ArraysKept`).
 
-No tool checks an exported program against `Program.Accepted`: `Program.WellTyped` is a derivation,
-which nothing builds for one. So the theorem says what holds of a program whose checks are proved.
+`Program.check` derives `Program.Accepted` for an exported program, or says why it doesn't.
 -/
 
 namespace Stilt
@@ -250,8 +250,8 @@ structure Program.Accepted (p : Program) : Prop where
 
 /-- What an accepted program's run at a fuel, on an input, keeps of the Reference's promises. -/
 structure Program.Promises (p : Program) (fuel : Nat) (input : String) : Prop where
-  /-- Finishing with `()`, a raise of the type the row allows, a panic or out
-  of fuel; never stuck (`TypeSoundness`). -/
+  /-- Finishing with `()`, a raise of the type the row allows, a panic, a raise after a `resume`
+  or out of fuel; never stuck (`TypeSoundness`). -/
   typed : (p.runCopy fuel input).Sound p.decls p.row
   /-- No access breaks exclusivity: in place shows and writes what copies do
   (`InPlaceAgreement`). -/
@@ -466,7 +466,8 @@ structure Program.Promises (p : Program) (fuel : Nat) (input : String) : Prop wh
 def Soundness : Prop :=
   ∀ (p : Program) (fuel : Nat) (input : String), p.Accepted → p.Promises fuel input
 
-/-- **Soundness**, proved. -/
+/-- **Soundness**, proved. A run's `ended` is a panic, or a raise after a `resume`. 2027.1.0, and the
+compiler before its fix, let that raise leave the `with`, and so break `typed` (handlers.with). -/
 theorem soundness : Soundness := fun p fuel input h =>
   ⟨typeSoundness p fuel input h.wellTyped, inPlaceAgreement p fuel input h.wellTyped h.exclusive,
     fun _ hw _ hf hb => h.heldNames.aliased hw hf hb,

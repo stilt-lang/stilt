@@ -5,7 +5,8 @@ import Stilt.OneShot.Outcomes
 
 The body of an operation of a handler that takes control runs the rest of the
 `with`'s block once for each `resume` it performs (handlers.resuming), so a
-body that performs at most one on each path runs it at most once, and the
+body that performs at most one on each path runs it at most once: a body that raises before it
+resumes runs it once too, from the error, and is over (handlers.with). The
 `with` performs no more `resume`s of the code around it than its block does: a
 `with` names an effect other than that of `resume`, so the block's pass
 through it. A call ends with the count of its callee's body.
@@ -28,30 +29,57 @@ theorem fault {f : Fault} {s : Copy.State} (hs : State.OneShot s) {n : Nat} :
     (Outcome.fault f s : Outcome Copy.State α).OneShot P n := by
   cases f <;> first | exact hs | trivial
 
-/-- The body of a clause that takes control, with at most `c ≤ 1` performances
-of `resume` on each path, each running a rest with at most `m`: the `with`
-performs at most `m` on each path, and none when the body never resumes. -/
-theorem runBody (w : WriteBack) {resume : Value → World → Outcome Copy.State Value} {m : Nat}
-    (hr : ∀ u x, u.OneShot → x.All Value.OneShot → (resume u x).OneShot Value.OneShot m) :
-    ∀ {c : Nat} {o : Outcome Copy.State Value}, c ≤ 1 → o.OneShot Value.OneShot c →
-      (o.runBody (Copy.memoryWith w) resume).OneShot Value.OneShot (c * m)
-  | c, .performed op u s k, hc, h => by
+/-- The body of a clause that takes control, with at most one performance
+of `resume` on each path, and none once it has resumed, each running a rest with at most `m`:
+the `with` performs at most `m` on each path, and none once the body has resumed. A raise before
+the `resume` runs the rest once, and nothing of the body after it. -/
+theorem runBody (w : WriteBack) {resume : Answer → World → Outcome Copy.State Value} {m : Nat}
+    (hr : ∀ u x, u.Holds Value.OneShot → x.All Value.OneShot →
+      (resume u x).OneShot Value.OneShot m) :
+    ∀ {c : Nat} {resumed : Bool} {o : Outcome Copy.State Value}, c ≤ (if resumed then 0 else 1) →
+      o.OneShot Value.OneShot c → (o.runBody (Copy.memoryWith w) resume resumed).OneShot
+        Value.OneShot (if resumed then 0 else m)
+  | _, true, .raised _ _, _, h => h.2
+  | _, false, .raised e _, _, h => hr (.error e) _ h.1 h.2.2
+  | c, resumed, .performed op u s k, hc, h => by
     unfold Outcome.runBody
-    split <;> rename_i hop
-    · have h' := h.2.2
+    by_cases hop : op = Operation.resume
+    · rw [ite_eq_left hop]
+      have h' := h.2.2
       simp only [hop, ↓reduceIte] at h'
-      obtain rfl : c = 1 := by omega
-      have hb := bind (b := 0) (f := fun r s' =>
-          ((k r s'.2).runBody (Copy.memoryWith w) resume).lift (Copy.memoryWith w) s')
-        (fun r s' (hr' : r.OneShot) hs' =>
-          lift w hs' (by simpa using runBody w hr (Nat.zero_le 1) (h'.2 r s'.2 hr' hs'.2)))
-        (hr u s.2 h.1 h.2.1.2)
-      rw [Nat.one_mul]
-      exact hb
-    · exact performed h.1 h.2.1 (fun hop' => absurd hop' hop) fun u x hw hx => by
+      cases resumed
+      · simp only [Bool.false_eq_true, ↓reduceIte] at hc ⊢
+        obtain rfl : c = 1 := by omega
+        exact bind (b := 0) (f := fun r s' =>
+          ((k (.value r) s'.2).runBody (Copy.memoryWith w) resume true).lift (Copy.memoryWith w) s')
+          (fun r s' (hr' : r.OneShot) hs' => lift w hs' (by
+            simpa using runBody w hr (resumed := true) (Nat.le_refl 0) (h'.2 (.value r) s'.2 hr' hs'.2)))
+          (hr (.value u) s.2 h.1 h.2.1.2)
+      · simp only [↓reduceIte] at hc
+        omega
+    · rw [ite_eq_right hop]
+      exact performed h.1 h.2.1 (fun hop' => absurd hop' hop) fun u x hw hx => by
         simpa [hop] using runBody w hr hc (by simpa [hop] using h.rest hw hx)
-  | _, .done _ _, _, h | _, .raised _ _, _, h | _, .jumped _ _, _, h | _, .panicked _ _, _, h
-  | _, .outOfFuel, _, h | _, .stuck, _, h => h
+  | _, resumed, .done _ _, _, h => ⟨h.1, h.2⟩
+  | _, resumed, .jumped _ _, _, h => ⟨h.1, h.2⟩
+  | _, _, .ended _ _, _, h | _, _, .outOfFuel, _, h | _, _, .stuck, _, h => h
+
+/-- The rest after the body of a clause that resumes, with at most `b` performances of `resume` on
+each path after each answer. -/
+theorem answer {β : Type} {Q : β → Prop} {f : Answer → Copy.State → Outcome Copy.State β} {b : Nat}
+    (hf : ∀ a s, a.Holds Value.OneShot → State.OneShot s → (f a s).OneShot Q b) :
+    ∀ {o : Outcome Copy.State Value}, o.OneShot Value.OneShot 0 → (o.answer f).OneShot Q b
+  | .done x s, h => hf (.value x) s h.1 h.2
+  | .raised e s, h => hf (.error e) s h.1 h.2
+  | .performed op _ _ _, h => by
+    have h' := h.2.2
+    by_cases hop : op = Operation.resume
+    · simp only [hop, ↓reduceIte] at h'
+      omega
+    · refine performed h.1 h.2.1 (fun hop' => absurd hop' hop) fun w x hw hx => ?_
+      simpa [hop] using answer hf (by simpa [hop] using h.rest hw hx)
+  | .jumped _ _, h => ⟨h.1, h.2⟩
+  | .ended _ _, h | .outOfFuel, h | .stuck, h => h
 
 /-- A `with` of a one-shot handler whose clauses' calls perform at most one
 `resume` when it takes control, and none otherwise, keeps its block's count:
@@ -67,7 +95,7 @@ theorem handleWith (w : WriteBack) {effect : Name} (heff : effect ≠ Operation.
     unfold Outcome.handleWith
     split <;> rename_i heq
     · have hop : op ≠ Operation.resume := fun hop => heff (hop ▸ heq).symm
-      have hk : ∀ u x, u.OneShot → x.All Value.OneShot → (k u x).OneShot Value.OneShot n :=
+      have hk : ∀ u x, u.Holds Value.OneShot → x.All Value.OneShot → (k u x).OneShot Value.OneShot n :=
         fun u x hw hx => by simpa [hop] using h.rest hw hx
       split
       · trivial
@@ -75,15 +103,14 @@ theorem handleWith (w : WriteBack) {effect : Name} (heff : effect ≠ Operation.
         have hcv := hcall c v s (hh.clause hc) h.1 h.2.1
         split <;> rename_i hctl
         · simp only [hctl, ↓reduceIte] at hcv
-          simpa using runBody w (fun u x hu hx => handleWith w heff hh hcall (hk u x hu hx))
-            (Nat.le_refl 1) hcv
+          simpa using runBody w (resumed := false)
+            (fun u x hu hx => handleWith w heff hh hcall (hk u x hu hx)) (Nat.le_refl 1) hcv
         · simp only [hctl] at hcv
-          simpa using bind (b := n) (f := fun u s' => Outcome.handleWith (Copy.memoryWith w) effect control handler call
-            (k u ((Copy.memoryWith w).world s'))) (fun u s' hw hs' => handleWith w heff hh hcall (hk u _ hw hs'.2)) hcv
+          exact answer (fun u s' hw hs' => handleWith w heff hh hcall (hk u _ hw hs'.2)) (by simpa using hcv)
     · exact performed h.1 h.2.1 (fun hop => by
         have h' := h.2.2; simp only [hop, ↓reduceIte] at h'; exact h'.1)
         fun _ _ hw hx => handleWith w heff hh hcall (h.rest hw hx)
-  | _, .done _ _, h | _, .raised _ _, h | _, .jumped _ _, h | _, .panicked _ _, h
+  | _, .done _ _, h | _, .raised _ _, h | _, .jumped _ _, h | _, .ended _ _, h
   | _, .outOfFuel, h | _, .stuck, h => h
 
 /-- A callee's outcome, the call left from a one-shot frame, a performance's
@@ -92,7 +119,7 @@ theorem leaveCall (w : WriteBack) {s : Copy.State} (hs : State.OneShot s)
     {bound : List (Name × Passed)} :
     ∀ {n : Nat} {o : Outcome Copy.State Value}, o.OneShot Value.OneShot n →
       (o.leaveCall (Copy.memoryWith w) bound s).OneShot Value.OneShot n
-  | _, .done _ s', h | _, .raised _ s', h | _, .panicked _ s', h => by
+  | _, .done _ s', h | _, .raised _ s', h | _, .ended _ s', h => by
     simp only [Outcome.leaveCall]
     cases hle : (Copy.memoryWith w).leave s s' bound with
     | ok s'' =>

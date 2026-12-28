@@ -114,7 +114,7 @@ theorem Outcome.Clear.world_leaveBody {S : Site} {K : S.Kept} {D : Decls} {L : L
     simp only [Outcome.leaveBody, Outcome.world, Option.mem_def, Option.some.injEq] at hy
     subst hy
     exact h.2.2
-  | .panicked _ _, h, _, hy => by
+  | .ended _ _, h, _, hy => by
     simp only [Outcome.leaveBody, Outcome.world, Option.mem_def, Option.some.injEq] at hy
     subst hy
     exact h.2

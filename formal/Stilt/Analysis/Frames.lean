@@ -237,6 +237,6 @@ theorem Outcome.Keeps.meets {W L : List Name} {F : Facts} {st : List Value} {s :
   | .jumped .cont _, k => hF.after k
   | .jumped (.ret _) _, _ => trivial
   | .performed _ _ _ _, ⟨_, hk⟩ => fun w x => Outcome.Keeps.meets hF (hk w x)
-  | .raised _ _, _ | .panicked _ _, _ | .outOfFuel, _ | .stuck, _ => trivial
+  | .raised _ _, _ | .ended _ _, _ | .outOfFuel, _ | .stuck, _ => trivial
 
 end Stilt

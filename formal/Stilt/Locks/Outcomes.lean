@@ -40,9 +40,9 @@ def Outcome.Clear {S : Site} (K : S.Kept) {α : Type} (D : Decls) (L : List Name
   | .done a s => P a ∧ State.Clear S D L s ∧ K.rel x s.2
   | .raised e s => e.Clear S D L ∧ State.Clear S D L s ∧ K.rel x s.2
   | .jumped j s => j.Clear S D L ∧ State.Clear S D L s ∧ K.rel x s.2
-  | .panicked _ s => State.Clear S D L s ∧ K.rel x s.2
+  | .ended _ s => State.Clear S D L s ∧ K.rel x s.2
   | .performed _ v s k => v.Clear S D L ∧ State.Clear S D L s ∧ K.rel x s.2 ∧
-      ∀ u y, u.Clear S D L → World.Clear S D L y → Outcome.Clear K D L P y (k u y)
+      ∀ u y, u.Holds (Value.Clear S D L) → World.Clear S D L y → Outcome.Clear K D L P y (k u y)
   | .outOfFuel | .stuck => True
 
 /-- From a clear state, `m` ends keeping to its world, with clear values and states. -/
@@ -58,7 +58,7 @@ variable {α β : Type} {P : α → Prop} {Q : β → Prop} {x : World}
 theorem weaken {y : World} (hxy : K.rel x y) :
     ∀ {o : Outcome Copy.State α}, o.Clear K D L P y → o.Clear K D L P x
   | .done _ _, h | .raised _ _, h | .jumped _ _, h => ⟨h.1, h.2.1, K.trans hxy h.2.2⟩
-  | .panicked _ _, h => ⟨h.1, K.trans hxy h.2⟩
+  | .ended _ _, h => ⟨h.1, K.trans hxy h.2⟩
   | .performed _ _ _ _, h => ⟨h.1, h.2.1, K.trans hxy h.2.2.1, h.2.2.2⟩
   | .outOfFuel, h | .stuck, h => h
 
@@ -67,7 +67,7 @@ theorem mono {R : α → Prop} (hPQ : ∀ a, P a → R a) :
   | _, .done _ _, h => ⟨hPQ _ h.1, h.2⟩
   | _, .performed _ _ _ _, h =>
     ⟨h.1, h.2.1, h.2.2.1, fun u y hu hy => mono hPQ (h.2.2.2 u y hu hy)⟩
-  | _, .raised _ _, h | _, .jumped _ _, h | _, .panicked _ _, h | _, .outOfFuel, h
+  | _, .raised _ _, h | _, .jumped _ _, h | _, .ended _ _, h | _, .outOfFuel, h
   | _, .stuck, h => h
 
 theorem fault {f : Fault} {s : Copy.State} (hs : State.Clear S D L s) (hx : K.rel x s.2) :
@@ -81,7 +81,7 @@ theorem bind {f : α → Copy.State → Outcome Copy.State β}
   | _, .done a s, h => weaken h.2.2 (hf a s h.1 h.2.1)
   | _, .performed _ _ _ _, h =>
     ⟨h.1, h.2.1, h.2.2.1, fun u y hu hy => bind hf (h.2.2.2 u y hu hy)⟩
-  | _, .raised _ _, h | _, .jumped _ _, h | _, .panicked _ _, h | _, .outOfFuel, h
+  | _, .raised _ _, h | _, .jumped _ _, h | _, .ended _ _, h | _, .outOfFuel, h
   | _, .stuck, h => h
 
 /-- A raise handed to a handler. -/
@@ -91,7 +91,7 @@ theorem handle {g : Value → Copy.State → Outcome Copy.State α}
   | _, .raised e s, h => weaken h.2.2 (hg e s h.1 h.2.1)
   | _, .performed _ _ _ _, h =>
     ⟨h.1, h.2.1, h.2.2.1, fun u y hu hy => handle hg (h.2.2.2 u y hu hy)⟩
-  | _, .done _ _, h | _, .jumped _ _, h | _, .panicked _ _, h | _, .outOfFuel, h
+  | _, .done _ _, h | _, .jumped _ _, h | _, .ended _ _, h | _, .outOfFuel, h
   | _, .stuck, h => h
 
 theorem turn {R : Value → Prop} :
@@ -103,7 +103,7 @@ theorem turn {R : Value → Prop} :
   | _, .jumped (.ret _) _, h => h
   | _, .performed _ _ _ _, h =>
     ⟨h.1, h.2.1, h.2.2.1, fun u y hu hy => turn (h.2.2.2 u y hu hy)⟩
-  | _, .raised _ _, h | _, .panicked _ _, h | _, .outOfFuel, h | _, .stuck, h => h
+  | _, .raised _ _, h | _, .ended _ _, h | _, .outOfFuel, h | _, .stuck, h => h
 
 /-- A scope's end, which drops its binding from every frame. -/
 theorem unbind (w : WriteBack) :
@@ -111,7 +111,7 @@ theorem unbind (w : WriteBack) :
       (o.unbind (Copy.memoryWith w)).Clear K D L P x
   | _, .done _ _, h | _, .raised _ _, h | _, .jumped _ _, h =>
     ⟨h.1, ⟨h.2.1.1.tail, h.2.1.2⟩, h.2.2⟩
-  | _, .panicked _ _, h => ⟨⟨h.1.1.tail, h.1.2⟩, h.2⟩
+  | _, .ended _ _, h => ⟨⟨h.1.1.tail, h.1.2⟩, h.2⟩
   | _, .performed _ _ _ _, h =>
     ⟨h.1, ⟨h.2.1.1.tail, h.2.1.2⟩, h.2.2.1, fun u y hu hy => unbind w (h.2.2.2 u y hu hy)⟩
   | _, .outOfFuel, h | _, .stuck, h => h
@@ -121,7 +121,7 @@ theorem lift (w : WriteBack) {s : Copy.State} (hs : Frame.Clear S D L s.1) :
     ∀ {x : World} {o : Outcome Copy.State α}, o.Clear K D L P x →
       (o.lift (Copy.memoryWith w) s).Clear K D L P x
   | _, .done _ _, h | _, .raised _ _, h | _, .jumped _ _, h => ⟨h.1, ⟨hs, h.2.1.2⟩, h.2.2⟩
-  | _, .panicked _ _, h => ⟨⟨hs, h.1.2⟩, h.2⟩
+  | _, .ended _ _, h => ⟨⟨hs, h.1.2⟩, h.2⟩
   | _, .performed _ _ _ _, h =>
     ⟨h.1, ⟨hs, h.2.1.2⟩, h.2.2.1, fun u y hu hy => lift w hs (h.2.2.2 u y hu hy)⟩
   | _, .outOfFuel, h | _, .stuck, h => h
@@ -132,7 +132,7 @@ theorem letGo (w : WriteBack) (before : World) :
       (o.letGo (Copy.memoryWith w) before).Clear K D L P x
   | _, .done _ s, h | _, .raised _ s, h | _, .jumped _ s, h =>
     ⟨h.1, ⟨h.2.1.1, fun hc => (h.2.1.2 hc).letGo before⟩, K.trans h.2.2 (K.letGo before s.2)⟩
-  | _, .panicked _ s, h =>
+  | _, .ended _ s, h =>
     ⟨⟨h.1.1, fun hc => (h.1.2 hc).letGo before⟩, K.trans h.2 (K.letGo before s.2)⟩
   | _, .performed _ _ _ _, h =>
     ⟨h.1, h.2.1, h.2.2.1, fun u y hu hy => letGo w before (h.2.2.2 u y hu hy)⟩
@@ -174,7 +174,7 @@ theorem release (w : WriteBack) (hheld : S.held = false) (cells : List (Name × 
       (o.release (Copy.memoryWith w) cells).Clear K D L P x
   | _, .done _ _, h | _, .raised _ _, h | _, .jumped _ _, h =>
     after w hheld h.2.1 h.2.2 fun _ h₁ h₂ => ⟨h.1, h₁, h₂⟩
-  | _, .panicked _ _, h => after w hheld h.1 h.2 fun _ h₁ h₂ => ⟨h₁, h₂⟩
+  | _, .ended _ _, h => after w hheld h.1 h.2 fun _ h₁ h₂ => ⟨h₁, h₂⟩
   | _, .performed _ _ _ _, h =>
     after w hheld h.2.1 h.2.2.1 fun _ h₁ h₂ =>
       ⟨h.1, h₁, h₂, fun u y hu hy => release w hheld cells (h.2.2.2 u y hu hy)⟩

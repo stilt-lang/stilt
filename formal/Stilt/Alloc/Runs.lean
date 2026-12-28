@@ -89,7 +89,7 @@ theorem release (cells : List (Name × Ty × Nat)) {m' : Eval Count.State Value}
   | jumped j s₁ =>
     rw [hms] at hg
     exact Outcome.after_lift false cells c hg.2 fun s' hs' => ⟨rfl, hg.1, hs'⟩
-  | panicked k s₁ =>
+  | ended k s₁ =>
     simp only [Outcome.atCount, Outcome.release, Outcome.after, Count.putBack_lift]
     cases Copy.memory.putBack false cells s₁ with
     | ok s' => exact ⟨rfl, trivial⟩

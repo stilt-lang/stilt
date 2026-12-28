@@ -64,7 +64,7 @@ theorem after {held : Bool} {cells : List (Name × Ty × Nat)} {s : Copy.State}
 /-- A `when` puts back panic-free values however its block ends. -/
 theorem release (cells : List (Name × Ty × Nat)) :
     ∀ {o : Outcome Copy.State α}, o.PanicFree lim P → (o.release (Copy.memoryWith w) cells).PanicFree lim P
-  | .done _ _, h | .raised _ _, h | .jumped _ _, h | .panicked _ _, h =>
+  | .done _ _, h | .raised _ _, h | .jumped _ _, h | .ended _ _, h =>
     after w h.2 fun _ hs' => ⟨h.1, hs'⟩
   | .performed _ _ _ _, ⟨hv, hs, hk⟩ =>
     after w hs fun _ hs' => ⟨hv, hs', fun u x hu hx => release cells (hk u x hu hx)⟩

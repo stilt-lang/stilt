@@ -62,7 +62,7 @@ def resumeType (e : Expr) : Except Reason (Typed D scope Γ fx (.perform .resume
       return ⟨R, let ⟨_, h, hf⟩ := h; .resume hr hg.1 hg.2 h hf⟩
     else .error "`resume` at types that name parameters"
 
-/-- `E.op(e)`, of an effect that the row holds. -/
+/-- `E.op(e)`, of an effect that the row holds, whose operation's row a call may have here. -/
 def performType (op : Operation) (e : Expr) : Except Reason (Typed D scope Γ fx (.perform op e)) :=
   if hop : op = .resume then do
     let ⟨τ, h⟩ ← resumeType self Γ fx e
@@ -70,11 +70,12 @@ def performType (op : Operation) (e : Expr) : Except Reason (Typed D scope Γ fx
   else
     match hd : D.operation? op with
     | none => .error s!"`{op.effect}` declares no `{op.name}`"
-    | some (A, B) =>
-      if h : A.Ground ∧ B.Ground ∧ op.effect ∈ fx.row.effects then do
+    | some (A, B, r) =>
+      if h : A.Ground ∧ B.Ground ∧ r.OfOperation then do
+        let ⟨hr⟩ ← callAllowed? pairing fx (r.withEffect op.effect)
         let ⟨he⟩ ← fitting self Γ fx e A
-        return ⟨B, let ⟨_, he, hf⟩ := he; .perform hop hd h.1 h.2.1 h.2.2 he hf⟩
-      else .error s!"performs `{op.effect}`, which the row lacks"
+        return ⟨B, let ⟨_, he, hf⟩ := he; .perform hop hd h.1 h.2.1 h.2.2 hr he hf⟩
+      else .error s!"`{op.effect}.{op.name}` is declared at types that name parameters"
 
 /-- The type that a handler which takes control gives: the result type of its operations' bodies, and
 the type `σ` of the block when it has none. -/

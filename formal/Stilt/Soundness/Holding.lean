@@ -142,7 +142,9 @@ theorem Outcome.Ok.release {Γ : Ctx} {X : Exits} {P : α → Prop} {cells : Lis
   | .done _ _, ⟨ha, hs⟩ => Outcome.Ok.after hs (putBack_ok false hc hs) fun _ hs' => ⟨ha, hs'⟩
   | .raised _ _, ⟨he, hs⟩ => Outcome.Ok.after hs (putBack_ok false hc hs) fun _ hs' => ⟨he, hs'⟩
   | .jumped _ _, ⟨hj, hs⟩ => Outcome.Ok.after hs (putBack_ok false hc hs) fun _ hs' => ⟨hj, hs'⟩
-  | .panicked _ _, hs => Outcome.Ok.after hs (putBack_ok false hc hs) fun _ hs' => hs'
+  | .ended (.panic _) _, hs => Outcome.Ok.after hs (putBack_ok false hc hs) fun _ hs' => hs'
+  | .ended .raisedAfterResume _, ⟨hD, hs⟩ =>
+    Outcome.Ok.after hs (putBack_ok false hc hs) fun _ hs' => ⟨hD, hs'⟩
   | .performed _ _ _ _, ⟨⟨τ, ρ, hop, hv, hk⟩, hs⟩ =>
     Outcome.Ok.after hs (putBack_ok true hc hs) fun _ hs' =>
       ⟨⟨τ, ρ, hop, hv, fun w x hw hx => Outcome.Ok.release hc (hk w x hw hx)⟩, hs'⟩
@@ -155,7 +157,8 @@ theorem Outcome.Ok.letGo {Γ : Ctx} {X : Exits} {P : α → Prop} (before : Worl
   | .done _ _, ⟨ha, hs⟩ => ⟨ha, hs.1, hs.2.letGo before⟩
   | .raised _ _, ⟨he, hs⟩ => ⟨he, hs.1, hs.2.letGo before⟩
   | .jumped _ _, ⟨hj, hs⟩ => ⟨hj, hs.1, hs.2.letGo before⟩
-  | .panicked _ _, hs => ⟨hs.1, hs.2.letGo before⟩
+  | .ended (.panic _) _, hs => ⟨hs.1, hs.2.letGo before⟩
+  | .ended .raisedAfterResume _, ⟨hD, hs⟩ => ⟨hD, hs.1, hs.2.letGo before⟩
   | .performed _ _ _ _, ⟨⟨τ, ρ, hop, hv, hk⟩, hs⟩ =>
     ⟨⟨τ, ρ, hop, hv, fun w x hw hx => Outcome.Ok.letGo before (hk w x hw hx)⟩, hs⟩
   | .outOfFuel, h => h

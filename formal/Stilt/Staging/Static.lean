@@ -145,7 +145,7 @@ theorem invoke_anywhere {params : List Param} {vs : List Value} {body : Eval Cop
         exact ⟨h.1, trivial⟩
       | _ => cases h
     | raised u fr' => simp only [Ends.at, Outcome.leaveCall, hleave, reduceCtorEq] at h
-    | panicked u fr' => simp only [Ends.at, Outcome.leaveCall, hleave, reduceCtorEq] at h
+    | ended u fr' => simp only [Ends.at, Outcome.leaveCall, hleave, reduceCtorEq] at h
     | _ => cases h
 
 theorem callAs_anywhere (hF : BlindFns D F) {k : Nat} {f : Name} (hf : f ∈ F) {types : List Ty}

@@ -103,11 +103,18 @@ theorem _root_.Stilt.Outcome.Ok.leaveCall {Γ Γc : Ctx} {η ηc : REnv} {X Xc :
       exact ⟨hγ, hs'.2⟩
   | .jumped .brk _, ⟨h, _⟩ => absurd h hbrk
   | .jumped .cont _, ⟨h, _⟩ => absurd h hcont
-  | .panicked k s', hs' => by
+  | .ended (.panic _) s', hs' => by
     simp only [Outcome.leaveCall]
     rcases hbound.leave hs'.1 hl hγ with ⟨s'', hlv, hs''⟩ | hlv
     · rw [copy_leave_ok hlv]
       exact ⟨hs'', hs'.2⟩
+    · rw [copy_leave_error hlv]
+      exact ⟨hγ, hs'.2⟩
+  | .ended .raisedAfterResume s', ⟨hD, hs'⟩ => by
+    simp only [Outcome.leaveCall]
+    rcases hbound.leave hs'.1 hl hγ with ⟨s'', hlv, hs''⟩ | hlv
+    · rw [copy_leave_ok hlv]
+      exact ⟨hD, hs'', hs'.2⟩
     · rw [copy_leave_error hlv]
       exact ⟨hγ, hs'.2⟩
   | .performed op v s' k, ⟨⟨τ, ρ, hop, hv, hk⟩, hs'⟩ => by

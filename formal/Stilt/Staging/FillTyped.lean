@@ -170,8 +170,8 @@ theorem fill_typed : ∀ {Γt fx t τ}, HasType D s Γt fx t τ → hygienic ρ 
   | _, _, _, _, .break hb, _, _, _ => .break hb
   | _, _, _, _, .continue hc, _, _, _ => .continue hc
   | _, _, _, _, .return he hfit, h, _, hs => .return (fill_typed he h hs) hfit
-  | _, _, _, _, .perform hne hop hA hB hm he hfit, h, _, hs =>
-    .perform hne hop hA hB hm (fill_typed he h hs) hfit
+  | _, _, _, _, .perform hne hop hA hB hr hm he hfit, h, _, hs =>
+    .perform hne hop hA hB hr hm (fill_typed he h hs) hfit
   | _, _, _, _, .resume hr hB hR he hfit, h, _, hs => .resume hr hB hR (fill_typed he h hs) hfit
   | _, _, _, _, .withH hne heff hh hr hfs hb hops, h, _, hs => by
     hy h; exact .withH hne heff (fill_typed hh h.1 hs) hr hfs (fill_typed hb h.2 hs) hops

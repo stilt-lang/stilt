@@ -100,8 +100,8 @@ theorem HasType.weaken (Δ : Ctx) :
   | _, _, _, _, .break h => .break h
   | _, _, _, _, .continue h => .continue h
   | _, _, _, _, .return he hfit => .return (HasType.weaken Δ he) hfit
-  | _, _, _, _, .perform hne hop hA hB hm he hfit =>
-    .perform hne hop hA hB hm (HasType.weaken Δ he) hfit
+  | _, _, _, _, .perform hne hop hA hB hr hm he hfit =>
+    .perform hne hop hA hB hr hm (HasType.weaken Δ he) hfit
   | _, _, _, _, .resume hr hB hR he hfit => .resume hr hB hR (HasType.weaken Δ he) hfit
   | _, _, _, _, .withH hne heff hh hr hfs hb hops =>
     .withH hne heff (HasType.weaken Δ hh) hr hfs (HasType.weaken Δ hb) hops
@@ -173,9 +173,9 @@ theorem CallAllowed.of_le {fx : Effects} {σ : Row} (h : CallAllowed s fx σ) (h
 
 theorem HandlerFits.of_le {fx : Effects} {eff : EffectDecl} {fields : List (Name × Ty)}
     {c : Option Ty} (h : HandlerFits s fx eff fields c) (hs : s.Le s') :
-    HandlerFits s' fx eff fields c := fun o A B ho =>
-  let ⟨ρ, h₁, h₂, h₃⟩ := h o A B ho
-  ⟨ρ, h₁, h₂, h₃.of_le hs⟩
+    HandlerFits s' fx eff fields c := fun o A B r ho =>
+  let ⟨ρ, h₁, h₂, h₃, h₄⟩ := h o A B r ho
+  ⟨ρ, h₁, h₂, h₃, h₄.of_le hs⟩
 
 theorem Satisfies.of_le {τ : Ty} {B : Name} (h : Satisfies D s τ B) (hs : s.Le s') :
     Satisfies D s' τ B :=
@@ -267,8 +267,8 @@ theorem HasType.of_le (hs : s.Le s') :
   | _, _, _, _, .break h => .break h
   | _, _, _, _, .continue h => .continue h
   | _, _, _, _, .return he hfit => .return (HasType.of_le hs he) hfit
-  | _, _, _, _, .perform hne hop hA hB hm he hfit =>
-    .perform hne hop hA hB hm (HasType.of_le hs he) hfit
+  | _, _, _, _, .perform hne hop hA hB hr hm he hfit =>
+    .perform hne hop hA hB hr (hm.of_le hs) (HasType.of_le hs he) hfit
   | _, _, _, _, .resume hr hB hR he hfit => .resume hr hB hR (HasType.of_le hs he) hfit
   | _, _, _, _, .withH hne heff hh hr hfs hb hops =>
     .withH hne heff (HasType.of_le hs hh) hr (hfs.of_le hs) (HasType.of_le hs hb) hops

@@ -28,11 +28,12 @@ structure Left where
   status : Nat
   deriving DecidableEq, Repr
 
-/-- The report of a run's end: of an error that escapes `main`, and of a panic
-(program.panic-report). -/
+/-- The report of a run's end: of an error that escapes `main`, of a panic (program.panic-report),
+and of a raise after a `resume`. -/
 structure Reports where
   error : Value → String
   panic : PanicKind → String
+  late : String
 
 /-- A report on a line of its own, after what was written before it. -/
 def onItsLine (before report : String) : String :=
@@ -49,6 +50,7 @@ def left (R : Reports) (first : String) : Outcome (τ × World) Value → Option
   | .done _ s => some ⟨s.2.out, first ++ s.2.err, 0⟩
   | .raised e s => some ⟨s.2.out, onItsLine (first ++ s.2.err) (R.error e), 1⟩
   | .panicked k s => some ⟨s.2.out, onItsLine (first ++ s.2.err) (R.panic k), 101⟩
+  | .ended .raisedAfterResume s => some ⟨s.2.out, onItsLine (first ++ s.2.err) R.late, 134⟩
   | _ => none
 
 /-- `stilt run`: `diagnostics` is what `check` reports of a program with errors, and nothing of one
@@ -66,8 +68,10 @@ what was written before it. -/
 theorem left_output {R : Reports} {first : String} {o : Outcome (τ × World) Value} {l : Left}
     (h : left R first o = some l) :
     o ≠ .outOfFuel ∧ ∃ x, o.output = some x ∧ x.out = l.out ∧ ∃ t, l.err = first ++ x.err ++ t := by
-  cases o <;> simp only [left, Option.some.injEq, reduceCtorEq] at h <;> subst h
+  unfold left at h
+  split at h <;> cases h
   · exact ⟨nofun, _, rfl, rfl, "", by rw [String.append_empty]; rfl⟩
+  · exact ⟨nofun, _, rfl, rfl, onItsLine_starts _ _⟩
   · exact ⟨nofun, _, rfl, rfl, onItsLine_starts _ _⟩
   · exact ⟨nofun, _, rfl, rfl, onItsLine_starts _ _⟩
 
@@ -95,7 +99,7 @@ theorem run_with_errors {R : Reports} {p q : Program} (hq : Corrects q p) {ds : 
     · have := stops_at_an_error hq h hf hm
       revert this hx
       cases (withErrors (faulty p) p).run F.withWorld init n with
-      | panicked k s =>
+      | ended why s =>
         rintro ⟨⟩ ⟨_, h⟩
         obtain ⟨t, _, h, _⟩ := h.output hy
         exact ⟨t, by rw [← hout', h, ← hout]; rfl⟩
@@ -157,12 +161,13 @@ structure ExampleChecks (D : Decls) (row : Row) (e : Expr) : Prop where
   typed : ∃ σ, HasType D .closed [] (Effects.body row .bool) e σ ∧ Fits σ .bool
 
 /-- **A doc example that checks passes or fails** (program.doc-examples): from any world, it gives
-`true` and passes, or it gives `false`, raises an error that can be shown or panics, and fails. It
+`true` and passes, or it gives `false`, raises an error that can be shown or panics, and fails, or
+a handler in it raises after its `resume`, and the program ends (handlers.raise-after-resume). It
 never gets stuck, and never performs an operation that nothing handles. -/
 theorem example_ends {D : Decls} (hD : D.Typed) {row : Row} {e : Expr} (he : ExampleChecks D row e)
     {w : World} (hw : World.Typed D w) (n : Nat) :
     let o := (eval D Copy.memory n e ([], w)).leaveBody
-    o = .outOfFuel ∨ (∃ v, verdict? o = some v) ∧
+    o = .outOfFuel ∨ (∃ s, o = .ended .raisedAfterResume s) ∨ (∃ v, verdict? o = some v) ∧
       ∀ x s, o = .raised x s → ∃ E, row.raise = some E ∧ D.Implements .closed .show E ∧
         Value.Typed D x E.sem := by
   obtain ⟨σ, ht, hfit⟩ := he.typed
@@ -177,10 +182,11 @@ theorem example_ends {D : Decls} (hD : D.Typed) {row : Row} {e : Expr} (he : Exa
     cases b <;> exact ⟨_, rfl⟩
   revert ho
   cases eval D Copy.memory n e ([], w) with
-  | done v _ => exact fun ⟨hv, _⟩ => .inr ⟨ofBool (hv.fits (hfit.close _)), fun _ _ h => nomatch h⟩
+  | done v _ =>
+    exact fun ⟨hv, _⟩ => .inr (.inr ⟨ofBool (hv.fits (hfit.close _)), fun _ _ h => nomatch h⟩)
   | raised x _ =>
     intro ⟨⟨F, hF, hx⟩, _⟩
-    refine .inr ⟨⟨_, rfl⟩, ?_⟩
+    refine .inr (.inr ⟨⟨_, rfl⟩, ?_⟩)
     rintro _ _ ⟨⟩
     obtain ⟨E, hE, hx⟩ := raises_shown he.closed hF hx
     exact ⟨E, hE, he.shown E hE, hx⟩
@@ -189,8 +195,11 @@ theorem example_ends {D : Decls} (hD : D.Typed) {row : Row} {e : Expr} (he : Exa
     cases j with
     | brk => exact absurd hj Bool.false_ne_true
     | cont => exact absurd hj Bool.false_ne_true
-    | ret v => exact .inr ⟨ofBool hj, fun _ _ h => nomatch h⟩
-  | panicked => exact fun _ => .inr ⟨⟨_, rfl⟩, fun _ _ h => nomatch h⟩
+    | ret v => exact .inr (.inr ⟨ofBool hj, fun _ _ h => nomatch h⟩)
+  | ended why s =>
+    cases why with
+    | panic => exact fun _ => .inr (.inr ⟨⟨_, rfl⟩, fun _ _ h => nomatch h⟩)
+    | raisedAfterResume => exact fun _ => .inr (.inl ⟨s, rfl⟩)
   | performed op => exact fun ⟨⟨_, _, hop, _⟩, _⟩ => (performs_none he.closed hop).elim
   | outOfFuel => exact fun _ => .inl rfl
   | stuck => exact fun h => h.elim

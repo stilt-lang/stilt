@@ -24,9 +24,9 @@ non-escaping parameter halts wherever it is called: a `for` loop runs its body a
 allow finitely many (`Halts.whileCounts`).
 
 **Total** (facts.without-div): a well-typed program whose `main` is free of `panic`
-and `div` ends with `()`, with an error of the type its row allows, or with a
-panic of the kind `overflow` or `deadlock` (`Program.total_of`, `Program.total`), as
-copy-in, copy-out runs it.
+and `div` ends with `()`, with an error of the type its row allows, with a
+panic of the kind `overflow` or `deadlock`, or with a raise after a `resume`
+(`Program.total_of`, `Program.total`), as copy-in, copy-out runs it.
 -/
 
 namespace Stilt
@@ -163,9 +163,11 @@ theorem Program.DivFree.haltsInPlace {p : Program} (hp : p.DivFree) (hwt : p.Wel
 
 /-- **Total**, for `main`: a well-typed program whose `main` is free of `panic`, naming only
 functions that a cover of panic-free functions holds, and free of `div`, naming only
-ranked functions, ends with `()`, with an error of the type its row allows, or with a panic
-of the kind `overflow` or `deadlock`, as the reference interpreter runs it, with every fuel
-from some fuel on (facts.without-div). -/
+ranked functions, ends with `()`, with an error of the type its row allows, with a panic
+of the kind `overflow` or `deadlock`, or, when it declares a handler that takes control of an
+operation that raises, with a raise after a `resume` (handlers.raise-after-resume), as the
+reference interpreter runs it, with every fuel from some fuel on (facts.without-div and
+effects.without-panic). -/
 theorem Program.total_of {p : Program} {lim lim' : Limited} {B : Name → Nat} {desc : Name → Descent}
     (hwt : p.WellTyped) (hD : p.decls.PanicCover lim) (hlp : lim.panics = false)
     (hpm : p.main.panicFree lim = true) {H : Name → List Nat} (hR : p.decls.Ranked lim' B desc H)
@@ -174,7 +176,8 @@ theorem Program.total_of {p : Program} {lim lim' : Limited} {B : Name → Nat} {
       (∃ e E, (p.runCopy fuel input).observe = .raised e ∧ p.row.raise = some E ∧
         Value.Typed p.decls e E.sem) ∨
       (p.runCopy fuel input).observe = .panicked .overflow ∨
-      (p.runCopy fuel input).observe = .panicked .deadlock := by
+      (p.runCopy fuel input).observe = .panicked .deadlock ∨
+      ((p.runCopy fuel input).observe = .ended .raisedAfterResume ∧ p.decls.RaisesInControl) := by
   obtain ⟨N, hN⟩ := p.runCopyWith_halts hR hdm .leftToRight input
   refine ⟨N, fun fuel hf => ?_⟩
   have hs := typeSoundness p fuel input hwt
@@ -189,24 +192,29 @@ theorem Program.total_of {p : Program} {lim lim' : Limited} {B : Name → Nat} {
     obtain ⟨E, hE, ht⟩ := hs
     exact .inr (.inl ⟨e, E, rfl, hE, ht⟩)
   | jumped j s => rw [ho] at hs; exact absurd hs id
-  | panicked k s =>
-    rcases (p.runCopyWith_panicked hD hpm .leftToRight fuel input ho).of_panics hlp with ⟨rfl, _⟩ | rfl
-    · exact .inr (.inr (.inl rfl))
-    · exact .inr (.inr (.inr rfl))
+  | ended why s =>
+    cases why with
+    | panic k =>
+      rcases (p.runCopyWith_panicked hD hpm .leftToRight fuel input ho).of_panics hlp with ⟨rfl, _⟩ | rfl
+      · exact .inr (.inr (.inl rfl))
+      · exact .inr (.inr (.inr (.inl rfl)))
+    | raisedAfterResume => exact .inr (.inr (.inr (.inr ⟨rfl, hwt.raisedAfterResume ho⟩)))
   | performed => rw [ho] at hs; exact absurd hs id
   | outOfFuel => exact absurd ho he
   | stuck => rw [ho] at hs; exact absurd hs id
 
 /-- **Total**: a well-typed program free of `panic` and `div` ends with `()`, with an
-error of the type its row allows, or with a panic of the kind `overflow` or `deadlock`,
-as the reference interpreter runs it, with every fuel from some fuel on (facts.without-div). -/
+error of the type its row allows, with a panic of the kind `overflow` or `deadlock`, or with a
+raise after a `resume`, where it can make one, as the reference interpreter runs it, with every
+fuel from some fuel on (facts.without-div). -/
 theorem Program.total {p : Program} (hwt : p.WellTyped) (hpanic : p.PanicFree) (hdiv : p.DivFree)
     (input : String) : ∃ N, ∀ fuel, N ≤ fuel →
       (p.runCopy fuel input).observe = .returned .unit ∨
       (∃ e E, (p.runCopy fuel input).observe = .raised e ∧ p.row.raise = some E ∧
         Value.Typed p.decls e E.sem) ∨
       (p.runCopy fuel input).observe = .panicked .overflow ∨
-      (p.runCopy fuel input).observe = .panicked .deadlock :=
+      (p.runCopy fuel input).observe = .panicked .deadlock ∨
+      ((p.runCopy fuel input).observe = .ended .raisedAfterResume ∧ p.decls.RaisesInControl) :=
   let ⟨_, _, hR, hm⟩ := hdiv
   p.total_of hwt hpanic.cover rfl hpanic.2 hR hm input
 

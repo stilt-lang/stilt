@@ -30,7 +30,7 @@ theorem bind_pure : ∀ o : Outcome Copy.State Value, (o.bind fun v s => .done v
     congr 1
     funext w x
     exact bind_pure (k w x)
-  | .jumped _ _ | .done _ _ | .raised _ _ | .panicked _ _ | .outOfFuel | .stuck => rfl
+  | .jumped _ _ | .done _ _ | .raised _ _ | .ended _ _ | .outOfFuel | .stuck => rfl
 
 /-- `let x: T = a; x` is `a`. -/
 theorem eval_letIt (D : Decls) (n : Nat) (x : Name) (τ : Ty) (a : Expr) :
@@ -126,7 +126,7 @@ theorem turn_of_exits : ∀ {o : Outcome Copy.State Value}, o.Exits false true �
     funext w x
     exact turn_of_exits (h w x)
   | .jumped .brk _, h | .jumped .cont _, h => Bool.noConfusion h
-  | .jumped (.ret _) _, _ | .done _ _, _ | .raised _ _, _ | .panicked _ _, _ | .outOfFuel, _
+  | .jumped (.ret _) _, _ | .done _ _, _ | .raised _ _, _ | .ended _ _, _ | .outOfFuel, _
   | .stuck, _ => rfl
 
 theorem unbind_bind {α : Type} (g : α) (M : Memory Copy.State) : ∀ o : Outcome Copy.State Value,
@@ -136,7 +136,7 @@ theorem unbind_bind {α : Type} (g : α) (M : Memory Copy.State) : ∀ o : Outco
     congr 1
     funext w x
     exact unbind_bind g M (k w x)
-  | .jumped _ _ | .done _ _ | .raised _ _ | .panicked _ _ | .outOfFuel | .stuck => rfl
+  | .jumped _ _ | .done _ _ | .raised _ _ | .ended _ _ | .outOfFuel | .stuck => rfl
 
 /-- One turn of a loop whose body doesn't break off or go on is that body, run once. -/
 theorem turn_once {D : Decls} {n : Nat} {b : Expr} (hb : b.exits false true = true) (x : Name)

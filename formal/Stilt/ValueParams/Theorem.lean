@@ -49,7 +49,8 @@ def Decls.written (D : Decls) : List (List TypeParam × Written) :=
     D.impls.flatMap (fun i => (D.blockType? i).toList.map fun τ => (i.typeParams, .type τ)) ++
     D.traits.flatMap (fun t => t.methods.map fun m => (t.scope.types, .type m.2)) ++
     D.traitImpls.flatMap (fun i => (i.selfType :: i.args).map fun τ => (i.typeParams, .type τ)) ++
-    D.effects.flatMap (fun e => e.ops.flatMap fun o => [([], .type o.2.1), ([], .type o.2.2)]) ++
+    D.effects.flatMap (fun e => e.ops.flatMap fun o =>
+      (o.2.1 :: o.2.2.1 :: o.2.2.2.raise.toList).map fun τ => ([], .type τ)) ++
     D.consts.flatMap (fun c => (.type c.type :: c.value.written).map ([], ·)) ++
     D.fns.flatMap (fun d => d.written.map (d.typeParams, ·))
 

@@ -16,7 +16,7 @@ inductive Ends (α : Type) where
   | done (a : α) (fr : Copy.Frame)
   | raised (e : Value) (fr : Copy.Frame)
   | jumped (j : Jump) (fr : Copy.Frame)
-  | panicked (k : PanicKind) (fr : Copy.Frame)
+  | ended (why : Ending) (fr : Copy.Frame)
   | outOfFuel
   | stuck
 
@@ -25,7 +25,7 @@ def Ends.at {α : Type} (x : World) : Ends α → Outcome Copy.State α
   | .done a fr => .done a (fr, x)
   | .raised e fr => .raised e (fr, x)
   | .jumped j fr => .jumped j (fr, x)
-  | .panicked k fr => .panicked k (fr, x)
+  | .ended k fr => .ended k (fr, x)
   | .outOfFuel => .outOfFuel
   | .stuck => .stuck
 
@@ -40,7 +40,7 @@ variable {α β : Type} {wb : WriteBack}
 theorem fault (f : Fault) (fr : Copy.Frame) :
     ∃ r : Ends α, ∀ x, (Outcome.fault f (fr, x) : Outcome Copy.State α) = r.at x := by
   cases f with
-  | panic k => exact ⟨.panicked k fr, fun _ => rfl⟩
+  | panic k => exact ⟨.ended (.panic k) fr, fun _ => rfl⟩
   | stuck => exact ⟨.stuck, fun _ => rfl⟩
 
 theorem pure (a : α) : Same (Pure.pure a : Eval Copy.State α) := fun fr => ⟨.done a fr, fun _ => rfl⟩
@@ -75,7 +75,7 @@ theorem bind {m : Eval Copy.State α} {f : α → Eval Copy.State β} (hm : Same
     exact ⟨r', fun x => by rw [h, ← hr' x]; rfl⟩
   | raised e fr' => exact ⟨.raised e fr', fun x => h x⟩
   | jumped j fr' => exact ⟨.jumped j fr', fun x => h x⟩
-  | panicked k fr' => exact ⟨.panicked k fr', fun x => h x⟩
+  | ended k fr' => exact ⟨.ended k fr', fun x => h x⟩
   | outOfFuel => exact ⟨.outOfFuel, fun x => h x⟩
   | stuck => exact ⟨.stuck, fun x => h x⟩
 
@@ -95,7 +95,7 @@ theorem handle {m : Eval Copy.State α} {h : Value → Eval Copy.State α} (hm :
     exact ⟨r', fun x => by rw [he, ← hr' x]; rfl⟩
   | done a fr' => exact ⟨.done a fr', fun x => he x⟩
   | jumped j fr' => exact ⟨.jumped j fr', fun x => he x⟩
-  | panicked k fr' => exact ⟨.panicked k fr', fun x => he x⟩
+  | ended k fr' => exact ⟨.ended k fr', fun x => he x⟩
   | outOfFuel => exact ⟨.outOfFuel, fun x => he x⟩
   | stuck => exact ⟨.stuck, fun x => he x⟩
 
@@ -110,7 +110,7 @@ theorem turn {m : Eval Copy.State Value} (hm : Same m) : Same (Eval.turn m) := f
     | cont => exact ⟨.done true fr', fun x => he x⟩
     | ret v => exact ⟨.jumped (.ret v) fr', fun x => he x⟩
   | raised e fr' => exact ⟨.raised e fr', fun x => he x⟩
-  | panicked k fr' => exact ⟨.panicked k fr', fun x => he x⟩
+  | ended k fr' => exact ⟨.ended k fr', fun x => he x⟩
   | outOfFuel => exact ⟨.outOfFuel, fun x => he x⟩
   | stuck => exact ⟨.stuck, fun x => he x⟩
 
@@ -123,7 +123,7 @@ theorem withVar (y : Name) (v : Value) {m : Eval Copy.State α} (hm : Same m) :
   | done a fr' => exact ⟨.done a fr'.tail, fun x => he x⟩
   | raised e fr' => exact ⟨.raised e fr'.tail, fun x => he x⟩
   | jumped j fr' => exact ⟨.jumped j fr'.tail, fun x => he x⟩
-  | panicked k fr' => exact ⟨.panicked k fr'.tail, fun x => he x⟩
+  | ended k fr' => exact ⟨.ended k fr'.tail, fun x => he x⟩
   | outOfFuel => exact ⟨.outOfFuel, fun x => he x⟩
   | stuck => exact ⟨.stuck, fun x => he x⟩
 
@@ -203,10 +203,10 @@ theorem leaveCall (bound : List (Name × Passed)) (fr : Copy.Frame) (r : Ends Va
       cases Copy.leave fr fr' (wb.order bound) with
       | ok fr'' => exact ⟨.done v fr'', fun _ => rfl⟩
       | error f => exact fault f fr
-  | panicked k fr' =>
+  | ended k fr' =>
     simp only [Ends.at, Outcome.leaveCall, hleave, hset]
     cases Copy.leave fr fr' (wb.order bound) with
-    | ok fr'' => exact ⟨.panicked k fr'', fun _ => rfl⟩
+    | ok fr'' => exact ⟨.ended k fr'', fun _ => rfl⟩
     | error f => exact fault f fr
   | outOfFuel => exact ⟨.outOfFuel, fun _ => rfl⟩
   | stuck => exact ⟨.stuck, fun _ => rfl⟩

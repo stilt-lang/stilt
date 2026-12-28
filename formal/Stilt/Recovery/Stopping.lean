@@ -23,10 +23,16 @@ the variable that a `when` puts back in its cell. -/
 def Loses (F : Frames τ) (f : Fault) : Prop :=
   (∃ s s' bound, F.leave s s' bound = .error f) ∨ ∃ s x, F.read s x [] = .error f
 
-/-- The first outcome stopped at a body with an error: it panicked with `check-error`, and every
-state of `o` continues what it wrote; or a write on the way out of a call or of a `when` failed. -/
+/-- The end of a run that stopped at a body with an error: a panic with `check-error`, or a write
+on the way out of a call or of a `when` that failed. -/
+def Stopped (F : Frames τ) : Ending → Prop
+  | .panic k => k = .checkError ∨ Loses F (.panic k)
+  | .raisedAfterResume => False
+
+/-- The first outcome stopped at a body with an error (`Stopped`), and every state of `o` continues
+what it wrote. -/
 def Halts (F : Frames τ) (o : Outcome (τ × World) α) : Outcome (τ × World) α → Prop
-  | .panicked k s => (k = .checkError ∨ Loses F (.panic k)) ∧ AllAfter s.2 o
+  | .ended why s => Stopped F why ∧ AllAfter s.2 o
   | .stuck => Loses F .stuck
   | _ => False
 
@@ -41,7 +47,7 @@ namespace Stops
 variable {F : Frames τ}
 
 theorem refl : ∀ o : Outcome (τ × World) α, Stops F o o
-  | .done .. | .raised .. | .jumped .. | .panicked .. | .outOfFuel | .stuck => .inl rfl
+  | .done .. | .raised .. | .jumped .. | .ended .. | .outOfFuel | .stuck => .inl rfl
   | .performed _ _ _ k => ⟨k, rfl, fun u x => refl (k u x)⟩
 
 theorem fault {f : Fault} {s : τ × World} {o : Outcome (τ × World) α} (hf : Loses F f)
@@ -113,7 +119,7 @@ theorem leaveCall {bound : List (Name × Passed)} {s : τ × World} {o' o : Outc
     cases F.leave s.1 s'.1 bound with
     | ok => exact ⟨_, rfl, fun u x => ih u x (hk u x)⟩
     | error => exact refl _
-  | panicked k s' =>
+  | ended k s' =>
     rcases h with rfl | ⟨hk, h⟩
     · exact refl _
     · have h := AllAfter.leaveCall (F := F) (bound := bound) (s := s) h
@@ -137,20 +143,43 @@ theorem lift {s : τ × World} {o' o : Outcome (τ × World) α} (h : Stops F o'
     obtain ⟨k', rfl, hk⟩ := h; exact ⟨_, rfl, fun u x => ih u x (hk u x)⟩
   | _ => carried h AllAfter.lift
 
-theorem runBody {resume' resume : Value → World → Outcome (τ × World) Value}
+theorem answer {f' f : Answer → τ × World → Outcome (τ × World) β}
+    (hf : ∀ a s, Stops F (f' a s) (f a s)) (hw : ∀ w a s, After w s.2 → AllAfter w (f a s))
+    {o' o : Outcome (τ × World) Value} (h : Stops F o' o) : Stops F (o'.answer f') (o.answer f) := by
+  induction o' generalizing o with
+  | performed op v s k ih =>
+    obtain ⟨k', rfl, hk⟩ := h; exact ⟨_, rfl, fun u x => ih u x (hk u x)⟩
+  | done a s =>
+    rcases h with rfl | h
+    · exact hf (.value a) s
+    · exact h.elim
+  | raised e s =>
+    rcases h with rfl | h
+    · exact hf (.error e) s
+    · exact h.elim
+  | _ => carried h (AllAfter.answer hw)
+
+theorem runBody {resume' resume : Answer → World → Outcome (τ × World) Value}
     (hr : ∀ u x, Stops F (resume' u x) (resume u x))
     (hw : ∀ w u x, After w x → AllAfter w (resume u x)) {w : World}
-    {o' o : Outcome (τ × World) Value} (ho : AllAfter w o) (h : Stops F o' o) :
-    Stops F (o'.runBody F.withWorld resume') (o.runBody F.withWorld resume) := by
-  induction o' generalizing o w with
+    {o' o : Outcome (τ × World) Value} {resumed : Bool} (ho : AllAfter w o) (h : Stops F o' o) :
+    Stops F (o'.runBody F.withWorld resume' resumed) (o.runBody F.withWorld resume resumed) := by
+  induction o' generalizing o w resumed with
   | performed op u s k ih =>
     obtain ⟨k', rfl, hk⟩ := h
     obtain ⟨_, ho⟩ := ho
     unfold Outcome.runBody
     split
-    · exact bind (fun r s' => lift (ih r _ (ho _ r _ (.refl _)) (hk r _)))
-        (fun w r s' hs' => (AllAfter.runBody hw (ho w r s'.2 hs')).lift) (hr u _)
+    · exact bind (fun r s' => lift (ih (.value r) _ (ho _ _ _ (.refl _)) (hk _ _)))
+        (fun w r s' hs' => (AllAfter.runBody hw (ho w _ s'.2 hs')).lift) (hr _ _)
     · exact ⟨_, rfl, fun u x => ih u x (ho _ u x (.refl _)) (hk u x)⟩
+  | raised e s =>
+    rcases h with rfl | h
+    · unfold Outcome.runBody
+      split
+      · exact .inl rfl
+      · exact hr _ _
+    · exact h.elim
   | _ => carried h (AllAfter.runBody hw)
 
 theorem handleWith {effect : Name} {control : Bool} {hv : Value}
@@ -173,7 +202,7 @@ theorem handleWith {effect : Name} {control : Bool} {hv : Value}
         split
         · exact runBody (fun u x => ih u x (ho _ u x (.refl _)) (hk u x))
             (fun w u x hx => .handleWith hw (ho w u x hx)) (hw s.2 c u s (.refl _)) (hc c u s)
-        · exact bind (fun r s' => ih r _ (ho _ r _ (.refl _)) (hk r _))
+        · exact answer (fun r s' => ih r _ (ho _ r _ (.refl _)) (hk r _))
             (fun w r s' hs' => .handleWith hw (ho w r s'.2 hs')) (hc c u s)
     · exact ⟨_, rfl, fun u x => ih u x (ho _ u x (.refl _)) (hk u x)⟩
   | _ => carried h (AllAfter.handleWith hw)
@@ -203,7 +232,7 @@ theorem release {cells : List (Name × Ty × Nat)} {o' o : Outcome (τ × World)
   | performed op v s k ih =>
     obtain ⟨k', rfl, hk⟩ := h
     exact after fun t => ⟨_, rfl, fun u x => ih u x (hk u x)⟩
-  | panicked k s =>
+  | ended k s =>
     rcases h with rfl | ⟨hk, h⟩
     · exact refl _
     · have h := AllAfter.release (F := F) (cells := cells) h
@@ -285,7 +314,9 @@ theorem world {f : World → Except Fault (Value × World)}
 
 theorem perform (op : Operation) (v : Value) :
     Follows F (Eval.perform F.withWorld op v) (Eval.perform F.withWorld op v) :=
-  same fun _ _ h => ⟨h, fun _ _ _ hx => hx⟩
+  same fun _ _ h => ⟨h, fun
+    | _, .value _, _, hx => hx
+    | _, .error _, _, hx => hx⟩
 
 theorem asInt (v : Value) : Follows F (Eval.asInt v) (Eval.asInt v) := by
   cases v <;> first | exact pure _ | exact fail _

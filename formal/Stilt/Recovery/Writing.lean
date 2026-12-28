@@ -84,7 +84,7 @@ end After
 /-- Every state that `o` carries has a world after `w`, and the rest of each performance has worlds
 after the one that it is resumed in. -/
 def AllAfter (w : World) : Outcome (τ × World) α → Prop
-  | .done _ s | .raised _ s | .jumped _ s | .panicked _ s => After w s.2
+  | .done _ s | .raised _ s | .jumped _ s | .ended _ s => After w s.2
   | .performed _ _ s k => After w s.2 ∧ ∀ w' v x, After w' x → AllAfter w' (k v x)
   | .outOfFuel | .stuck => True
 
@@ -95,7 +95,7 @@ variable {F : Frames τ}
 /-- Only what is written of `w` matters. -/
 theorem congr {w x : World} (ho : x.out = w.out) (he : x.err = w.err) :
     ∀ {o : Outcome (τ × World) α}, AllAfter w o → AllAfter x o
-  | .done .., h | .raised .., h | .jumped .., h | .panicked .., h => by
+  | .done .., h | .raised .., h | .jumped .., h | .ended .., h => by
     simpa only [AllAfter, After, ho, he] using h
   | .performed .., ⟨h, hk⟩ => ⟨by simpa only [After, ho, he] using h, hk⟩
   | .outOfFuel, h | .stuck, h => h
@@ -110,7 +110,7 @@ theorem bind {f : α → τ × World → Outcome (τ × World) β}
     (hf : ∀ w a s, After w s.2 → AllAfter w (f a s)) :
     ∀ {w : World} {o : Outcome (τ × World) α}, AllAfter w o → AllAfter w (o.bind f)
   | _, .done a s, h => hf _ a s h
-  | _, .raised .., h | _, .jumped .., h | _, .panicked .., h => h
+  | _, .raised .., h | _, .jumped .., h | _, .ended .., h => h
   | _, .performed .., ⟨h, hk⟩ => ⟨h, fun _ v x hx => bind hf (hk _ v x hx)⟩
   | _, .outOfFuel, h | _, .stuck, h => h
 
@@ -118,12 +118,12 @@ theorem handle {f : Value → τ × World → Outcome (τ × World) α}
     (hf : ∀ w e s, After w s.2 → AllAfter w (f e s)) :
     ∀ {w : World} {o : Outcome (τ × World) α}, AllAfter w o → AllAfter w (o.handle f)
   | _, .raised e s, h => hf _ e s h
-  | _, .done .., h | _, .jumped .., h | _, .panicked .., h => h
+  | _, .done .., h | _, .jumped .., h | _, .ended .., h => h
   | _, .performed .., ⟨h, hk⟩ => ⟨h, fun _ v x hx => handle hf (hk _ v x hx)⟩
   | _, .outOfFuel, h | _, .stuck, h => h
 
 theorem turn : ∀ {w : World} {o : Outcome (τ × World) Value}, AllAfter w o → AllAfter w o.turn
-  | _, .done .., h | _, .raised .., h | _, .panicked .., h => h
+  | _, .done .., h | _, .raised .., h | _, .ended .., h => h
   | _, .jumped .brk _, h | _, .jumped .cont _, h | _, .jumped (.ret _) _, h => h
   | _, .performed .., ⟨h, hk⟩ => ⟨h, fun _ v x hx => turn (hk _ v x hx)⟩
   | _, .outOfFuel, h | _, .stuck, h => h
@@ -131,7 +131,7 @@ theorem turn : ∀ {w : World} {o : Outcome (τ × World) Value}, AllAfter w o �
 theorem unbind : ∀ {w : World} {o : Outcome (τ × World) α},
     AllAfter w o → AllAfter w (o.unbind F.withWorld)
   | _, .done _ (_, _), h | _, .raised _ (_, _), h | _, .jumped _ (_, _), h
-  | _, .panicked _ (_, _), h => h
+  | _, .ended _ (_, _), h => h
   | _, .performed _ _ (_, _) _, ⟨h, hk⟩ => ⟨h, fun _ v x hx => unbind (hk _ v x hx)⟩
   | _, .outOfFuel, h | _, .stuck, h => h
 
@@ -140,7 +140,7 @@ can be written back. -/
 theorem leaveCall {bound : List (Name × Passed)} {s : τ × World} :
     ∀ {w : World} {o : Outcome (τ × World) Value},
       AllAfter w o → AllAfter w (o.leaveCall F.withWorld bound s)
-  | _, .done _ s', h | _, .raised _ s', h | _, .panicked _ s', h | _, .jumped (.ret _) s', h => by
+  | _, .done _ s', h | _, .raised _ s', h | _, .ended _ s', h | _, .jumped (.ret _) s', h => by
     rw [Outcome.leaveCall, Frames.withWorld_leave]
     cases F.leave s.1 s'.1 bound with
     | ok => exact h
@@ -156,28 +156,39 @@ theorem leaveCall {bound : List (Name × Passed)} {s : τ × World} :
 theorem lift {s : τ × World} :
     ∀ {w : World} {o : Outcome (τ × World) α}, AllAfter w o → AllAfter w (o.lift F.withWorld s)
   | _, .done _ (_, _), h | _, .raised _ (_, _), h | _, .jumped _ (_, _), h
-  | _, .panicked _ (_, _), h => h
+  | _, .ended _ (_, _), h => h
   | _, .performed _ _ (_, _) _, ⟨h, hk⟩ => ⟨h, fun _ v x hx => lift (hk _ v x hx)⟩
   | _, .outOfFuel, h | _, .stuck, h => h
 
-theorem runBody {resume : Value → World → Outcome (τ × World) Value}
+theorem answer {f : Answer → τ × World → Outcome (τ × World) β}
+    (hf : ∀ w a s, After w s.2 → AllAfter w (f a s)) :
+    ∀ {w : World} {o : Outcome (τ × World) Value}, AllAfter w o → AllAfter w (o.answer f)
+  | _, .done a s, h => hf _ (.value a) s h
+  | _, .raised e s, h => hf _ (.error e) s h
+  | _, .jumped .., h | _, .ended .., h => h
+  | _, .performed .., ⟨h, hk⟩ => ⟨h, fun _ v x hx => answer hf (hk _ v x hx)⟩
+  | _, .outOfFuel, h | _, .stuck, h => h
+
+theorem runBody {resume : Answer → World → Outcome (τ × World) Value}
     (hr : ∀ w u x, After w x → AllAfter w (resume u x)) :
-    ∀ {w : World} {o : Outcome (τ × World) Value},
-      AllAfter w o → AllAfter w (o.runBody F.withWorld resume)
-  | _, .done .., h | _, .raised .., h | _, .jumped .., h | _, .panicked .., h => h
-  | w, .performed op u s k, ⟨h, hk⟩ => by
+    ∀ {w : World} {resumed : Bool} {o : Outcome (τ × World) Value},
+      AllAfter w o → AllAfter w (o.runBody F.withWorld resume resumed)
+  | _, true, .raised .., h => h
+  | _, false, .raised e s, h => hr _ (.error e) s.2 h
+  | _, _, .done .., h | _, _, .jumped .., h | _, _, .ended .., h => h
+  | w, _, .performed op u s k, ⟨h, hk⟩ => by
     unfold Outcome.runBody
     split
-    · exact bind (fun w r s' hs' => lift (runBody hr (hk w r s'.2 hs'))) (hr w u s.2 h)
+    · exact bind (fun w r s' hs' => lift (runBody hr (hk w (.value r) s'.2 hs'))) (hr w (.value u) s.2 h)
     · exact ⟨h, fun _ v x hx => runBody hr (hk _ v x hx)⟩
-  | _, .outOfFuel, h | _, .stuck, h => h
+  | _, _, .outOfFuel, h | _, _, .stuck, h => h
 
 theorem handleWith {effect : Name} {control : Bool} {hv : Value}
     {call : Value → Value → τ × World → Outcome (τ × World) Value}
     (hc : ∀ w c v s, After w s.2 → AllAfter w (call c v s)) :
     ∀ {w : World} {o : Outcome (τ × World) Value}, AllAfter w o →
       AllAfter w (o.handleWith F.withWorld effect control hv call)
-  | _, .done .., h | _, .raised .., h | _, .jumped .., h | _, .panicked .., h => h
+  | _, .done .., h | _, .raised .., h | _, .jumped .., h | _, .ended .., h => h
   | w, .performed op u s k, ⟨h, hk⟩ => by
     unfold Outcome.handleWith
     split
@@ -187,7 +198,7 @@ theorem handleWith {effect : Name} {control : Bool} {hv : Value}
         dsimp only
         split
         · exact runBody (fun w u x hx => handleWith hc (hk w u x hx)) (hc w c u s h)
-        · exact bind (fun w r s' hs' => handleWith hc (hk w r s'.2 hs')) (hc w c u s h)
+        · exact answer (fun w r s' hs' => handleWith hc (hk w r s'.2 hs')) (hc w c u s h)
     · exact ⟨h, fun _ v x hx => handleWith hc (hk _ v x hx)⟩
   | _, .outOfFuel, h | _, .stuck, h => h
 
@@ -203,7 +214,7 @@ theorem after {w : World} {held : Bool} {cells : List (Name × Ty × Nat)} {s : 
 theorem release {cells : List (Name × Ty × Nat)} :
     ∀ {w : World} {o : Outcome (τ × World) α}, AllAfter w o →
       AllAfter w (o.release F.withWorld cells)
-  | _, .done .., h | _, .raised .., h | _, .jumped .., h | _, .panicked .., h =>
+  | _, .done .., h | _, .raised .., h | _, .jumped .., h | _, .ended .., h =>
     after (fun _ ht => ht) h
   | _, .performed .., ⟨h, hk⟩ =>
     after (fun _ ht => ⟨ht, fun _ v x hx => release (hk _ v x hx)⟩) h
@@ -213,13 +224,13 @@ theorem letGo {before : World} :
     ∀ {w : World} {o : Outcome (τ × World) α}, AllAfter w o →
       AllAfter w (o.letGo F.withWorld before)
   | _, .done _ (_, _), h | _, .raised _ (_, _), h | _, .jumped _ (_, _), h
-  | _, .panicked _ (_, _), h => h
+  | _, .ended _ (_, _), h => h
   | _, .performed .., ⟨h, hk⟩ => ⟨h, fun _ v x hx => letGo (hk _ v x hx)⟩
   | _, .outOfFuel, h | _, .stuck, h => h
 
 theorem leaveBody {w : World} :
     ∀ {o : Outcome (τ × World) Value}, AllAfter w o → AllAfter w o.leaveBody
-  | .done .., h | .raised .., h | .panicked .., h => h
+  | .done .., h | .raised .., h | .ended .., h => h
   | .jumped .brk _, h | .jumped .cont _, h | .jumped (.ret _) _, h => h
   | .performed .., _ => trivial
   | .outOfFuel, h | .stuck, h => h

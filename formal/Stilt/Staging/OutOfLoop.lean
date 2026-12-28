@@ -19,9 +19,9 @@ theorem CallAllowed.jumping {s : RowScope} {fx : Effects} {σ : Row} (h : CallAl
 
 theorem HandlerFits.jumping {s : RowScope} {fx : Effects} {eff : EffectDecl}
     {fields : List (Name × Ty)} {control : Option Ty} (h : HandlerFits s fx eff fields control)
-    (b c : Bool) : HandlerFits s (Effects.jumping fx b c) eff fields control := fun o A B ho =>
-  let ⟨ρ, h₁, h₂, h₃⟩ := h o A B ho
-  ⟨ρ, h₁, h₂, CallAllowed.jumping h₃ b c⟩
+    (b c : Bool) : HandlerFits s (Effects.jumping fx b c) eff fields control := fun o A B r ho =>
+  let ⟨ρ, h₁, h₂, h₃, h₄⟩ := h o A B r ho
+  ⟨ρ, h₁, h₂, h₃, CallAllowed.jumping h₄ b c⟩
 
 section
 
@@ -97,8 +97,8 @@ theorem HasType.outOfLoop : ∀ {Γ fx e τ}, HasType D s Γ fx e τ → e.exits
   | _, _, _, _, .break _, h => Bool.noConfusion h
   | _, _, _, _, .continue _, h => Bool.noConfusion h
   | _, _, _, _, .return he hfit, h => by ex h; exact .return (HasType.outOfLoop he h.2) hfit
-  | _, _, _, _, .perform hne hop hA hB hm he hfit, h =>
-    .perform hne hop hA hB hm (HasType.outOfLoop he h) hfit
+  | _, _, _, _, .perform hne hop hA hB hr hm he hfit, h =>
+    .perform hne hop hA hB hr (CallAllowed.jumping hm b c) (HasType.outOfLoop he h) hfit
   | _, _, _, _, .resume hr hB hR he hfit, h => .resume hr hB hR (HasType.outOfLoop he h) hfit
   | _, _, _, _, .withH hne heff hh hr hfs hb hops, h => by
     ex h

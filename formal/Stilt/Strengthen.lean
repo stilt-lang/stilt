@@ -211,8 +211,8 @@ theorem HasType.strengthen :
   | _, _, _, _, .break hb, _, _ => .break hb
   | _, _, _, _, .continue hc, _, _ => .continue hc
   | _, _, _, _, .return he hfit, _, h => .return (HasType.strengthen he (part h)) hfit
-  | _, _, _, _, .perform hne hop hA hB hm he hfit, _, h =>
-    .perform hne hop hA hB hm (HasType.strengthen he (part h)) hfit
+  | _, _, _, _, .perform hne hop hA hB hr hm he hfit, _, h =>
+    .perform hne hop hA hB hr hm (HasType.strengthen he (part h)) hfit
   | _, _, _, _, .resume hr hB hR he hfit, _, h =>
     .resume hr hB hR (HasType.strengthen he (part h)) hfit
   | _, _, _, _, .withH hne heff hh hr hfs hb hops, _, h =>

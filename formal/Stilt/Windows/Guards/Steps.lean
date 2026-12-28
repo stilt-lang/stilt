@@ -159,7 +159,9 @@ theorem update (x : Name) (p : Path) (w : Value)
 
 theorem perform (op : Operation) (v : Value) :
     Eval.Guards G R (fun _ => True) (Eval.perform InPlace.memory op v) :=
-  fun s _ _ => ⟨.refl _ s.1, fun _ _ => ⟨trivial, .refl _ s.1⟩⟩
+  fun s _ _ => ⟨.refl _ s.1, fun
+    | .value _, _ => ⟨trivial, .refl _ s.1⟩
+    | .error _, _ => .refl _ s.1⟩
 
 theorem letGo {m : Eval (State × World) α} (hm : Eval.Guards G R P m) :
     Eval.Guards G R P (Eval.letGo InPlace.memory m) := fun s hv hr =>

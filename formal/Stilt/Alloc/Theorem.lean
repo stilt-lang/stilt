@@ -116,7 +116,7 @@ def Program.runCounting (p : Program) (fuel : Nat) (input : String := "") : Outc
 
 theorem Outcome.leaveBody_atCount (c : Nat) :
     ∀ o : Outcome Copy.State Value, (o.atCount c).leaveBody = o.leaveBody.atCount c
-  | .jumped (.ret _) _ | .jumped .brk _ | .jumped .cont _ | .done .. | .raised .. | .panicked ..
+  | .jumped (.ret _) _ | .jumped .brk _ | .jumped .cont _ | .done .. | .raised .. | .ended ..
   | .performed .. | .outOfFuel | .stuck => rfl
 
 /-- **Without alloc**, for `main`: when the functions that `lim` covers make no value needing

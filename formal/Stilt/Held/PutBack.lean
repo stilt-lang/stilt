@@ -18,7 +18,7 @@ variable {τ σ α : Type}
 /-- The state an outcome ends in, unless it is a performance on its way to a handler or
 it ends with no state. -/
 def Outcome.ending? : Outcome σ α → Option σ
-  | .done _ s | .raised _ s | .jumped _ s | .panicked _ s => some s
+  | .done _ s | .raised _ s | .jumped _ s | .ended _ s => some s
   | .performed .. | .outOfFuel | .stuck => none
 
 /-- The state `s'` is `s` with the value of each name of `cells`, read in `s`, put back in its

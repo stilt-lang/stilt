@@ -107,14 +107,14 @@ theorem below_trans : ∀ {o o' o'' : Outcome Copy.State α}, o.Below o' → o'.
     obtain ⟨rfl, rfl, rfl, h'⟩ := h'
     exact ⟨rfl, rfl, rfl, fun w x => below_trans (h w x) (h' w x)⟩
   | .performed .., .performed .., .done .., _, h' | .performed .., .performed .., .raised .., _, h'
-  | .performed .., .performed .., .jumped .., _, h' | .performed .., .performed .., .panicked .., _, h'
+  | .performed .., .performed .., .jumped .., _, h' | .performed .., .performed .., .ended .., _, h'
   | .performed .., .performed .., .outOfFuel, _, h' | .performed .., .performed .., .stuck, _, h' =>
     h'.elim
   | .performed .., .done .., _, h, _ | .performed .., .raised .., _, h, _
-  | .performed .., .jumped .., _, h, _ | .performed .., .panicked .., _, h, _
+  | .performed .., .jumped .., _, h, _ | .performed .., .ended .., _, h, _
   | .performed .., .outOfFuel, _, h, _ | .performed .., .stuck, _, h, _ => h.elim
   | .done .., _, _, h, h' | .raised .., _, _, h, h' | .jumped .., _, _, h, h'
-  | .panicked .., _, _, h, h' | .stuck, _, _, h, h' => by
+  | .ended .., _, _, h, h' | .stuck, _, _, h, h' => by
     cases (show _ = _ from h); exact h'
 
 theorem below_bind {σ : Known} {W L : List Name} {P : α → Prop}
@@ -126,10 +126,10 @@ theorem below_bind {σ : Known} {W L : List Name} {P : α → Prop}
     obtain ⟨rfl, rfl, rfl, h⟩ := h
     exact ⟨rfl, rfl, rfl, fun w x => below_bind hσ hfr hf (h w x) (hk.2 w x)⟩
   | .performed .., .done .., h, _ | .performed .., .raised .., h, _ | .performed .., .jumped .., h, _
-  | .performed .., .panicked .., h, _ | .performed .., .outOfFuel, h, _ | .performed .., .stuck, h, _ =>
+  | .performed .., .ended .., h, _ | .performed .., .outOfFuel, h, _ | .performed .., .stuck, h, _ =>
     h.elim
   | .outOfFuel, _, _, _ => trivial
-  | .raised .., _, h, _ | .jumped .., _, h, _ | .panicked .., _, h, _ | .stuck, _, h, _ => by
+  | .raised .., _, h, _ | .jumped .., _, h, _ | .ended .., _, h, _ | .stuck, _, h, _ => by
     cases (show _ = _ from h); exact Outcome.Below.refl _
 
 theorem below_handle {σ : Known} {W L : List Name} {P : α → Prop}
@@ -142,10 +142,10 @@ theorem below_handle {σ : Known} {W L : List Name} {P : α → Prop}
     obtain ⟨rfl, rfl, rfl, h⟩ := h
     exact ⟨rfl, rfl, rfl, fun w x => below_handle hσ hfr hf (h w x) (hk.2 w x)⟩
   | .performed .., .done .., h, _ | .performed .., .raised .., h, _ | .performed .., .jumped .., h, _
-  | .performed .., .panicked .., h, _ | .performed .., .outOfFuel, h, _ | .performed .., .stuck, h, _ =>
+  | .performed .., .ended .., h, _ | .performed .., .outOfFuel, h, _ | .performed .., .stuck, h, _ =>
     h.elim
   | .outOfFuel, _, _, _ => trivial
-  | .done .., _, h, _ | .jumped .., _, h, _ | .panicked .., _, h, _ | .stuck, _, h, _ => by
+  | .done .., _, h, _ | .jumped .., _, h, _ | .ended .., _, h, _ | .stuck, _, h, _ => by
     cases (show _ = _ from h); exact Outcome.Below.refl _
 
 namespace BelowOn

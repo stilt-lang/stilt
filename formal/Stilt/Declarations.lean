@@ -254,13 +254,14 @@ def implName (trait : Name) (type : Head) (m : Name) : Name :=
 def TraitImpl.members (i : TraitImpl) : List FnDecl :=
   i.fns.map (FnDecl.within i.typeParams (implQualifier i.trait i.type))
 
-/-- `effect Name { fn op(param: A) -> B; … }` (handlers.declaring-effect): each
-operation with the type of its argument, its parameters as one value, and of
-its result. That value is passed as a `let` parameter, never `inout`
+/-- `effect Name { fn op(param: A) -> B / row … }` (handlers.declaring-effect): each
+operation with the type of its argument, its parameters as one value, the type of
+its result, and its row, which a body that implements it may perform and which a
+performance of it performs. That value is passed as a `let` parameter, never `inout`
 (handlers.no-inout-parameter). -/
 structure EffectDecl where
   name : Name
-  ops : List (Name × Ty × Ty)
+  ops : List (Name × Ty × Ty × Row)
 
 /-- A constant, `const NAME: T = e` (declarations.constant-declarations): at module level
 under its name, or in an inherent `impl` block under its qualified name `Type.NAME`, with one
@@ -319,9 +320,17 @@ def traitImpl? (D : Decls) (trait : Name) (type : Head) : Option TraitImpl :=
 def effect? (D : Decls) (name : Name) : Option EffectDecl :=
   D.effects.find? (·.name == name)
 
-/-- The types of an operation's argument and result (handlers.declaring-effect). -/
-def operation? (D : Decls) (op : Operation) : Option (Ty × Ty) :=
+/-- The types of an operation's argument and result, and its row (handlers.declaring-effect). -/
+def operation? (D : Decls) (op : Operation) : Option (Ty × Ty × Row) :=
   (D.effect? op.effect).bind (·.ops.lookup op.name)
+
+/-- Whether a program declares a handler that takes control of an operation which raises: a
+field of a record is the body of an operation of an effect, by its name, its row holds a `resume`,
+and it raises the error that the operation's row raises. Only such a body can raise after its
+`resume` (handlers.raise-after-resume). -/
+def RaisesInControl (D : Decls) : Prop :=
+  ∃ e ∈ D.effects, ∃ o ∈ e.ops, ∃ r ∈ D.records, ∃ ps τ ρ, (o.1, .fn ps τ ρ) ∈ r.fields ∧
+    ρ.resume.isSome = true ∧ ρ.raise.isSome = true ∧ o.2.2.2.raise = ρ.raise
 
 /-- The constant with this name. -/
 def const? (D : Decls) (name : Name) : Option ConstDecl :=

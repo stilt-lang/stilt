@@ -48,7 +48,7 @@ theorem Post.finish (h : Post P K outs l Γ r mid R V S o)
   | .jumped .cont (ρ, w), h => exact h
   | .jumped (.ret v) (ρ, w), h => exact h
   | .panicked k (ρ, w), h => exact h
-  | .raised .., h | .performed .., h => exact h.elim
+  | .raised .., h | .ended .raisedAfterResume _, h | .performed .., h => exact h.elim
   | .outOfFuel, _ | .stuck, _ => trivial
 
 /-- Code after code, where what follows may use the first's outcome. -/
@@ -64,7 +64,7 @@ theorem Post.bind_eq {m : Outcome Copy.State α} {g : α → Copy.State → Outc
   | .jumped .cont (ρ, w), h, _ => exact h
   | .jumped (.ret v) (ρ, w), h, _ => exact h
   | .panicked k (ρ, w), h, _ => exact h
-  | .raised .., h, _ | .performed .., h, _ => exact h.elim
+  | .raised .., h, _ | .ended .raisedAfterResume _, h, _ | .performed .., h, _ => exact h.elim
   | .outOfFuel, _, _ | .stuck, _, _ => trivial
 
 /-- Code after code that keeps the register `r` too, which what follows may change. -/
@@ -82,7 +82,7 @@ theorem Post.low {r₁ : Nat} {m : Outcome Copy.State α} {g : α → Copy.State
   | .jumped .cont (ρ, w), ⟨q, R₁, wd₁, hl, s, e, k, hw⟩ => exact ⟨q, R₁, wd₁, hl, s, e, low k, hw⟩
   | .jumped (.ret v) (ρ, w), h => exact h
   | .panicked k (ρ, w), h => exact h
-  | .raised .., h | .performed .., h => exact h.elim
+  | .raised .., h | .ended .raisedAfterResume _, h | .performed .., h => exact h.elim
   | .outOfFuel, _ | .stuck, _ => trivial
 
 /-- A jump to the end. -/
@@ -117,7 +117,7 @@ theorem Post.unbind {x : Name} {o : Outcome Copy.State Value}
   | .jumped (.ret v) (ρ, w), ⟨pc, q, R₁, wd₁, s, hi, hq, hv, e, hw⟩ =>
     exact ⟨pc, q, R₁, wd₁, s, hi, hq, hv, tail e, hw⟩
   | .panicked k (ρ, w), ⟨R₁, wd₁, s, e, hw⟩ => exact ⟨R₁, wd₁, s, tail e, hw⟩
-  | .raised .., h | .performed .., h => exact h.elim
+  | .raised .., h | .ended .raisedAfterResume _, h | .performed .., h => exact h.elim
   | .outOfFuel, _ | .stuck, _ => trivial
 
 theorem bindInit_copy (x : Name) (init : Expr) (v : Value) :

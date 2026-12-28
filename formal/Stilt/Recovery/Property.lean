@@ -153,13 +153,14 @@ def verdict? : Outcome Copy.State Value → Option Verdict
   | .done (.bool true) _ => some .holds
   | .done (.bool false) _ => some .isFalse
   | .raised _ _ => some .raises
-  | .panicked k _ => some (.panics k.ctorIdx)
+  | .ended (.panic k) _ => some (.panics k.ctorIdx)
   | _ => none
 
 /-- What a case may end as: a verdict, with the world's output, standard error, input and requests
-as they were and an error, if it raises one, of the type that the row holds; or no fuel. -/
+as they were and an error, if it raises one, of the type that the row holds; a raise after a
+`resume`, with which the program ends (handlers.raise-after-resume); or no fuel. -/
 def Property.Ends (D : Decls) (p : Property) (w : World) (o : Outcome Copy.State Value) : Prop :=
-  o = .outOfFuel ∨ ((∃ v, verdict? o = some v) ∧ (∀ w' ∈ o.world, World.Typed D w' ∧ w'.io = w.io) ∧
+  o = .outOfFuel ∨ (∃ s, o = .ended .raisedAfterResume s) ∨ ((∃ v, verdict? o = some v) ∧ (∀ w' ∈ o.world, World.Typed D w' ∧ w'.io = w.io) ∧
     ∀ e s, o = .raised e s → ∃ E, p.row.raise = some E ∧ D.Implements .closed .show E ∧
       Value.Typed D e E.sem)
 
@@ -209,7 +210,7 @@ theorem raises_shown {r : Row} (hr : r.vars = [] ∧ r.effects = [] ∧ r.resume
 /-- **Every case of a property that checks ends with a verdict** (tests.property-checking,
 tests.running-cases), and leaves the world's output, standard error, input and requests as they
 were (tests.property-io): its closure returns `true` or `false`, raises an error that can be shown,
-or panics.
+or panics. The one other end is a `with` in it whose handler raises after its `resume`.
 
 Missing from tests.property-io: that E0510 is at the first call that performs `io`, and that a
 case ends alike in worlds that differ, so that the verdict depends on the property's text alone. -/
@@ -236,23 +237,26 @@ theorem case_ends (hD : D.Typed) {p : Property} (hp : p.Checks D) {vs : List Val
   | done v s =>
     rintro ⟨hv, hs⟩ hk
     obtain ⟨b, rfl⟩ := hv.bool_inv
-    refine .inr ⟨by cases b <;> exact ⟨_, rfl⟩, ?_, fun _ _ h => nomatch h⟩
+    refine .inr (.inr ⟨by cases b <;> exact ⟨_, rfl⟩, ?_, fun _ _ h => nomatch h⟩)
     rintro _ ⟨⟩
     exact ⟨hs.2, hk⟩
   | raised e s =>
     rintro ⟨⟨F, hF, he⟩, hs⟩ hk
-    refine .inr ⟨⟨_, rfl⟩, ?_, ?_⟩
+    refine .inr (.inr ⟨⟨_, rfl⟩, ?_, ?_⟩)
     · rintro _ ⟨⟩
       exact ⟨hs.2, hk⟩
     · rintro _ _ ⟨⟩
       obtain ⟨E, hE, he⟩ := raises_shown hp.closed hF he
       exact ⟨E, hE, hp.shown E hE, he⟩
   | jumped j s => exact fun h => h.1.elim
-  | panicked k s =>
+  | ended why s =>
     rintro hs hk
-    refine .inr ⟨⟨_, rfl⟩, ?_, fun _ _ h => nomatch h⟩
-    rintro _ ⟨⟩
-    exact ⟨hs.2, hk⟩
+    cases why with
+    | raisedAfterResume => exact .inr (.inl ⟨s, rfl⟩)
+    | panic k =>
+      refine .inr (.inr ⟨⟨_, rfl⟩, ?_, fun _ _ h => nomatch h⟩)
+      rintro _ ⟨⟩
+      exact ⟨hs.2, hk⟩
   | performed op v s k =>
     rintro ⟨⟨τ, ρ, h, _⟩, _⟩ _
     exact (performs_none hp.closed h).elim

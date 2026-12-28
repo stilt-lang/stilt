@@ -118,7 +118,7 @@ theorem turn_post {Γ : Slots} {r pc mid fin : Nat} {R : List Val} {S : State (L
     simp only [InReg, Builds.look_put_same]; exact .unit
   | .jumped (.ret v) (ρ, w), h => exact h
   | .panicked k (ρ, w), h => exact h
-  | .raised .., h | .performed .., h => exact h.elim
+  | .raised .., h | .ended .raisedAfterResume _, h | .performed .., h => exact h.elim
   | .outOfFuel, _ | .stuck, _ => trivial
 
 /-- A tuple's field is the element at its position. -/

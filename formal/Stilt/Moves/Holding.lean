@@ -121,7 +121,7 @@ theorem Outcome.Rel.release_erase (cells : List (Name × Ty × Nat)) :
     ∀ {o o' : Outcome Copy.State α}, o.Rel (Outcome.erasing f) o' →
       (o.release Copy.memory cells).Rel (Outcome.erasing f) (o'.release Copy.memory cells)
   | .done _ _, .done _ _, ⟨rfl, rfl⟩ | .raised _ _, .raised _ _, ⟨rfl, rfl⟩
-  | .jumped _ _, .jumped _ _, ⟨rfl, rfl⟩ | .panicked _ _, .panicked _ _, ⟨rfl, rfl⟩ =>
+  | .jumped _ _, .jumped _ _, ⟨rfl, rfl⟩ | .ended _ _, .ended _ _, ⟨rfl, rfl⟩ =>
     Outcome.Rel.after_erase fun _ => ⟨rfl, rfl⟩
   | .performed _ _ _ _, .performed _ _ _ _, ⟨⟨rfl, rfl, rfl⟩, hk⟩ =>
     Outcome.Rel.after_erase fun _ =>
@@ -133,7 +133,7 @@ theorem Outcome.Rel.letGo_erase (before : World) :
     ∀ {o o' : Outcome Copy.State α}, o.Rel (Outcome.erasing f) o' →
       (o.letGo Copy.memory before).Rel (Outcome.erasing f) (o'.letGo Copy.memory before.erase)
   | .done _ (_, _), .done _ _, ⟨rfl, rfl⟩ | .raised _ (_, _), .raised _ _, ⟨rfl, rfl⟩
-  | .jumped _ (_, _), .jumped _ _, ⟨rfl, rfl⟩ | .panicked _ (_, _), .panicked _ _, ⟨rfl, rfl⟩ =>
+  | .jumped _ (_, _), .jumped _ _, ⟨rfl, rfl⟩ | .ended _ (_, _), .ended _ _, ⟨rfl, rfl⟩ =>
     ⟨rfl, by show (_, before.erase.letGo (World.erase _)) = (_, _); rw [World.letGo_erase]; rfl⟩
   | .performed _ _ _ _, .performed _ _ _ _, ⟨h, hk⟩ =>
     ⟨h, fun w x w' x' hw => Outcome.Rel.letGo_erase before (hk w x w' x' hw)⟩

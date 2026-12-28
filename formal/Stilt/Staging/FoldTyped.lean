@@ -107,7 +107,7 @@ theorem Cong.typed (hB : ∀ σ e e', B σ e e' → Keeps D s e e') : ∀ {σ : 
     cases h with | «return» h hf => exact .return (Cong.typed hB he h) hf
   | _, _, _, .perform he => fun h => by
     cases h with
-    | perform hne hop hA hB' hm h hf => exact .perform hne hop hA hB' hm (Cong.typed hB he h) hf
+    | perform hne hop hA hB' hr hm h hf => exact .perform hne hop hA hB' hr hm (Cong.typed hB he h) hf
     | resume hr hB' hR h hf => exact .resume hr hB' hR (Cong.typed hB he h) hf
   | _, _, _, .withH hh hb => fun h => by
     cases h with

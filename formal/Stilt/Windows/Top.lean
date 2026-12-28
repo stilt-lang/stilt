@@ -68,7 +68,7 @@ theorem shows_of_sim {S : List Shape} {o : Outcome IState Value} {o' : Outcome W
         Outcome.output, hp.agree.world]
     · simp only [Outcome.leaveBody, Outcome.resolveWindows, hj.1.resolve, Outcome.shows,
         Outcome.observe, Outcome.output, hp.agree.world]
-  case panicked.panicked k si k' sw =>
+  case ended.ended k si k' sw =>
     obtain ⟨hp, -, rfl⟩ := h
     simp only [Outcome.leaveBody, Outcome.resolveWindows, Outcome.shows, Outcome.observe,
       Outcome.output, hp.agree.world]

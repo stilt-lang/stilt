@@ -47,7 +47,7 @@ def Outcome.release (M : Memory σ) (cells : List (Name × Ty × Nat)) : Outcome
   | .done a s => Outcome.after (M.putBack false cells) s (.done a)
   | .raised e s => Outcome.after (M.putBack false cells) s (.raised e)
   | .jumped j s => Outcome.after (M.putBack false cells) s (.jumped j)
-  | .panicked k s => Outcome.after (M.putBack false cells) s (.panicked k)
+  | .ended k s => Outcome.after (M.putBack false cells) s (.ended k)
   | .performed op v s k =>
     Outcome.after (M.putBack true cells) s fun s' =>
       .performed op v s' fun w x => (k w x).release M cells
@@ -61,7 +61,7 @@ def Outcome.letGo (M : Memory σ) (before : World) : Outcome σ α → Outcome �
   | .done a s => .done a (M.setWorld s (before.letGo (M.world s)))
   | .raised e s => .raised e (M.setWorld s (before.letGo (M.world s)))
   | .jumped j s => .jumped j (M.setWorld s (before.letGo (M.world s)))
-  | .panicked k s => .panicked k (M.setWorld s (before.letGo (M.world s)))
+  | .ended k s => .ended k (M.setWorld s (before.letGo (M.world s)))
   | .performed op v s k => .performed op v s fun w x => (k w x).letGo M before
   | .outOfFuel => .outOfFuel
   | .stuck => .stuck

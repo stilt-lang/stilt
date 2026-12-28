@@ -225,7 +225,7 @@ theorem Outcome.Sat.withReach {α : Type} {P Q : α → Copy.State → Prop} {B 
   | .jumped (.ret _) _, _, _ => trivial
   | .performed _ _ _ _, h, hq => fun w x =>
     Outcome.Sat.withReach (h w x) fun a s hr => hq a s (.rest w x hr)
-  | .raised _ _, _, _ | .panicked _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
+  | .raised _ _, _, _ | .ended _ _, _, _ | .outOfFuel, _, _ | .stuck, _, _ => trivial
 
 /-- Steps that agree, with the value and state each reaches. -/
 theorem Eval.Agree.withReach {α : Type} {P : α → Copy.State → Prop} {B C : Copy.State → Prop}

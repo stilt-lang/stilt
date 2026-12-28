@@ -128,7 +128,7 @@ def effectsDeclared (D : Decls) : Checked D.EffectsDeclared := do
   let ⟨h₃⟩ ← Checked.each (fun d : FnDecl => d.type.EffectsIn D)
     (fun d => why "the signature of" d.name) D.fns
   let ⟨h₄⟩ ← Checked.each
-    (fun e : EffectDecl => ∀ o ∈ e.ops, o.2.1.EffectsIn D ∧ o.2.2.EffectsIn D)
+    (fun e : EffectDecl => ∀ o ∈ e.ops, (Ty.fn [(.let, o.2.1)] o.2.2.1 o.2.2.2).EffectsIn D)
     (fun e => why "an operation of" e.name) D.effects
   let ⟨h₅⟩ ← Checked.each (fun t : TraitDecl => ∀ m ∈ t.methods, m.2.EffectsIn D)
     (fun t => why "a method of" t.name) D.traits

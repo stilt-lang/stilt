@@ -42,7 +42,7 @@ theorem leaveCall {s : Copy.State} (hs : Frame.PanicFree lim s.1) {bound : List 
   | .raised _ _, h => by leaving w hs h hbound
   | .jumped (.ret _) _, h => by leaving w hs h hbound
   | .jumped .brk _, _ | .jumped .cont _, _ => trivial
-  | .panicked _ _, h => by leaving w hs h hbound
+  | .ended _ _, h => by leaving w hs h hbound
   | .performed _ _ s' _, ⟨hv, hs', hk⟩ => by
     have hl := leave_calm w hs hs'.1 hbound
     simp only [Outcome.leaveCall, Eval.Keeps.memoryWith_leave]

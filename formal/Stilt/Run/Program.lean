@@ -70,6 +70,12 @@ def head (j : Json) : Except String Head := do
   | some h => pure h
   | none => throw s!"no impl is for the type {j.compress}"
 
+/-- An operation's parameter type, result type and row, pure when it isn't given. -/
+def operation : Decoder (Ty × Ty × Row)
+  | .arr #[a, r] => return (← ty a, ← ty r, Row.pure)
+  | .arr #[a, r, ρ] => return (← ty a, ← ty r, ← row ρ)
+  | j => throw s!"an operation's types, not {j.compress}"
+
 /-- The declarations: an object of their lists, the effects' and the constants' optional. -/
 def decls (j : Json) : Except String Decls := do
   let get (k : String) : Except String Json := j.getObjVal? k
@@ -95,7 +101,7 @@ def decls (j : Json) : Except String Decls := do
       | .arr #[t, h, fs] => return ⟨← str t, ← head h, ← list fnDecl fs, [], []⟩
       | _ => throw s!"a trait impl, not {i.compress}")
     effects := ← (j.getObjVal? "effects").toOption.getD (.arr #[]) |> list (fun e => do
-      let (n, ops) ← pair str (list (pair str (pair ty ty))) e
+      let (n, ops) ← pair str (list (pair str operation)) e
       pure ⟨n, ops⟩)
     consts := ← (j.getObjVal? "consts").toOption.getD (.arr #[]) |> list (fun c => match c with
       | .arr #[n, t, v] => return ⟨← str n, ← ty t, ← expr v⟩
@@ -154,14 +160,17 @@ def onItsLine (err report : String) : String :=
 
 /-- What a run shows: the output and standard error of the world it ends in, and for a
 raise that escapes `main` and a panic, their report after them, with status 1 and 101
-(program.exit-statuses). -/
+(program.exit-statuses); for a raise after a `resume`, its report and status 134
+(handlers.raise-after-resume). -/
 def shown {σ : Type} : Outcome (σ × World) Value → Except Problem Shown
   | .done _ s => pure ⟨s.2.out, s.2.err, 0⟩
   | .raised e s => match shownError e with
     | some m => pure ⟨s.2.out, onItsLine s.2.err s!"error: {m}\n", 1⟩
     | none => throw (.declines "a raise escaped main with a value whose `Show` the model lacks")
   | .jumped _ _ => throw (.fails "a `break`, `continue` or `return` escaped main's body")
-  | .panicked k s => pure ⟨s.2.out, onItsLine s.2.err (panicReport k), 101⟩
+  | .ended (.panic k) s => pure ⟨s.2.out, onItsLine s.2.err (panicReport k), 101⟩
+  | .ended .raisedAfterResume s =>
+    pure ⟨s.2.out, onItsLine s.2.err "fatal: an operation raised after it resumed\n", 134⟩
   | .performed .. => throw (.fails "a performance escaped main")
   | .outOfFuel => throw (.declines "a run nested deeper than the model's fuel")
   | .stuck => throw (.fails "the run got stuck")

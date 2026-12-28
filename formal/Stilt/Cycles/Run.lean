@@ -14,7 +14,7 @@ namespace Stilt
 
 /-- The world an outcome ends in, when it ends in a state. -/
 def Outcome.world {σ α : Type} : Outcome (σ × World) α → Option World
-  | .done _ s | .raised _ s | .jumped _ s | .panicked _ s | .performed _ _ s _ => some s.2
+  | .done _ s | .raised _ s | .jumped _ s | .ended _ s | .performed _ _ s _ => some s.2
   | .outOfFuel | .stuck => none
 
 /-- A sound outcome ends in a typed world. -/
@@ -23,14 +23,15 @@ theorem Outcome.Ok.world {D : Decls} {Γ : Ctx} {η : REnv} {X : Exits} {α : Ty
   | .done _ _, ⟨_, _, hw⟩, _, rfl => hw
   | .raised _ _, ⟨_, _, hw⟩, _, rfl => hw
   | .jumped _ _, ⟨_, _, hw⟩, _, rfl => hw
-  | .panicked _ _, ⟨_, hw⟩, _, rfl => hw
+  | .ended (.panic _) _, ⟨_, hw⟩, _, rfl => hw
+  | .ended .raisedAfterResume _, ⟨_, _, hw⟩, _, rfl => hw
   | .performed _ _ _ _, ⟨_, _, hw⟩, _, rfl => hw
   | .outOfFuel, _, _, h => nomatch h
   | .stuck, _, _, h => nomatch h
 
 theorem Outcome.world_leaveBody {σ : Type} :
     ∀ (o : Outcome (σ × World) Value), ∀ w ∈ o.leaveBody.world, w ∈ o.world
-  | .done _ _, _, h | .raised _ _, _, h | .panicked _ _, _, h => h
+  | .done _ _, _, h | .raised _ _, _, h | .ended _ _, _, h => h
   | .jumped (.ret _) _, _, h | .jumped .brk _, _, h | .jumped .cont _, _, h => h
   | .performed _ _ _ _, _, h | .outOfFuel, _, h | .stuck, _, h => nomatch h
 

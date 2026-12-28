@@ -183,11 +183,17 @@ def callAllowed? (pairing : Pairing scope) (fx : Effects) (σ : Row) : Checked (
     else .error "calls what can raise without a `try`"
   else .error ("performs" ++ rowText σ ++ ", which doesn't fit" ++ rowText fx.row)
 
+/-- Whether an operation may have a row (`Row.OfOperation`). -/
+instance (r : Row) : Decidable r.OfOperation :=
+  decidable_of_iff (r.vars = [] ∧ r.resume = none ∧ ∀ E ∈ r.raise, E.Ground)
+    ⟨fun ⟨h₁, h₂, h₃⟩ => ⟨h₁, h₂, h₃⟩, fun ⟨h₁, h₂, h₃⟩ => ⟨h₁, h₂, h₃⟩⟩
+
 /-- What `HandlerFits` asks of one operation. -/
 def Implemented (scope : RowScope) (fx : Effects) (fields : List (Name × Ty)) (control : Option Ty)
-    (op : Name × Ty × Ty) : Prop :=
-  ∃ ρ, fields.lookup op.1 = some (.fn [(.let, op.2.1)] (control.getD op.2.2) ρ) ∧
-    ρ.resume = control.map (op.2.2, ·) ∧ CallAllowed scope fx { ρ with resume := none }
+    (op : Name × Ty × Ty × Row) : Prop :=
+  ∃ ρ, fields.lookup op.1 = some (.fn [(.let, op.2.1)] (control.getD op.2.2.1) ρ) ∧
+    ρ.resume = control.map (op.2.2.1, ·) ∧ (∀ E, ρ.raise = some E → op.2.2.2.raise = some E) ∧
+      CallAllowed scope fx (ρ.beyond op.2.2.2)
 
 /-- A handler's fields implement each operation of its effect (handlers.handler-literals). -/
 def handlerFits? (pairing : Pairing scope) (fx : Effects) (eff : EffectDecl)
@@ -196,12 +202,15 @@ def handlerFits? (pairing : Pairing scope) (fx : Effects) (eff : EffectDecl)
   let ops ← Checked.all (P := Implemented scope fx fields control) (fun op =>
     match hf : fields.lookup op.1 with
     | some (.fn ps r ρ) =>
-      if h : ps = [(.let, op.2.1)] ∧ r = control.getD op.2.2 ∧ ρ.resume = control.map (op.2.2, ·) then do
-        let ha ← callAllowed? pairing fx { ρ with resume := none }
-        return ⟨ρ, by rw [hf, h.1, h.2.1], h.2.2, ha.down⟩
+      if h : ps = [(.let, op.2.1)] ∧ r = control.getD op.2.2.1 ∧
+          ρ.resume = control.map (op.2.2.1, ·) then
+        if hr : ∀ E ∈ ρ.raise, op.2.2.2.raise = some E then do
+          let ha ← callAllowed? pairing fx (ρ.beyond op.2.2.2)
+          return ⟨ρ, by rw [hf, h.1, h.2.1], h.2.2, hr, ha.down⟩
+        else .error s!"the handler's `{op.1}` raises an error that its operation doesn't"
       else .error s!"the handler's `{op.1}` hasn't its operation's type"
     | _ => .error s!"the handler implements no `{op.1}`") eff.ops
-  return ⟨fun o A B h => ops.down (o, A, B) (mem_of_lookup h)⟩
+  return ⟨fun o A B r h => ops.down (o, A, B, r) (mem_of_lookup h)⟩
 
 end Check
 

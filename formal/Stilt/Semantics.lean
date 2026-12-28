@@ -62,9 +62,9 @@ def _root_.Stilt.Outcome.leaveCall (M : Memory σ) (bound : List (Name × Passed
     | .ok s'' => .done v s''
     | .error f => .fault f (M.setWorld s (M.world s'))
   | .jumped _ _ => .stuck
-  | .panicked k s' =>
+  | .ended k s' =>
     match M.leave s s' bound with
-    | .ok s'' => .panicked k s''
+    | .ok s'' => .ended k s''
     | .error f => .fault f (M.setWorld s (M.world s'))
   | .performed op v s' k =>
     match M.leave s s' bound with
@@ -447,23 +447,26 @@ inductive Observation where
   | returned (v : Value)
   | raised (error : Value)
   | jumped (jump : Jump)
-  | panicked (kind : PanicKind)
+  | ended (why : Ending)
   | outOfFuel
   | stuck
+
+/-- A run that ended with a panic (effects.panic-kinds). -/
+@[match_pattern] abbrev Observation.panicked (kind : PanicKind) : Observation := .ended (.panic kind)
 
 /-- What an outcome shows. -/
 def Outcome.observe {σ : Type} : Outcome σ Value → Observation
   | .done v _ => .returned v
   | .raised e _ => .raised e
   | .jumped j _ => .jumped j
-  | .panicked k _ => .panicked k
+  | .ended k _ => .ended k
   | .performed .. => .stuck
   | .outOfFuel => .outOfFuel
   | .stuck => .stuck
 
 /-- The output and standard error that an outcome's world holds, when it ends in a state. -/
 def Outcome.output {σ α : Type} : Outcome (σ × World) α → Option Output
-  | .done _ s | .raised _ s | .jumped _ s | .panicked _ s | .performed _ _ s _ => some s.2.output
+  | .done _ s | .raised _ s | .jumped _ s | .ended _ s | .performed _ _ s _ => some s.2.output
   | .outOfFuel | .stuck => none
 
 /-- What a run shows: its observation, and what it wrote to its output and standard error,
