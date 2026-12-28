@@ -427,9 +427,9 @@ A module's memory is at most 4 GiB. Its own stack is 8 MiB. The depth of [progra
 Checked by: the toolchain's tests of WebAssembly: a recursion 10,000 calls deep, a deeper one, a stack frame past the module's stack and memory past 4 GiB (`compiler/stilt-cli/tests/wasm.rs`).
 
 <a id="wasm.exit-statuses"></a>
-WASI preview 1's `proc_exit` takes a status only below 126. So under the reference runtime, a program that calls `exit(code)` with a code from 126 to 255, other than 134, ends with status 1. It ends after everything it wrote, and then the runtime's report of the status on stderr. The module gives 134 by a trap, after which the runtime reports the trap.
+WASI preview 1's `proc_exit` takes a status only below 126. So under the reference runtime, a program that calls `exit(code)` with a code from 126 to 255, other than 134, ends with status 1. It ends after everything it wrote, and then the runtime's report of the status on stderr. The module gives 134 by a trap, after which the runtime reports the trap. A program that finds its standard output closed ends with status 1 too, where a native build ends with 141 ([program.exit-statuses](04-programs.md#program.exit-statuses)). It writes nothing more, and the runtime reports nothing.
 
-Checked by: the toolchain's tests of WebAssembly, `exit` with 125, 126, 134 and 255 (`compiler/stilt-cli/tests/wasm.rs`).
+Checked by: the toolchain's tests of WebAssembly, `exit` with 125, 126, 134 and 255, and a standard output that closes (`compiler/stilt-cli/tests/wasm.rs`).
 
 <a id="wasm.conformance-runs"></a>
 The conformance suite's run tests run as `wasm32-wasip1` release builds under the reference runtime. They run with the stack of [wasm.limits](#wasm.limits), and with the test's directory and `/tmp` granted. The tests of `std.process`, `std.net` and `std.http`, in `conformance/process/`, `conformance/net/` and `conformance/http/`, are left out. They need the programs and the sockets that WASI preview 1 lacks ([wasm.what-std-reads](#wasm.what-std-reads)).
