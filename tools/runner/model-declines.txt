@@ -116,6 +116,7 @@ conformance/program/exit_flushes.lt
 conformance/program/exit_status.lt
 conformance/program/explicit_panic.lt
 conformance/program/flush_with_errors.lt
+conformance/program/impl_kept_out_at_run.lt
 conformance/program/limit_error_in_a_body.lt
 conformance/program/missing_method_reached.lt
 conformance/program/package
@@ -146,6 +147,7 @@ conformance/reflection/impl_of_an_unknown_type.lt
 conformance/reflection/impl_params.lt
 conformance/reflection/let_else_on_a_shape.lt
 conformance/reflection/names.lt
+conformance/reflection/private_own_name
 conformance/reflection/reflects_accepted.lt
 conformance/reflection/shapes_cases.lt
 conformance/reflection/shapes_collections.lt
