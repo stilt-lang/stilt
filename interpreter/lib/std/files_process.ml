@@ -252,9 +252,11 @@ let start ~program ~args ~set ~removed ~dir ~mode ~input =
         match resolve env program with
         | Error e -> Error e
         | Ok file -> (
+            (* The file was found and may be executed. A system that finds or
+               allows something no more speaks of another file then, such as the
+               interpreter that a script's first line names. *)
             try Ok (run ~mode ~input ~program ~file ~args ~env ~dir)
-            with Unix.Unix_error (e, _, _) ->
-              Error (Failed (Files.error_of e, program))))
+            with Unix.Unix_error _ -> Error (Failed (Other, program))))
 
 (* A child's streams (std.children) *)
 

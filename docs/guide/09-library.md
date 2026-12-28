@@ -831,7 +831,7 @@ Embercat, Tidepup
 127 no no-such-tool
 ```
 
-A **status** is the code the program exited with, from 0 to 255, or `-n` when signal `n` ended it. A program name without a `/` is looked up in `PATH`. A program that can't start raises an `IoError`, such as `NotFound` with its name ([std.process-starting](../../reference/17-std.md#std.process-starting)).
+A **status** is the code the program exited with, from 0 to 255, or `-n` when signal `n` ended it. A program name without a `/` is looked up in `PATH`. A program that can't start raises an `IoError` with its name: `NotFound` when there is no such file, and `Other` when the file is there but can't run, as a script whose interpreter is missing ([std.process-starting](../../reference/17-std.md#std.process-starting)).
 
 A `Child` runs beside the program that started it, and its methods take it `inout`. `wait` closes its input, waits for it to end and gives its status, and keeps the rest of its output for later reads:
 

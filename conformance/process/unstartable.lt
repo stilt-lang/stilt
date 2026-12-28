@@ -1,0 +1,50 @@
+//~ rule: std.process-starting
+//~ stdout:
+//~ | NotFound before it is written
+//~ | PermissionDenied while it may not be executed
+//~ | Other for an interpreter that is missing
+//~ | Other for one that may not be executed
+//~ | Other from each way to start it
+//~ | hi
+
+use std.fs
+use std.io
+use std.process
+use std.random
+
+// The error that starting `file` raises, which names `file`, or what it wrote.
+fn tried(file: str) -> str / io {
+  try process.Command.new(file).output().stdout.trim() catch {
+    io.NotFound(path) if path == file => "NotFound"
+    io.PermissionDenied(path) if path == file => "PermissionDenied"
+    io.Other(path) if path == file => "Other"
+    e => "{e}"
+  }
+}
+
+// Whether `f` raises `Other(file)`.
+fn other(file: str, f: fn() -> () / {io, raise<io.IoError>}) -> bool / io {
+  try {
+    f()
+    false
+  } catch e because "the test reads each error" => e == io.Other(file)
+}
+
+// A script that is found and may be executed, whose first line names an interpreter that can't run it.
+fn main() / {io, raise<io.IoError>} {
+  let file = "/tmp/stilt-unstartable-{random.entropy()}"
+  let plain = "{file}-plain"
+  print("{tried(file)} before it is written")
+  try fs.write(file, "#!{plain}\n")
+  print("{tried(file)} while it may not be executed")
+  let _ = try process.run("chmod", ["+x", file])
+  print("{tried(file)} for an interpreter that is missing")
+  try fs.write(plain, "not a program\n")
+  print("{tried(file)} for one that may not be executed")
+  let ways = other(file, || { let _ = try process.Command.new(file).status() }) && other(file, || { let _ = try process.Command.new(file).spawn() })
+  print("{if ways { "Other" } else { "another error" }} from each way to start it")
+  try fs.write(file, "#!/bin/sh\necho hi\n")
+  print(tried(file))
+  try fs.remove(plain)
+  try fs.remove(file)
+}

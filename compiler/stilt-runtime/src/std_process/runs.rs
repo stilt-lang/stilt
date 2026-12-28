@@ -253,7 +253,9 @@ pub(super) fn start(spec: &Spec<'_>, mode: Mode<'_>) -> Result<i64, Failure> {
     }
     let file = resolve(spec.program, &env)?;
     let mut c = command(spec, &file, env);
-    let failed = |e: std::io::Error| (IoError::of(&e), spec.program.to_owned());
+    // The file was found and may be executed. A system that finds or allows something no more
+    // speaks of another file then, such as the interpreter that a script's first line names.
+    let failed = |_: std::io::Error| other();
     let run = match mode {
         Mode::Captured(input) => captured(c, spec.program, input).map_err(failed)?,
         Mode::Inherited => {

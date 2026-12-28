@@ -490,7 +490,7 @@ A command runs its program with its arguments, in its working directory. Its env
 - `PermissionDenied(program)` when the files found may not be executed;
 - `Other(program)` for every other failure.
 
-Tests: [process/errors.lt](../conformance/process/errors.lt), [process/output.lt](../conformance/process/output.lt).
+Tests: [process/errors.lt](../conformance/process/errors.lt), [process/output.lt](../conformance/process/output.lt), [process/unstartable.lt](../conformance/process/unstartable.lt).
 
 <a id="std.process-runs"></a>
 `output()` runs a command to its end, with its input as its standard input. It gives an `Output` of its status and of the text it wrote to its standard output and its standard error. Each is read whole, at the same time as the input is written, with invalid UTF-8 replaced ([std.code-points](#std.code-points)). `status()` runs a command to its end with the running program's own standard input, output and error, and gives its status. It first writes out what the program wrote to stdout ([std.io](#std.io)), so what each prints appears in the order they print it.

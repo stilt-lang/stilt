@@ -95,6 +95,7 @@ conformance/process/children.lt
 conformance/process/errors.lt
 conformance/process/output.lt
 conformance/process/status.lt
+conformance/process/unstartable.lt
 conformance/program/error_in_type.lt
 conformance/program/exit_flushes.lt
 conformance/program/exit_status.lt
