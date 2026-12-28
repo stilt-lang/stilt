@@ -40,6 +40,30 @@ theorem Star.run {s s' : State (List Val) Val} (h : Star P s s') :
     simp only [Counts.run, Bool.false_eq_true, ite_false, hs]
     exact hn
 
+/-- A run goes one step further, and stops. -/
+theorem run_snoc {s' : State (List Val) Val} {e : Stop} : ∀ {n : Nat} {s : State (List Val) Val},
+    Counts.run byValue P (fun _ => false) n s = (none, s') → step byValue P s' = .error e →
+      Counts.run byValue P (fun _ => false) (n + 1) s = (some e, s')
+  | 0, s, h, he => by
+    cases h
+    simp only [Counts.run, Bool.false_eq_true, ite_false, he]
+  | n + 1, s, h, he => by
+    simp only [Counts.run, Bool.false_eq_true, ite_false] at h
+    rw [Counts.run]
+    simp only [Bool.false_eq_true, ite_false]
+    cases hs : step byValue P s with
+    | ok t => rw [hs] at h; exact run_snoc h he
+    | error _ => rw [hs] at h; cases h
+
+/-- From the state `s`, the program comes to an instruction that panics, with the kind `k` in the
+world `wd`. -/
+def Panics (P : Prog) (s : State (List Val) Val) (k : PanicKind) (wd : World) : Prop :=
+  ∃ s', Star P s s' ∧ step byValue P s' = .error (.panic k) ∧ s'.world = wd
+
+theorem Panics.from {s s' : State (List Val) Val} {k : PanicKind} {wd : World}
+    (h : Panics P s' k wd) (hs : Star P s s') : Panics P s k wd := by
+  obtain ⟨t, h₁, h₂, h₃⟩ := h; exact ⟨t, hs.trans h₁, h₂, h₃⟩
+
 /-! ## The call that runs -/
 
 /-- A call: its function, where what it returns goes, its callers, and the memory's handles. -/
@@ -84,6 +108,15 @@ theorem Star.one {K : Site} {pc : Nat} {i : Instr} {R : List Val} {wd : World}
   have h' : P[K.fn]? >>= (·[pc]?) = some i := h
   simp only [step, Site.at, h', he]
 
+/-- One instruction that panics. -/
+theorem Panics.one {K : Site} {pc : Nat} {i : Instr} {R : List Val} {wd : World} {k : PanicKind}
+    (h : instr? P K.fn pc = some i)
+    (he : exec byValue i K.store ⟨K.fn, pc, R, K.rets⟩ K.callers wd = .error (.panic k)) :
+    Panics P (K.at pc R wd) k wd := by
+  refine ⟨_, .refl _, ?_, rfl⟩
+  have h' : P[K.fn]? >>= (·[pc]?) = some i := h
+  simp only [step, Site.at, h', he]
+
 variable {K : Site} {pc r d : Nat} {R : List Val} {wd : World}
 
 theorem Star.num {n : Int64} (h : instr? P K.fn pc = some (.num d n)) :
@@ -109,9 +142,22 @@ theorem Star.print {x : Nat} {n : Int64} (h : instr? P K.fn pc = some (.print x)
   .one h (by simp only [exec, hx, byValue]; rfl)
 
 theorem Star.len {x : Nat} {vs : List Val} (h : instr? P K.fn pc = some (.len d x))
-    (hx : look R x = .node vs) :
+    (hx : look R x = .node vs) (hn : vs.length < 2 ^ 63) :
     Star P (K.at pc R wd) (K.at (pc + 1) (put R d (.num (.ofNat vs.length))) wd) :=
-  .one h (by simp only [exec, hx, byValue, Val.items]; rfl)
+  .one h (by
+    have h₁ : byValue.len K.store (.node vs) = .ok (.ofNat vs.length) := by
+      show lenOf vs.length = _
+      rw [lenOf, ite_eq_left hn]
+    simp only [exec, hx, h₁]; rfl)
+
+theorem Panics.len {x : Nat} {vs : List Val} (h : instr? P K.fn pc = some (.len d x))
+    (hx : look R x = .node vs) (hn : ¬ vs.length < 2 ^ 63) :
+    Panics P (K.at pc R wd) .overflow wd :=
+  .one h (by
+    have h₁ : byValue.len K.store (.node vs) = .error (.panic .overflow) := by
+      show lenOf vs.length = _
+      rw [lenOf, ite_eq_right hn]
+    simp only [exec, hx, h₁]; rfl)
 
 theorem Star.part {x i k : Nat} {n : Int64} {vs : List Val}
     (h : instr? P K.fn pc = some (.part d x i)) (hx : look R x = .node vs) (hi : look R i = .num n)
@@ -126,6 +172,18 @@ theorem Star.part {x i k : Nat} {n : Int64} {vs : List Val}
     change (do let (m, w) ← byValue.part K.store (.node vs) n; _) = _
     rw [h₁]; rfl)
 
+theorem Panics.part {x i : Nat} {n : Int64} {vs : List Val}
+    (h : instr? P K.fn pc = some (.part d x i)) (hx : look R x = .node vs) (hi : look R i = .num n)
+    (hk : slot? n vs.length = none) : Panics P (K.at pc R wd) .bounds wd :=
+  .one h (by
+    have h₁ : byValue.part K.store (.node vs) n = .error (.panic .bounds) := by
+      simp only [byValue, Val.items]
+      change (match slot? n vs.length with | some k => _ | none => _) = _
+      rw [hk]
+    simp only [exec, hx, hi]
+    change (do let (m, w) ← byValue.part K.store (.node vs) n; _) = _
+    rw [h₁]; rfl)
+
 theorem Star.set {x i y k : Nat} {n : Int64} {vs : List Val}
     (h : instr? P K.fn pc = some (.set x i y)) (hx : look R x = .node vs) (hi : look R i = .num n)
     (hk : slot? n vs.length = some k) :
@@ -136,6 +194,19 @@ theorem Star.set {x i y k : Nat} {n : Int64} {vs : List Val}
       simp only [byValue, Val.items]
       change (match slot? n vs.length with | some k => _ | none => _) = _
       rw [hk]; rfl
+    simp only [exec, hx, hi]
+    change (do let (m, w) ← byValue.set K.store (.node vs) n (look R y); _) = _
+    rw [h₁]; rfl)
+
+theorem Panics.set {x i y : Nat} {n : Int64} {vs : List Val}
+    (h : instr? P K.fn pc = some (.set x i y)) (hx : look R x = .node vs) (hi : look R i = .num n)
+    (hk : slot? n vs.length = none) : Panics P (K.at pc R wd) .bounds wd :=
+  .one h (by
+    have h₁ : ∀ v, byValue.set K.store (.node vs) n v = .error (.panic .bounds) := by
+      intro v
+      simp only [byValue, Val.items]
+      change (match slot? n vs.length with | some k => _ | none => _) = _
+      rw [hk]
     simp only [exec, hx, hi]
     change (do let (m, w) ← byValue.set K.store (.node vs) n (look R y); _) = _
     rw [h₁]; rfl)
@@ -166,10 +237,23 @@ theorem nums_vals (R : List Val) : ∀ (xs : List Nat) (ns : List Int64),
     change (do return n :: (← nums byValue R xs)) = _
     rw [nums_vals R xs ns h.2]; rfl
 
-theorem Star.op {xs : List Nat} {g : List Int64 → Int64} {ns : List Int64}
-    (h : instr? P K.fn pc = some (.op d g xs)) (hx : xs.map (look R) = ns.map .num) :
-    Star P (K.at pc R wd) (K.at (pc + 1) (put R d (.num (g ns))) wd) :=
-  .one h (by simp only [exec, nums_vals R xs ns hx]; rfl)
+theorem Star.op {xs : List Nat} {g : List Int64 → Except PanicKind Int64} {ns : List Int64}
+    {n : Int64} (h : instr? P K.fn pc = some (.op d g xs))
+    (hx : xs.map (look R) = ns.map .num) (hn : g ns = .ok n) :
+    Star P (K.at pc R wd) (K.at (pc + 1) (put R d (.num n)) wd) :=
+  .one h (by
+    simp only [exec, nums_vals R xs ns hx]
+    change (do let n ← panics (g ns); _) = _
+    rw [hn]; rfl)
+
+theorem Panics.op {xs : List Nat} {g : List Int64 → Except PanicKind Int64} {ns : List Int64}
+    {k : PanicKind} (h : instr? P K.fn pc = some (.op d g xs))
+    (hx : xs.map (look R) = ns.map .num) (hn : g ns = .error k) :
+    Panics P (K.at pc R wd) k wd :=
+  .one h (by
+    simp only [exec, nums_vals R xs ns hx]
+    change (do let n ← panics (g ns); _) = _
+    rw [hn]; rfl)
 
 /-- Emptying registers from `r + 1` on changes nothing at or under `r`. -/
 theorem Star.clears : ∀ (n a : Nat) {pc : Nat} {R : List Val},
@@ -198,7 +282,9 @@ theorem text_append (ns : List Int64) (n : Int64) :
 outcome. With a value, it is at `fin`, its registers hold what `V` says of the value, those under
 `r` that are no variable's are as they were, and the variables have their values. With a jump, it is
 where the jump goes, and with a `return`, at an instruction that returns the value and the `inout`
-parameters. Of another outcome nothing is said. -/
+parameters. With a panic, it comes to an instruction that panics alike, when the variables had
+their values in some registers. No code of the fragment raises or performs, and of a run without
+fuel, or stuck, nothing is said. -/
 def Post (P : Prog) (K : Site) (outs : List Nat) (l : Option (Nat × Nat)) (Γ : Slots) (r fin : Nat)
     (R : List Val) {α : Type} (V : α → List Val → Prop) (S : State (List Val) Val) :
     Outcome Copy.State α → Prop
@@ -211,7 +297,9 @@ def Post (P : Prog) (K : Site) (outs : List Nat) (l : Option (Nat × Nat)) (Γ :
   | .jumped (.ret v) (ρ, w) => ∃ pc q R' wd', Star P S (K.at pc R' wd') ∧
       instr? P K.fn pc = some (.ret (q :: outs)) ∧ q ∉ outs ∧ Rep v (look R' q) ∧ Env R' ρ Γ ∧
       w.out = text wd'.out
-  | _ => True
+  | .panicked k (ρ, w) => ∃ R' wd', Panics P S k wd' ∧ Env R' ρ Γ ∧ w.out = text wd'.out
+  | .raised .. | .performed .. => False
+  | .outOfFuel | .stuck => True
 
 variable {outs : List Nat} {l : Option (Nat × Nat)} {Γ : Slots} {r' mid fin : Nat} {R' : List Val}
   {α β : Type} {V : α → List Val → Prop} {W : β → List Val → Prop} {S S' : State (List Val) Val}
@@ -228,7 +316,9 @@ theorem Post.from {o : Outcome Copy.State α} (h : Post P K outs l Γ r' fin R' 
     exact ⟨q, R₁, wd₁, hl, hs.trans s, e, hk.trans k hr, hw⟩
   | .jumped (.ret v) (ρ, w), ⟨pc, q, R₁, wd₁, s, hi, hq, hv, e, hw⟩ =>
     exact ⟨pc, q, R₁, wd₁, hs.trans s, hi, hq, hv, e, hw⟩
-  | .raised .., _ | .panicked .., _ | .performed .., _ | .outOfFuel, _ | .stuck, _ => trivial
+  | .panicked k (ρ, w), ⟨R₁, wd₁, s, e, hw⟩ => exact ⟨R₁, wd₁, s.from hs, e, hw⟩
+  | .raised .., h | .performed .., h => exact h.elim
+  | .outOfFuel, _ | .stuck, _ => trivial
 
 /-- **Code after code**: what follows starts where the first ends. -/
 theorem Post.bind {m : Outcome Copy.State α} {g : α → Copy.State → Outcome Copy.State β}
@@ -242,7 +332,9 @@ theorem Post.bind {m : Outcome Copy.State α} {g : α → Copy.State → Outcome
   | .jumped .brk (ρ, w), h => exact h
   | .jumped .cont (ρ, w), h => exact h
   | .jumped (.ret v) (ρ, w), h => exact h
-  | .raised .., _ | .panicked .., _ | .performed .., _ | .outOfFuel, _ | .stuck, _ => trivial
+  | .panicked k (ρ, w), h => exact h
+  | .raised .., h | .performed .., h => exact h.elim
+  | .outOfFuel, _ | .stuck, _ => trivial
 
 end Translate
 

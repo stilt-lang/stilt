@@ -1,4 +1,4 @@
-import Stilt.Counts.Translate.Ops
+import Stilt.Counts.Translate.Operations
 
 /-!
 # Pieces of code, put together
@@ -47,7 +47,9 @@ theorem Post.finish (h : Post P K outs l Γ r mid R V S o)
   | .jumped .brk (ρ, w), h => exact h
   | .jumped .cont (ρ, w), h => exact h
   | .jumped (.ret v) (ρ, w), h => exact h
-  | .raised .., _ | .panicked .., _ | .performed .., _ | .outOfFuel, _ | .stuck, _ => trivial
+  | .panicked k (ρ, w), h => exact h
+  | .raised .., h | .performed .., h => exact h.elim
+  | .outOfFuel, _ | .stuck, _ => trivial
 
 /-- Code after code, where what follows may use the first's outcome. -/
 theorem Post.bind_eq {m : Outcome Copy.State α} {g : α → Copy.State → Outcome Copy.State β}
@@ -61,8 +63,9 @@ theorem Post.bind_eq {m : Outcome Copy.State α} {g : α → Copy.State → Outc
   | .jumped .brk (ρ, w), h, _ => exact h
   | .jumped .cont (ρ, w), h, _ => exact h
   | .jumped (.ret v) (ρ, w), h, _ => exact h
-  | .raised .., _, _ | .panicked .., _, _ | .performed .., _, _ | .outOfFuel, _, _
-  | .stuck, _, _ => trivial
+  | .panicked k (ρ, w), h, _ => exact h
+  | .raised .., h, _ | .performed .., h, _ => exact h.elim
+  | .outOfFuel, _, _ | .stuck, _, _ => trivial
 
 /-- Code after code that keeps the register `r` too, which what follows may change. -/
 theorem Post.low {r₁ : Nat} {m : Outcome Copy.State α} {g : α → Copy.State → Outcome Copy.State β}
@@ -78,7 +81,9 @@ theorem Post.low {r₁ : Nat} {m : Outcome Copy.State α} {g : α → Copy.State
   | .jumped .brk (ρ, w), ⟨q, R₁, wd₁, hl, s, e, k, hw⟩ => exact ⟨q, R₁, wd₁, hl, s, e, low k, hw⟩
   | .jumped .cont (ρ, w), ⟨q, R₁, wd₁, hl, s, e, k, hw⟩ => exact ⟨q, R₁, wd₁, hl, s, e, low k, hw⟩
   | .jumped (.ret v) (ρ, w), h => exact h
-  | .raised .., _ | .panicked .., _ | .performed .., _ | .outOfFuel, _ | .stuck, _ => trivial
+  | .panicked k (ρ, w), h => exact h
+  | .raised .., h | .performed .., h => exact h.elim
+  | .outOfFuel, _ | .stuck, _ => trivial
 
 /-- A jump to the end. -/
 theorem Post.jump (h : Post P K outs l Γ r mid R V S o)
@@ -111,7 +116,9 @@ theorem Post.unbind {x : Name} {o : Outcome Copy.State Value}
     exact ⟨q, R₁, wd₁, hl, s, tail e, keep k, hw⟩
   | .jumped (.ret v) (ρ, w), ⟨pc, q, R₁, wd₁, s, hi, hq, hv, e, hw⟩ =>
     exact ⟨pc, q, R₁, wd₁, s, hi, hq, hv, tail e, hw⟩
-  | .raised .., _ | .panicked .., _ | .performed .., _ | .outOfFuel, _ | .stuck, _ => trivial
+  | .panicked k (ρ, w), ⟨R₁, wd₁, s, e, hw⟩ => exact ⟨R₁, wd₁, s, tail e, hw⟩
+  | .raised .., h | .performed .., h => exact h.elim
+  | .outOfFuel, _ | .stuck, _ => trivial
 
 theorem bindInit_copy (x : Name) (init : Expr) (v : Value) :
     Copy.memory.bindInit (ρ, w) x init v = ((x, v) :: ρ, w) := by cases init <;> rfl
@@ -152,6 +159,16 @@ theorem elem_slot {vs : List Value} {ws : List Val} {n : Int64} {v : Value}
     rw [ite_eq_left ⟨h0, by omega⟩]
   · cases h
 
+/-- An index that isn't in a list isn't in the node that stands for it. -/
+theorem no_slot {vs : List Value} {ws : List Val} {n : Int64} (h : elemAt? vs n.toInt = none)
+    (hl : vs.length = ws.length) : slot? n ws.length = none := by
+  unfold elemAt? at h
+  unfold slot?
+  refine ite_eq_right fun hn => ?_
+  rw [ite_eq_left hn.1] at h
+  have := List.getElem?_eq_none_iff.1 h
+  omega
+
 theorem getD_eq {ws : List Val} {k : Nat} (h : k < ws.length) :
     ws[k]? = some (ws.getD k default) := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]; rfl
@@ -167,7 +184,7 @@ theorem index_post {x y : Nat} {v : Value} {n : Int64} (hv : Rep v (look R x))
   | @list vs ws hl hs =>
     simp only [Value.get]
     cases he : elemAt? vs n.toInt with
-    | none => trivial
+    | none => exact ⟨R, wd, .part hi hu hn (no_slot he hl), e, hw⟩
     | some v' =>
       obtain ⟨hk, hv', hlt⟩ := elem_slot he hl
       refine Post.ends (.part hi hu hn hk) ?_ (e.put hb (Nat.le_refl _) _)
@@ -222,7 +239,7 @@ theorem assign_elem_post {x : Name} {p : Nat} {v : Value} {n : Int64} (hn : look
   | @list vs ws hl hs =>
     simp only [Value.set]
     cases he : elemAt? vs n.toInt with
-    | none => trivial
+    | none => exact ⟨R, wd, .set hc.head hq hn (no_slot he hl), e, hw⟩
     | some v' =>
       obtain ⟨hk, hv', hlt⟩ := elem_slot he hl
       have hst := (Star.set (wd := wd) hc.head hq hn hk).trans

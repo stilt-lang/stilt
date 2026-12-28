@@ -237,6 +237,7 @@ theorem exec_stays {i : Instr} {f : Frame Word} {fs : List (Frame Word)} {wd : W
   | num d n => exact sets h (fun b l _ => ⟨l, by simp [counted]⟩) rfl rfl
   | op d g xs =>
     obtain ⟨ns, _, h⟩ := bind_ok.1 h
+    obtain ⟨n, _, h⟩ := bind_ok.1 h
     exact sets h (fun b l _ => ⟨l, by simp [counted]⟩) rfl rfl
   | copy d x =>
     obtain ⟨⟨m₁, w⟩, h₁, h⟩ := bind_ok.1 h

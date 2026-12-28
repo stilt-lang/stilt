@@ -15,7 +15,7 @@ about every schedule covers it.
 
 A closure is a node of what it captures. A `when` is two exchanges, one at each end of its block,
 and the registers hold the shared value in between (shared.when). A task is a call, as in the
-sequential run (tasks.sequential-run), and a panic is `stuck`: it ends the run.
+sequential run (tasks.sequential-run). A panic ends the run, with its kind.
 -/
 
 namespace Stilt
@@ -28,8 +28,8 @@ open Builds (Word Cell Heap Var look put slot?)
 inductive Instr where
   /-- `d = n`. -/
   | num (d : Var) (n : Int64)
-  /-- `d = f(xs)`, on numbers. -/
-  | op (d : Var) (f : List Int64 → Int64) (xs : List Var)
+  /-- `d = f(xs)`, on numbers, or a panic. -/
+  | op (d : Var) (f : List Int64 → Except PanicKind Int64) (xs : List Var)
   /-- `d = x`, a copy. -/
   | copy (d x : Var)
   /-- `d = x`, the last use of `x`. -/
@@ -84,6 +84,15 @@ structure Ops (M α : Type) where
   /-- What runs at the points of the schedule. -/
   collect : M → M
 
+/-- The number that an operation gives, or its panic. -/
+def panics : Except PanicKind Int64 → Except Stop Int64
+  | .ok n => .ok n
+  | .error k => .error (.panic k)
+
+/-- A length as an `i64`, which panics when it doesn't fit. -/
+def lenOf (n : Nat) : Except Stop Int64 :=
+  if n < 2 ^ 63 then .ok (.ofNat n) else .error (.panic .overflow)
+
 /-! ## Over values -/
 
 /-- What a node holds. -/
@@ -103,13 +112,13 @@ def byValue : Ops (List Val) Val where
     let vs ← x.items
     match slot? i vs.length with
     | some k => pure (σ, vs.getD k default)
-    | none => .error .stuck
-  len _ x := do return .ofNat (← x.items).length
+    | none => .error (.panic .bounds)
+  len _ x := do lenOf (← x.items).length
   set σ x i v := do
     let vs ← x.items
     match slot? i vs.length with
     | some k => pure (σ, .node (vs.set k v))
-    | none => .error .stuck
+    | none => .error (.panic .bounds)
   push σ x v := do return (σ, .node ((← x.items) ++ [v]))
   own σ x := do return (σ, .node (← x.items))
   share σ v := (σ ++ [v], .handle σ.length)
@@ -133,15 +142,15 @@ def counted : Ops Mem Word where
     let ws ← m.items x
     match slot? i ws.length with
     | some k => return (← m.dup (ws.getD k default), ws.getD k default)
-    | none => .error .stuck
-  len m x := do return .ofNat (← m.items x).length
+    | none => .error (.panic .bounds)
+  len m x := do lenOf (← m.items x).length
   set m x i w := do
     let ws ← m.items x
     match slot? i ws.length with
     | some k =>
       let (m, x) ← m.own x
       return (← m.edit x fun ws => (ws.set k w, [ws.getD k default]), x)
-    | none => .error .stuck
+    | none => .error (.panic .bounds)
   push m x w := do
     let (m, x) ← m.own x
     return (← m.edit x fun ws => (ws ++ [w], []), x)
@@ -211,8 +220,8 @@ def exec (i : Instr) (m : M) (f : Frame α) (fs : List (Frame α)) (wd : World) 
   match i with
   | .num d n => do return next (← setReg O m f.regs d (O.num n))
   | .op d g xs => do
-    let ns ← nums O f.regs xs
-    return next (← setReg O m f.regs d (O.num (g ns)))
+    let n ← panics (g (← nums O f.regs xs))
+    return next (← setReg O m f.regs d (O.num n))
   | .copy d x => do
     let (m, w) ← O.copy m (look f.regs x)
     return next (← setReg O m f.regs d w)

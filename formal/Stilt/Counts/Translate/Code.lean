@@ -8,7 +8,7 @@ import Stilt.Semantics
 calls, or gives nothing for a program outside the fragment it knows: `i64`, `bool`, `()`, tuples and
 lists; `let`, `var` and assignments of a variable or of an element of one; `if`, loops, `break`,
 `continue` and `return`; calls of functions without type parameters, whose arguments are values or
-whole `inout` variables; and `print` of an integer.
+whole `inout` variables; `print` of an integer; and panics.
 
 An expression at the register `r` leaves its value there. An element or the length of a variable's
 list is read from the variable's own register, when the index is made of variables and numbers.
@@ -18,7 +18,7 @@ the callee writes to it. The last use of a variable copies the reference, as any
 
 Missing from builds.same-meaning: raises, handlers, closures, records, variants, `match`, `for`,
 strings, floats, maps, `Shared` and a write through two indexes, which `compile` refuses, and a
-program that panics, of which nothing is said.
+program that doesn't end, of which nothing is said.
 -/
 
 namespace Stilt
@@ -33,31 +33,34 @@ abbrev Slots := List (Name × Nat)
 /-- What an operation does with its operands, in registers from `r` on. -/
 inductive OpCode where
   | node
-  | nums (g : List Int64 → Int64)
+  | nums (g : List Int64 → Except PanicKind Int64)
   /-- The operand as it is: an integer that is shown stays the integer until it is printed. -/
   | same
   | print
   | len
   | push
+  | fail (kind : PanicKind)
 
 /-- The code of an operation of the fragment. -/
 def opCode : Op → Option OpCode
   | .tuple => some .node
   | .arith o .i64 => some <| .nums fun
     | [a, b] => match IntTy.i64.arith o a.toInt b.toInt with
-      | .ok n => .ofInt n
-      | .error _ => 0
-    | _ => 0
+      | .ok n => .ok (.ofInt n)
+      | .error (.panic k) => .error k
+      | .error .stuck => .ok 0
+    | _ => .ok 0
   | .compare c _ => some <| .nums fun
-    | [a, b] => if c.ints a.toInt b.toInt then 1 else 0
-    | _ => 0
+    | [a, b] => .ok (if c.ints a.toInt b.toInt then 1 else 0)
+    | _ => .ok 0
   | .not => some <| .nums fun
-    | [a] => if a = 0 then 1 else 0
-    | _ => 0
+    | [a] => .ok (if a = 0 then 1 else 0)
+    | _ => .ok 0
   | .showInt _ | .concat => some .same
   | .world (.write false true) => some .print
   | .list .len => some .len
   | .list .push => some .push
+  | .panic k => some (.fail k)
   | _ => none
 
 /-- Empties the `n` registers after `r`. -/
@@ -72,6 +75,7 @@ def OpCode.instrs (r n : Nat) : OpCode → Option (List Instr)
   | .print => if n = 1 then some [.print r, .num r 0] else none
   | .len => if n = 1 then some [.len r r] else none
   | .push => if n = 2 then some [.push r (r + 1), .num (r + 1) 0] else none
+  | .fail k => some [.op r (fun _ => .error k) []]
 
 /-- Whether an operation reads and gives numbers. -/
 def numeric : Op → Bool

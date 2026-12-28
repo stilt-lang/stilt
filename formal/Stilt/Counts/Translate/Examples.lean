@@ -93,6 +93,38 @@ example : ran sorting never 600 = some ((none, true, ⟨[1, 2, 3], []⟩), 1, 0)
 example : ran sorting always 600 = some ((none, true, ⟨[1, 2, 3], []⟩), 1, 0) := by decide +kernel
 example : ran factorial never 120 = some ((none, true, ⟨[120], []⟩), 0, 0) := by decide +kernel
 
+/-- `var xs = [1, 2]`, `var ys = xs`, `xs[0] = 5`, `print(xs[0])`, then `xs[2] = 7`, past the end,
+with a `print` after it. -/
+def past : Program := program [] <|
+  .varIn "xs" ints (.list i64 [.int 1, .int 2]) <| .varIn "ys" ints (.var "xs") <|
+    .seq (.assign ⟨"xs", [.index (.int 0)]⟩ (.int 5)) <|
+      .seq (print (.index (.var "xs") (.int 0))) <|
+      .seq (.assign ⟨"xs", [.index (.int 2)]⟩ (.int 7)) (print (.index (.var "ys") (.int 0)))
+
+/-- `fn half(n: i64) -> i64 { assert n > 0; 100 / (n - 1) }`, called with 0 and with 1. -/
+def half : FnDecl where
+  name := "half"
+  typeParams := []
+  rowParams := []
+  params := [⟨.let, "n", i64, none⟩]
+  result := i64
+  row := .pure
+  body := .seq
+    (.if (.op (.compare .gt .i64) [.var "n", .int 0]) .unit .unit (.op (.panic .assert) []))
+    (.op (.arith .div .i64) [.int 100, .op (.arith .sub .i64) [.var "n", .int 1]])
+
+def halved (n : Int) : Program :=
+  program [half] (print (.call (.fnRef "half" [] []) [.value (.int n)] i64))
+
+-- The panic comes after what was printed, and the two lists are still there.
+example : ran past never 60 = some ((some (.panic .bounds), false, ⟨[5], []⟩), 2, 2) := by
+  decide +kernel
+example : ran (halved 0) never 60 = some ((some (.panic .assert), false, ⟨[], []⟩), 0, 0) := by
+  decide +kernel
+example : ran (halved 1) never 60 =
+    some ((some (.panic .divideByZero), false, ⟨[], []⟩), 0, 0) := by decide +kernel
+example : ran (halved 5) never 60 = some ((none, true, ⟨[25], []⟩), 0, 0) := by decide +kernel
+
 -- A program with a string of its own is outside the fragment.
 example : compile (program [] (.op (.world (.write false true)) [.op (.str "hi") []])) = none := rfl
 

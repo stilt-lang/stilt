@@ -27,12 +27,13 @@ values gives.
 - `Pointers`, `Headers`: the headers of lists that a release build keeps in C variables, and the
   writes through a pointer into a value of several words, after which it must give them up.
 - `Translate`: from the calculus (`Stilt.Syntax`) to the machine. A program of a first-order part of
-  it that ends prints, over the heap, what the evaluator with copies says.
+  it prints, over the heap, what the evaluator with copies says, whether it ends with a value or
+  with a panic, which is then of the same kind.
 
 **Only a part of the calculus is translated.** `Translate/Code.lean` lists what `compile` refuses,
-such as closures, handlers, records and `match`. For a program that panics, or that doesn't end,
-nothing is proved. The examples of `Shared`, cycles and headers are programs written by hand for the
-machine. The translation is the model's own: neither implementation's compiler is proved here.
+such as closures, handlers, records and `match`. For a program that doesn't end, nothing is proved.
+The examples of `Shared`, cycles and headers are programs written by hand for the machine. The
+translation is the model's own: neither implementation's compiler is proved here.
 
 Of what a release build does, this covers the counts, the writes in place, a value built in the
 memory of one that is consumed, and the headers kept in variables. It doesn't cover:

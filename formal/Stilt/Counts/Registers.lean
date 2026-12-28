@@ -15,11 +15,11 @@ namespace Counts
 
 open Builds (Word Cell Heap Var look put look_map map_put)
 
-/-- Two results that agree: both give something, and what they give is related, or both are
-stuck. Neither is a fault. -/
+/-- Two results that agree: both give something, and what they give is related, or both stop alike,
+by one panic or stuck. Neither is a fault. -/
 def Same {A B : Type} (R : A → B → Prop) : Except Stop A → Except Stop B → Prop
   | .ok a, .ok b => R a b
-  | .error .stuck, .error .stuck => True
+  | .error e, .error e' => e = e' ∧ e ≠ .fault
   | _, _ => False
 
 theorem Same.bind {A B A' B' : Type} {R : A → B → Prop} {S : A' → B' → Prop} {x : Except Stop A}
@@ -27,7 +27,21 @@ theorem Same.bind {A B A' B' : Type} {R : A → B → Prop} {S : A' → B' → P
     (k : ∀ a b, R a b → Same S (f a) (g b)) : Same S (x >>= f) (y >>= g) := by
   match x, y, h with
   | .ok a, .ok b, h => exact k a b h
-  | .error .stuck, .error .stuck, _ => trivial
+  | .error _, .error _, h => exact h
+
+/-- Two operations that the program has on no such value. -/
+theorem Same.stuck {A B : Type} {R : A → B → Prop} : Same R (.error .stuck) (.error .stuck) :=
+  ⟨rfl, nofun⟩
+
+/-- Two panics of one kind. -/
+theorem Same.panic {A B : Type} {R : A → B → Prop} {k : PanicKind} :
+    Same R (.error (.panic k)) (.error (.panic k)) := ⟨rfl, nofun⟩
+
+theorem panics_same (x : Except PanicKind Int64) :
+    Same (fun n n' => n = n') (panics x) (panics x) := by
+  cases x with
+  | ok n => exact rfl
+  | error k => exact .panic
 
 variable {m : Mem} {σ : List Val} {ps rs : List Pair} {p : Pair} {d x : Var}
 
@@ -231,8 +245,8 @@ theorem toNum_same (hs : Stands m.heap m.handles p.1 p.2) :
   obtain ⟨w, v⟩ := p
   cases hs with
   | num n => exact rfl
-  | node => exact trivial
-  | handle => exact trivial
+  | node => exact .stuck
+  | handle => exact .stuck
 
 theorem nums_same (s : Sound m σ (rs ++ ps)) : ∀ xs : List Var,
     Same (fun n n' => n = n') (nums counted (words rs) xs) (nums byValue (vals rs) xs)

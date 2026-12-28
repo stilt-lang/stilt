@@ -205,7 +205,10 @@ theorem exec_quiet (s : Sound m σ (g.regs ++ holds gs)) (hq : i.quiet O = true)
   cases i with
   | node | share | push => cases hq
   | num d n => exact sets h
-  | op d f xs => obtain ⟨ns, _, h⟩ := bind_ok.1 h; exact sets h
+  | op d f xs =>
+    obtain ⟨ns, _, h⟩ := bind_ok.1 h
+    obtain ⟨n, _, h⟩ := bind_ok.1 h
+    exact sets h
   | copy d x =>
     obtain ⟨⟨m₁, w⟩, h₁, h⟩ := bind_ok.1 h
     exact (sets h).trans (copy_made h₁)

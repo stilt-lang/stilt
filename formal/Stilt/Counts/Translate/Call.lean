@@ -44,9 +44,6 @@ variable {P : Prog} {D : Decls} {K : Site} {outs : List Nat} {l : Option (Nat ×
   {ps : List Passed} {xs ios : List Nat} {α : Type} {V : α → List Val → Prop}
   {S : State (List Val) Val} {s : Copy.State}
 
-theorem fault_post {f : Fault} : Post P K outs l Γ r fin R V S (.fault f s) := by
-  cases f <;> trivial
-
 /-- The function that a name calls. -/
 theorem fnAt_inv {f : Name} {g : Nat} (h : fnAt D f = some g) : ∃ k d, g = k + 1 ∧
     D.fns[k]? = some d ∧ D.fn? f = some d ∧ d.typeParams = [] ∧ d.rowParams = [] := by
@@ -115,6 +112,32 @@ theorem call_post (hsim : Sim P D n) (ht : Table P D) {f : Name} {tys : List Ty}
     have hsp : Star P (K.at pc R wd) (K'.at 0 (takeAll R xs).1 wd) := .one hi rfl
     have hpost := hsim K' (outsOf d.params 0) none d.body (slotsOf d.params 0 []) d.params.length 0
       code fr w (takeAll R xs).1 wd hcode hat.left ec hbc hw
+    have hr₀ : r ∉ ios := fun hm => by
+      obtain ⟨y, hy⟩ := hp.slots r hm
+      exact Nat.lt_irrefl _ (hb.lt _ (mem_of_lookup' hy))
+    -- What the callee gives back, with `u` in the register for its value: the caller's variables.
+    have back : ∀ {Rc : List Val} {fr' : List (Name × Value)} (u : Val) (w' : Stilt.World),
+        Env Rc fr' (slotsOf d.params 0 []) →
+        ∃ R₃ ρ', setRegs byValue K.store (takeAll R xs).2 (r :: ios)
+            (u :: (outsOf d.params 0).map (look Rc)) = .ok (K.store, R₃) ∧ look R₃ r = u ∧
+          (∀ y, y < r → y ∉ ios → look R₃ y = look R y) ∧
+          Copy.memory.leave (ρ, w) (fr', w') bound = .ok (ρ', w') ∧ Env R₃ ρ' Γ := by
+      intro Rc fr' u w' ec'
+      obtain ⟨R₃, h₁, h₂, h₃⟩ := setRegs_vals K.store (r :: ios)
+        (u :: (outsOf d.params 0).map (look Rc)) (takeAll R xs).2 (by simp [hlen])
+        (List.nodup_cons.2 ⟨hr₀, hn⟩)
+      have hsame : ∀ y, y < r → y ∉ ios → look R₃ y = look R y := fun y hy hio => by
+        rw [h₂ y (by simp only [List.mem_cons, not_or]; exact ⟨Nat.ne_of_lt hy, hio⟩)]
+        exact ht₂ y fun hm => (hp.regs y hm).elim hio fun h => Nat.lt_irrefl _
+          (Nat.lt_of_lt_of_le hy h)
+      obtain ⟨ρ', hl, e'⟩ := leave_env (R₃ := R₃) (k := 0) hp ec' hb.nodup hbd
+        (slotsOf_lookup d.params 0 [] hnames)
+        (fun i x o hx ho => h₃ (i + 1) x (look Rc o) (by simpa using hx) (by
+          rw [List.getElem?_cons_succ, List.getElem?_map, ho]; rfl))
+        ((EnvBut.more e (by simp)).same fun q hq hio => hsame _ (hb.lt q hq) hio)
+      refine ⟨R₃, ρ', h₁, h₃ 0 r u rfl rfl, hsame, ?_, e'⟩
+      show (·, w') <$> Copy.leave ρ fr' bound = _
+      rw [hl]; rfl
     -- The return, from wherever it is.
     have ret : ∀ {pc' q : Nat} {Rc : List Val} {wd' : World} {v : Value}
         {fr' : List (Name × Value)} {w' : Stilt.World},
@@ -124,33 +147,16 @@ theorem call_post (hsim : Sim P D n) (ht : Table P D) {f : Name} {tys : List Ty}
         ∃ s, Copy.memory.leave (ρ, w) (fr', w') bound = .ok s ∧
           Post P K outs l Γ r (pc + 1) R (InReg r) (K.at pc R wd) (.done v s) := by
       intro pc' q Rc wd' v fr' w' hs hr hq hv ec' hw'
-      have hr₀ : r ∉ ios := fun hm => by
-        obtain ⟨y, hy⟩ := hp.slots r hm
-        exact Nat.lt_irrefl _ (hb.lt _ (mem_of_lookup' hy))
       obtain ⟨hv₁, _⟩ := takeAll_vals (q :: outsOf d.params 0) Rc (List.nodup_cons.2 ⟨hq, houts.1⟩)
-      obtain ⟨R₃, h₁, h₂, h₃⟩ := setRegs_vals K.store (r :: ios)
-        ((q :: outsOf d.params 0).map (look Rc)) (takeAll R xs).2 (by simp [hlen])
-        (List.nodup_cons.2 ⟨hr₀, hn⟩)
+      obtain ⟨R₃, ρ', h₁, h₂, hsame, hleave, e'⟩ := back (look Rc q) w' ec'
       have hret : Star P (K'.at pc' Rc wd') (K.at (pc + 1) R₃ wd') := .one hr (by
         simp only [exec, hv₁]
         change (do let (m, rs) ← setRegs byValue K.store (takeAll R xs).2 (r :: ios) _; _) = _
-        rw [h₁]; rfl)
-      have hsame : ∀ y, y < r → y ∉ ios → look R₃ y = look R y := fun y hy hio => by
-        rw [h₂ y (by simp only [List.mem_cons, not_or]; exact ⟨Nat.ne_of_lt hy, hio⟩)]
-        exact ht₂ y fun hm => (hp.regs y hm).elim hio fun h => Nat.lt_irrefl _
-          (Nat.lt_of_lt_of_le hy h)
-      obtain ⟨ρ', hl, e'⟩ := leave_env (R₃ := R₃) (k := 0) hp ec' hb.nodup hbd
-        (slotsOf_lookup d.params 0 [] hnames)
-        (fun i x o hx ho => h₃ (i + 1) x (look Rc o) (by simpa using hx) (by
-          rw [List.map_cons, List.getElem?_cons_succ, List.getElem?_map, ho]; rfl))
-        ((EnvBut.more e (by simp)).same fun q hq hio => hsame _ (hb.lt q hq) hio)
-      have hleave : Copy.memory.leave (ρ, w) (fr', w') bound = .ok (ρ', w') := by
-        show (·, w') <$> Copy.leave ρ fr' bound = _
-        rw [hl]; rfl
+        rw [List.map_cons, h₁]; rfl)
       refine ⟨_, hleave, R₃, wd', hsp.trans (hs.trans hret), ?_, e',
         fun y hy hny => hsame y hy fun hm => ?_, hw'⟩
       · show Rep v (look R₃ r)
-        rw [h₃ 0 r (look Rc q) rfl rfl]; exact hv
+        rw [h₂]; exact hv
       · obtain ⟨z, hz⟩ := hp.slots y hm
         exact hny _ (mem_of_lookup' hz) rfl
     generalize eval D Copy.memory n d.body (fr, w) = o at hpost
@@ -163,11 +169,11 @@ theorem call_post (hsim : Sim P D n) (ht : Table P D) {f : Name} {tys : List Ty}
       obtain ⟨s', hl, h⟩ := ret s hr hq hv ec' hw'
       simp only [Outcome.leaveCall, hl]; exact h
     | .jumped .brk _, _ | .jumped .cont _, _ | .outOfFuel, _ | .stuck, _ => trivial
-    | .raised .., _ | .panicked .., _ | .performed .., _ =>
-      simp only [Outcome.leaveCall]
-      split
-      · trivial
-      · exact fault_post
+    | .panicked k (fr', w'), ⟨Rc, wd', s, ec', hw'⟩ =>
+      obtain ⟨R₃, ρ', _, _, _, hleave, e'⟩ := back default w' ec'
+      simp only [Outcome.leaveCall, hleave]
+      exact ⟨R₃, wd', s.from hsp, e', hw'⟩
+    | .raised .., h | .performed .., h => exact h.elim
 
 end Translate
 

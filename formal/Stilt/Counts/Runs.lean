@@ -69,7 +69,8 @@ theorem exec_same (i : Instr) (s : Sound m σ (g.regs ++ holds gs)) (wd : World)
   | num d n => exact goes d wd (hnum n s)
   | op d f xs =>
     refine (nums_same s xs).bind fun a b hab => ?_
-    subst hab; exact goes d wd (hnum _ s)
+    subst hab
+    exact (panics_same (f a)).bind fun a b hab => by subst hab; exact goes d wd (hnum _ s)
   | copy d x =>
     refine (copy_same s hin x).bind ?_
     rintro ⟨m₁, w⟩ ⟨σ₁, v⟩ s₁
@@ -162,7 +163,7 @@ theorem exec_same (i : Instr) (s : Sound m σ (g.regs ++ holds gs)) (wd : World)
   | swap x y =>
     simp only [exec]
     split
-    · trivial
+    · exact .stuck
     · rename_i hxy
       have s₁ := s.take y
       have hx : look g.regs x ∈ put g.regs y default ++ holds gs ∨ look g.regs x = default := by
@@ -179,7 +180,7 @@ theorem exec_same (i : Instr) (s : Sound m σ (g.regs ++ holds gs)) (wd : World)
       · refine (swap_same s₁ hx).bind ?_
         rintro ⟨m₂, w'⟩ ⟨σ₂, v'⟩ s₃
         exact (Hand.regs s₃).agree ..
-      · rw [hx]; trivial
+      · rw [hx]; exact .stuck
   | print x =>
     simp only [exec, Frame.map]
     rw [show look (List.map (·.1) g.regs) x = _ from look_words g.regs x,
@@ -234,7 +235,7 @@ theorem step_same (P : Prog) {s : State Mem Word} {s' : State (List Val) Val} (h
   | cons g gs =>
     simp only [step, List.map_cons, Frame.map]
     cases P[g.fn]? >>= (·[g.pc]?) with
-    | none => trivial
+    | none => exact .stuck
     | some i => exact exec_same i hs wd
 
 /-- **Runs agree at every step**, whatever the schedule of collections. -/
@@ -260,7 +261,7 @@ theorem run_same (P : Prog) (sched sched' : Nat → Bool) : ∀ (n : Nat) {s : S
     generalize step byValue P _ = y at hstep ⊢
     match x, y, hstep with
     | .ok t, .ok t', hs => exact run_same P sched sched' n hs
-    | .error .stuck, .error .stuck, _ => exact ⟨rfl, hc, by simp⟩
+    | .error _, .error _, ⟨he, hf⟩ => exact ⟨by rw [he], hc, by simpa using hf⟩
 
 /-- The memory that a run starts with holds nothing. -/
 theorem Sound.empty : Sound ⟨[], [], []⟩ [] [] := by

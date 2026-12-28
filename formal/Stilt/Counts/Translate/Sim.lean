@@ -117,7 +117,9 @@ theorem turn_post {Γ : Slots} {r pc mid fin : Nat} {R : List Val} {S : State (L
       k.trans (.put (Nat.le_refl _) _) (Nat.le_refl _), hw⟩
     simp only [InReg, Builds.look_put_same]; exact .unit
   | .jumped (.ret v) (ρ, w), h => exact h
-  | .raised .., _ | .panicked .., _ | .performed .., _ | .outOfFuel, _ | .stuck, _ => trivial
+  | .panicked k (ρ, w), h => exact h
+  | .raised .., h | .performed .., h => exact h.elim
+  | .outOfFuel, _ | .stuck, _ => trivial
 
 /-- A tuple's field is the element at its position. -/
 theorem lookup_tuple : ∀ (vs : List Value) (i k : Nat),

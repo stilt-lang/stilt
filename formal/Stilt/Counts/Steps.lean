@@ -4,8 +4,8 @@ import Stilt.Counts.Registers
 # Each operation, in both runs
 
 For each operation of a memory: over values and over a sound counted heap it gives results that
-agree (`Same`), and the heap is sound after it. An operation that a program can't do, as an index
-out of range, is stuck in both, and none is a fault.
+agree (`Same`), and the heap is sound after it. An index out of range is a panic in both, an
+operation on a value of another kind is stuck in both, and none is a fault.
 -/
 
 namespace Stilt
@@ -46,7 +46,7 @@ theorem part_same (s : Sound m σ ps) (hs : Stands m.heap m.handles x v) (i : In
       (match slot? i vs.length with | some k => _ | none => _)
     rw [hlen]
     cases hk : slot? i vs.length with
-    | none => trivial
+    | none => exact .panic
     | some k =>
       have hk := Builds.slot?_lt hk
       cases hs with
@@ -54,22 +54,26 @@ theorem part_same (s : Sound m σ ps) (hs : Stands m.heap m.handles x v) (i : In
         rw [hc] at hc'; cases hc'
         obtain ⟨m', h', s', _⟩ := s.dup (hall k hk)
         simp only [h']; exact s'
-  · simp only [counted, byValue, h₁, h₃]; trivial
+  · simp only [counted, byValue, h₁, h₃]; exact .stuck
 
 theorem len_same (hs : Stands m.heap m.handles x v) :
     Same (fun n n' => n = n') (counted.len m x) (byValue.len σ v) := by
   rcases stands_cases hs with ⟨vs, a, c, rfl, rfl, ha, hc, hlen⟩ | ⟨h₁, _, h₃⟩
   · simp only [counted, byValue, Mem.items_ref hc ha, Val.items]
-    change Int64.ofNat c.items.length = Int64.ofNat vs.length
+    change Same _ (lenOf c.items.length) (lenOf vs.length)
     rw [hlen]
-  · simp only [counted, byValue, h₁, h₃]; trivial
+    unfold lenOf
+    split
+    · exact rfl
+    · exact .panic
+  · simp only [counted, byValue, h₁, h₃]; exact .stuck
 
 theorem swap_same (s : Sound m σ ((w, u) :: ps)) (hx : (x, v) ∈ ps) :
     Same (Hand ps) (counted.swap m x w) (byValue.swap σ v u) := by
   have hs := s.stands _ (List.mem_cons_of_mem _ hx)
   cases hs with
-  | num n => trivial
-  | node ha hc => simp only [counted, byValue, Mem.swap, hc, ha, ite_false]; trivial
+  | num n => exact .stuck
+  | node ha hc => simp only [counted, byValue, Mem.swap, hc, ha, ite_false]; exact .stuck
   | handle hk hl =>
     obtain ⟨m', w', h', _, s'⟩ := s.swap hx
     have h₁ : ∀ x r, m.swap x w = r → counted.swap m x w = r := fun _ _ h => h
@@ -82,7 +86,7 @@ theorem own_same (s : Sound m σ ((x, v) :: ps)) :
     have h₁' : counted.own m (.ref a) = .ok (m₁, .ref b) := h₁
     rw [h₁']; exact s₁
   · have h₂' : counted.own m x = .error .stuck := h₂
-    simp only [h₂', byValue, h₃]; trivial
+    simp only [h₂', byValue, h₃]; exact .stuck
 
 /-- Setting an element puts one word in the place of another. -/
 theorem set_count (xs : List Word) (k : Nat) (hk : k < xs.length) (w : Word) (b : Nat) :
@@ -111,7 +115,7 @@ theorem set_same (s : Sound m σ ((w, u) :: (x, v) :: ps)) (i : Int64) :
       (match slot? i vs.length with | some k => _ | none => _)
     rw [hlen]
     cases hk : slot? i vs.length with
-    | none => trivial
+    | none => exact .panic
     | some k =>
       have hk := Builds.slot?_lt hk
       obtain ⟨m₁, b, h₁, _, s₁, d, hd, h1⟩ := (s.perm (List.Perm.swap _ _ _)).own
@@ -148,7 +152,7 @@ theorem set_same (s : Sound m σ ((w, u) :: (x, v) :: ps)) (i : Int64) :
         rw [show List.map (·.2) (d.items.zip vs) = vs from hv]
       rw [hvn] at s₂
       exact s₂
-  · simp only [counted, byValue, h₁, h₃]; trivial
+  · simp only [counted, byValue, h₁, h₃]; exact .stuck
 
 theorem push_same (s : Sound m σ ((w, u) :: (x, v) :: ps)) :
     Same (Hand ps) (counted.push m x w) (byValue.push σ v u) := by
@@ -181,7 +185,7 @@ theorem push_same (s : Sound m σ ((w, u) :: (x, v) :: ps)) :
       rw [show List.map (·.2) (d.items.zip vs) = vs from hv]
     rw [hvn] at s₂
     exact s₂
-  · simp only [counted, byValue, h₂, h₃]; trivial
+  · simp only [counted, byValue, h₂, h₃]; exact .stuck
 
 end Counts
 

@@ -1,4 +1,5 @@
 import Stilt.Counts.Values
+import Stilt.Operators
 
 /-!
 # The operations of a counted memory
@@ -19,9 +20,10 @@ namespace Counts
 
 open Builds (Word Cell Heap slot?)
 
-/-- Why an operation gives nothing: the program has no such operation on such a value, as an index
-out of range, which is a panic, or a **fault**, which no build may meet. -/
+/-- Why an operation gives nothing: a panic, of a kind; an operation that the program has on no such
+value, which no program that type-checks runs; or a **fault**, which no build may meet. -/
 inductive Stop where
+  | panic (kind : PanicKind)
   | stuck
   | fault
 deriving DecidableEq, Repr
