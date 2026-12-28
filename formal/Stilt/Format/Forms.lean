@@ -137,6 +137,11 @@ def is (t : Term) : Kid → Bool
 
 def isPunct (p : Punct) (k : Kid) : Bool := k.is (.punct p)
 
+/-- An integer in another base than ten. -/
+def based : Kid → Bool
+  | .leaf .int w => (w.text matches '0' :: 'x' :: _ | '0' :: 'o' :: _ | '0' :: 'b' :: _)
+  | _ => false
+
 def isNode (n : Name) : Kid → Bool
   | leaf _ _ | sep => false
   | node m _ => m = n

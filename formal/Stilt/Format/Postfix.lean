@@ -78,7 +78,8 @@ def primary (ks : List Kid) : Form × List Kid :=
     match t with
     | .punct .lparen => bracketed .lparen .rparen { kind := .opens, tuple := true } ks
     | .punct .lbracket => bracketed .lbracket .rbracket { kind := .opens, fill := true } ks
-    | .punct .dot => ((w.as .keyDot ++ row (rest.take 1) : Doc), rest.drop 1)
+    | .punct .dot => ((w.as (if (rest.take 1).any (·.based) then .keyDotBased else .keyDot)
+        ++ row (rest.take 1) : Doc), rest.drop 1)
     | .int => (⟨w.as .number, { literal := true, number := true }⟩, rest)
     | .float => (⟨w.as .word, { literal := true, number := true }⟩, rest)
     | .str => (⟨w.as .word, { literal := true, quoted := true }⟩, rest)
@@ -115,7 +116,8 @@ def links : (fuel : Nat) → List Kid → List Link
   | fuel + 1, ks =>
     match ks with
     | .leaf (.punct .dot) w :: k :: rest =>
-      .field (w.as (if k.is .int then .dotNumber else .dot) ++ row [k]) :: links fuel rest
+      .field (w.as (if k.based then .dotBased else if k.is .int then .dotNumber else .dot)
+        ++ row [k]) :: links fuel rest
     | .leaf (.punct .lparen) _ :: _ =>
       match split? .lparen .rparen ks with
       | some s =>

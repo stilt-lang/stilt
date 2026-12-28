@@ -44,6 +44,7 @@ use rustc_hash::FxHashMap;
 use stilt_db::{Db, Program, SourceFile};
 use stilt_diag::{Code, Diagnostic};
 use stilt_syntax::ast::{self, AstNode as _};
+use stilt_syntax::text::member_name;
 use stilt_syntax::{SyntaxNode, SyntaxToken, TextRange, TextSize};
 
 use crate::Anchor;
@@ -448,7 +449,7 @@ impl<'a> Resolver<'a> {
 
     fn ident(&self, token: &SyntaxToken) -> Ident {
         Ident {
-            name: Name::from(token.text()),
+            name: Name::from(member_name(token)),
             at: self.at_token(token),
         }
     }

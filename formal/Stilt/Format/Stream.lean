@@ -81,6 +81,9 @@ inductive Kind where
   | dotNumber
   /-- The `.` that begins a key path. -/
   | keyDot
+  /-- The `.` of a field, or of a key path, whose number is in another base than ten, as in `t. 0xa`:
+  digits that follow a `.` directly are decimal (lexical.digits-after-dot). -/
+  | dotBased | keyDotBased
   /-- A prefix `-` or `!`, or a splice's `$`. -/
   | «prefix»
   /-- A `-` that the source separates from the number after it. -/
@@ -105,7 +108,8 @@ def noneAfter : Kind → Bool
 
 /-- The kinds that no space comes before. -/
 def noneBefore : Kind → Bool
-  | tight | closes | rowClose | comma | colon | dot | dotNumber | range | angleOpen | angleClose
+  | tight | closes | rowClose | comma | colon | dot | dotNumber | dotBased | range | angleOpen
+  | angleClose
   | barClose | strMid | strClose | format => true
   | _ => false
 
@@ -120,10 +124,10 @@ line. A side that wants no space wins over one that wants it. -/
 def space (a b : Kind) : Bool :=
   match a, b with
   | brace, braceClose => false
-  | number, dotNumber => true
+  | number, dotNumber | number, dotBased => true
   | _, _ =>
     !a.noneAfter && !b.noneBefore
-      && (a matches spaced | spacedPrefix | comma | colon | brace | barClose
+      && (a matches spaced | spacedPrefix | comma | colon | brace | barClose | dotBased | keyDotBased
         || b matches spaced | brace | braceClose | rowOpen
         || a.wordish && b.wordish)
 

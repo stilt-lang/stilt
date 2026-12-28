@@ -6,7 +6,7 @@ use super::{Sexp, atom, list, name, path, quote, string, tagged};
 use crate::SyntaxKind::*;
 use crate::SyntaxToken;
 use crate::ast::{self, AstNode};
-use crate::text::number_text;
+use crate::text::{member_name, number_text};
 
 pub(super) fn block(b: Option<ast::Block>) -> Sexp {
     tagged(
@@ -41,6 +41,10 @@ fn token_text(token: Option<SyntaxToken>) -> String {
     token.map(|t| t.text().to_owned()).unwrap_or_default()
 }
 
+fn member(token: Option<SyntaxToken>) -> String {
+    token.map(|t| member_name(&t)).unwrap_or_default()
+}
+
 pub(super) fn expr(e: &ast::Expr) -> Sexp {
     use ast::Expr as E;
     match e {
@@ -55,14 +59,14 @@ pub(super) fn expr(e: &ast::Expr) -> Sexp {
         E::SelfTypeExpr(_) => atom("Self"),
         E::HoleExpr(_) => atom("?"),
         E::MacroUse(m) => super::macros::macro_use(m.path(), m.groups()),
-        E::KeyPathExpr(k) => tagged("field", [atom("."), atom(token_text(k.member()))]),
+        E::KeyPathExpr(k) => tagged("field", [atom("."), atom(member(k.member()))]),
         E::ParenExpr(p) => opt_expr(p.expr()),
         E::TupleExpr(t) => tagged("tuple", t.exprs().map(|e| expr(&e))),
         E::ListExpr(l) => tagged("list", l.exprs().map(|e| expr(&e))),
         E::FieldExpr(f) => {
             let member = match f.splice() {
                 Some(s) => tagged("$", [opt_expr(s.value())]),
-                None => atom(token_text(f.member())),
+                None => atom(member(f.member())),
             };
             tagged("field", [opt_expr(f.base()), member])
         }
