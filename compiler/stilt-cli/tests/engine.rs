@@ -118,13 +118,13 @@ fn a_build_after_a_check_runs_no_query_again() {
     let (checked, _) = engine.both(&["check", "."]);
     assert!(checked.status.success(), "{checked:?}");
     let by_check = engine.queries();
-    assert!(by_check.iter().any(|q| q.starts_with("body_diagnostics(")));
+    assert!(by_check.iter().any(|q| q.starts_with("checked(")));
     let (built, _) = engine.both(&["build", "-o", "program", "."]);
     assert!(built.status.success(), "{built:?}");
     let by_build = engine.queries();
     let again: Vec<&String> = by_build.intersection(&by_check).collect();
     assert!(again.is_empty(), "the build ran again {again:?}");
-    for front in ["parse(", "resolve_module(", "body_diagnostics(", "check("] {
+    for front in ["parse(", "resolve_module(", "checked(", "check("] {
         assert!(
             !by_build.iter().any(|q| q.starts_with(front)),
             "the build ran {front}: {by_build:?}"
@@ -308,7 +308,7 @@ fn a_run_after_a_check_runs_no_query_of_the_front_end_again() {
     );
     let again: Vec<&String> = by_run.intersection(&by_check).collect();
     assert!(again.is_empty(), "the run ran again {again:?}");
-    for front in ["parse(", "resolve_module(", "body_diagnostics(", "check("] {
+    for front in ["parse(", "resolve_module(", "checked(", "check("] {
         assert!(
             !by_run.iter().any(|q| q.starts_with(front)),
             "the run ran {front}: {by_run:?}"

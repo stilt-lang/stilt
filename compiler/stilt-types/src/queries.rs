@@ -17,7 +17,7 @@ mod raising;
 mod text;
 
 pub use diagnostics::{body_diagnostics, check};
-pub(crate) use raising::reported;
+pub(crate) use raising::{check_again_in_parallel, reported};
 
 use stilt_db::{Db, Program, SourceFile};
 use stilt_diag::Diagnostic;

@@ -33,26 +33,49 @@ let lacking env ~raises (s : Env.fn_sig) (owner : Env.row_owner) =
 let found b = b.errors <> [] || b.later <> []
 let place b = (b.file, b.at)
 
-let settle ~recheck ~owned first =
+let name : Env.row_owner -> string = function
+  | Function_row item -> item.name
+  | Member_row (_, name) | Trait_row (_, name) -> name
+
+let settle ~raising ~recheck ~owned ~names env first =
+  let of_first = Hashtbl.create 64 and last = Hashtbl.create 64 in
+  List.iter (fun b -> Hashtbl.replace of_first (place b) b) first;
   let kept ~file at =
-    Option.bind
-      (List.find_opt (fun b -> place b = (file, at)) first)
-      (fun b -> b.own_raise)
+    Option.bind (Hashtbl.find_opt of_first (file, at)) (fun b -> b.own_raise)
   in
-  let lacking b = Option.to_list b.lacking |> List.filter (owned b) in
-  let rec go rows bodies =
-    let more =
-      Rows.union rows (Rows.of_list (List.concat_map lacking bodies))
-    in
-    if Rows.equal more rows then bodies
-    else
-      let again = recheck (Rows.elements more) kept in
-      let last b =
-        if found b then
-          Option.value ~default:b
-            (List.find_opt (fun a -> place a = place b) again)
-        else b
+  let found_first b =
+    Option.fold ~none:false ~some:found (Hashtbl.find_opt of_first (place b))
+  in
+  let lacking bodies =
+    List.concat_map
+      (fun b -> List.filter (owned b) (Option.to_list b.lacking))
+      bodies
+    |> Rows.of_list
+  in
+  (* The bodies with a diagnostic that name a function, by its name. *)
+  let naming =
+    lazy
+      (let naming = Hashtbl.create 64 in
+       List.iter
+         (fun b ->
+           if found b then List.iter (fun n -> Hashtbl.add naming n b) (names b))
+         first;
+       naming)
+  in
+  let rec go env rows fresh =
+    if not (Rows.is_empty fresh) then (
+      let env = Rows.fold (fun row env -> raising env row) fresh env in
+      let rows = Rows.union rows fresh in
+      let users row = Hashtbl.find_all (Lazy.force naming) (name row) in
+      let bodies =
+        List.concat_map users (Rows.elements fresh)
+        |> List.sort_uniq (fun a b -> compare (place a) (place b))
       in
-      go more (List.map last first)
+      let again = List.filter found_first (recheck env kept bodies) in
+      List.iter (fun b -> Hashtbl.replace last (place b) b) again;
+      go env rows (Rows.diff (lacking again) rows))
   in
-  go Rows.empty first
+  go env Rows.empty (lacking first);
+  List.map
+    (fun b -> Option.value (Hashtbl.find_opt last (place b)) ~default:b)
+    first

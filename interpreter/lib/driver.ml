@@ -125,10 +125,14 @@ let check_bodies ~std ~text sources env (program : Hir.program) =
   in
   let written, copies = check_later ~std env program elaborated bodies in
   let own = List.filter (fun (m : Hir.module_) -> not m.std) program in
-  let recheck rows kept =
-    let env = List.fold_left Env.raising_error env rows in
-    let elaborated, bodies, _ = Check.check ~kept env own in
-    fst (check_later ~std:false env own elaborated bodies)
+  let part = lazy (Body_parts.index own) in
+  let part_of (b : Raising_rows.body) = Lazy.force part (b.file, b.at) in
+  let recheck env kept bodies =
+    let alone b = Option.map (fun p -> p.Body_parts.module_) (part_of b) in
+    let elaborated, again, _ =
+      Check.check ~kept env (List.filter_map alone bodies)
+    in
+    fst (check_later ~std:false env own elaborated again)
   in
   let package = package_of_module sources program in
   let owned (b : Raising_rows.body) = function
@@ -139,7 +143,15 @@ let check_bodies ~std ~text sources env (program : Hir.program) =
           own
     | Function_row _ | Member_row _ -> true
   in
-  let reported = Raising_rows.settle ~recheck ~owned written in
+  let names b =
+    Option.fold ~none:[]
+      ~some:(fun p -> Lazy.force p.Body_parts.names)
+      (part_of b)
+  in
+  let reported =
+    Raising_rows.settle ~raising:Env.raising_error ~recheck ~owned ~names env
+      written
+  in
   (reported, written, cycles @ copies, elaborated)
 
 (* Resolves and checks the modules that were read. *)

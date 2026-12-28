@@ -3,16 +3,20 @@
 //! so the bodies are checked in parallel, in waves: every file is parsed; every module is
 //! resolved; every body of the program is type checked; when a `without` limits one to no
 //! `panic` or no `alloc`, every function is summarized and the implicit effects of the program
-//! found (facts.inference); and every body of the program gets the diagnostics of every phase.
-//! Each wave runs queries that checking in order runs, and no others. [`check`] then finds every body done, and gathers their diagnostics in its own
-//! order, so the result is the one checking them in order gives, byte for byte.
+//! found (facts.inference); every body of the program gets the diagnostics of every phase; and,
+//! where a row lacks a raise, the bodies that name its function are checked again, in as many
+//! waves as it takes (errors.rows-that-lack-a-raise). Each wave runs queries that checking in
+//! order runs, and no others. [`check`] then finds every body done, and gathers their
+//! diagnostics in its own order, so the result is the one checking them in order gives, byte for
+//! byte.
 
 use stilt_db::{Db, Program, SourceFile, parallel};
 use stilt_hir::{FileDiagnostic, resolve_module};
 
 use crate::copies::body_print;
 use crate::queries::{
-    body_count, body_diagnostics, body_summary, broken, check, implicit_effects, reads_effects,
+    body_count, body_diagnostics, body_summary, broken, check, check_again_in_parallel,
+    implicit_effects, reads_effects,
 };
 
 /// The diagnostics of a program, as [`check`] gives them, with its bodies checked in parallel.
@@ -57,4 +61,5 @@ fn prime<D: Db + Clone>(db: &D, program: Program) {
         body_diagnostics(db, program, file, index);
         body_print(db, program, file, index);
     });
+    check_again_in_parallel(db, program);
 }

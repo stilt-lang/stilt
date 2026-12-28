@@ -14,24 +14,44 @@ use super::{
 use crate::accept::accepted_in;
 use crate::analyses::implicit::{self, Key};
 use crate::analyses::{self, SigInfo, unsafe_limit};
+use crate::infer::Raised;
 use crate::owners::BodyOwner;
 use crate::reflects::queries::{reflect_errors, reflect_summary, summary_in};
 use crate::tast::{Block, Code, Definition, TypedBody};
 use crate::ty::Ty;
 
+/// What checking a body found, which stays when an engine forgets its typed body
+/// (goal bounded-cache).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Checked {
+    /// The diagnostics of every phase.
+    diagnostics: Vec<Diagnostic>,
+    /// What the body raises into its function's own row (errors.rows-that-lack-a-raise).
+    pub(super) raised: Raised,
+}
+
+/// What checking the body `index` of a program's file finds, against the declarations as they
+/// are written.
+#[salsa::tracked(returns(ref))]
+pub(super) fn checked(db: &dyn Db, program: Program, file: SourceFile, index: u32) -> Checked {
+    let inference = infer_body(db, program, file, index);
+    let decls = QueriedOnce::new(db, program);
+    Checked {
+        diagnostics: diagnose(db, program, (file, index), &decls, (inference, true)),
+        raised: inference.raised.clone(),
+    }
+}
+
 /// The diagnostics of the body `index` of a program's file: its type errors, and then those of
 /// the later phases (errors.phases). Their positions are relative to the body's start, but
 /// for the notes that show a macro's template.
-#[salsa::tracked(returns(ref))]
 pub fn body_diagnostics(
     db: &dyn Db,
     program: Program,
     file: SourceFile,
     index: u32,
-) -> Vec<Diagnostic> {
-    let inference = infer_body(db, program, file, index);
-    let decls = QueriedOnce::new(db, program);
-    diagnose(db, program, (file, index), &decls, (inference, true))
+) -> &[Diagnostic] {
+    &checked(db, program, file, index).diagnostics
 }
 
 /// The diagnostics of the body `index`, which `inference` type checked against `decls`: the

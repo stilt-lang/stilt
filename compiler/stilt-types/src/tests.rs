@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use salsa::Setter as _;
 use stilt_db::{Database, Program, SourceFile};
 use stilt_diag::LineIndex;
+use stilt_hir::FileDiagnostic;
 
 use crate::tast::{Code, Definition, ExprKind, StmtKind};
 use crate::ty::Ty;
@@ -315,6 +316,77 @@ fn bodies_checked_in_parallel_report_what_checking_in_order_does() {
         shown(&parallel, check_in_parallel(&parallel, checked)),
         expected
     );
+}
+
+fn codes(found: &[FileDiagnostic]) -> Vec<String> {
+    let codes = found.iter().map(|d| d.diagnostic.code.to_string());
+    codes.collect()
+}
+
+/// How many bodies checking a program of one file checks again, and what it then reports.
+fn checked_again(text: &str) -> (usize, Vec<String>) {
+    let db = Database::recording();
+    let (program, _) = program(&db, &[("main.lt", text)]);
+    let found = codes(check_in_parallel(&db, program));
+    let again = db.ran_queries().iter().filter(|q| *q == "again").count();
+    (again, found)
+}
+
+#[test]
+fn a_long_chain_of_rows_that_lack_a_raise_checks_each_body_again_once() {
+    // errors.rows-that-lack-a-raise: each of the rows is found by the check of the body that
+    // calls the one before, so checking every body again each time would take the square.
+    let mut functions = "fn link0() -> i64 { raise \"odd\" }\n".to_owned();
+    for i in 1..2000 {
+        let _ = writeln!(functions, "fn link{i}() -> i64 {{ try link{}() }}", i - 1);
+    }
+    assert_eq!(checked_again(&functions), (1999, vec!["E0502".to_owned()]));
+    let mut methods = "fn link0(self) -> i64 { raise \"odd\" }\n".to_owned();
+    for i in 1..500 {
+        let _ = writeln!(
+            methods,
+            "fn link{i}(self) -> i64 {{ try self.link{}() }}",
+            i - 1
+        );
+    }
+    let methods = format!("type T = {{ n: i64 }}\nimpl T {{\n{methods}}}\n");
+    assert_eq!(checked_again(&methods), (499, vec!["E0502".to_owned()]));
+}
+
+#[test]
+fn a_missing_raise_after_typed_bodies_are_forgotten_infers_only_the_edited_body() {
+    // goal bounded-cache: finding the rows that lack a raise looks at every body of the
+    // program, and types none of those that an engine has forgotten.
+    let mut db = Database::recording();
+    crate::keep_typed(&mut db, usize::MAX);
+    let mut text =
+        "fn half(n: i64) -> i64 { n / 2 }\nfn user() -> i64 { try half(4) catch _ => 0 }\n"
+            .to_owned();
+    for i in 0..20 {
+        let _ = writeln!(text, "fn other{i}() -> i64 {{ {i} }}");
+    }
+    let (program, files) = program(&db, &[("main.lt", &text)]);
+    assert_eq!(codes(check_in_parallel(&db, program)), ["W0500"]);
+    crate::keep_typed(&mut db, 1);
+    salsa::Database::trigger_lru_eviction(&mut db);
+    crate::keep_typed(&mut db, usize::MAX);
+    let edited = text.replace("{ n / 2 }", "{ if n < 0 { raise \"odd\" }; n / 2 }");
+    files[0].set_bytes(&mut db).to(edited.into_bytes());
+    let _ = db.ran_queries();
+    assert_eq!(codes(check_in_parallel(&db, program)), ["E0502"]);
+    let ran = db.ran_queries();
+    let count = |query: &str| ran.iter().filter(|q| *q == query).count();
+    assert_eq!((count("infer_body"), count("again")), (1, 1), "{ran:?}");
+}
+
+#[test]
+fn a_row_that_lacks_a_raise_checks_again_only_the_bodies_that_name_it() {
+    // errors.rows-that-lack-a-raise: `other` has a mistake, but doesn't call `half`.
+    let found = checked_again(
+        "fn half() -> i64 { raise \"odd\" }\nfn user() -> i64 { try half() catch _ => 0 }\n\
+         fn other() -> i64 { \"one\" }\nfn fine() -> i64 { 1 }\n",
+    );
+    assert_eq!(found, (1, vec!["E0502".to_owned(), "E0311".to_owned()]));
 }
 
 /// The diagnostics of one property over a type, with the declarations it needs.

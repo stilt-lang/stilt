@@ -22,11 +22,20 @@ val lacking : Env.t -> raises:bool -> Env.fn_sig -> Env.row_owner -> bool
     method's own row names one. *)
 
 val settle :
-  recheck:(Env.row_owner list -> kept -> body list) ->
+  raising:('env -> Env.row_owner -> 'env) ->
+  recheck:('env -> kept -> body list -> body list) ->
   owned:(body -> Env.row_owner -> bool) ->
+  names:(body -> string list) ->
+  'env ->
   body list ->
   body list
-(** [settle ~recheck ~owned first]: the bodies as they are reported, from what
-    the check against the rows as they are written finds. [recheck rows kept]
-    checks every body with [rows] raising the error type. [owned body row] tells
-    whether the package of a body declares a row, which it could then change. *)
+(** [settle ~raising ~recheck ~owned ~names env first]: the bodies as they are
+    reported, from what the check against the rows as they are written finds.
+    [raising env row] is [env] where [row] also raises the error type, and
+    [recheck env kept bodies] checks [bodies] again against it, and may check
+    other bodies of their declarations too. [owned body row] tells whether the
+    package of a body declares a row, which it could then change.
+
+    Each round checks again the bodies with a diagnostic that name the function
+    of a row that the last round found, which [names] tells, and no others: a
+    body uses a function's row only where it names the function. *)
