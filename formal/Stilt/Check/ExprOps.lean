@@ -232,6 +232,17 @@ def textSig : (o : Op) → Except Reason (Signature o)
   | .padStr _ => sig .padStr
   | _ => .error "an operation without a signature"
 
+/-- The signature of a panic, with the operands of its kind (`PanicKind.Operands`): it has the type
+that its place expects. -/
+def panicSig (want : Option Ty) (σs : List Ty) : (k : PanicKind) → Except Reason (Signature (.panic k))
+  | .checkError => .error "code with an error"
+  | .explicit | .unwrap => sig (.panic (τs := [.str]) (τ := orNever want) rfl)
+  | .unreachable | .assert | .hole => sig (.panic (τs := []) (τ := orNever want) rfl)
+  | .bounds => sigIf (τs := σs) (τ := orNever want) (σs.length = 1) (fun h => .panic h)
+    "a panic of `bounds` without its operand"
+  | .overflow | .divideByZero | .utf8Boundary | .missingKey | .deadlock =>
+    sig (.panic (τs := σs) (τ := orNever want) trivial)
+
 /-- The signature of an operation whose operands have the types `σs` and whose value `want` is
 expected of. -/
 def signature? (o : Op) (want : Option Ty) (σs : List Ty) : Except Reason (Signature o) :=
@@ -273,8 +284,7 @@ def signature? (o : Op) (want : Option Ty) (σs : List Ty) : Except Reason (Sign
     | .shared τ :: _ => sig (.sameCell (τ := τ))
     | _ => .error "a comparison of something else than handles"
   | .sortedByKey .. => sig (.sortedByKey (κ := orNever (elemOf σs.head?)) (τ := orNever (elemOf σs[1]?)))
-  | .panic .checkError => .error "code with an error"
-  | .panic _ => sig (.panic (τs := σs) (τ := orNever want))
+  | .panic k => panicSig want σs k
   | .list l => listSig l want σs
   | .map m => mapSig m want σs
   | .set m => setSig m want σs

@@ -39,6 +39,21 @@ inductive WorldOp.Sig : WorldOp → List Ty → Ty → Prop
   | native {c : Cap} : WorldOp.Sig (.native c) [.str] .str
   | sharedNew {u : Ty} : u.Closed → WorldOp.Sig (.sharedNew u) [u] (.shared u)
 
+/-- The operands of a panic, which run before it. `panic(msg)` has its message
+(program.prelude-functions), and `unwrap` and `expect` have theirs; `unreachable()`, a false
+`assert` and a hole have none. A `bounds` has one operand of any type, since nothing reads its
+value: `array.fill(x)` at a negative size runs `x`, an element of any type, and then panics
+(generics.arrays). The other kinds, which no function of the prelude has, may have any. -/
+def PanicKind.Operands : PanicKind → List Ty → Prop
+  | .explicit, τs | .unwrap, τs => τs = [.str]
+  | .unreachable, τs | .assert, τs | .hole, τs => τs = []
+  | .bounds, τs => τs.length = 1
+  | _, _ => True
+
+theorem PanicKind.Operands.substTys {k : PanicKind} {τs : List Ty} (h : k.Operands τs)
+    (s : TySubst) : k.Operands (τs.map (Ty.substTys s)) := by
+  cases k <;> simp_all [PanicKind.Operands, Ty.substTys]
+
 /-- `Op.Sig op τs τ`: the operation takes operands of the types `τs` and gives
 a value of type `τ`. The two operands of an arithmetic, bitwise or comparison
 operator have the same type, and a shift's amount may have any integer type
@@ -106,7 +121,7 @@ inductive Op.Sig : Op → List Ty → Ty → Prop
   | strClass {c : StrClass} : Op.Sig (.strClass c) [.str] .bool
   | padStr {start : Bool} : Op.Sig (.padStr start) [.str, .i64, .str] .str
   | showValue {τ : Ty} : Op.Sig .showValue [τ] .str
-  | panic {k : PanicKind} {τs : List Ty} {τ : Ty} : Op.Sig (.panic k) τs τ
+  | panic {k : PanicKind} {τs : List Ty} {τ : Ty} : k.Operands τs → Op.Sig (.panic k) τs τ
   | structural {c : Cmp} {orders : List (Name × List Name)} {τ : Ty} :
       Op.Sig (.structural c orders) [τ, τ] .bool
   | sameCell {τ : Ty} : Op.Sig .sameCell [.shared τ, .shared τ] .bool

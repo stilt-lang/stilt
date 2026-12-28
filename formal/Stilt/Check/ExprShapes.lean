@@ -52,6 +52,10 @@ def matching {α : Type} {a b : α} (s : Same a b) (what : String) : Checked (a 
 
 /-! ## Compound assignments -/
 
+/-- That an operation is the `op` of a compound assignment `op=` (syntax.blocks). -/
+def assignOp? (o : Op) : Checked (o.isAssignOp = true) :=
+  if h : o.isAssignOp = true then .ok ⟨h⟩ else .error "an operation that no compound assignment has"
+
 /-- That an expression is a compound assignment (values.compound-assignment-order). -/
 def compound? (m : Expr) : Checked m.Compound :=
   match unletLast m with
@@ -62,14 +66,16 @@ def compound? (m : Expr) : Checked m.Compound :=
       let ⟨hP⟩ ← Checked.all (indexedBy? (ts.map (·.1))) P.path
       let ⟨hr⟩ ← matching (sameExpr r P.read) "place"
       let ⟨hv⟩ ← matching (same v' v) "operand"
-      return ⟨by rw [hm, hr, hv]; exact .path hP⟩
+      let ⟨ho⟩ ← assignOp? o
+      return ⟨by rw [hm, hr, hv]; exact .path hP ho⟩
     | .assign P (.op (.map .insert) [r, .var k, .op o [.op (.map .index) [r', .var k'], .var v']]) => do
       let ⟨hP⟩ ← Checked.all (indexedBy? (ts.map (·.1))) P.path
       let ⟨hr⟩ ← matching (sameExpr r P.read) "place"
       let ⟨hr'⟩ ← matching (sameExpr r' P.read) "place"
       let ⟨hv⟩ ← matching (same (v', k') (v, k)) "operand"
+      let ⟨ho⟩ ← assignOp? o
       if hk : k ∈ ts.map (·.1) then
-        return ⟨by cases hv; rw [hm, hr, hr']; exact .entry hP hk⟩
+        return ⟨by cases hv; rw [hm, hr, hr']; exact .entry hP hk ho⟩
       else throw "the key of a compound assignment is no temporary"
     | _ => .error "no compound assignment"
 
@@ -202,7 +208,8 @@ def element? (m : Expr) : Checked m.ThroughElement :=
         | .op o [r', .var v'] =>
           let ⟨hv⟩ ← matching (same v' v) "value"
           let ⟨hr'⟩ ← matching (sameExpr r' t.read) "part"
-          return ⟨by rw [hm, hw, hv, hr']; exact .compound t.entry⟩
+          let ⟨ho⟩ ← assignOp? o
+          return ⟨by rw [hm, hw, hv, hr']; exact .compound t.entry ho⟩
         | _ => throw "an assignment through a map's element that writes another value"
       else throw "the key of an assignment through a map's element is no temporary"
     | _ => .error "no assignment through a map's element"

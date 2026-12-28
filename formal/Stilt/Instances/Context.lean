@@ -393,6 +393,7 @@ theorem Op.Sig.substTys {o : Op} {τs : List Ty} {τ : Ty} (h : Op.Sig o τs τ)
   | farith h => exact .farith h
   | funary h₁ h₂ => exact .funary h₁ h₂
   | fbinary h => exact .fbinary h
+  | panic h => exact .panic (h.substTys s)
   | list h => exact .list (h.substTys s)
   | map h => exact .map (h.substTys s)
   | set h => exact .set (h.substTys s)

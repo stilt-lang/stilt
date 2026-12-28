@@ -353,7 +353,7 @@ theorem Op.Sig.apply {τs : List Ty} {τ : Ty} (h : o.Sig τs τ) (hio : ∀ k, 
   | showValue =>
     obtain ⟨v, rfl, -⟩ := hvs.one_inv
     exact .inl ⟨_, rfl, .str⟩
-  | panic => exact Op.panic_apply
+  | panic _ => exact Op.panic_apply
   | structural =>
     obtain ⟨v, w, rfl, -, -⟩ := hvs.two_inv
     exact .inl ⟨_, rfl, .bool⟩

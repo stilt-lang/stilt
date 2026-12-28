@@ -100,4 +100,81 @@ example : typeOf (.form .intFloat (.op (.float .f64 3 false 0) [])) = some (.flo
 example : typeOf (.form .intFloat (.int 3)) = none := by decide +kernel
 example : typeOf (.form .optionField (.int 3)) = none := by decide +kernel
 
+/-! ## Panics -/
+
+/-- `panic("no")`, which has every type, and a `panic` without its message or with a value too many
+(program.prelude-functions). -/
+example : typeOf (.op (.panic .explicit) [.op (.str "no") []]) (want := some .bool) = some .bool := by
+  decide +kernel
+example (τ : Ty) : ¬ Op.Sig (.panic .explicit) [] τ := fun h => nomatch h
+example (τ : Ty) : ¬ Op.Sig (.panic .explicit) [.str, .unit] τ := fun h => nomatch h
+example (τ : Ty) : ¬ Op.Sig (.panic .unwrap) [] τ := fun h => nomatch h
+/-- A hole has no operand (declarations.typed-holes). -/
+example (τ : Ty) : ¬ Op.Sig (.panic .hole) [.unit] τ := fun h => nomatch h
+/-- `array.fill("a")` at a negative size runs `"a"` and panics with `bounds`: its operand has the type
+of the array's elements (generics.arrays). -/
+example : typeOf (.op (.panic .bounds) [.op (.str "a") []]) (want := some (.list .str)) =
+    some (.list .str) := by decide +kernel
+example (τ : Ty) : ¬ Op.Sig (.panic .bounds) [] τ := fun h => nomatch h
+
+/-! ## Compound assignments -/
+
+/-- An operation on `x` and `4`, written back to `x`. -/
+def writeBack (o : Op) : Expr :=
+  .letIn "v" .i64 (.int 4) (.assign ⟨"x", []⟩ (.op o [.var "x", .var "v"]))
+
+/-- `x += 4` is a compound assignment, and `x.push(4)`, which writes its result back as `+=` does,
+isn't: `push` is no operator of an assignment (syntax.blocks). -/
+example : (writeBack (.arith .add .i64)).Compound := .path (ts := []) (P := ⟨"x", []⟩) nofun rfl
+example : ¬ (writeBack (.list .push)).Compound := by
+  generalize hm : writeBack (.list .push) = m
+  intro h
+  cases h with
+  | @path ts v σ e o P _ ho =>
+    rcases ts with _ | ⟨⟨_, _, _⟩, _ | ⟨⟨_, _, _⟩, _⟩⟩ <;> cases hm
+    cases ho
+  | @entry ts v k σ e o P _ _ ho => rcases ts with _ | ⟨⟨_, _, _⟩, _ | ⟨⟨_, _, _⟩, _⟩⟩ <;> cases hm
+
+/-- What an assignment through a map's element stores is what it writes there, or a copy of the part
+around it. -/
+theorem stored {ts : List Name} {T : Expr → Expr} {r : Expr} (h : Expr.ThroughEntry ts T r) (w : Expr) :
+    ∃ P k x, T w = .assign P (.op (.map .insert) [P.read, .var k, x]) ∧
+      (x = w ∨ ∃ n τ i b, x = .varIn n τ i b) := by
+  induction h generalizing w with
+  | @entry P k _ _ => exact ⟨P, k, w, rfl, .inl rfl⟩
+  | step _ _ ih =>
+    obtain ⟨P, k, x, hT, hx⟩ := ih (.varIn _ _ _ (.seq (.assign ⟨_, [_]⟩ w) (.var _)))
+    exact ⟨P, k, x, hT, .inr (hx.elim (fun hx => ⟨_, _, _, _, hx⟩) id)⟩
+
+/-- An operation on the element of the map `m` at the key `"a"` and `4`, stored back there. -/
+def storeBack (o : Op) : Expr :=
+  .letIn "k" .str (.op (.str "a") []) (.letIn "v" .i64 (.int 4) (.assign ⟨"m", []⟩
+    (.op (.map .insert) [.var "m", .var "k", .op o [.op (.map .index) [.var "m", .var "k"], .var "v"]])))
+
+/-- `m["a"] += 4` is an assignment through the map's element, and `m["a"].push(4)` written as one
+isn't. -/
+example : (storeBack (.arith .add .i64)).ThroughElement :=
+  .compound (ts := [("k", .str, .op (.str "a") [])]) (.entry (P := ⟨"m", []⟩) nofun (.head _)) rfl
+example : ¬ (storeBack (.list .push)).ThroughElement := by
+  generalize hm : storeBack (.list .push) = m
+  intro h
+  cases h with
+  | @assign ts T r v σ e hT =>
+    obtain ⟨P, k, x, hx, hw⟩ := stored hT (.var v)
+    rw [hx] at hm
+    rcases ts with _ | ⟨⟨_, _, _⟩, _ | ⟨⟨_, _, _⟩, _ | ⟨⟨_, _, _⟩, _⟩⟩⟩ <;> cases hm
+    rcases hw with h | ⟨_, _, _, _, h⟩ <;> cases h
+  | @compound ts T r v σ e o hT ho =>
+    obtain ⟨P, k, x, hx, hw⟩ := stored hT (.op o [r, .var v])
+    rw [hx] at hm
+    rcases ts with _ | ⟨⟨_, _, _⟩, _ | ⟨⟨_, _, _⟩, _ | ⟨⟨_, _, _⟩, _⟩⟩⟩ <;> cases hm
+    rcases hw with h | ⟨_, _, _, _, h⟩ <;> cases h
+    cases ho
+
+/-- The checker refuses both. -/
+example : typeOf (.form .compound (writeBack (.list .push))) [("x", ⟨.list .i64, true⟩)] = none := by
+  decide +kernel
+example : typeOf (.form .element (storeBack (.list .push))) [("m", ⟨.map .str (.list .i64), true⟩)] =
+    none := by decide +kernel
+
 end Stilt.Check.Examples
