@@ -12,6 +12,10 @@ conformance/builds/kept_check_list_replaced.lt
 conformance/builds/kept_check_negative_index.lt
 conformance/builds/kept_check_remainder_by_zero.lt
 conformance/builds/list_in_an_array_written.lt
+conformance/builds/lists_copied_on_threads.lt
+conformance/builds/released_deep_left.lt
+conformance/builds/released_deep_right.lt
+conformance/builds/released_on_threads.lt
 conformance/builds/unfused_both_panic.lt
 conformance/builds/unfused_constant_panics.lt
 conformance/builds/unfused_early_stop_before_panic.lt
@@ -62,7 +66,9 @@ conformance/foreign/values.lt
 conformance/foreign/zlib
 conformance/foreign/zlib_stream
 conformance/generics/array_functions.lt
+conformance/generics/arrays_of_values_without_fields.lt
 conformance/generics/large_array.lt
+conformance/handlers/operations_on_values_without_fields.lt
 conformance/handlers/overflow_in_a_body.lt
 conformance/http/exchange.lt
 conformance/http/urls.lt
@@ -183,6 +189,7 @@ conformance/std/random_range_panic.lt
 conformance/std/read_files
 conformance/std/result_get_escapes_main.lt
 conformance/std/sets.lt
+conformance/tasks/values_without_fields.lt
 conformance/threads/cancelled_loop.lt
 conformance/threads/cancelled_panic.lt
 conformance/threads/exit.lt
