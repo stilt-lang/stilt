@@ -1157,6 +1157,7 @@ nightly count="1000000":
     just engine
     just formal-syntax
     just formal-mutants
+    just formal-sharing
     just cross
     just sanitizers
     STILT_SANITIZER=thread just sanitizers
@@ -1486,6 +1487,16 @@ formal-syntax: build
 formal-mutants *options: build
     cd formal && lake build --wfail stilt-mutants
     python3 -B tools/runner/mutants _build/install/default/bin/stilt-ref formal/.lake/build/bin/stilt-mutants {{ options }}
+
+# Run every program of a few small sizes twice in the Lean model: with copies, and with shared storage
+# where only the writes that the inference calls shared copy first (modes.shared-writes). Both must
+# print the same. It fails too for a size in which no program would show that every write was called
+# unique. It takes about 25 seconds, and `--long`, with larger sizes, some minutes.
+[doc('Check in the Lean model that no write which is shared in a small program is called unique.')]
+[group('differential')]
+formal-sharing *options:
+    cd formal && lake build --wfail stilt-sharing
+    formal/.lake/build/bin/stilt-sharing {{ options }}
 
 # Map the Lean model (tools/proof-map/README.md) into target/proof-map/map.json, which
 # the site's proof map shows: every declaration with what its statement and proof use,
