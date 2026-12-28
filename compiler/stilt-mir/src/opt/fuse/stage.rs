@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 
 use crate::mir::{
     Callee, Const, Function, Local, NumKind, Operand, PROVED_CHECK, PROVED_OVERFLOW, Prim, Runtime,
-    Rvalue, Stmt, Terminator,
+    Rvalue, Stmt, Terminator, value_in_memory,
 };
 
 /// How much a stage's code can do that a program observes.
@@ -57,7 +57,7 @@ impl Stage {
         for &b in blocks {
             for (i, s) in f.blocks[b].stmts.iter().enumerate() {
                 if keep(b, i) {
-                    stage.stmt(s);
+                    stage.stmt(f, s);
                 }
             }
             stage.term(&f.blocks[b].term);
@@ -84,11 +84,11 @@ impl Stage {
         }
     }
 
-    fn stmt(&mut self, s: &Stmt) {
+    fn stmt(&mut self, f: &Function, s: &Stmt) {
         match s {
             Stmt::Assign(d, r) => {
                 self.writes.insert(*d);
-                self.rvalue(r);
+                self.rvalue(f, r);
             }
             Stmt::Effect(op, args) => {
                 for a in args {
@@ -107,7 +107,7 @@ impl Stage {
         }
     }
 
-    fn rvalue(&mut self, r: &Rvalue) {
+    fn rvalue(&mut self, f: &Function, r: &Rvalue) {
         r.operands().into_iter().for_each(|o| self.read(o));
         match r {
             Rvalue::Prim(p, args, loc) => {
@@ -119,10 +119,13 @@ impl Stage {
             Rvalue::Load(p) | Rvalue::Offset(p, _) | Rvalue::FieldSlot { slot: p, .. } => {
                 self.pointer(p);
             }
-            // A pointer to a local lets the stage read and write it.
+            // A pointer to a word of a value in memory lets the stage read and write all of them.
             Rvalue::SlotOf(l) => {
-                self.reads.insert(*l);
-                self.writes.insert(*l);
+                let words = value_in_memory(f, *l).filter_map(|w| u32::try_from(w).ok());
+                for word in words.map(Local) {
+                    self.reads.insert(word);
+                    self.writes.insert(word);
+                }
             }
             // A constant whose computation can panic panics where it is first read.
             Rvalue::Constant(.., total) if !total => self.at_least(Kind::Fails),

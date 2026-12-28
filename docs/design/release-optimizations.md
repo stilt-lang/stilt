@@ -12,10 +12,10 @@ The first loop appends to a list, and the second reads the list from its start (
 
 | Condition | Compiler | Test |
 | --- | --- | --- |
-| Neither loop performs an effect, calls a function or writes through a pointer from elsewhere | `Stage::of`, in `fuse/stage.rs` | `unfused_effects`, `unfused_writes_through_pointers` |
+| Neither loop performs an effect, calls a function or writes through a pointer from elsewhere | `Stage::of`, in `fuse/stage.rs` | `unfused_effects`, `unfused_writes_through_pointers`, and `fuse/tests.rs` for a pointer to a value of several words |
 | Neither loop holds an inner loop | `legal`, in `fuse.rs` | `unfused_inner_loop` for the second; `holds_a_loop`, in `tests/costs/fusion.lt`, for the first |
-| The list is made new each time the two loops run | `made_each_time`, in `fuse.rs` | `unfused_list_kept_between_turns` |
-| The second loop alone reads the list, once for each element | `appended_to`, in `fuse/chain.rs` | `unfused_list_read_again` |
+| The list is made new each time the two loops run | `made_each_time`, in `fuse.rs`, and `made_by_new`, in `fuse/chain.rs` | `unfused_list_kept_between_turns`, `unfused_list_of_the_caller` |
+| The second loop alone reads the list, once for each element | `appended_to`, in `fuse/chain.rs` | `unfused_list_read_again`, `unfused_list_in_a_value` |
 | The second loop goes on to the end of this list, and not of a shorter one | `measured`, in `fuse/chain.rs` | `unfused_shorter_list` |
 | The second loop reads nothing that the first writes | `legal` | `second_reads` in `unfused_loops_with_a_variable` |
 | The first loop, with the element that it appends, reads nothing that the second writes | `legal` | `first_reads` and `first_appends` in the same program |

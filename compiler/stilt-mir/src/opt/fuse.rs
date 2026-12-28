@@ -28,6 +28,8 @@ mod chain;
 mod rewrite;
 mod sites;
 mod stage;
+#[cfg(test)]
+mod tests;
 
 use std::collections::BTreeSet;
 
