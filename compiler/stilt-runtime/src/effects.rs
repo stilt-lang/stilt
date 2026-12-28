@@ -25,6 +25,8 @@ use std::cell::Cell;
 use std::ptr::null_mut;
 use std::sync::{Arc, OnceLock};
 
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use bodies::overflowed;
 use bodies::{Message, Strand, body, copy_error, free, run};
 
 use crate::abi::{Ret, call1};

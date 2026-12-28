@@ -49,6 +49,8 @@ pub(crate) const NOT_A_PROGRAM: u8 = 2;
 
 fn main() -> ExitCode {
     bug::install();
+    // A fault of the compiler, or of a test it runs, says what happened before it ends the process.
+    stilt_runtime::faults::catch();
     // Procedural macros run in the compiler (macros.running).
     stilt_meta::install();
     // A package's C libraries are found without loading them (c.finding-libraries).

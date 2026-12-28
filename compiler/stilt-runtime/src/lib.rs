@@ -26,6 +26,8 @@ pub mod c_libraries;
 mod constants;
 mod effects;
 mod entry;
+#[cfg(not(target_family = "wasm"))]
+pub mod faults;
 mod fiber;
 mod format;
 mod io;

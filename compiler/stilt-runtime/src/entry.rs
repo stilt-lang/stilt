@@ -4,17 +4,13 @@
 //! The program runs on a thread of its own, whose stack of [`STACK`] bytes, or a smaller one where the system grants
 //! less ([`crate::stacks`]), holds far more than the
 //! 10,000 frames that program.recursion-depth requires, as does every thread that runs its code.
-//! Running past the end of such a stack is caught by a handler of the fault it causes, on a stack
-//! of its own, which reports it and aborts with status 134.
+//! Running past the end of such a stack is caught by a handler of the fault it causes
+//! ([`crate::faults`]), which reports it and aborts with status 134.
 
-#[cfg(not(target_family = "wasm"))]
-use std::cell::{Cell, RefCell};
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::abi::Ret;
-#[cfg(not(target_family = "wasm"))]
-use crate::stacks::STACK;
 use crate::watch::{self, Ended};
 use crate::{io, object, panic, text};
 
@@ -167,7 +163,7 @@ pub(crate) fn prepare(program: Program) {
     panic::set_files(program.files);
     io::set_args(program.args);
     #[cfg(not(target_family = "wasm"))]
-    catch_overflow();
+    crate::faults::catch();
     #[cfg(unix)]
     // SAFETY: setting a signal's disposition to "ignore" installs no handler, and a child the
     // program starts gets the default back, as `Command` resets it in each.
@@ -206,11 +202,7 @@ static TESTING: AtomicBool = AtomicBool::new(false);
 pub(crate) fn enter() {
     crate::pool::own();
     #[cfg(not(target_family = "wasm"))]
-    {
-        let top = 0u8;
-        STACK_TOP.set(std::ptr::from_ref(&top) as usize);
-        install_alternate_stack();
-    }
+    crate::faults::enter();
 }
 
 /// Runs a program's entry on the current thread, and returns its exit status.
@@ -297,89 +289,4 @@ pub(crate) fn fatal(reason: &str) -> ! {
 pub(crate) fn exit(code: i32) -> ! {
     crate::tasks::turn();
     watch::end(Ended::Status(code))
-}
-
-#[cfg(not(target_family = "wasm"))]
-/// The stack the fault handler of a thread runs on, which the thread keeps until it ends,
-/// when it unregisters the stack and gives back its memory.
-struct AlternateStack(#[expect(dead_code, reason = "the memory the kernel uses")] Box<[u8]>);
-
-#[cfg(not(target_family = "wasm"))]
-impl Drop for AlternateStack {
-    fn drop(&mut self) {
-        let off = libc::stack_t {
-            ss_sp: std::ptr::null_mut(),
-            ss_flags: libc::SS_DISABLE,
-            ss_size: 0,
-        };
-        // SAFETY: disabling a thread's alternate stack has no preconditions.
-        unsafe { libc::sigaltstack(&raw const off, std::ptr::null_mut()) };
-    }
-}
-
-#[cfg(not(target_family = "wasm"))]
-thread_local! {
-    static ALTERNATE: RefCell<Option<AlternateStack>> = const { RefCell::new(None) };
-    /// The highest address of the current thread's stack, which the fault handler compares
-    /// with, set before the thread runs compiled code, so that the handler reads it without
-    /// making it.
-    static STACK_TOP: Cell<usize> = const { Cell::new(0) };
-}
-
-#[cfg(not(target_family = "wasm"))]
-/// Gives the program's thread a stack for the fault handler, which can't run on the stack
-/// that overflowed.
-fn install_alternate_stack() {
-    const SIZE: usize = 64 * 1024;
-    let mut memory = vec![0u8; SIZE].into_boxed_slice();
-    let stack = libc::stack_t {
-        ss_sp: memory.as_mut_ptr().cast(),
-        ss_flags: 0,
-        ss_size: SIZE,
-    };
-    // SAFETY: `stack` describes memory that the thread keeps until it ends, when it
-    // unregisters the stack before giving the memory back.
-    unsafe { libc::sigaltstack(&raw const stack, std::ptr::null_mut()) };
-    ALTERNATE.with_borrow_mut(|alternate| *alternate = Some(AlternateStack(memory)));
-}
-
-#[cfg(not(target_family = "wasm"))]
-/// Installs the handler of the faults that running past the end of a stack causes.
-fn catch_overflow() {
-    // SAFETY: the handler only calls async-signal-safe functions, and the action is set up as
-    // `sigaction` requires.
-    unsafe {
-        let mut action: libc::sigaction = std::mem::zeroed();
-        action.sa_sigaction = on_fault as *const () as usize;
-        action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
-        libc::sigemptyset(&raw mut action.sa_mask);
-        libc::sigaction(libc::SIGSEGV, &raw const action, std::ptr::null_mut());
-        libc::sigaction(libc::SIGBUS, &raw const action, std::ptr::null_mut());
-    }
-}
-
-#[cfg(not(target_family = "wasm"))]
-extern "C" fn on_fault(signal: libc::c_int, info: *mut libc::siginfo_t, _: *mut libc::c_void) {
-    // SAFETY: the kernel passes a valid `siginfo_t` to a handler installed with `SA_SIGINFO`.
-    let address = unsafe { (*info).si_addr() } as usize;
-    let top = STACK_TOP.with(Cell::get);
-    let guard = 16 * 1024 * 1024;
-    if address < top && address + STACK + guard >= top {
-        // A task's report waits for its turn, as a panic does.
-        crate::tasks::fault_turn();
-        let message = b"fatal: stack overflow\n";
-        // An atomic load is async-signal-safe.
-        let code = status(134);
-        // SAFETY: `write` and `_exit` are async-signal-safe.
-        unsafe {
-            libc::write(2, message.as_ptr().cast(), message.len());
-            libc::_exit(code);
-        }
-    }
-    // Any other fault is the runtime's own bug: let it end the process as it would have.
-    // SAFETY: restoring the default action and raising the signal again are async-signal-safe.
-    unsafe {
-        libc::signal(signal, libc::SIG_DFL);
-        libc::raise(signal);
-    }
 }

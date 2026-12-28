@@ -52,7 +52,10 @@ impl Strand {
 }
 
 thread_local! {
-    /// The running context, or null for the thread's own.
+    /// The running context, or null for the thread's own until it first runs a body. A switch
+    /// to a body sets it before, and a switch back leaves it to the context it lands on ([`run`]),
+    /// so that whichever stack is running, it is this context's or one that waits for it, as
+    /// [`overflowed`] needs.
     static RUNNING: Cell<*mut Strand> = const { Cell::new(null_mut()) };
     static THREAD: UnsafeCell<Strand> = UnsafeCell::new(Strand::new());
 }
@@ -81,7 +84,6 @@ unsafe fn transfer(from: *mut Strand, to: *mut Strand, last: bool) {
     unsafe {
         (*from).evidence = CURRENT.get();
         CURRENT.set((*to).evidence);
-        RUNNING.set(to);
         fiber::switch(&raw mut (*from).context, &raw mut (*to).context, last);
     }
 }
@@ -96,9 +98,29 @@ pub(super) unsafe fn run(s: *mut Strand) -> Message {
     // SAFETY: as the caller guarantees.
     unsafe {
         (*s).waiter = me;
+        RUNNING.set(s);
         transfer(me, s, false);
+        RUNNING.set(me);
         std::mem::replace(&mut (*s).message, Message::Empty)
     }
+}
+
+/// Whether a fault at `address` ran past the end of the stack of a body that runs or waits on
+/// the current thread, for the handler of faults (`crate::faults`): it only reads memory that the
+/// thread's switches wrote.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn overflowed(address: usize) -> bool {
+    let mut s = RUNNING.get().cast_const();
+    // SAFETY: the running context is alive, and so is each context that waits for one.
+    unsafe {
+        while !s.is_null() {
+            if (*s).context.guards(address) {
+                return true;
+            }
+            s = (*s).waiter;
+        }
+    }
+    false
 }
 
 /// Gives back a body that will never run again.
