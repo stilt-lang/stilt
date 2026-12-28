@@ -129,6 +129,23 @@ fn deltas_based_on_each_other_end() {
 }
 
 #[test]
+fn a_chain_past_4095_deltas_is_refused() {
+    // Each delta stands on the one before it, and inserts two bytes of its own.
+    let chain = |deltas: u16| {
+        let mut objects = vec![whole(3, &[0xff, 0xff])];
+        for n in 0..deltas {
+            let back = u8::try_from(objects.last().unwrap().len()).unwrap();
+            let [high, low] = n.to_be_bytes();
+            objects.push(offset_delta(back, &[2, 2, 2, high, low]));
+        }
+        pack(&objects).0
+    };
+    assert_eq!(read_sent(&chain(4095)), Ok(4096));
+    let error = read_sent(&chain(4096)).unwrap_err();
+    assert!(error.contains("deep"), "{error}");
+}
+
+#[test]
 fn an_index_shorter_than_it_counts_is_refused() {
     let mut short = index(&[(id(1), 12)]);
     let count = 8 + 4 * 255;

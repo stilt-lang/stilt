@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use miniz_oxide::inflate::stream::{InflateState, inflate};
 use miniz_oxide::{DataFormat, MZError, MZFlush, MZStatus};
 
-use super::pack::apply;
+use super::pack::{MAX_DEPTH, apply};
 use super::{Id, Kind, MAX_OBJECT, Objects};
 
 /// The objects of a pack, by id.
@@ -44,6 +44,8 @@ pub(super) fn read(pack: &[u8]) -> Result<Loaded, String> {
     let count = u32::from_be_bytes(pack.get(8..12).ok_or_else(corrupt)?.try_into().expect("4"));
     let mut loaded = Loaded::default();
     let mut by_offset: HashMap<usize, Id> = HashMap::new();
+    // How many deltas each object stands on.
+    let mut depths: HashMap<Id, usize> = HashMap::new();
     let mut at = 12;
     for _ in 0..count {
         let start = at;
@@ -68,15 +70,23 @@ pub(super) fn read(pack: &[u8]) -> Result<Loaded, String> {
         let (data, used) =
             inflated(pack.get(at..).ok_or_else(corrupt)?, size).ok_or_else(corrupt)?;
         at += used;
-        let (kind, data) = match base {
+        let (kind, data, depth) = match base {
             Some(id) => {
                 let (kind, base) = loaded.get(id)?;
-                (*kind, apply(base, &data).ok_or_else(corrupt)?)
+                let depth = depths.get(&id).map_or(1, |d| d + 1);
+                if depth > MAX_DEPTH {
+                    return Err(format!(
+                        "the repository sent a pack whose deltas chain more than {MAX_DEPTH} deep"
+                    ));
+                }
+                (*kind, apply(base, &data).ok_or_else(corrupt)?, depth)
             }
-            None => (whole(kind).ok_or_else(corrupt)?, data),
+            None => (whole(kind).ok_or_else(corrupt)?, data, 0),
         };
         let id = named(kind, &data);
         by_offset.insert(start, id);
+        let known = depths.entry(id).or_insert(depth);
+        *known = depth.min(*known);
         loaded.objects.insert(id, (kind, data));
     }
     Ok(loaded)
