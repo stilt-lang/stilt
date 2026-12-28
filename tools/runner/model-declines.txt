@@ -9,6 +9,7 @@ conformance/builds/unfused_first_step_proves_a_write.lt
 conformance/builds/unfused_multiply_add.lt
 conformance/capabilities/accepted.lt
 conformance/capabilities/grants
+conformance/checking/raise_missing_when_run.lt
 conformance/declarations/never.lt
 conformance/effects/catch_all_uses_error.lt
 conformance/effects/closure_in_catch_operand.lt
@@ -28,6 +29,7 @@ conformance/foreign/types.lt
 conformance/foreign/zlib
 conformance/generics/array_functions.lt
 conformance/generics/large_array.lt
+conformance/handlers/overflow_in_a_body.lt
 conformance/http/exchange.lt
 conformance/http/urls.lt
 conformance/implicit/allocation_free_natives.lt
