@@ -204,6 +204,18 @@ fn an_impl_in_the_place_of_a_structural_one_answers_otherwise() {
     assert_eq!(between(PROGRAM, &both), ["Eq Plain", "Hash Plain"]);
 }
 
+/// `label` shows an `Id` for the `hash` of `Id`, by the impl that the program writes or by the
+/// structural one.
+#[test]
+fn an_impl_of_another_trait_in_the_place_of_a_structural_one_changes_what_calls_it() {
+    let show = "impl Show for Id {\n  fn show(self) -> str { \"id {self.n}\" }\n}\n\n";
+    let structural = PROGRAM.replace(show, "");
+    assert_ne!(structural, PROGRAM);
+    assert_eq!(errors(&structural), [""; 0]);
+    assert_eq!(between(PROGRAM, &structural), ["Hash Id", "Hash Outer"]);
+    assert_eq!(between(&structural, PROGRAM), ["Hash Id", "Hash Outer"]);
+}
+
 #[test]
 fn an_error_changes_the_answers_that_reach_it_alone() {
     let with = |from: &str| between(PROGRAM, &PROGRAM.replace(from, "missing"));
