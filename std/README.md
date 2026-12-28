@@ -17,7 +17,7 @@ These files are the modules of Stilt's standard library, as the [standard librar
 | `std.collections` | `Deque`, a double-ended queue, and `Heap`, a priority queue |
 | `std.encoding` | Base64 and hexadecimal, both ways, and UTF-8 read with the place where it goes wrong ([std.encoding](../reference/17-std.md#std.encoding)) |
 | `std.hashing` | SHA-256, its HMAC, and FNV-1a, a fast hash of no cryptographic strength ([std.hashing](../reference/17-std.md#std.hashing)) |
-| `std.text` | Unicode's case mappings and properties of characters, on tables of Unicode 17.0.0 ([std.text](../reference/17-std.md#std.text)) |
+| `std.text` | Unicode's case mappings and properties of characters, on tables of Unicode 18.0.0 ([std.text](../reference/17-std.md#std.text)) |
 | `std.regex` | `Regex`, a pattern compiled once and matched in time linear in the text, with groups, replacing and splitting ([std.regex](../reference/17-std.md#std.regex)) |
 | `std.view` | `View` and `Iter`: windows into strings and lists, and lazy iterators over them ([views.std-view](../reference/13-modes.md#views.std-view)) |
 | `std.lazy` | `Lazy`, a value computed on its first use and kept ([polymorphism.lazy-values](../reference/07-types.md#polymorphism.lazy-values)) |

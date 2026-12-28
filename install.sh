@@ -7,7 +7,7 @@
 # to it. Release builds fetch clang themselves, the first time.
 #
 #   curl -sSf https://raw.githubusercontent.com/stilt-lang/stilt/main/install.sh | sh
-#   curl -sSf https://raw.githubusercontent.com/stilt-lang/stilt/main/install.sh | sh -s -- --version 2027.1.0
+#   curl -sSf https://raw.githubusercontent.com/stilt-lang/stilt/main/install.sh | sh -s -- --version 2028.1.0
 #
 # STILT_DIST, a URL or a directory, says where the archives are: the repository's releases,
 # unless set, or the directory that `just dist` writes them into, which STILT_RELEASE_KEY then
@@ -28,7 +28,7 @@ fail() { say "$1"; exit 1; }
 
 while [ $# -gt 0 ]; do
     case $1 in
-        --version) [ $# -ge 2 ] || fail "--version needs a version, as 2027.1.0"; version=$2; shift 2 ;;
+        --version) [ $# -ge 2 ] || fail "--version needs a version, as 2028.1.0"; version=$2; shift 2 ;;
         *) fail "unknown option $1; the options are --version VERSION" ;;
     esac
 done

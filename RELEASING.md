@@ -1,6 +1,6 @@
 # Releasing
 
-A release is a version tag on `main`. The dictator ([GOVERNANCE.md](GOVERNANCE.md)) chooses the version and pushes the tag; the [release workflow](.github/workflows/release.yml) does the rest. Versions are calendar versions, `YYYY.M.PATCH`, as in `2027.1.0`; `VERSION` holds the current one.
+A release is a version tag on `main`. The dictator ([GOVERNANCE.md](GOVERNANCE.md)) chooses the version and pushes the tag; the [release workflow](.github/workflows/release.yml) does the rest. Versions are calendar versions, `YYYY.M.PATCH`, as in `2028.1.0`; `VERSION` holds the current one.
 
 ## Checklist
 
@@ -12,6 +12,7 @@ Before tagging:
 - [ ] `just coverage` reports every paragraph of the Reference cited and every registered code tested or checked elsewhere; the report goes with the release.
 - [ ] `just covered` reports the lines and functions of each crate that the tests and the suites run, in `target/covered/README.md`; the table goes with the release, beside the report of `just coverage`.
 - [ ] In a January release, the tables of `std.text` hold the version of Unicode that it is to have ([versions.unicode-kept](reference/21-versions.md#versions.unicode-kept)). To move them to a later one, follow [Unicode's tables](#unicodes-tables).
+- [ ] A release that introduces an edition is the January release of its year ([editions.only-editions-break](reference/04-programs.md#editions.only-editions-break)). An edition stays off `main` until the last release of the year before is out, since `tools/release/editions.py` refuses every earlier release from then on. The packages of the repository, moved with `stilt migrate`, print what they did.
 - [ ] `just dist` builds and installs this host's archive, and a release build from a fresh install works.
 - [ ] The guide, the Reference and the design documents say what the release does; `docs/` was updated with every change to a paragraph.
 - [ ] Each RFC implemented in this release has its status updated in the [RFC repository](https://github.com/stilt-lang/stilt-rfcs) to `stable`, with this version.
@@ -20,11 +21,11 @@ Before tagging:
 Tag:
 
 ```sh
-git tag -s 2027.1.0 -m "Stilt 2027.1.0"
-git push origin 2027.1.0
+git tag -s 2028.1.0 -m "Stilt 2028.1.0"
+git push origin 2028.1.0
 ```
 
-The workflow checks, and stops if one fails: the tag is the content of `VERSION`; the tag is on `main`; the checks named `CI passed` succeeded on the tagged commit; the change files are well formed and there is at least one; the extension's version is the tag's. Then it builds each host's toolchain with `just dist`, writes `SHA256SUMS`, signs it, publishes a release with the archives, `install.sh`, the checksums, the notes, the Homebrew formula `stilt.rb` and the Nix expression `stilt.nix`, and publishes the extension on the Visual Studio Marketplace and on Open VSX.
+The workflow checks, and stops if one fails: the tag is the content of `VERSION`; the tag is on `main`; the release introduces no edition, unless it is a January release of the edition's year (`tools/release/editions.py`); the checks named `CI passed` succeeded on the tagged commit; the change files are well formed and there is at least one; the extension's version is the tag's. Then it builds each host's toolchain with `just dist`, writes `SHA256SUMS`, signs it, publishes a release with the archives, `install.sh`, the checksums, the notes, the Homebrew formula `stilt.rb` and the Nix expression `stilt.nix`, and publishes the extension on the Visual Studio Marketplace and on Open VSX.
 
 After it succeeds:
 

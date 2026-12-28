@@ -252,7 +252,7 @@ Trim a string first if it can hold spaces, as in `line.trim().to_i64()`.
 
 ### Unicode text
 
-`std.text` does for all of Unicode what the ASCII methods of `str` do for ASCII. It holds tables of Unicode 17.0.0, written in Stilt, so it gives the same results everywhere:
+`std.text` does for all of Unicode what the ASCII methods of `str` do for ASCII. It holds tables of Unicode 18.0.0, written in Stilt, so it gives the same results everywhere:
 
 | Function | What it's for |
 | --- | --- |

@@ -42,6 +42,8 @@ jobs:
         run: |
           git fetch origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+      - name: Only a January release introduces an edition
+        run: uv run tools/release/editions.py "$GITHUB_REF_NAME"
       - name: CI passed on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}

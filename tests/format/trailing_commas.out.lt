@@ -3,6 +3,14 @@
 // list without one.
 fn pair(a: i64, b: i64) -> (i64, i64) { (a, b) }
 
+type Tree<K, V> = | Leaf | Node(K, Map<K, List<V>>)
+
+fn first<C: Bag<i64>, R: { x: i64 }>(c: C, r: R) -> i64 where C.Item: Ord { r.x }
+
+fn limited<C: Bag>(c: C) -> C.Item where C.Item: Ord without panic { c.any() }
+
+fn call(f: fn(i64) -> i64 / {io, e} without {alloc}) -> i64 / {io, e} { f(1) }
+
 fn main() / io {
   let one = (1,)
   let xs = [1, 2]

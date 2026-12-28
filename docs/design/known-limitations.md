@@ -21,7 +21,7 @@ This page lists what this release of Stilt doesn't do yet, or does only within a
 - **`std.http`** speaks HTTP/1.1 over plain `http://`, with one request per connection. `serve` answers one connection at a time. To answer several at once, accept each connection yourself and answer it in a task, as [`examples/kv`](../../examples/kv/) does. There is no TLS: to fetch an `https://` URL, run `curl` with `std.process`.
 - **`std.net`** has TCP and UDP, and no TLS. Its calls block their task, which `task.threads()` runs beside the others; there is no event loop.
 - **`std.regex`** has no backreferences, no lookaround and no flags such as case-insensitive matching. Its classes `\d`, `\w` and `\s` match ASCII only. Backreferences and lookaround can't be matched in linear time, which `std.regex` guarantees.
-- **Text.** `std.text` maps case and classifies characters by the tables of Unicode 17.0.0, without the mappings that depend on context or language. No module normalizes text or splits it into grapheme clusters.
+- **Text.** `std.text` maps case and classifies characters by the tables of Unicode 18.0.0, without the mappings that depend on context or language. No module normalizes text or splits it into grapheme clusters.
 
 ## The language
 

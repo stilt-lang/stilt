@@ -11,10 +11,10 @@ mod ops;
 
 use rowan::NodeOrToken;
 use stilt_syntax::SyntaxKind::{self, *};
-use stilt_syntax::{SyntaxElement, SyntaxNode};
+use stilt_syntax::{SyntaxElement, SyntaxNode, SyntaxToken};
 
 use crate::stream::{Break, Builder};
-use crate::trivia::is_trivia;
+use crate::trivia::{Trivia, is_trivia};
 
 /// Adds the tokens of a file: its header and items, each on a line of its own.
 pub(crate) fn file(root: &SyntaxNode, b: &mut Builder) {
@@ -33,7 +33,6 @@ fn node(n: &SyntaxNode, b: &mut Builder) {
         HEADER => header(n, b),
         DOCS => docs(n, b),
         LIMITS => limits(n, b),
-        WHERE_CLAUSE => where_clause(n, b),
         BLOCK | MATCH_EXPR | IMPL | TRAIT | EFFECT | HANDLER_EXPR => braces::lines(n, b),
         CATCH_CLAUSE if has_token(n, L_CURLY) => braces::lines(n, b),
         RECORD_DEF => braces::record(n, b),
@@ -56,18 +55,21 @@ fn node(n: &SyntaxNode, b: &mut Builder) {
     }
 }
 
-/// Adds the children of a node in order, each on the line of the one before.
+/// Adds the children of a node in order, each on the line of the one before, and so without a comma
+/// after the last element of a list.
 ///
 /// In a list in brackets, each element starts at its first token.
 fn children(n: &SyntaxNode, b: &mut Builder) {
     let bracketed = n
         .children_with_tokens()
         .any(|e| matches!(e.kind(), L_PAREN | L_BRACK | L_CURLY));
-    for element in significant(n) {
+    let elements: Vec<SyntaxElement> = significant(n).collect();
+    for (i, element) in elements.iter().enumerate() {
         match element {
-            NodeOrToken::Node(child) => node(&child, b),
+            NodeOrToken::Node(child) => node(child, b),
+            NodeOrToken::Token(comma) if ends_list(comma, &elements[i + 1..], b) => b.drop(comma),
             NodeOrToken::Token(token) => {
-                b.token(&token);
+                b.token(token);
                 if matches!(token.kind(), L_PAREN | L_BRACK | L_CURLY)
                     || (bracketed && token.kind() == COMMA)
                 {
@@ -76,6 +78,26 @@ fn children(n: &SyntaxNode, b: &mut Builder) {
             }
         }
     }
+}
+
+/// Whether a token is the comma after the last element of a list that doesn't break after it: only
+/// the list's closing bracket, the block that the list stands before, or nothing comes `after` it.
+/// A comment beside the comma breaks the list, which keeps it, as any list that breaks does. Without
+/// it, the end of the line before a `>` would end the statement (lexical.terminator-insertion).
+fn ends_list(token: &SyntaxToken, after: &[SyntaxElement], b: &Builder) -> bool {
+    let closes = |next: &SyntaxElement| {
+        matches!(
+            next.kind(),
+            R_PAREN | R_BRACK | R_CURLY | R_ANGLE | SHR | BLOCK
+        )
+    };
+    let commented = |t: SyntaxToken| b.trivia_of(&t).is_some_and(Trivia::has_comment);
+    let next = std::iter::successors(token.next_token(), SyntaxToken::next_token)
+        .find(|t| !is_trivia(t.kind()));
+    token.kind() == COMMA
+        && after.first().is_none_or(closes)
+        && !commented(token.clone())
+        && !next.is_some_and(commented)
 }
 
 /// Adds a child of a node.
@@ -149,23 +171,6 @@ fn type_signature(n: &SyntaxNode, b: &mut Builder) {
     }
     if let Some(group) = params {
         b.tie(group);
-    }
-}
-
-/// A `where` clause, without the comma after its last bound when a `without` clause follows
-/// (syntax.contextual-keywords).
-fn where_clause(n: &SyntaxNode, b: &mut Builder) {
-    let limited = n.next_sibling().is_some_and(|next| next.kind() == LIMITS);
-    let mut elements = significant(n).peekable();
-    while let Some(element) = elements.next() {
-        match &element {
-            NodeOrToken::Token(comma)
-                if comma.kind() == COMMA && limited && elements.peek().is_none() =>
-            {
-                b.drop(comma);
-            }
-            _ => emit(&element, b),
-        }
     }
 }
 

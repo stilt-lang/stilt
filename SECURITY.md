@@ -25,4 +25,4 @@ You get an answer within five working days. We keep you informed while the probl
 
 ## Supported versions
 
-The latest release receives fixes. A release is named by its calendar version, as in `2027.1.0`.
+The latest release receives fixes. A release is named by its calendar version, as in `2028.1.0`.

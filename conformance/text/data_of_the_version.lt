@@ -1,15 +1,15 @@
 //~ rule: std.text
 //~ stdout:
-//~ | U+0277 true true false false false
-//~ | U+027C true true false false false
-//~ | U+AB4B true true false false false
-//~ | U+AB4C true true false false false
+//~ | U+0277 true false true true true
+//~ | U+027C true false true true true
+//~ | U+AB4B true false true true true
+//~ | U+AB4C true false true true true
 //~ | U+0378 true true false false false false
 
-// Unicode 17.0.0's UnicodeData.txt gives none of the four small letters a capital, and assigns
-// none of the scalar values that Unicode 18.0.0 makes their capitals, so each of those maps to
-// itself and is no letter. DerivedCoreProperties.txt makes the small letters Lowercase. No file
-// assigns U+0378, so it has no mapping and none of the properties.
+// Unicode 18.0.0's UnicodeData.txt adds a capital for each of the four small letters, which had
+// none in 17.0.0 (versions.unicode-kept), and maps each capital back. DerivedCoreProperties.txt
+// makes the small letters Lowercase and the capitals Alphabetic. No file assigns U+0378, so it
+// has no mapping and none of the properties.
 use std.text
 
 fn main() / io {
