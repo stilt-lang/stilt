@@ -33,7 +33,9 @@ runs:
         # that leaves cores idle.
         logs=$RUNNER_TEMP/build-logs
         mkdir -p "$logs"
-        just _dune build > "$logs/dune" 2>&1 & dune=$!
+        # Dune runs a test again only when what it depends on changed, so `just test` finds these done.
+        { just _dune build && if [ "$WHAT" = tests ]; then just _dune test; fi; } \
+          > "$logs/dune" 2>&1 & dune=$!
         just toolchain > "$logs/toolchain" 2>&1 & toolchain=$!
         if [ "$WHAT" = tests ]; then cargo test --workspace --tests --no-run; fi
         cargo build --workspace

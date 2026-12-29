@@ -206,6 +206,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           debugger: 'true'
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: nextest@0.9.154
       - uses: ./.github/actions/build
         with:
           what: tests
